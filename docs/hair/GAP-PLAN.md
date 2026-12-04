@@ -62,9 +62,16 @@ On the example hair (made on Spec):
 Fit to scalp then pushes 1,399 of its 20,320 vertices out, by up to 28 mm.
 
 Still to do in A1:
-- **Export Edited Hair doesn't carry the fit.** The placement only changes what's shown; the file is written where it
-  was made. Baking it in means moving the positions, the normals and the bones, and recomputing the inverse bind
-  matrices.
+- ~~**Export Edited Hair doesn't carry the fit.**~~ Done the same day (`bakePlacement`). Export Edited Hair now writes
+  the hair where it is shown, as `…-fitted.glb`:
+  - positions and normals are moved;
+  - the head bone stays, because it's what merges onto the wearer;
+  - the chain bones move and keep their world rotations;
+  - the inverse bind matrices are worked out again;
+  - spring and collider radii grow with the hair.
+
+  `scripts/check-bake.mjs` checks all of that. Measured again on Spec, the baked example fits as promised (13 % of the
+  scalp shell inside, against 14 %), and locks made from it match the fitted original to 1e-7 m.
 - **Depth is limited to a 30 mm move.** The example reaches that limit.
 - **A size about the head's centre stretches long locks.** At 168 % depth, the lengths swing outwards behind the head.
   A warp that grows the cap and keeps the lengths falling would be better.

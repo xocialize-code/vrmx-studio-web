@@ -10,7 +10,7 @@
     "build": "vite build",
     "engine": "node scripts/engine.mjs",
     "typecheck": "vue-tsc --noEmit",
-    "check": "node scripts/check-generated.mjs && node scripts/check-fit.mjs",
+    "check": "node scripts/check-generated.mjs && node scripts/check-fit.mjs && node scripts/check-bake.mjs",
     "fit-report": "node scripts/fit-report.mjs"
   },
   "dependencies": {

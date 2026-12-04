@@ -7,7 +7,7 @@
 // record ("Built with DINOv3") travel with it unchanged.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { parseGlb, buildGlb, bufferViewRange } from '../vendor/vrmxa-core/glb.js';
+import { parseGlb, buildGlb, bufferViewRange, readAccessor } from '../vendor/vrmxa-core/glb.js';
 import { radiusAt } from '../core/fitAround.js';
 
 /** What a GLB says about itself, read from its JSON: meshes, size, bones, spring chains and its licence record. */
@@ -93,7 +93,7 @@ export async function loadGenerated(bytes, name = 'Generated hair') {
     },
     /**
      * Where the guide sits: { t: [x, y, z] metres, r: [x, y, z] degrees, s } moved, turned about Spec's head bone and
-     * sized there; null puts it back where it was made. Only the guide moves: exportGlb keeps the file's placement.
+     * sized there; null puts it back where it was made. Only the guide moves; exportGlb({ bake: true }) writes it in.
      */
     // pl: { t: [x, y, z] metres, r: [x, y, z] degrees, s: a number or [x, y, z], pivot: [x, y, z] (world; the head bone),
     // fit: a column-major 4×4 applied first (Fit to head) or null }: M = T(pivot + t) · R · S · T(−pivot) · fit
@@ -111,13 +111,20 @@ export async function loadGenerated(bytes, name = 'Generated hair') {
       object.matrix.copy(m);
       object.matrixWorldNeedsUpdate = true;
     },
-    /** The GLB it came from with its positions and normals as they are now (min/max updated); nothing else changes. */
-    exportGlb() {
+    /** Whether it has been moved, turned or sized from where it was made. */
+    get placed() { return !object.matrixAutoUpdate && !object.matrix.equals(new THREE.Matrix4()); },
+    /**
+     * The GLB it came from with its positions and normals as they are now (min/max updated); nothing else changes.
+     * With `bake`, its placement (Fit to head, the handles, the sliders) is baked in too: the file then sits where the
+     * guide is shown (bakePlacement).
+     */
+    exportGlb({ bake = false } = {}) {
       const edits = meshes.filter((m) => m.userData.source).map((m) => ({
         mesh: m.userData.source.mesh, primitive: m.userData.source.primitive,
         position: m.geometry.attributes.position?.array, normal: m.geometry.attributes.normal?.array,
       }));
-      return patchGlb(u8, edits);
+      const patched = patchGlb(u8, edits);
+      return bake && guide.placed ? bakePlacement(patched, object.matrix.toArray()) : patched;
     },
     dispose() {
       object.removeFromParent();
@@ -162,6 +169,125 @@ export function patchGlb(bytes, edits) {
     }
   }
   jsonOut.asset = { ...jsonOut.asset, extras: { ...(jsonOut.asset?.extras || {}), editedWith: 'VRMXA Hair Editor 2.0 (web)' } };
+  return buildGlb(jsonOut, out);
+}
+
+// ---- baking the placement into the file (gap plan A1) ----
+/**
+ * A GLB with a placement (`matrix`, world, column-major 4×4: where Fit to head, the handles and the sliders put it)
+ * baked in, so the file sits where the guide is shown:
+ * - vertex positions and normals move by the matrix (normals by its inverse transpose);
+ * - the skin's root bone (the head, which merges onto the wearer's head) stays where it is; every other bone moves to
+ *   where the matrix takes it and keeps its world rotation (a size per axis has no rotation to carry);
+ * - the inverse bind matrices are worked out again, so the mesh is bound at rest exactly as before;
+ * - spring joints' and colliders' radii scale by the matrix's average size.
+ * Materials, textures, spring settings and the licence record are untouched. Throws if the file's skins don't share
+ * one bind space (not seen in a generated hair). → Uint8Array
+ */
+export function bakePlacement(bytes, matrix) {
+  const { json, bin } = parseGlb(bytes);
+  const M = new THREE.Matrix4().fromArray(matrix);
+  const out = new Uint8Array(bin);
+  const jsonOut = structuredClone(json);
+  const nodes = jsonOut.nodes || [];
+  const localOf = (n) => (n.matrix ? new THREE.Matrix4().fromArray(n.matrix)
+    : new THREE.Matrix4().compose(new THREE.Vector3(...(n.translation || [0, 0, 0])), new THREE.Quaternion(...(n.rotation || [0, 0, 0, 1])), new THREE.Vector3(...(n.scale || [1, 1, 1]))));
+  const parent = new Array(nodes.length).fill(-1);
+  nodes.forEach((n, i) => (n.children || []).forEach((c) => { parent[c] = i; }));
+  const order = []; // parents before children
+  const visit = (i) => { order.push(i); for (const c of nodes[i].children || []) visit(c); };
+  nodes.forEach((n, i) => { if (parent[i] < 0) visit(i); });
+  const world = new Array(nodes.length);
+  for (const i of order) world[i] = parent[i] < 0 ? localOf(nodes[i]) : world[parent[i]].clone().multiply(localOf(nodes[i]));
+
+  const write = (ai, data) => {
+    const acc = jsonOut.accessors[ai];
+    if (acc.componentType !== 5126 || acc.sparse) throw new Error(`accessor ${ai} isn't plain float data`);
+    const nc = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[acc.type];
+    const range = bufferViewRange(json, bin, acc.bufferView);
+    const stride = range.stride || nc * 4;
+    const dv = new DataView(out.buffer, out.byteOffset, out.byteLength);
+    for (let i = 0; i < acc.count; i++) for (let k = 0; k < nc; k++) dv.setFloat32(range.start + (acc.byteOffset || 0) + i * stride + k * 4, data[i * nc + k], true);
+    if (acc.min && acc.max && nc <= 4) {
+      const lo = new Array(nc).fill(Infinity), hi = new Array(nc).fill(-Infinity);
+      for (let i = 0; i < acc.count; i++) for (let k = 0; k < nc; k++) { const v = data[i * nc + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+      acc.min = lo; acc.max = hi;
+    }
+  };
+  const readF = (ai) => { const a = readAccessor(json, bin, ai); return Float32Array.from(a.data ?? a); };
+
+  // the bones: each skin's root stays; the rest move with the matrix, keeping their world rotation
+  const moved = new Map(); // node → its new world matrix
+  const bindOf = new Map(); // skin → { B: joint world · inverse bind, per joint }
+  for (const [si, skin] of (jsonOut.skins || []).entries()) {
+    const ibm = skin.inverseBindMatrices != null ? readF(skin.inverseBindMatrices) : null;
+    const B = skin.joints.map((j, k) => world[j].clone().multiply(ibm ? new THREE.Matrix4().fromArray(ibm, k * 16) : new THREE.Matrix4()));
+    bindOf.set(si, B);
+    const joints = new Set(skin.joints);
+    for (const j of skin.joints) {
+      if (!joints.has(parent[j])) continue; // the root (the head): stays
+      const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+      world[j].decompose(p, q, sc);
+      moved.set(j, new THREE.Matrix4().compose(p.applyMatrix4(M), q, new THREE.Vector3(1, 1, 1)));
+    }
+  }
+  const world2 = new Array(nodes.length);
+  for (const i of order) {
+    world2[i] = moved.get(i) || (parent[i] < 0 ? world[i].clone() : world2[parent[i]].clone().multiply(localOf(nodes[i])));
+    if (!moved.has(i)) continue;
+    const local = (parent[i] < 0 ? new THREE.Matrix4() : world2[parent[i]].clone().invert()).multiply(world2[i]);
+    const t = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    local.decompose(t, q, sc);
+    const n = nodes[i];
+    delete n.matrix;
+    n.translation = t.toArray();
+    if (Math.abs(q.w) < 1 - 1e-9) n.rotation = q.toArray(); else delete n.rotation;
+    if ([sc.x, sc.y, sc.z].some((v) => Math.abs(v - 1) > 1e-5)) n.scale = sc.toArray(); else delete n.scale;
+  }
+  for (const [si, skin] of (jsonOut.skins || []).entries()) {
+    if (skin.inverseBindMatrices == null) continue;
+    const B = bindOf.get(si), ibm = new Float32Array(skin.joints.length * 16);
+    skin.joints.forEach((j, k) => world2[j].clone().invert().multiply(B[k]).toArray(ibm, k * 16));
+    write(skin.inverseBindMatrices, ibm);
+  }
+
+  // the vertices: in a skinned mesh's bind space (B: the same for every joint), else in the mesh node's own space
+  const done = new Set();
+  nodes.forEach((n, i) => {
+    if (n.mesh == null) return;
+    let space;
+    if (n.skin != null) {
+      const B = bindOf.get(n.skin);
+      if (B.some((b) => !b.equals(B[0]) && b.elements.some((v, k) => Math.abs(v - B[0].elements[k]) > 1e-4))) throw new Error('the skin\'s joints are bound in different spaces');
+      space = B[0];
+    } else space = world[i];
+    const L = space.clone().invert().multiply(M).multiply(space); // the move, in the vertices' own space
+    const N = new THREE.Matrix3().getNormalMatrix(L);
+    for (const prim of jsonOut.meshes[n.mesh].primitives) {
+      for (const [name, normal] of [['POSITION', false], ['NORMAL', true]]) {
+        const ai = prim.attributes[name];
+        if (ai == null || done.has(ai)) continue;
+        done.add(ai);
+        const a = readF(ai), v = new THREE.Vector3();
+        for (let k = 0; k < a.length; k += 3) {
+          v.set(a[k], a[k + 1], a[k + 2]);
+          if (normal) v.applyMatrix3(N).normalize(); else v.applyMatrix4(L);
+          a[k] = v.x; a[k + 1] = v.y; a[k + 2] = v.z;
+        }
+        write(ai, a);
+      }
+    }
+  });
+
+  // radii grow with the hair
+  const grow = Math.cbrt(Math.abs(new THREE.Matrix3().setFromMatrix4(M).determinant())) || 1;
+  const sb = jsonOut.extensions?.VRMC_springBone;
+  for (const sp of sb?.springs || []) for (const j of sp.joints || []) if (typeof j.hitRadius === 'number') j.hitRadius *= grow;
+  for (const c of sb?.colliders || []) {
+    const sh = c.shape?.sphere || c.shape?.capsule;
+    if (sh && typeof sh.radius === 'number') sh.radius *= grow;
+  }
+  jsonOut.asset = { ...jsonOut.asset, extras: { ...(jsonOut.asset?.extras || {}), editedWith: 'VRMXA Hair Editor 2.0 (web)', placementBaked: matrix.map((v) => +v.toFixed(7)) } };
   return buildGlb(jsonOut, out);
 }
 

@@ -265,8 +265,11 @@ function undoStroke() { const r = meshUndo.pop(); if (!r) return; meshRedo.push(
 function redoStroke() { const r = meshRedo.pop(); if (!r) return; meshUndo.push(view.value.restoreStroke(r)); meshUndoN.value = meshUndo.length; guideRev.value++; }
 function exportGuide() {
   if (!guide.value) return;
-  const bytes = guide.value.exportGlb();
-  download(bytes, `${fileName(guide.value.name.replace(/\.(glb|vrm).*$/i, ''))}-edited.glb`, 'model/gltf-binary');
+  // where it is shown, fit and all: the file then fits the head without the editor
+  const placed = guide.value.placed;
+  const bytes = guide.value.exportGlb({ bake: true });
+  download(bytes, `${fileName(guide.value.name.replace(/\.(glb|vrm).*$/i, ''))}-${placed ? 'fitted' : 'edited'}.glb`, 'model/gltf-binary');
+  ed.ui.message = placed ? 'Exported with its fit baked in: the file sits where it is shown here.' : 'Exported with its brush and scalp edits.';
 }
 const guideInfo = computed<any>(() => { guideRev.value; return guide.value ? guide.value.info : null; });
 
@@ -1204,7 +1207,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
             </section>
             <section class="hs-section">
               <h2>Transform</h2>
-              <p class="caption">Move and resize the generated hair to fit the head. Locks made from it land where it is shown; its exported file keeps its own placement.</p>
+              <p class="caption">Move and resize the generated hair to fit the head. Locks made from it land where it is shown, and Export Edited Hair writes it where it is shown.</p>
               <template v-if="guide">
                 <div class="hs-row">
                   <button id="fit-to-head" type="button" class="hs-btn grow primary" @click="fitToHead"><Icon name="scan-face" />Fit to head</button>
