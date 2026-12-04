@@ -2,3 +2,6 @@ node_modules/
 dist/
 .engine/
 .DS_Store
+
+# test pictures and the hair made from them: third-party characters, our own reference only, never committed
+work/

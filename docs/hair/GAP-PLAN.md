@@ -86,6 +86,135 @@ Still to do in A1:
 - If several hairs from different pictures all need about the same correction (wider and deeper, the height kept),
   it belongs in the port, as a head-shape correction for VRoid-style bodies. If it varies, it stays in the editor.
 
+**A1b and A6: six pictures through Gaea (2026-12-04).** The pictures and the hairs made from them are third-party
+characters, so they stay in `work/` (git-ignored); only what we learned is written here.
+
+The six pictures:
+1. Long twin tails, two colours, in a street scene.
+2. Short hair, kneeling, with a sky behind.
+3. Ringlets (drills), seated, in a room.
+4. The same character as 3, full body, on white.
+5. Long hair with one bun, looking back over the shoulder, on white.
+6. The same character as 5, standing, only 200 × 294 px.
+
+Each went through HairDeck (`mesh.generate_part`, Spec as the body, quality standard) with seeds 42 and 7, in four
+forms:
+- as given;
+- as a Klein 4B "wig sheet": `image.edit` asked for the hair alone, from the front, on an invisible head with the face
+  left empty;
+- as a BiRefNet matte of the subject box;
+- for 6 only, upscaled ×2 with Anime4K.
+
+That made 32 hairs. Three controls added 22 more:
+- a tight box (head and upper hair) on 1, 5 and 6;
+- a matte with no box, on all six;
+- two more Klein seeds for the wig sheets of 1 and 5.
+
+Each hair takes about 2 s; a wig sheet takes 8–30 s.
+
+The boxes follow HairDeck's rule: around all of the hair and the face. HairDeck squares the box and adds a margin, as
+the reference's own boxes do for long hair (`mlx-hairdeck-swift` `Fixtures/p4b`). So for 5 and 6 the box takes in most
+of the figure.
+
+Two new tools measure them:
+- `node scripts/compare-hair.mjs A.glb B.glb … [--pairs a:b,…]` reports each hair's cards, chains and extent about
+  the head bone, and for each pair the mean distance between the surfaces and the space they share.
+- The editor opens any hair from its own site with `?guide=PATH` (e.g. `?guide=tests/4-s42.glb&fit=1`).
+
+What it showed:
+- **There is no common size error, so no fixed correction belongs in the port.**
+  - Fit to head's one size is under 100 % for 12 hairs and over for 15. The example hair's 149 % / 168 % stands alone.
+  - The search limits clip some results. Nine hairs stop at a limit:
+    - the 90 % floor: 3-s7 on every axis, 1-matte, and the depth of 1-wig-s7, 2-s7, 2-wig-s7 and 6-wig-s42;
+    - the 30 mm move: four of the seven 6 hairs, all moving back. So the true spread is wider than 90–110 %, and some hairs come out too large.
+  - Because the correction varies from hair to hair, it stays in the editor.
+  - Fit to head brings the scalp shell from 1–84 % inside to 6–26 % inside. It can make a hair that already clears the
+    head worse: 2-s42 goes from 1 % to 9 % inside.
+  - The 90 % floor and the 30 mm limit should be relaxed.
+- **Seed drift is large for long hair and small for short hair.** Mean distance between seed 42 and seed 7:
+  - 2 (short): 7 mm;
+  - 3: 14 mm;
+  - 5: 20 mm;
+  - 4: 44 mm;
+  - 6: 49 mm;
+  - 1: 53 mm.
+
+  Lengths also change: 1 ends 388 mm below the head bone with one seed and 657 mm with the other.
+- **Wig sheets steady long hair, partly by making every hair alike.**
+  - With the sheet, HairDeck's seed drift for 1 falls from 53 to 14 mm, for 4 from 44 to 9 mm and for 6 from 49 to
+    22 mm. For 2 (short, 7 → 10 mm) and 5 (20 → 17 mm) it makes little difference.
+  - Klein's own seed matters less still: sheets from three Klein seeds give hairs within 7 mm of each other for 1 and
+    7–12 mm for 5.
+  - But Klein redraws the hair as a symmetric front-facing wig. All three of 5's sheets have two buns where the
+    character has one, and 5's hair, swept to one side, becomes two even front panels.
+  - So part of the lower drift is Klein drawing every hair the same way. How close a sheet stays to the picture isn't
+    measured yet.
+- **Two pictures of one character drift apart.** HairDeck makes 3 and 4 within 11 mm of each other, and wig sheets
+  keep them there. 5 and 6 differ by 60 mm as given, 21 mm with tight boxes and 23 mm
+  from wig sheets.
+- **A small standing picture makes a cape.** 6 as given spreads into wide sheets that fall to the knees: 9.2 m² of
+  card, against 0.6–4.4 m² for the others.
+  - It is the picture, not the box: a tight box still gives 6.5–8.7 m² and lengths of 446–757 mm.
+  - Upscaling doesn't help (8.5 m²).
+  - The wig sheet does (2.9 m²), and gives separate strands.
+- **The matte step does nothing, or harm, so drop it.**
+  - With no box, BiRefNet's cut-out gives exactly the hair the picture gives, to the vertex, for all six. HairDeck
+    removes backgrounds with the same model (`background: remove` for an opaque picture, `alpha` for a cut-out).
+  - With a box, the matte keeps one segment (for 3, a single drill), and the hair loses what was cut away.
+- **What HairDeck can't do with any input:**
+  - ringlets come out as flat ribbons or big loops like horns, not hanging spirals, and short: 92–147 mm below the
+    head bone for 4, where the picture reaches the waist;
+  - ribbons and bows become hair cards: on 1 they turn into furry tufts that look like ears;
+  - a thick tail becomes three or four thin strands;
+  - two-colour hair (1's pink with blue streaks) comes out in one colour;
+  - its `preview.png` shows blonde as olive with dark patches, while the texture is right on the stage.
+- **The wig instruction is ours to improve.** It could, for example, ask Klein to keep asymmetry ("exactly as on
+  the character, including which side…").
+- **Every hair has spring chains (4–26 of them) and no colliders.** That is by design: the merge carries an item's
+  colliders only when it has them. But Spec has none either, so on Spec the hair passes through the head and body in
+  motion. Try On adds its own colliders. The VRMX-A editor will need colliders for a body that has none (A4).
+
+**Two more Klein edits, tried on 1, 4, 5 and 6 (2026-12-04, asks AB-A-0376/0377/0378 filed the same day):**
+- **The hairstyle redrawn on a picture of Spec ("onspec") doesn't help.** Spec's picture was rendered from the editor:
+  textured, from the front, bald.
+  - HairDeck takes its scale from the body (Spec's face mesh), not from the picture. So drawing the hair on Spec can't
+    correct the size, and it didn't. As made, 39–59 % of the scalp shell is inside the head, worse than as given
+    (14–42 %), and Fit to head still asks for 106–111 %.
+  - Seed drift is low (6–7 mm on 1 and 5), because Klein loses the style:
+    - ringlets became waves;
+    - 5 and 6 became shoulder-length hair with two buns (5 ends 179 mm below the head bone instead of 505);
+    - the clothes and pose came across with the hair.
+  - On 1, Klein drew a revealing outfit over Spec's bare base body. A clothed or head-only Spec picture would be
+    needed for any further try.
+- **Taking out ribbons and ornaments ("clean") helps when it keeps the colours.**
+  - 1: the ribbons went, and on the hair the ear-like tufts are gone. The tails come out as proper twin tails.
+  - 4: the bows and crown went from the picture and the ringlets were drawn better. HairDeck still makes bow-like
+    loops at the tail roots with one seed and loose, partly detached curls with the other.
+  - 5 and 6: Klein took the bun away with its ornament and recoloured the hair (orange, green). Those runs are
+    unusable.
+  - The app would need a colour check before using a cleaned picture: compare the hair colour before and after, and try
+    another seed or keep the original if it moved. The instruction should also say to keep buns and other shapes made
+    of hair.
+
+What this means for A6 and the app:
+- **Offer "remove ornaments" as a step too, with the colour check.** Don't redraw onto Spec.
+- **Offer the wig sheet as a step, not yet as the default.** It cures the cape and steadies long hair, but it can
+  change the style. Show the sheet before HairDeck runs, so the user can reject it. For a clean portrait, use the
+  picture as it is.
+- **Show a few seeds side by side.** Long hair drifts too much for one seed to stand for the picture.
+- **Subject boxes can come from Gaea.** Gaea has served `image.locate` since 1.9.0, through `gaea-plugin-locate`
+  (Qwen3-VL-4B). That plugin isn't installed on this Mac, so these boxes were drawn by hand. The app should ask
+  `image.locate` for the head and hair, and keep a box tool for correcting it.
+- **Each upload can be used once** (MES base, "Single use"). So Spec (11 MB) goes with every job. Over a local socket
+  that costs little, but the app should keep Spec's bytes in memory.
+- **The matte crashed Gaea's forge worker once.** The first `image.matte` after the worker started hit a Metal GPU
+  timeout in BiRefNet. Gaea started a new worker and ran the job again, and it succeeded. The job records the
+  restart only as `requeued: true` inside `plan.effective…x-gaea.worker`. Its `warnings` list is empty, so a client
+  that reads warnings never learns of the crash.
+
+  This is AB-A-0266 again. BiRefNet loaded its weights lazily, which mlx-birefnet-swift 0.4.3 fixed, but
+  gaea-plugin-forge 0.2.2 still uses 0.4.0, and gaea-plugin-trellis2 0.2.1 uses 0.4.2. HairDeck already has 0.4.3.
+
 ## 3. The Library layout (proposed, for A2)
 
 This follows the eye designer's folders (`Library/Eyes/<Name>/`, with `eyes.json` beside the pictures), so both

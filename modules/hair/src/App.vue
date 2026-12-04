@@ -725,7 +725,8 @@ async function copyText(text: string, done: string) {
 }
 function onReady(r: any) { Object.assign(info, r); if (r.note) ed.ui.message = r.note; refsRev.value++; openFromAddress(); }
 // Links that open the editor in a given state, for showing a step in a browser that can't click (Craft Anything's panel)
-// or sharing it: ?example=1 (the example generated hair) · ?locks=1 (its spring chains as locks) · ?fit=1 (fitted to the
+// or sharing it: ?example=1 (the example generated hair) · ?guide=PATH (a generated hair from this site, in place of the
+// example) · ?locks=1 (its spring chains as locks) · ?fit=1 (fitted to the
 // head) · ?look=bust|clay|textured · ?mode=mesh · ?tool=place|sculpt|draw… · ?tab=main|display|materials ·
 // ?head=clay · ?guidelook=ghost|solid|wire · ?left=locks|meshes|guides|ref · ?preset=blockout|sample|empty · ?view=front|back|left|right|top · ?expand=1 (open every
 // group in the outliner) · ?layer=bottom|mid|top|accent. Read once.
@@ -738,7 +739,12 @@ async function openFromAddress() {
   const preset = q.get('preset');
   if (preset && ['blockout', 'sample', 'empty'].includes(preset)) await newFrom(preset);
   if (q.get('head') === 'clay') await useClay();
-  if (q.get('example') === '1' || q.get('locks') === '1' || q.get('fit') === '1') await openExampleGuide();
+  const from = q.get('guide') ? new URL(q.get('guide')!, location.href) : null;
+  if (from && from.origin === location.origin) {
+    const res = await fetch(from);
+    if (res.ok) await openGuide(new Uint8Array(await res.arrayBuffer()), decodeURIComponent(from.pathname.split('/').pop() || 'hair.glb'));
+    else ed.ui.message = `No generated hair at ${from.pathname}`;
+  } else if (q.get('example') === '1' || q.get('locks') === '1' || q.get('fit') === '1') await openExampleGuide();
   const gl = q.get('guidelook');
   if (guide.value && gl && ['ghost', 'solid', 'wire'].includes(gl)) guideLook({ mode: gl });
   if (q.get('fit') === '1') await fitToHead(); // fitted around the head first, then tidied by Fit to scalp
