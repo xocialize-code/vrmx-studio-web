@@ -180,7 +180,9 @@ export function patchGlb(bytes, edits) {
  * - the skin's root bone (the head, which merges onto the wearer's head) stays where it is; every other bone moves to
  *   where the matrix takes it and keeps its world rotation (a size per axis has no rotation to carry);
  * - the inverse bind matrices are worked out again, so the mesh is bound at rest exactly as before;
- * - spring joints' and colliders' radii scale by the matrix's average size.
+ * - colliders' radii scale by the matrix's average size; each spring joint's by that size times how much the piece of
+ *   lock it carries grew or shrank under the vertex edits, measured where the hair ends up (Fit to head's warp keeps a
+ *   free length's size, so its springs keep about theirs).
  * Materials, textures, spring settings and the licence record are untouched. Throws if the file's skins don't share
  * one bind space (not seen in a generated hair). → Uint8Array
  */
@@ -221,7 +223,8 @@ export function bakePlacement(bytes, matrix, { original = null } = {}) {
   // the vertices it carries, so a chain stays inside its lock after Fit to head's warp, Fit to scalp or a brush
   const moved = new Map(); // node → its new world matrix
   const bindOf = new Map(); // skin → { B: joint world · inverse bind, per joint }
-  const follow = original ? meshFollow(json, bin, original) : null; // skin → per joint: world move, or null
+  const followed = original ? meshFollow(json, bin, original, M) : null;
+  const follow = followed?.moves; // skin → per joint: world move, or null
   for (const [si, skin] of (jsonOut.skins || []).entries()) {
     const ibm = skin.inverseBindMatrices != null ? readF(skin.inverseBindMatrices) : null;
     const B = skin.joints.map((j, k) => world[j].clone().multiply(ibm ? new THREE.Matrix4().fromArray(ibm, k * 16) : new THREE.Matrix4()));
@@ -288,10 +291,19 @@ export function bakePlacement(bytes, matrix, { original = null } = {}) {
     }
   });
 
-  // radii grow with the hair
+  // radii grow with the hair: a spring joint's with its own piece of lock (its spread under the edits, times the
+  // matrix's size); a joint that carries no vertices takes the one before it in its spring, else the one after
   const grow = Math.cbrt(Math.abs(new THREE.Matrix3().setFromMatrix4(M).determinant())) || 1;
   const sb = jsonOut.extensions?.VRMC_springBone;
-  for (const sp of sb?.springs || []) for (const j of sp.joints || []) if (typeof j.hitRadius === 'number') j.hitRadius *= grow;
+  const spread = followed?.spread;
+  for (const sp of sb?.springs || []) {
+    const js = sp.joints || [], own = js.map((j) => spread?.get(j.node) ?? null);
+    let last = own.find((r) => r != null) ?? 1;
+    js.forEach((j, k) => {
+      if (own[k] != null) last = own[k];
+      if (typeof j.hitRadius === 'number') j.hitRadius *= grow * last;
+    });
+  }
   for (const c of sb?.colliders || []) {
     const sh = c.shape?.sphere || c.shape?.capsule;
     if (sh && typeof sh.radius === 'number') sh.radius *= grow;
@@ -304,9 +316,12 @@ export function bakePlacement(bytes, matrix, { original = null } = {}) {
  * How the vertices of each skinned mesh moved between `original` and the file (`json`, `bin`, the same layout with new
  * positions), as a world move per skin joint: the mean of its vertices' moves, weighted by their skin weights; null for
  * a joint that carries (almost) no weight. Vertices are in the skin's bind space (joint world · inverse bind).
- * → Map(skin → (THREE.Vector3 | null)[])
+ * Also, per joint node, how much the piece of mesh it carries grew under the edits: its weighted spread (RMS distance
+ * from its weighted centre) now over before, both under `M` (the placement), so a piece the edits left alone reads
+ * exactly 1; kept within ¼–4; none for a joint with (almost) no weight or no spread.
+ * → { moves: Map(skin → (THREE.Vector3 | null)[]), spread: Map(node → ratio) }
  */
-function meshFollow(json, bin, original) {
+function meshFollow(json, bin, original, M = new THREE.Matrix4()) {
   const o = parseGlb(original);
   const read = (g, ai) => { const a = readAccessor(g.json, g.bin, ai); return a.data ?? a; };
   const localOf = (n) => (n.matrix ? new THREE.Matrix4().fromArray(n.matrix)
@@ -314,24 +329,32 @@ function meshFollow(json, bin, original) {
   const parent = new Array(json.nodes.length).fill(-1);
   json.nodes.forEach((n, i) => (n.children || []).forEach((c) => { parent[c] = i; }));
   const worldOf = (i) => (parent[i] < 0 ? localOf(json.nodes[i]) : worldOf(parent[i]).multiply(localOf(json.nodes[i])));
-  const out = new Map();
+  const out = new Map(), stats = new Map(); // stats: node → [Σw, Σw·was (3), Σw·|was|², Σw·now (3), Σw·|now|²]
   json.nodes.forEach((n) => {
     if (n.mesh == null || n.skin == null || out.has(n.skin)) return;
     const skin = json.skins[n.skin];
     const ibm = skin.inverseBindMatrices != null ? read({ json, bin }, skin.inverseBindMatrices) : null;
     const bind = worldOf(skin.joints[0]).multiply(ibm ? new THREE.Matrix4().fromArray(ibm, 0) : new THREE.Matrix4());
     const lin = new THREE.Matrix3().setFromMatrix4(bind);
+    const placed = new THREE.Matrix3().setFromMatrix4(M).multiply(lin); // bind space → where the hair ends up
     const acc = skin.joints.map(() => [0, 0, 0, 0]);
     for (const prim of json.meshes[n.mesh].primitives) {
       const a = prim.attributes;
       if (a.POSITION == null || a.JOINTS_0 == null || a.WEIGHTS_0 == null) continue;
       const now = read({ json, bin }, a.POSITION), was = read(o, o.json.meshes[n.mesh].primitives[json.meshes[n.mesh].primitives.indexOf(prim)].attributes.POSITION);
       const J = read({ json, bin }, a.JOINTS_0), W = read({ json, bin }, a.WEIGHTS_0);
+      const a0 = new THREE.Vector3(), a1 = new THREE.Vector3();
       for (let v = 0; v < now.length / 3; v++) {
         const dx = now[v * 3] - was[v * 3], dy = now[v * 3 + 1] - was[v * 3 + 1], dz = now[v * 3 + 2] - was[v * 3 + 2];
+        a0.set(was[v * 3], was[v * 3 + 1], was[v * 3 + 2]).applyMatrix3(placed);
+        a1.set(now[v * 3], now[v * 3 + 1], now[v * 3 + 2]).applyMatrix3(placed);
         for (let c = 0; c < 4; c++) {
           const wt = W[v * 4 + c]; if (!wt) continue;
           const e = acc[J[v * 4 + c]]; e[0] += dx * wt; e[1] += dy * wt; e[2] += dz * wt; e[3] += wt;
+          const node = skin.joints[J[v * 4 + c]];
+          let st = stats.get(node); if (!st) stats.set(node, st = new Float64Array(9));
+          st[0] += wt; st[1] += a0.x * wt; st[2] += a0.y * wt; st[3] += a0.z * wt; st[4] += a0.lengthSq() * wt;
+          st[5] += a1.x * wt; st[6] += a1.y * wt; st[7] += a1.z * wt; st[8] += a1.lengthSq() * wt;
         }
       }
     }
@@ -341,7 +364,15 @@ function meshFollow(json, bin, original) {
       return d.lengthSq() > 0 ? d : null;
     }));
   });
-  return out;
+  const spread = new Map();
+  for (const [node, st] of stats) {
+    const w = st[0]; if (w < 1e-3) continue;
+    const varOf = (o) => st[o + 3] / w - ((st[o] / w) ** 2 + (st[o + 1] / w) ** 2 + (st[o + 2] / w) ** 2);
+    const v0 = varOf(1), v1 = varOf(5);
+    if (!(v0 > 1e-12) || !(v1 > 0)) continue;
+    spread.set(node, Math.min(4, Math.max(0.25, Math.sqrt(v1 / v0))));
+  }
+  return { moves: out, spread };
 }
 
 // ---- fitting a generated hair to a head ----

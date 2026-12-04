@@ -95,7 +95,9 @@ How to add a note:
 - **Export Edited Hair writes the hair where it's shown.** It bakes the fit into the file and keeps the head bone,
   because the head bone is what merges onto the wearer. *Measured (`check-bake.mjs`).*
 - **Shape freely before exporting.** The chain bones follow the mesh where it was reshaped (the fit's lengths, Fit to
-  scalp, the brushes), so the springs still sit inside their locks. *Measured (`check-bake.mjs`).*
+  scalp, the brushes), so the springs still sit inside their locks. Each spring's radius grows with its own piece of
+  lock, so a length the fit kept keeps its spring's size. *Measured (`check-bake.mjs`); brushes not tested
+  separately.*
 - **Expect no colliders in a generated hair.** HairDeck writes none and Spec has none, so the hair passes through the
   body in motion. The VRMX-A editor must supply colliders for a body without them. *Seen; by design.*
 

@@ -4,7 +4,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import { bakePlacement } from '../src/viewport/generated.js';
+import { bakePlacement, patchGlb } from '../src/viewport/generated.js';
 import { parseGlb, readAccessor } from '../src/vendor/vrmxa-core/glb.js';
 import { fitAroundHead, innerShell, shellReport } from '../src/core/fitAround.js';
 
@@ -79,6 +79,31 @@ const checks = {
 };
 // bones follow the mesh: with no vertex edits, giving the file as its own original changes nothing
 checks.noEditsSameBytes = Buffer.from(bakePlacement(bytes, matrix, { original: bytes })).equals(Buffer.from(out));
+// spring radii follow their own piece of lock: the vertices one spring joint carries made twice as wide about their
+// weighted centre double that joint's radius (on top of the fit's size); a joint in a spring left alone keeps the fit's
+{
+  const sb0 = before.json.extensions.VRMC_springBone, skinJ = before.json.skins[0].joints;
+  const J0 = readAccessor(before.json, before.bin, before.json.meshes[0].primitives[0].attributes.JOINTS_0), Jd = J0.data ?? J0;
+  const weightOf = (node) => { const k = skinJ.indexOf(node); let w = 0; for (let i = 0; i < wts.length; i++) if (Jd[i] === k) w += wts[i]; return w; };
+  const touches = (node, other) => { const a = skinJ.indexOf(node), b = skinJ.indexOf(other); // any vertex weighted to both
+    for (let v = 0; v < wts.length / 4; v++) { let x = false, y = false; for (let c = 0; c < 4; c++) if (wts[v * 4 + c]) { if (Jd[v * 4 + c] === a) x = true; if (Jd[v * 4 + c] === b) y = true; } if (x && y) return true; } return false; };
+  const sp = sb0.springs.findIndex((q) => q.joints.length > 2 && weightOf(q.joints[1].node) > 1);
+  const node = sb0.springs[sp].joints[1].node, k = skinJ.indexOf(node);
+  const c = [0, 0, 0, 0];
+  for (let v = 0; v < pos0.length / 3; v++) for (let q = 0; q < 4; q++) if (Jd[v * 4 + q] === k && wts[v * 4 + q]) { const w = wts[v * 4 + q]; c[0] += pos0[v * 3] * w; c[1] += pos0[v * 3 + 1] * w; c[2] += pos0[v * 3 + 2] * w; c[3] += w; }
+  const wide = Float32Array.from(pos0);
+  for (let v = 0; v < pos0.length / 3; v++) {
+    let mine = false; for (let q = 0; q < 4; q++) if (Jd[v * 4 + q] === k && wts[v * 4 + q]) mine = true;
+    if (mine) for (let a = 0; a < 3; a++) wide[v * 3 + a] = c[a] / c[3] + 2 * (pos0[v * 3 + a] - c[a] / c[3]);
+  }
+  const g = parseGlb(bakePlacement(patchGlb(bytes, [{ mesh: 0, primitive: 0, position: wide }]), matrix, { original: bytes }));
+  const sb1 = g.json.extensions.VRMC_springBone;
+  const other = sb0.springs.findIndex((q, i) => i !== sp && q.joints.every((j) => !touches(j.node, node)) && q.joints.some((j) => weightOf(j.node) > 1));
+  const ratio = (s, j) => sb1.springs[s].joints[j].hitRadius / sb0.springs[s].joints[j].hitRadius;
+  checks.radiiFollowOwnLock = Math.abs(ratio(sp, 1) / (2 * grow) - 1) < 1e-4
+    && other >= 0 && sb1.springs[other].joints.every((j, i) => !sb0.springs[other].joints[i].hitRadius || Math.abs(ratio(other, i) / grow - 1) < 1e-6);
+  console.log("radii:", JSON.stringify({ widened: +ratio(sp, 1).toFixed(4), want: +(2 * grow).toFixed(4), other }));
+}
 // measured again on Spec, the baked file fits as the fit promised
 if (field) {
   const r = shellReport(innerShell(pos1, field), field, I);
@@ -118,10 +143,23 @@ if (field) {
   const share = (P) => shellReport(innerShell(P, field), field, I).inside;
   const sharePlain = share(read(pg, pg.json.meshes[0].primitives[0].attributes.POSITION)), shareWarp = share(P1);
   checks.warpNoDeeperThanPlain = shareWarp <= sharePlain + 0.02;
+  // each spring's radius grows about as much as the piece of lock it carries did (its spread, as made → as baked),
+  // closer than the fit's one size for all
+  const spreadOf = (P, Wn, ibm) => { const bind = Wn[skin.joints[0]].clone().multiply(new THREE.Matrix4().fromArray(ibm, 0)), acc = new Map(), q = new THREE.Vector3();
+    for (let i = 0; i < P.length / 3; i++) { q.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(bind);
+      for (let c = 0; c < 4; c++) { const w = wts[i * 4 + c]; if (!w) continue; const n = skin.joints[J[i * 4 + c]]; let e = acc.get(n); if (!e) acc.set(n, e = [0, 0, 0, 0, 0]); e[0] += w; e[1] += q.x * w; e[2] += q.y * w; e[3] += q.z * w; e[4] += q.lengthSq() * w; } }
+    return new Map([...acc].filter(([, e]) => e[0] > 1e-3).map(([n, e]) => [n, Math.sqrt(e[4] / e[0] - (e[1] ** 2 + e[2] ** 2 + e[3] ** 2) / e[0] ** 2)])); };
+  const s0 = spreadOf(pos0, W0, ib0), s1 = spreadOf(P1, Wg, ib), rb0 = before.json.extensions.VRMC_springBone, rb1 = g.json.extensions.VRMC_springBone;
+  const gw = Math.cbrt(Math.abs(lin.determinant()));
+  let offNew = 0, offOld = 0, nr = 0;
+  rb1.springs.forEach((q, si) => q.joints.forEach((j, k) => { if (!s0.has(j.node)) return;
+    const real = s1.get(j.node) / s0.get(j.node), got = j.hitRadius / rb0.springs[si].joints[k].hitRadius;
+    offNew += Math.abs(got / real - 1); offOld += Math.abs(gw / real - 1); nr++; }));
+  checks.warpRadiiFollowLocks = nr > 0 && offNew / nr < 0.6 * (offOld / nr);
   checks.warpBonesFollow = followed > 0 && followErr < 1e-3;
   checks.warpRestPoseKept = rest2 < 1e-5;
   checks.warpHeadStays = at(W0, head).distanceTo(at(Wg, head)) < 1e-9;
-  console.log('warp:', JSON.stringify({ free: r.free, followed, followErr, rest2, inside: [+sharePlain.toFixed(3), +shareWarp.toFixed(3)] }));
+  console.log('warp:', JSON.stringify({ free: r.free, followed, followErr, rest2, inside: [+sharePlain.toFixed(3), +shareWarp.toFixed(3)], radiusOff: { springs: nr, now: +(offNew / nr).toFixed(3), oneSize: +(offOld / nr).toFixed(3) } }));
 }
 console.log('bake:', JSON.stringify({ posErr, restErr, boneErr, grow: +grow.toFixed(3) }));
 console.log('checks:', JSON.stringify(checks));

@@ -69,7 +69,7 @@ Still to do in A1:
   - the head bone stays, because it's what merges onto the wearer;
   - the chain bones move and keep their world rotations;
   - the inverse bind matrices are worked out again;
-  - spring and collider radii grow with the hair.
+  - spring and collider radii grow with the hair (each spring with its own lock since 2026-12-04, below).
 
   `scripts/check-bake.mjs` checks all of that. Measured again on Spec, the baked example fits as promised (13 % of the
   scalp shell inside, against 14 %), and locks made from it match the fitted original to 1e-7 m.
@@ -131,9 +131,27 @@ stopped at a limit:
 
 So the limits stay. A fit that stops at one isn't asking for more room: given more, it mostly gets worse.
 
-Still open in A1:
-- **Spring radii grow with the whole fit.** The bake grows every spring's hit radius by the fit's mean size (1.36× on the
-  example), though with the lengths kept most chains keep their size. Grow each radius by how much its own chain grew.
+~~Still open in A1:~~ Done, 2026-12-04 (below).
+- ~~**Spring radii grow with the whole fit.** The bake grows every spring's hit radius by the fit's mean size (1.36× on the
+  example), though with the lengths kept most chains keep their size. Grow each radius by how much its own chain grew.~~
+  "Most chains keep their size" was a guess, and wrong for the example. Measured, the pieces of lock under its springs grew
+  1.28× on average (0.98–2.03×): most of that hair lies within the band the warp fits in full.
+
+**Spring radii follow their own lock (2026-12-04).** The bake now grows each spring joint's hit radius by the fit's mean
+size times how much the piece of lock that joint carries grew or shrank under the vertex edits:
+- **How it's measured:** the weighted spread of the joint's vertices (their RMS distance from their weighted centre),
+  after the edits over before, both measured where the hair ends up. A piece the edits left alone reads exactly 1, so a
+  plain fit still grows every radius by the fit's size, byte for byte.
+- **Joints with no vertices** take the ratio of the joint before them in their spring, or else the one after.
+- **Kept within ¼–4×.** Colliders still grow by the fit's size; generated hairs have none.
+- **Measured on the example, with the lengths kept.** Each radius now lands within 6.4 % on average of how much its
+  own piece grew; with the one size for all it was off by 16 %. What's left is the fit's per-axis size: a single
+  number can't follow a piece's direction.
+- **Checks (`check-bake.mjs`):**
+  - `radiiFollowOwnLock`: widen one joint's vertices 2× and its radius doubles (2.716 = 2 × 1.358), while a spring
+    that wasn't touched keeps the fit's size exactly.
+  - `warpRadiiFollowLocks`: the 6.4 % against 16 % above.
+- **Also covered:** brush strokes and Fit to scalp, since they are vertex edits too. An inflated lock should get wider springs; that isn't tested yet.
 
 **A1b, first findings.**
 - The HairDeck port places hair exactly as HairDeck does: its README checks it against HairDeck's own Blender fit to
