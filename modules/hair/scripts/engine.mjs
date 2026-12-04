@@ -4,7 +4,7 @@
 // Where it is, in this order:
 //   1. $VRMXG_ENGINE (CI checks the pinned commit out and points this at it)
 //   2. <repo>/.engine, a clone of the pinned commit made by `engine.mjs fetch` (git-ignored)
-//   3. ../vrmxa-game-engine beside the repository: the engine's own working checkout, which other sessions move
+//   3. ../vrmx-engine beside the repository: the engine's own working checkout, which other sessions move
 //
 // The app's builds (vite.config.js, vite.viewer.config.js, vitest) resolve `three`, `three/*`, `@pixiv/*`, `@vrmxg/*`
 // and `three.quarks` from there and nowhere else, so every bundle has one copy of three and three-vrm: the engine's
@@ -33,14 +33,14 @@ export function enginePath(env = process.env) {
   if (env.VRMXG_ENGINE) return path.resolve(env.VRMXG_ENGINE);
   const own = path.join(REPO, '.engine');
   if (fs.existsSync(path.join(own, 'package.json'))) return own;
-  return besideAParent() || path.resolve(REPO, '../vrmxa-game-engine');
+  return besideAParent() || path.resolve(REPO, '../vrmx-engine');
 }
 
 /** A parent's pinned clone (`.engine/`), else an engine checkout beside this repository or one of its parents (as when the
  * editor sits inside the studio, whose own `.engine/` is found first). */
 function besideAParent() {
   for (let d = REPO; path.dirname(d) !== d; d = path.dirname(d)) {
-    for (const c of [path.join(d, '.engine'), path.resolve(d, '../vrmxa-game-engine')]) {
+    for (const c of [path.join(d, '.engine'), path.resolve(d, '../vrmx-engine')]) {
       if (c !== path.join(REPO, '.engine') && fs.existsSync(path.join(c, 'package.json'))) return c;
     }
   }
