@@ -182,8 +182,115 @@ export function fitAroundHead(points, field, { gap = 0.003, axes = true, inside 
     }
     s = best.slice(0, 3); t = best.slice(3);
   }
-  const matrix = fitMatrix(field, s, t);
-  return { matrix, size: s, move: t, before: shellReport(shell, field, IDENTITY, 0), after: shellReport(shell, field, matrix, 0), shell: shell.length };
+  let matrix = fitMatrix(field, s, t);
+  const before = shellReport(shell, field, IDENTITY, 0);
+  let after = shellReport(shell, field, matrix, 0);
+  // a fit that leaves more of the shell inside the head and none of it less deep is no fit: the hair stays as made
+  // (seen on sheet-like hairs, where shrinking and lifting trades floating for sinking)
+  const kept = after.inside > before.inside + 0.005 && after.deepest >= before.deepest - 0.002;
+  if (kept) { matrix = IDENTITY.slice(); s = [1, 1, 1]; t = [0, 0, 0]; after = before; }
+  return { matrix, size: s, move: t, before, after, shell: shell.length, kept };
+}
+
+/**
+ * The cards of a hair mesh: its connected pieces, joined by shared indices and by shared positions (UV seams).
+ * points: flat positions; index: triangle indices or null (unindexed). → Int32Array, a card number per vertex.
+ */
+export function cardsOf(points, index) {
+  const n = points.length / 3, parent = Int32Array.from({ length: n }, (_, i) => i);
+  const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  const join = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[a] = b; };
+  const at = new Map();
+  for (let i = 0; i < n; i++) {
+    const key = `${points[i * 3].toFixed(5)},${points[i * 3 + 1].toFixed(5)},${points[i * 3 + 2].toFixed(5)}`;
+    if (at.has(key)) join(i, at.get(key)); else at.set(key, i);
+  }
+  const tri = index ?? Uint32Array.from({ length: n }, (_, i) => i);
+  for (let k = 0; k + 2 < tri.length; k += 3) { join(tri[k], tri[k + 1]); join(tri[k], tri[k + 2]); }
+  const id = new Map(), card = new Int32Array(n);
+  for (let i = 0; i < n; i++) { const r = find(i); if (!id.has(r)) id.set(r, id.size); card[i] = id.get(r); }
+  return card;
+}
+
+/**
+ * Fit with the lengths kept (gap plan A1): the fit's matrix `F` (world, from fitAroundHead) applied in full over the
+ * scalp, and the free lengths of each card moved with the place they leave the scalp, so they keep falling instead of
+ * swinging out with the size. A size about the head's centre takes a back lock hanging 30 cm down out by as much again
+ * as its depth; here it moves only as far as its root does.
+ * - Within `band[0]` of the head's surface a vertex takes F; past `band[1]` it is free; in between it blends
+ *   (smoothstep). Measured over the scalp, the face and 10° past the scalp line, where it is or where F takes it,
+ *   whichever is closer; not over the neck, where the lengths hang.
+ * - A card's free part moves by the mean of F's move over its vertices in the blend band (where it leaves the scalp, up,
+ *   sideways or down); a card with none there but some on the scalp, by the move of its scalp vertices furthest out;
+ *   a card that never touches the scalp (a loose curl, a tail piece), by the nearest such card's move.
+ * points: flat world positions as shown before the fit; index: triangle indices or null.
+ * → { points: Float32Array (world, fitted), free: vertices that kept their shape, cards }
+ */
+export function warpFit(points, index, field, F, { band = [0.035, 0.07], scalp = {} } = {}) {
+  const n = points.length / 3, C = field.centre;
+  const card = cardsOf(points, index);
+  const nCards = card.reduce((a, c) => Math.max(a, c + 1), 0);
+  const w = new Float32Array(n), move = new Float32Array(n * 3);
+  const scalpWeight = (p) => {
+    const x = p[0] - C[0], y = p[1] - C[1], z = p[2] - C[2], r = Math.hypot(x, y, z);
+    if (r < 1e-6) return 1;
+    const d = toHead(field.basis, x / r, y / r, z / r);
+    // every direction the head's surface is measured in counts here, the face and the nape too: hair left free just
+    // off the scalp (a fringe over the forehead, the nape below the scalp line) is carried into the head by its card's move
+    const R = onScalp(d, { ...scalp, face: 180, below: 115 }) ? radiusAt(field, d) : null;
+    if (R == null) return 0;
+    const h = r - R;
+    if (h <= band[0]) return 1;
+    if (h >= band[1]) return 0;
+    const u = 1 - (h - band[0]) / (band[1] - band[0]);
+    return u * u * (3 - 2 * u);
+  };
+  for (let i = 0; i < n; i++) {
+    const p = [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]], q = apply(F, p);
+    move[i * 3] = q[0] - p[0]; move[i * 3 + 1] = q[1] - p[1]; move[i * 3 + 2] = q[2] - p[2];
+    // on the scalp where it is, or where the fit takes it: a side lock a too-narrow cap pulls in front of the temples (or
+    // below the scalp line) is scalp hair once widened, and left free it would stay inside the head
+    w[i] = Math.max(scalpWeight(p), scalpWeight(q));
+  }
+  // each card's anchor move: its blend band, else its scalp vertices furthest out
+  const sum = new Float64Array(nCards * 4), top = new Float64Array(nCards).fill(-Infinity);
+  for (let i = 0; i < n; i++) if (w[i] > 0 && w[i] < 1) {
+    const c = card[i], k = w[i] * (1 - w[i]);
+    sum[c * 4] += move[i * 3] * k; sum[c * 4 + 1] += move[i * 3 + 1] * k; sum[c * 4 + 2] += move[i * 3 + 2] * k; sum[c * 4 + 3] += k;
+  }
+  const dist = (i) => Math.hypot(points[i * 3] - C[0], points[i * 3 + 1] - C[1], points[i * 3 + 2] - C[2]);
+  for (let i = 0; i < n; i++) if (w[i] === 1 && sum[card[i] * 4 + 3] === 0) top[card[i]] = Math.max(top[card[i]], dist(i));
+  for (let i = 0; i < n; i++) {
+    const c = card[i];
+    if (w[i] === 1 && sum[c * 4 + 3] === 0 && dist(i) >= top[c] - 0.005) { sum[c * 4] += move[i * 3] * 1e-3; sum[c * 4 + 1] += move[i * 3 + 1] * 1e-3; sum[c * 4 + 2] += move[i * 3 + 2] * 1e-3; sum[c * 4 + 3] += 1e-3; }
+  }
+  const anchor = new Float64Array(nCards * 3), has = new Uint8Array(nCards), centroid = new Float64Array(nCards * 4);
+  for (let c = 0; c < nCards; c++) if (sum[c * 4 + 3] > 0) { has[c] = 1; for (let k = 0; k < 3; k++) anchor[c * 3 + k] = sum[c * 4 + k] / sum[c * 4 + 3]; }
+  for (let i = 0; i < n; i++) { const c = card[i]; for (let k = 0; k < 3; k++) centroid[c * 4 + k] += points[i * 3 + k]; centroid[c * 4 + 3]++; }
+  // cards that never touch the scalp take the nearest anchored card's move
+  const anchored = [];
+  for (let c = 0; c < nCards; c++) if (has[c]) anchored.push(c);
+  for (let c = 0; c < nCards; c++) {
+    if (has[c]) continue;
+    let best = -1, bd = Infinity;
+    const cx = centroid[c * 4] / centroid[c * 4 + 3], cy = centroid[c * 4 + 1] / centroid[c * 4 + 3], cz = centroid[c * 4 + 2] / centroid[c * 4 + 3];
+    for (const a of anchored) {
+      const m = centroid[a * 4 + 3], dd = Math.hypot(centroid[a * 4] / m - cx, centroid[a * 4 + 1] / m - cy, centroid[a * 4 + 2] / m - cz);
+      if (dd < bd) { bd = dd; best = a; }
+    }
+    if (best >= 0) for (let k = 0; k < 3; k++) anchor[c * 3 + k] = anchor[best * 3 + k];
+    else { // no card touches the scalp: nothing to anchor to, so the plain fit
+      for (let i = 0; i < n; i++) if (card[i] === c) w[i] = 1;
+    }
+  }
+  const out = new Float32Array(points.length);
+  let free = 0;
+  for (let i = 0; i < n; i++) {
+    const c = card[i], a = w[i];
+    if (a === 0) free++;
+    for (let k = 0; k < 3; k++) out[i * 3 + k] = points[i * 3 + k] + a * move[i * 3 + k] + (1 - a) * anchor[c * 3 + k];
+  }
+  return { points: out, free, cards: nCards };
 }
 
 /** Multiply two column-major 4×4 matrices (a · b). */

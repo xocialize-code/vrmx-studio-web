@@ -73,9 +73,67 @@ Still to do in A1:
 
   `scripts/check-bake.mjs` checks all of that. Measured again on Spec, the baked example fits as promised (13 % of the
   scalp shell inside, against 14 %), and locks made from it match the fitted original to 1e-7 m.
-- **Depth is limited to a 30 mm move.** The example reaches that limit.
-- **A size about the head's centre stretches long locks.** At 168 % depth, the lengths swing outwards behind the head.
-  A warp that grows the cap and keeps the lengths falling would be better.
+- ~~**Depth is limited to a 30 mm move.** The example reaches that limit.~~ The limits stay (90–180 % size, 30 mm
+  move): opened to 50–200 % and 100 mm, the fits that stopped at one mostly got worse (below).
+- ~~**A size about the head's centre stretches long locks.**~~ Done the same day: the warp, below.
+
+**A1, second version (2026-12-04): the lengths kept, and a guard.**
+- **The guard.** If the fit would leave more of the scalp shell inside than before (by over half a point) without
+  making it shallower (by 2 mm or more), the hair is left at its size and only moved onto the head. The editor says so.
+- **The warp** (`warpFit` in `src/core/fitAround.js`; Fit to head's **Keep the lengths**, on by default):
+  - each vertex gets a weight from its distance to the head's surface: 1 within 35 mm, 0 past 70 mm, smooth in
+    between. It counts where the vertex is and where the fit takes it, whichever is closer;
+  - the weight is measured over the scalp, the face and down to 115° from the top (10° past the scalp line), but not
+    over the neck. A fringe left free over the forehead, or the nape left free below the scalp line, was carried into
+    the head by its card's move; counting the neck as well took most of the lengths back into the size;
+  - cards are the mesh's connected pieces. A card's free part moves by its anchor: the fit's mean move over its vertices
+    in the band, else over its outermost scalp vertices, else the nearest anchored card's;
+  - a vertex ends at its position plus weight × the fit's move plus (1 − weight) × the anchor.
+- **The editor** applies it as one undo step: Undo hair change gives the plain fit. Reset and a second Fit to head take
+  it out before changing the placement: whole if nothing has changed the hair since, else only its own move, so Fit to
+  scalp's pushes and brush strokes stay (and their undo steps lose it too). Checked in the browser by the hair's extents:
+  Fit → Fit and Fit → Fit to scalp → Fit land in the same place; Fit → Fit to scalp → Reset gives the hair as made.
+- **The bake** moves each chain bone with the weighted mean move of the vertices it carries before applying the
+  placement, so a chain stays inside its lock after the warp, Fit to scalp or a brush. A bone that carries no vertices
+  follows its parent.
+- **Checks.**
+  - `check-fit.mjs`: a small cap with a lock hanging 25 cm. Where the lock hangs free it keeps its length and shape
+    exactly (220 mm, against 283 mm after the plain fit); it stays out of the head; the cap fits as the plain fit does.
+  - `check-bake.mjs`: with no edits, the same bytes as before. After the warp, each bone keeps its offset from its
+    vertices under the matrix, the rest pose still gives the mesh back, and the example sits inside the head no more
+    than after the plain fit (13.2 % both).
+
+| | Scalp shell inside (measured on the written file) | Back of the hair (z) | Card area |
+|---|---|---|---|
+| Example, as made | 90 % | −157 mm | 1.19 m² |
+| Plain fit | 13 % | −293 mm | 2.24 m² |
+| Fit, lengths kept | 13 % | −240 mm | 1.90 m² |
+| 6-s7 (long), as made | 36 % | −476 mm | 8.5 m² |
+| Plain fit | 26 % | −677 mm | 10.6 m² |
+| Fit, lengths kept | 26 % | −531 mm | 8.9 m² |
+
+Over the 59 test hairs it fits (the guard leaves two more as made), the warp leaves the scalp shell inside the head no
+more than the plain fit does: at most 0.5 points more, never deeper. Short hair barely changes: 3-matte-s42 keeps
+876 of its 11,676 vertices free, and its extent is the plain fit's.
+
+6-s7 measures 23 % inside by the fit's own count but 26 % measured again, and its deepest, 192 mm, is the same in both
+fits. Not looked into: probably one direction at the bottom of the scalp where the field reads something other than the
+head. *Seen.*
+
+**The limits, tested.** Fits at 90–180 % size and a 30 mm move, against 50–200 % and 100 mm, on the seven hairs that
+stopped at a limit:
+- 3-s7 and 1-matte (the 90 % floor): the guard now leaves both as made; opened limits change nothing.
+- 2-s7: depth 90 % either way, so the floor wasn't what held it.
+- The one-size fits of 6-s7, 6-wig-s42, 6-wig-s7 and 6-up-s7 (the 30 mm move): opened, they move 32–46 mm and shrink
+  to 89–98 %, and each ends with more of the scalp inside: 26 → 29 %, 26 → 29 %, 21 → 23 %, 22 → 25 %.
+- Their per-axis fits: 6-wig-s42's depth falls from the 90 % floor to 73 % (18 → 20 % inside); 6-wig-s7 and 6-up-s7
+  don't change; 6-s7 gains 2 points (23 → 21 %).
+
+So the limits stay. A fit that stops at one isn't asking for more room: given more, it mostly gets worse.
+
+Still open in A1:
+- **Spring radii grow with the whole fit.** The bake grows every spring's hit radius by the fit's mean size (1.36× on the
+  example), though with the lengths kept most chains keep their size. Grow each radius by how much its own chain grew.
 
 **A1b, first findings.**
 - The HairDeck port places hair exactly as HairDeck does: its README checks it against HairDeck's own Blender fit to
@@ -131,7 +189,8 @@ What it showed:
   - Because the correction varies from hair to hair, it stays in the editor.
   - Fit to head brings the scalp shell from 1–84 % inside to 6–26 % inside. It can make a hair that already clears the
     head worse: 2-s42 goes from 1 % to 9 % inside.
-  - The 90 % floor and the 30 mm limit should be relaxed.
+  - ~~The 90 % floor and the 30 mm limit should be relaxed.~~ Tested: opened, six of the seven fits are no better or
+    worse, and one gains 2 points (A1, second version, "The limits, tested").
 - **Seed drift is large for long hair and small for short hair.** Mean distance between seed 42 and seed 7:
   - 2 (short): 7 mm;
   - 3: 14 mm;

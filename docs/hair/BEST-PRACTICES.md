@@ -78,13 +78,24 @@ How to add a note:
   *Measured, one case.*
 - **Fit to head before Fit to scalp.** Fit to scalp pushes single vertices out and leaves anything deeper than 30 mm
   alone, so it tidies; it can't place. *Measured.*
-- **Read a fit that ends on a limit (90 % size, 30 mm move) as "wants more".** The limits should be relaxed (a gap-plan
-  item). *Measured.*
+- ~~**Read a fit that ends on a limit (90 % size, 30 mm move) as "wants more".** The limits should be relaxed (a gap-plan
+  item). *Measured.*~~ Overturned: opened to 50–200 % and 100 mm, those hairs gained nothing.
+- **Don't read a fit that ends on a limit as "wants more".** Of seven such hairs, two were fits that made the hair worse
+  (Fit to head now leaves such a hair at its size and says so). Given more room, four of the others ended with more of
+  the scalp inside, and one gained 2 points. *Measured, seven hairs.*
+- **Keep the lengths on when fitting long hair.** A size about the head's centre swings the lengths out with it: the
+  example's back went from 157 mm to 293 mm behind the head. With the lengths kept it reaches 240 mm, and over 59 hairs
+  no more of the hair sits inside the head than after the plain fit. *Measured.*
+- **To compare with the plain fit, use Undo hair change right after Fit to head.** It takes back the reshaping and leaves
+  the fit's placement. Reset and a second Fit to head take the reshaping out too, keeping later Fit to scalp pushes and
+  brush strokes. *Rule (how the editor works).*
 
 ## Export
 
 - **Export Edited Hair writes the hair where it's shown.** It bakes the fit into the file and keeps the head bone,
   because the head bone is what merges onto the wearer. *Measured (`check-bake.mjs`).*
+- **Shape freely before exporting.** The chain bones follow the mesh where it was reshaped (the fit's lengths, Fit to
+  scalp, the brushes), so the springs still sit inside their locks. *Measured (`check-bake.mjs`).*
 - **Expect no colliders in a generated hair.** HairDeck writes none and Spec has none, so the hair passes through the
   body in motion. The VRMX-A editor must supply colliders for a body without them. *Seen; by design.*
 

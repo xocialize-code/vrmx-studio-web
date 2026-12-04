@@ -26,7 +26,7 @@ import { serializeDocument, getCurve, getWall, getGroup, getGuide, GROUP_COLORS,
 import { chainsFromGlb, addChainsToDocument } from './core/fromGenerated.js';
 import * as THREE from 'three';
 import { createEditor } from './editor.js';
-import { loadGenerated, fitToScalp } from './viewport/generated.js';
+import { loadGenerated, fitToScalp, warpGuide, unwarpGuide, peelWarp } from './viewport/generated.js';
 import { SIDES } from './viewport/references.js';
 import { SPEC_HEAD_BONE } from './viewport/stage.js';
 import { fitAroundHead } from './core/fitAround.js';
@@ -95,7 +95,7 @@ async function openGuide(bytes: Uint8Array, name: string) {
   try {
     const g = await loadGenerated(bytes, name);
     if (guide.value) { view.value?.stage?.removeGuide(guide.value.object); guide.value.dispose(); }
-    meshUndo.length = 0; meshRedo.length = 0; meshUndoN.value = 0;
+    meshUndo.length = 0; meshRedo.length = 0; meshUndoN.value = 0; lastWarp = null;
     guide.value = g;
     place3.t = [0, 0, 0]; place3.r = [0, 0, 0]; place3.s = [1, 1, 1]; place3.u = 1; place3.fit = null; place3.fitted = '';
     guideRev.value++;
@@ -201,7 +201,25 @@ function setPlace(k: 't' | 'r' | 's' | 'u', i: number, v: number) {
   applyPlace();
 }
 function onPlace(pl: any) { place3.t = pl.move; place3.r = pl.turn; place3.s = pl.size; place3.u = 1; applyPlace(); }
-function resetPlace() { place3.t = [0, 0, 0]; place3.r = [0, 0, 0]; place3.s = [1, 1, 1]; place3.u = 1; place3.fit = null; place3.fitted = ''; guide.value?.setPlacement(null); }
+// Fit to head's reshaping (the lengths kept) is made under the fit's placement, so Reset and a second Fit to head take
+// it out before changing the placement: whole if nothing has changed the hair since, else only its own move, keeping
+// the later edits (Fit to scalp, the brushes). Undone already (Undo hair change), there is nothing to take out.
+let lastWarp: any = null;
+function dropWarp() {
+  const w = lastWarp; lastWarp = null;
+  const g = guide.value;
+  if (!w || !g) return false;
+  const at = meshUndo.indexOf(w.records[0]);
+  meshRedo.length = 0; // a redo made under the fit's placement would land wrongly without it
+  if (at >= 0) {
+    const later = meshUndo.slice(at + w.records.length);
+    if (later.length || !unwarpGuide(g, w)) peelWarp(g, w, later);
+    meshUndo.splice(at, w.records.length);
+  }
+  meshUndoN.value = meshUndo.length; guideRev.value++;
+  return at >= 0;
+}
+function resetPlace() { dropWarp(); place3.t = [0, 0, 0]; place3.r = [0, 0, 0]; place3.s = [1, 1, 1]; place3.u = 1; place3.fit = null; place3.fitted = ''; guide.value?.setPlacement(null); }
 // Spec's head (the body generated hair is made for), measured in its head bone's space over the region the viewport
 // measures any head in (above the neck, within 20 cm of the bone's axis), from spec.vrm: its box, and its head bone
 const SPEC_HEAD_BOX = { min: [-0.1088, -0.0199, -0.1097], max: [0.1088, 0.2064, 0.1137] };
@@ -212,7 +230,7 @@ const SPEC_HEAD = { t: [0, 1.3715633, -0.0247110], q: [0.0054043, 0, 0, 0.999985
 // 2. fitted around the head (gap plan A1): the hair's own inner shell over the scalp is measured and a move and a size
 //    (one, or width, height and depth) found that put it on the head's surface plus a gap (core/fitAround.js).
 // The handles and sliders then work from there; Fit to scalp tidies what is still inside.
-const fitOpts = reactive({ axes: true, gap: 0.003 });
+const fitOpts = reactive({ axes: true, gap: 0.003, lengths: true });
 async function fitToHead() {
   const g = guide.value, hw = view.value?.headWorld(), box = view.value?.head?.box;
   if (!g || !hw || !box) { ed.ui.message = 'Open a generated hair, with a head on the stage, to fit it'; return; }
@@ -224,6 +242,7 @@ async function fitToHead() {
     .multiply(new THREE.Matrix4().makeScale(k[0], k[1], k[2]))
     .multiply(new THREE.Matrix4().makeTranslation(-mid(SPEC_HEAD_BOX, 0), -mid(SPEC_HEAD_BOX, 1), -mid(SPEC_HEAD_BOX, 2)))
     .multiply(Hspec.invert());
+  dropWarp();
   place3.t = [0, 0, 0]; place3.r = [0, 0, 0]; place3.s = [1, 1, 1]; place3.u = 1;
   place3.fit = base.toArray();
   applyPlace();
@@ -243,12 +262,22 @@ async function fitToHead() {
     const f = fitAroundHead(pts, field, { axes: fitOpts.axes, gap: fitOpts.gap });
     if (!f) {
       place3.fitted = `Moved onto this head (width ${pc(k[0])}, height ${pc(k[1])}, depth ${pc(k[2])} of Spec's). It covers too little of the scalp to fit around it.`;
+    } else if (f.kept) {
+      place3.fitted = `Moved onto this head. It already sat around it better than a fit would (${pc(f.before.inside)} of the scalp inside, up to ${Math.round(f.before.deepest * 1000)} mm), so it was left at its size. Fit to scalp tidies the rest.`;
     } else {
-      place3.fit = new THREE.Matrix4().fromArray(f.matrix).multiply(base).toArray();
-      applyPlace();
+      const fit = new THREE.Matrix4().fromArray(f.matrix).multiply(base).toArray();
+      const put = () => { place3.fit = fit; applyPlace(); };
+      let kept = '';
+      if (fitOpts.lengths) {
+        // the lengths kept: the scalp takes the fit, each card's free length moves with its root (one undo step)
+        const w = warpGuide(g, field, f.matrix, put);
+        for (const rec of w.records) onStroke(rec);
+        lastWarp = w;
+        kept = ` The lengths kept their shape (${fmt(w.free)} of ${fmt(g.vertCount)} vertices only moved with their roots); Undo hair change gives the plain fit.`;
+      } else put();
       const mm = (x: number) => `${Math.round(x * 1000)} mm`;
       const size = fitOpts.axes ? `width ${pc(f.size[0])}, height ${pc(f.size[1])}, depth ${pc(f.size[2])}` : `size ${pc(f.size[0])}`;
-      place3.fitted = `Fitted around the head: ${size}, moved ${f.move.map(mm).join(' / ')} (x / y / z). Inside the head before: ${pc(f.before.inside)} of the scalp (up to ${mm(f.before.deepest)}); after: ${pc(f.after.inside)} (up to ${mm(f.after.deepest)}). Fit to scalp tidies the rest.`;
+      place3.fitted = `Fitted around the head: ${size}, moved ${f.move.map(mm).join(' / ')} (x / y / z). Inside the head before: ${pc(f.before.inside)} of the scalp (up to ${mm(f.before.deepest)}); after: ${pc(f.after.inside)} (up to ${mm(f.after.deepest)}).${kept} Fit to scalp tidies the rest.`;
     }
   } catch (e: any) { place3.fitted = `Fit to head: ${e?.message || e}`; } finally { busy.value = false; }
   ed.ui.message = place3.fitted;
@@ -842,7 +871,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <div class="hs-items">
                   <div class="hs-item"><Icon name="box" /><span>{{ fmt(guide.vertCount) }} verts · {{ fmt(guide.triCount) }} tris</span></div>
                   <div class="hs-item"><Icon name="bone" /><span>{{ guideInfo?.springs }} spring chains, {{ guideInfo?.joints }} bones</span></div>
-                  <div v-if="guide.edited" class="hs-item"><Icon name="brush" /><span>Shaped with the brushes</span></div>
+                  <div v-if="guide.edited" class="hs-item"><Icon name="brush" /><span>Shape edited (fit or brushes)</span></div>
                   <div class="hs-row" style="margin: 4px 0 2px">
                     <button type="button" class="hs-btn grow" title="Move it onto this head and size it to its width, height and depth" @click="fitToHead"><Icon name="scan-face" />Fit</button>
                     <button type="button" :class="['hs-btn', 'grow', { on: tool === 'place' }]" title="Move, turn and resize it with handles (P)" @click="pickTool('place')"><Icon name="move-3d" />Move / resize</button>
@@ -1011,6 +1040,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <button type="button" :class="['hs-btn', 'grow', { on: tool === 'place' }]" @click="pickTool('place')"><Icon name="move-3d" />Move and resize (P)</button>
               </div>
               <Segmented id="fit-axes" class="mt-2" :model-value="fitOpts.axes ? 'axes' : 'one'" :options="[{ value: 'axes', label: 'Width, height, depth' }, { value: 'one', label: 'One size' }]" block label="Fit sizes by" @update:model-value="(v?: string) => (fitOpts.axes = v === 'axes')" />
+              <div class="hs-setting" style="margin-top: 6px" title="The scalp takes the fit; each lock's length below it moves with its root instead of growing with the size"><span>Keep the lengths</span><Toggle id="fit-lengths" :model-value="fitOpts.lengths" label="Keep the lengths" @update:model-value="(v: boolean) => (fitOpts.lengths = v)" /></div>
               <Slider id="fit-gap" class="mt-2" name="Gap from the head" :value="fitOpts.gap" :min="0" :max="0.015" :step="0.0005" :reset-to="0.003" :display="mm(fitOpts.gap)" @update:value="(v: number) => (fitOpts.gap = v)" />
               <p v-if="place3.fitted" class="caption" style="margin-top: 6px">{{ place3.fitted }}</p>
               <Slider id="guide-size-main" class="mt-2" name="Size" :value="place3.u" :min="0.3" :max="2" :step="0.01" :reset-to="1" :display="`${place3.u.toFixed(2)}×`" @update:value="(v: number) => setPlace('u', 0, v)" />

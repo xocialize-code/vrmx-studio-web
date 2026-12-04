@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { parseGlb, buildGlb, bufferViewRange, readAccessor } from '../vendor/vrmxa-core/glb.js';
-import { radiusAt } from '../core/fitAround.js';
+import { radiusAt, warpFit } from '../core/fitAround.js';
 
 /** What a GLB says about itself, read from its JSON: meshes, size, bones, spring chains and its licence record. */
 export function describeGlb(bytes) {
@@ -124,7 +124,7 @@ export async function loadGenerated(bytes, name = 'Generated hair') {
         position: m.geometry.attributes.position?.array, normal: m.geometry.attributes.normal?.array,
       }));
       const patched = patchGlb(u8, edits);
-      return bake && guide.placed ? bakePlacement(patched, object.matrix.toArray()) : patched;
+      return bake && guide.placed ? bakePlacement(patched, object.matrix.toArray(), { original: u8 }) : patched;
     },
     dispose() {
       object.removeFromParent();
@@ -184,7 +184,7 @@ export function patchGlb(bytes, edits) {
  * Materials, textures, spring settings and the licence record are untouched. Throws if the file's skins don't share
  * one bind space (not seen in a generated hair). → Uint8Array
  */
-export function bakePlacement(bytes, matrix) {
+export function bakePlacement(bytes, matrix, { original = null } = {}) {
   const { json, bin } = parseGlb(bytes);
   const M = new THREE.Matrix4().fromArray(matrix);
   const out = new Uint8Array(bin);
@@ -216,18 +216,27 @@ export function bakePlacement(bytes, matrix) {
   };
   const readF = (ai) => { const a = readAccessor(json, bin, ai); return Float32Array.from(a.data ?? a); };
 
-  // the bones: each skin's root stays; the rest move with the matrix, keeping their world rotation
+  // the bones: each skin's root stays; the rest move with the matrix, keeping their world rotation, and with the mesh
+  // where it was edited (`original`: the file before its vertex edits): a joint first follows the weighted mean move of
+  // the vertices it carries, so a chain stays inside its lock after Fit to head's warp, Fit to scalp or a brush
   const moved = new Map(); // node → its new world matrix
   const bindOf = new Map(); // skin → { B: joint world · inverse bind, per joint }
+  const follow = original ? meshFollow(json, bin, original) : null; // skin → per joint: world move, or null
   for (const [si, skin] of (jsonOut.skins || []).entries()) {
     const ibm = skin.inverseBindMatrices != null ? readF(skin.inverseBindMatrices) : null;
     const B = skin.joints.map((j, k) => world[j].clone().multiply(ibm ? new THREE.Matrix4().fromArray(ibm, k * 16) : new THREE.Matrix4()));
     bindOf.set(si, B);
     const joints = new Set(skin.joints);
-    for (const j of skin.joints) {
-      if (!joints.has(parent[j])) continue; // the root (the head): stays
+    const ofJoint = follow?.get(si);
+    const shift = new Map(); // node → world move it follows (inherited down a chain where a joint carries no vertices)
+    for (const j of order) {
+      if (!joints.has(j) || !joints.has(parent[j])) continue; // not in this skin, or the root (the head): stays
+      const own = ofJoint?.[skin.joints.indexOf(j)];
+      const d = own || shift.get(parent[j]) || null;
+      if (d) shift.set(j, d);
       const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
       world[j].decompose(p, q, sc);
+      if (d) p.add(d);
       moved.set(j, new THREE.Matrix4().compose(p.applyMatrix4(M), q, new THREE.Vector3(1, 1, 1)));
     }
   }
@@ -291,6 +300,50 @@ export function bakePlacement(bytes, matrix) {
   return buildGlb(jsonOut, out);
 }
 
+/**
+ * How the vertices of each skinned mesh moved between `original` and the file (`json`, `bin`, the same layout with new
+ * positions), as a world move per skin joint: the mean of its vertices' moves, weighted by their skin weights; null for
+ * a joint that carries (almost) no weight. Vertices are in the skin's bind space (joint world · inverse bind).
+ * → Map(skin → (THREE.Vector3 | null)[])
+ */
+function meshFollow(json, bin, original) {
+  const o = parseGlb(original);
+  const read = (g, ai) => { const a = readAccessor(g.json, g.bin, ai); return a.data ?? a; };
+  const localOf = (n) => (n.matrix ? new THREE.Matrix4().fromArray(n.matrix)
+    : new THREE.Matrix4().compose(new THREE.Vector3(...(n.translation || [0, 0, 0])), new THREE.Quaternion(...(n.rotation || [0, 0, 0, 1])), new THREE.Vector3(...(n.scale || [1, 1, 1]))));
+  const parent = new Array(json.nodes.length).fill(-1);
+  json.nodes.forEach((n, i) => (n.children || []).forEach((c) => { parent[c] = i; }));
+  const worldOf = (i) => (parent[i] < 0 ? localOf(json.nodes[i]) : worldOf(parent[i]).multiply(localOf(json.nodes[i])));
+  const out = new Map();
+  json.nodes.forEach((n) => {
+    if (n.mesh == null || n.skin == null || out.has(n.skin)) return;
+    const skin = json.skins[n.skin];
+    const ibm = skin.inverseBindMatrices != null ? read({ json, bin }, skin.inverseBindMatrices) : null;
+    const bind = worldOf(skin.joints[0]).multiply(ibm ? new THREE.Matrix4().fromArray(ibm, 0) : new THREE.Matrix4());
+    const lin = new THREE.Matrix3().setFromMatrix4(bind);
+    const acc = skin.joints.map(() => [0, 0, 0, 0]);
+    for (const prim of json.meshes[n.mesh].primitives) {
+      const a = prim.attributes;
+      if (a.POSITION == null || a.JOINTS_0 == null || a.WEIGHTS_0 == null) continue;
+      const now = read({ json, bin }, a.POSITION), was = read(o, o.json.meshes[n.mesh].primitives[json.meshes[n.mesh].primitives.indexOf(prim)].attributes.POSITION);
+      const J = read({ json, bin }, a.JOINTS_0), W = read({ json, bin }, a.WEIGHTS_0);
+      for (let v = 0; v < now.length / 3; v++) {
+        const dx = now[v * 3] - was[v * 3], dy = now[v * 3 + 1] - was[v * 3 + 1], dz = now[v * 3 + 2] - was[v * 3 + 2];
+        for (let c = 0; c < 4; c++) {
+          const wt = W[v * 4 + c]; if (!wt) continue;
+          const e = acc[J[v * 4 + c]]; e[0] += dx * wt; e[1] += dy * wt; e[2] += dz * wt; e[3] += wt;
+        }
+      }
+    }
+    out.set(n.skin, acc.map(([x, y, z, wt]) => {
+      if (wt < 1e-3) return null;
+      const d = new THREE.Vector3(x / wt, y / wt, z / wt).applyMatrix3(lin);
+      return d.lengthSq() > 0 ? d : null;
+    }));
+  });
+  return out;
+}
+
 // ---- fitting a generated hair to a head ----
 /**
  * Fit a generated hair to the head (`field` from stage.headField): every vertex closer to the head's centre than its
@@ -341,6 +394,72 @@ export function fitToScalp(guide, field, { margin = 0.002, snug = 0, band = 0.02
   }
   if (records.length) guide.edited = true;
   return { pushed, snugged, tooDeep, deepest, records };
+}
+
+/**
+ * Fit to head with the lengths kept (gap plan A1): the fit's matrix `F` (world) goes on as the guide's placement, as
+ * before, and each mesh's vertices are reshaped under it so that, shown, the scalp takes F in full while the free lengths
+ * of each card move with their roots instead of swinging out with the size (core/fitAround.js warpFit).
+ * place(): puts F on (the caller's placement); called between measuring and writing, so the edits land under it.
+ * → { records (one undo step, with Fit to scalp's and the brushes'), free, after: per mesh the positions written }
+ */
+export function warpGuide(guide, field, F, place) {
+  const wasEdited = !!guide.edited;
+  guide.object.updateMatrixWorld(true);
+  const plans = guide.meshes.map((mesh) => {
+    const pos = mesh.geometry.attributes.position, pts = new Float32Array(pos.count * 3), v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); pts[i * 3] = v.x; pts[i * 3 + 1] = v.y; pts[i * 3 + 2] = v.z; }
+    return { mesh, w: warpFit(pts, mesh.geometry.index ? mesh.geometry.index.array : null, field, F) };
+  });
+  place();
+  guide.object.updateMatrixWorld(true);
+  const records = [], after = [];
+  let free = 0;
+  for (const { mesh, w } of plans) {
+    const pos = mesh.geometry.attributes.position, before = pos.array.slice();
+    const toLocal = new THREE.Matrix4().copy(mesh.matrixWorld).invert(), v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) { v.set(w.points[i * 3], w.points[i * 3 + 1], w.points[i * 3 + 2]).applyMatrix4(toLocal); pos.setXYZ(i, v.x, v.y, v.z); }
+    pos.needsUpdate = true;
+    mesh.geometry.computeVertexNormals();
+    mesh.geometry.computeBoundingSphere();
+    records.push({ mesh, before, kind: 'fit' });
+    after.push(pos.array.slice());
+    free += w.free;
+  }
+  guide.edited = true;
+  return { records, free, after, wasEdited };
+}
+
+/** Puts back what warpGuide changed, if nothing has touched the meshes since (`after` still matches). → whether it did. */
+export function unwarpGuide(guide, warp) {
+  if (!warp || warp.records.length !== warp.after.length) return false;
+  const same = warp.records.every((r, k) => { const a = r.mesh.geometry.attributes.position.array, b = warp.after[k]; if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; });
+  if (!same) return false;
+  for (const r of warp.records) {
+    const g = r.mesh.geometry;
+    g.attributes.position.array.set(r.before);
+    g.attributes.position.needsUpdate = true;
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+  }
+  guide.edited = warp.wasEdited;
+  return true;
+}
+
+/**
+ * Takes warpGuide's reshaping out after other edits (Fit to scalp, the brushes) have changed the hair: each vertex loses
+ * the warp's own move, so the later edits stay, and the later undo records (`later`, oldest first) lose it too, so
+ * undoing them doesn't bring it back.
+ */
+export function peelWarp(guide, warp, later = []) {
+  warp.records.forEach((r, k) => {
+    const g = r.mesh.geometry, pos = g.attributes.position.array, was = r.before, now = warp.after[k];
+    for (let i = 0; i < pos.length; i++) pos[i] -= now[i] - was[i];
+    for (const rec of later) if (rec.mesh === r.mesh && rec.before?.length === pos.length) for (let i = 0; i < pos.length; i++) rec.before[i] -= now[i] - was[i];
+    g.attributes.position.needsUpdate = true;
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+  });
 }
 
 // ---- brushes on a guide mesh ----
