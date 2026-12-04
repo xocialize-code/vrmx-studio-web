@@ -1,0 +1,115 @@
+# Hair module: best practices (running notes)
+
+| | |
+|---|---|
+| **Status** | Notes, started 2026-12-04. Added to as we find things; later turned into user and developer documentation. |
+| **Evidence** | Each note points to where it was found, mostly `GAP-PLAN.md` (§2 Progress). |
+
+How to add a note:
+- One practice per bullet, said as what to do.
+- Then why, with the number that showed it.
+- Then how sure we are:
+  - **measured**: tested, with controls;
+  - **seen**: observed a few times, not controlled;
+  - **rule**: a decision or a licence term, not a finding.
+- When a later finding overturns a note, strike it through and add the new one beneath, so the history stays.
+
+## Pictures for Gaea (HairDeck)
+
+- **Draw the subject box around all of the hair and the face.** HairDeck squares it and adds its own margin, and
+  that's how its reference boxes work, long hair included. A box off by about 10–15 % moves the hair less than another
+  seed does (AB-R-0851). *Rule (HairDeck README), measured upstream.*
+- **Get the box from `image.locate` when it's available, and let the user correct it.** Gaea 1.9.0 and later serve it
+  through `gaea-plugin-locate`. *Rule; not yet tried here, since the plugin isn't installed on this Mac.*
+- **Don't upscale a small picture to rescue it.** A 200 × 294 px picture gave the same cape of sheets upscaled ×2
+  (8.5 against 9.2 m² of card). *Measured.*
+- **Be wary of small, full-body, standing pictures.** HairDeck spreads their hair into a cape of wide sheets to the
+  knees (6.5–9.2 m², against 0.6–4.4 m² for other pictures). A tight box doesn't fix it; a wig sheet does. *Measured.*
+- **Don't pre-process with a background matte.** HairDeck removes the background with the same model:
+  - an unboxed matte gave hair identical, to the vertex, to the opaque picture;
+  - a boxed matte keeps one piece (a single ringlet) and loses the rest.
+
+  *Measured.*
+- **Send Spec again with every job.** MES uploads are single use. In the app, keep Spec's bytes in memory.
+  *Rule (MES base).*
+
+## Seeds
+
+- **Make two or three seeds of a long hairstyle and choose.** Seed drift is small for short hair (7 mm mean distance)
+  and large for long tails and ringlets (44–53 mm), with lengths as different as 388 and 657 mm. A single seed doesn't
+  represent the picture. *Measured.*
+- **One seed is enough for short hair.** *Measured, on one picture.*
+- **Don't choose between seeds from `preview.png`.** It renders the colours wrongly (blonde as olive), so look at the
+  hair on the stage. *Seen on all hairs; filed as AB-A-0378.*
+
+## Klein edits before HairDeck (`image.edit`, klein-4b)
+
+- **Offer a "wig sheet" (the hair alone, from the front, face area empty) as a step, not as the default.**
+  - It cures the cape from small standing pictures.
+  - It cuts HairDeck's seed drift on long hair (53 → 14 mm, 44 → 9 mm).
+  - But it redraws every hair as a symmetric front wig: three Klein seeds all gave a one-bun hairstyle two buns.
+  - Show the sheet before running HairDeck, so the user can reject it.
+
+  *Measured.*
+- **Offer "remove ribbons and ornaments" as a step, with a colour check.**
+  - On two pictures it removed the ornaments cleanly, and with them the tufts HairDeck makes from ribbons.
+  - On two others it removed a bun with its ornament and recoloured the hair (light blue → orange, → green).
+  - Compare the hair colour before and after; on a change, try another Klein seed or keep the original.
+  - Tell Klein to keep buns and other shapes made of hair.
+
+  *Measured on four pictures.*
+- **Don't redraw the hair onto a picture of Spec.**
+  - HairDeck takes its scale from the body you send, not from the picture, so this can't fix the size, and the fit came
+    out worse.
+  - Klein also loses the style and carries over clothes and pose.
+
+  *Measured.*
+- **Never give Klein Spec's bare base body as a picture to edit.** It draws clothing onto it unpredictably. Use a
+  clothed or head-only picture if Spec must appear. *Seen.*
+- **Say what to keep, explicitly and by side.** Klein drifts toward symmetric, tidy hair; asymmetry, buns and colours
+  need naming in the instruction. *Seen.*
+
+## Fitting on Spec
+
+- **Run Fit to head on every generated hair.** The size HairDeck gives varies from hair to hair, with no common lean
+  (12 under 100 %, 15 over), so there is no fixed correction to build in. Fit to head brings the scalp shell from
+  1–84 % inside to 6–26 %. *Measured.*
+- **Look before keeping a fit on a hair that already cleared the head.** The fit can make it worse (1 % → 9 % inside).
+  *Measured, one case.*
+- **Fit to head before Fit to scalp.** Fit to scalp pushes single vertices out and leaves anything deeper than 30 mm
+  alone, so it tidies; it can't place. *Measured.*
+- **Read a fit that ends on a limit (90 % size, 30 mm move) as "wants more".** The limits should be relaxed (a gap-plan
+  item). *Measured.*
+
+## Export
+
+- **Export Edited Hair writes the hair where it's shown.** It bakes the fit into the file and keeps the head bone,
+  because the head bone is what merges onto the wearer. *Measured (`check-bake.mjs`).*
+- **Expect no colliders in a generated hair.** HairDeck writes none and Spec has none, so the hair passes through the
+  body in motion. The VRMX-A editor must supply colliders for a body without them. *Seen; by design.*
+
+## Testing and measuring
+
+- **Measure, don't eyeball, to compare hairs.**
+  - `npm run fit-report HAIR.glb` says how much of a hair sits inside Spec's head and what fit it needs.
+  - `npm run compare-hair A.glb B.glb …` gives the mean distance between hairs, their sizes and their chains.
+
+  *Rule.*
+- **Open a test hair in the editor by link:** `?guide=tests/NAME.glb`, with `&fit=1` to fit it and `&view=front` to
+  set the view. *Rule.*
+- **Change one thing at a time, and run a control.**
+  - A finding that changes the picture and the box together tells you nothing about either.
+  - Several first conclusions here were reversed or narrowed once a control ran: the box, the matte, Klein's own seed.
+
+  *Rule, learned.*
+- **The first model run after Gaea starts a worker can crash it** (a GPU timeout). Gaea retries it once; check the
+  job's `requeued` flag. The cause is filed as AB-A-0376. *Seen once.*
+
+## Rights
+
+- **Keep third-party pictures and the hair made from them out of every repository.** They stay in `work/`
+  (git-ignored). Notes describe them without naming the characters. *Rule.*
+- **Look at other hair tools as a user would; never open their files, presets or output.** *Rule (vrmx-studio
+  `CLAUDE.md`).*
+- **Keep HairDeck's licence record ("Built with DINOv3") in every hair it made**, through editing and export.
+  *Rule (DINOv3 licence).*

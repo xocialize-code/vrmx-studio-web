@@ -5,6 +5,7 @@
 | **Status** | Draft 0.1, 2026-12-04. Nothing in it is built yet. The operator decides scope and order. |
 | **Code** | `modules/hair/` at `721e750` (VRMXA Hair Editor 2.0-alpha.1 on the VRMX Engine `34590d8`) |
 | **Requirements** | `vrmx-studio/Docs/HAIR-EDITOR-2.0-PRD.md` (H2-1 to H2-33); the full state of each is in §5 |
+| **Best practices** | `BEST-PRACTICES.md`, running notes of what works, kept as we find it; later the documentation |
 
 ## 1. What this is for
 
