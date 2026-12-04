@@ -1,0 +1,649 @@
+// The 3D stage, on the VRMXG engine's render host as 1.0's was (the studio's stage/engine.js), so a hair is seen in the
+// light and materials of the apps it will be used in: WebGPU where the page has it, else WebGL (`?renderer=webgpu|webgl|
+// auto`); on WebGPU characters load with the engine's patched MToonNodeMaterial (host.mtoonMaterial). The world is a
+// SceneTree that never steps: an Environment (transparent background, the engine's room environment and ambient,
+// Neutral tone mapping) and a DirectionalLight, the key light, aimed from the camera each frame. The model, the guides
+// and the gizmo hang under the tree's `stage` node. It gives the viewport the calls it used:
+//   createStage(host) → { renderer, scene, camera, controls, model, backend, load(bytes), setFraming(name),
+//                         pointOnHead(x, y, { lift, plane }), setOrbit(on), setHandles(opts), picture(o), view(side),
+//                         addGuide(obj), removeGuide(obj), useClayHead(), setShift(px), dispose() }
+// Points from pointOnHead are in the head bone's space, in metres: the space the hair document is stored in.
+//
+// Without a VRM (Spec missing), useClayHead() puts a plain clay head on the stage with a head bone where Spec's is
+// (0, 1.3716, -0.0247), so drawing works and a generated hair made for Spec still lines up.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { VRMLoaderPlugin, MToonMaterialLoaderPlugin, VRMSpringBoneLoaderPlugin, VRMSpringBoneColliderHelper, VRMUtils } from '@vrmxg/three-vrm';
+import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from '@pixiv/three-vrm-animation';
+import { RenderHost } from '@vrmxg/render';
+import { SceneTree } from '@vrmxg/core';
+import { m0Registry } from '@vrmxg/registry/m0';
+import { cameraFor, keyLightOffset } from '../studio/stage/framing.js';
+import { hasGPU } from '../studio/stage/webgl.js';
+
+export const STAGE_FOV = 24;
+// how the head sits in the viewport: the head, neck and shoulders, as a sculpting bust is shown
+export const FRAMINGS = {
+  hair: { anchor: 'head', worldHeight: 0.46, offset: 0.02, height: 0.7, bottom: 0.14 },
+  close: { anchor: 'head', worldHeight: 0.3, offset: 0.08, height: 0.8, bottom: 0.12 },
+  bust: { anchor: 'head', worldHeight: 0.62, offset: -0.03, height: 0.92, bottom: 0 },
+  body: { anchor: 'box', worldHeight: 1.06, offset: 0, height: 0.86, bottom: 0.07 },
+};
+export const SPEC_HEAD_BONE = [0, 1.3716, -0.0247];
+const RELAXED = [['leftUpperArm', -1.12], ['rightUpperArm', 1.12]];
+
+// The stage's world in the engine's scene format: the studio's (the sample scenes' look on a transparent background)
+export const STAGE_ENVIRONMENT = Object.freeze({ background: 'transparent', environment: 'room', environmentIntensity: 0.35, ambientIntensity: 0.5, toneMapping: 'neutral', exposure: 1 });
+export const KEY_LIGHT = Object.freeze({ intensity: 2.4, castShadow: false, shadowPreset: 'high', shadowExtent: 1.5 });
+const STAGE_DOC = {
+  format: 'vrmxs', version: 1, id: 'vrmxa-hair-editor-stage', assets: [], connections: [],
+  nodes: [
+    { id: 'root', type: 'Node3D' },
+    { id: 'env', type: 'Environment', parent: 'root', props: { ...STAGE_ENVIRONMENT } },
+    { id: 'key', type: 'DirectionalLight', parent: 'root', props: { ...KEY_LIGHT } },
+    { id: 'stage', type: 'Node3D', parent: 'root' },
+  ],
+};
+
+/** The renderer asked for in the address (`?renderer=webgpu|webgl`), else 'auto'. */
+export function rendererChoice(value = new URLSearchParams(globalThis.location?.search || '').get('renderer')) {
+  return value === 'webgpu' || value === 'webgl' ? value : 'auto';
+}
+
+/** Whether this browser can draw the stage at all (WebGPU or WebGL). */
+export const hasWebGL = hasGPU;
+
+export async function createStage(host, { onFrame, renderer: choice = rendererChoice(), onLost } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'stage-gl';
+  canvas.style.display = 'block';
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  host.appendChild(canvas);
+
+  const rh = await RenderHost.create({ canvas, backend: choice });
+  const tree = new SceneTree({ registry: m0Registry() }).instantiate(structuredClone(STAGE_DOC));
+  const keyNode = tree.find('key');
+  const stage = tree.find('stage').object3d;
+  const camera = new THREE.PerspectiveCamera(STAGE_FOV, 1, 0.01, 50);
+  camera.position.set(0, 1.45, 1.6);
+  rh.interpolate = false; // nothing steps: the tree is drawn as it is
+  rh.camera = camera;
+  rh.renderer.setClearColor?.(0x000000, 0);
+  rh.attach(tree);
+  rh.onLost = (lost) => onLost?.(`The GPU was lost (${lost?.message || lost?.reason || 'no reason given'}). Reload the page to draw again.`);
+  const scene = rh.scene;
+
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.12;
+  controls.screenSpacePanning = true;
+  controls.minDistance = 0.15;
+  controls.maxDistance = 6;
+  controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+
+  const guides = new THREE.Group();
+  guides.name = 'guides';
+  stage.add(guides);
+
+  const state = { root: null, vrm: null, headBone: null, framing: 'hair', handles: null, proxy: null, disposed: false, clay: false, look: 'clay' };
+  // the head's look: 'clay' (one matte grey, as a sculpting bust is shown) or 'textured' (its own materials)
+  const clayMats = new WeakMap();
+  const CLAY = new THREE.MeshStandardMaterial({ color: 0x9a999f, roughness: 0.9, metalness: 0 });
+  const HIDDEN = new THREE.MeshBasicMaterial({ visible: false });
+  function clayOf(m) {
+    if (Array.isArray(m)) return m.map(clayOf);
+    if (!m) return m;
+    if (m.isOutline) return HIDDEN; // MToon's outline pass
+    if (!m.transparent) return CLAY; // opaque and cut-out (skin, eye whites) alike: one clay
+    if (!clayMats.has(m)) clayMats.set(m, new THREE.MeshStandardMaterial({ color: 0x9a999f, roughness: 0.9, metalness: 0, map: m.map || null, transparent: !!m.transparent, alphaTest: m.alphaTest || 0, depthWrite: m.depthWrite, side: m.side }));
+    return clayMats.get(m);
+  }
+  // 'bust': the clay look with the body trimmed off below the neck (its triangles left out of the index, the same on
+  // WebGL and WebGPU) standing on a small base, as a sculpting bust; the full body comes back with 'clay' or 'textured'
+  // (to draw long hair onto the shoulders and back, PRD H2-2)
+  const BUST_CUT = 0.068; // metres below the head bone: under the jaw, above where the shoulders slope away
+  let plinth = null;
+  function bustIndex(o, cutY) {
+    const g = o.geometry, pos = g.attributes.position;
+    const full = g.index ? g.index.array : null;
+    const n = full ? full.length : pos.count;
+    const keep = [], v = new THREE.Vector3();
+    const ys = new Float32Array(pos.count);
+    o.updateWorldMatrix(true, false);
+    for (let i = 0; i < pos.count; i++) { o.getVertexPosition(i, v); ys[i] = v.applyMatrix4(o.matrixWorld).y; }
+    for (let t = 0; t < n; t += 3) {
+      const a = full ? full[t] : t, b = full ? full[t + 1] : t + 1, c = full ? full[t + 2] : t + 2;
+      if (Math.min(ys[a], ys[b], ys[c]) > cutY) keep.push(a, b, c); // wholly above the cut: no flaps past the base
+    }
+    return new THREE.BufferAttribute(pos.count > 65535 ? new Uint32Array(keep) : new Uint16Array(keep), 1);
+  }
+  function applyLook() {
+    if (!state.root || state.clay) { if (plinth) plinth.visible = false; return; }
+    const bust = state.look === 'bust';
+    const cutY = state.headBone ? new THREE.Vector3().setFromMatrixPosition(state.headBone.matrixWorld).y - BUST_CUT : -Infinity;
+    state.root.traverse((o) => {
+      if (!o.isMesh || o.userData.overlay) return;
+      if (!o.userData.lookOriginal) o.userData.lookOriginal = o.material;
+      o.material = state.look === 'textured' ? o.userData.lookOriginal : clayOf(o.userData.lookOriginal);
+      if (!('fullIndex' in o.userData)) o.userData.fullIndex = o.geometry.index;
+      if (bust) { o.userData.bustIndex ||= bustIndex(o, cutY); o.geometry.setIndex(o.userData.bustIndex); }
+      else if (o.geometry.index !== o.userData.fullIndex) o.geometry.setIndex(o.userData.fullIndex);
+    });
+    if (!plinth) plinth = bustBase();
+    if (bust && state.headBone) {
+      state.headBone.updateWorldMatrix(true, false);
+      plinth.position.setFromMatrixPosition(state.headBone.matrixWorld);
+      stage.add(plinth);
+    }
+    plinth.visible = bust;
+  }
+  const timer = new THREE.Timer();
+  timer.connect(document);
+  let frames = 0, fps = 60, fpsT = 0, fpsN = 0;
+
+  // shift: CSS px the picture moves left, so the head sits in the middle of the space between the side panels
+  let shift = 0;
+  function resize() {
+    const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
+    rh.resize(w, h);
+    camera.aspect = w / h;
+    if (shift) camera.setViewOffset(w, h, shift, 0, w, h); else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  }
+  const ro = new ResizeObserver(resize);
+  ro.observe(host);
+  resize();
+
+  // the key light stands at the target, its +Z towards the light's offset from the camera's direction (it shines along -Z)
+  const Z = new THREE.Vector3(0, 0, 1), toCam = new THREE.Vector3();
+  function aimLight() {
+    toCam.copy(camera.position).sub(controls.target).normalize();
+    const off = keyLightOffset([toCam.x, toCam.y, toCam.z]);
+    const o = keyNode.object3d;
+    o.position.copy(controls.target);
+    o.quaternion.setFromUnitVectors(Z, new THREE.Vector3(off[0], off[1], off[2]).normalize());
+    o.updateMatrixWorld(true);
+  }
+
+  // Try on's motion and scratch matrix: made before the first frame draws (loop() runs once at once)
+  const motion = { kind: 'still', t: 0, mixer: null, action: null, cache: new Map() };
+  const _m = new THREE.Matrix4();
+  let raf = 0;
+  function loop(now) {
+    raf = requestAnimationFrame(loop);
+    timer.update(now);
+    const dt = Math.min(timer.getDelta(), 0.05);
+    if (rh.lost) return;
+    controls.update();
+    aimLight();
+    stepMotion(dt);
+    state.vrm?.update?.(dt);
+    stepTryOn(dt);
+    rh.render(1, false);
+    frames++;
+    fpsT += dt; fpsN++;
+    if (fpsT >= 0.5) { fps = Math.round(fpsN / fpsT); fpsT = 0; fpsN = 0; }
+    onFrame?.(dt);
+  }
+  loop();
+
+  function modelBox() {
+    const box = new THREE.Box3();
+    if (state.root) box.setFromObject(state.root);
+    if (box.isEmpty()) box.set(new THREE.Vector3(-0.2, 1.2, -0.2), new THREE.Vector3(0.2, 1.6, 0.2));
+    return box;
+  }
+  function headPos() {
+    if (!state.headBone) return null;
+    state.headBone.updateWorldMatrix(true, false);
+    return new THREE.Vector3().setFromMatrixPosition(state.headBone.matrixWorld).toArray();
+  }
+  function frame(side = 'front') {
+    const box = modelBox();
+    const f = FRAMINGS[state.framing] || FRAMINGS.hair;
+    const c = cameraFor({ box: { min: box.min.toArray(), max: box.max.toArray() }, head: headPos() }, f, side === 'left' ? 'side' : side, STAGE_FOV);
+    controls.target.set(...c.target);
+    const d = c.distance;
+    const dirs = { front: [0, 0, 1], back: [0, 0, -1], left: [1, 0, 0], right: [-1, 0, 0], top: [0, 1, 0.0001], bottom: [0, -1, 0.0001] };
+    const v = dirs[side] || dirs.front;
+    camera.position.set(c.target[0] + v[0] * d, c.target[1] + v[1] * d, c.target[2] + v[2] * d);
+    camera.near = Math.max(d / 200, 0.005);
+    camera.far = d * 40;
+    camera.up.set(0, 1, 0);
+    camera.lookAt(...c.target);
+    camera.updateProjectionMatrix();
+    controls.update();
+  }
+
+  // ---- Try on: the hair item (hair-locks' GLB, with its VRMC_springBone chains) worn on the head: its head node follows
+  // the head bone each frame and its springs are stepped after the body has moved. Motion: a sway of the head and neck,
+  // or a clip (.vrma) on the body's humanoid, so the springs swing.
+  function stillPose() {
+    const h = state.vrm?.humanoid;
+    if (h) { h.resetNormalizedPose(); for (const [bone, z] of RELAXED) { const n = h.getNormalizedBoneNode(bone); if (n) n.rotation.z = z; } }
+    else if (state.headBone && state.clay) state.headBone.rotation.set(0, 0, 0);
+  }
+  function stopMotion() {
+    if (motion.mixer) { motion.mixer.stopAllAction(); if (state.vrm) motion.mixer.uncacheRoot(state.vrm.scene); }
+    motion.mixer = null; motion.action = null; motion.kind = 'still';
+    stillPose();
+  }
+  function stepMotion(dt) {
+    if (motion.mixer) { motion.mixer.update(dt); return; }
+    if (motion.kind !== 'sway') return;
+    motion.t += dt;
+    const t = motion.t, yaw = 0.55 * Math.sin(t * 2.1), roll = 0.16 * Math.sin(t * 3.3), nod = 0.12 * Math.sin(t * 2.7);
+    const h = state.vrm?.humanoid;
+    if (h) {
+      const head = h.getNormalizedBoneNode('head'), neck = h.getNormalizedBoneNode('neck'), chest = h.getNormalizedBoneNode('upperChest') || h.getNormalizedBoneNode('chest');
+      head?.rotation.set(nod, yaw * 0.6, roll);
+      neck?.rotation.set(nod * 0.5, yaw * 0.4, roll * 0.5);
+      chest?.rotation.set(0, yaw * 0.25, 0);
+    } else if (state.headBone && state.clay) state.headBone.rotation.set(nod, yaw, roll);
+  }
+  function stepTryOn(dt) {
+    const w = state.tryOn;
+    if (!w || !state.headBone) return;
+    state.headBone.updateWorldMatrix(true, false);
+    w.root.updateWorldMatrix(true, false);
+    // the head node and the collider bones follow the body's bones (each kept at its rest place against its bone)
+    for (const f of w.follow) {
+      f.bone.updateWorldMatrix(true, false);
+      _m.multiplyMatrices(f.bone.matrixWorld, f.offset);
+      _m.premultiply(new THREE.Matrix4().copy(f.node.parent.matrixWorld).invert());
+      _m.decompose(f.node.position, f.node.quaternion, f.node.scale);
+      f.node.updateMatrixWorld(true);
+    }
+    w.manager?.update(dt);
+  }
+  function endTryOn() {
+    const w = state.tryOn;
+    if (!w) return;
+    state.tryOn = null;
+    w.root.removeFromParent();
+    for (const h of w.helpers || []) { h.removeFromParent(); h.dispose?.(); }
+    VRMUtils.deepDispose(w.root);
+  }
+  async function clipOf(name) {
+    if (motion.cache.has(name)) return motion.cache.get(name);
+    const res = await fetch(`/models/clips/${name}.vrma`);
+    if (!res.ok) throw new Error(`the ${name} clip isn't in this build`);
+    const loader = new GLTFLoader();
+    loader.register((parser) => new VRMAnimationLoaderPlugin(parser));
+    const gltf = await loader.parseAsync(await res.arrayBuffer(), '');
+    const anim = gltf.userData.vrmAnimations?.[0];
+    if (!anim) throw new Error(`${name}.vrma is not a VRM animation`);
+    motion.cache.set(name, anim);
+    return anim;
+  }
+
+  function clearModel() {
+    endTryOn();
+    stopMotion();
+    if (!state.root) return;
+    state.root.traverse((o) => {
+      if (o.userData.lookOriginal) o.material = o.userData.lookOriginal; // its own, to dispose
+      if ('fullIndex' in o.userData && o.geometry.index !== o.userData.fullIndex) { o.userData.bustIndex = null; o.geometry.setIndex(o.userData.fullIndex); }
+    });
+    if (plinth) plinth.visible = false;
+    state.root.removeFromParent();
+    VRMUtils.deepDispose(state.root);
+    state.root = null; state.vrm = null; state.headBone = null; state.clay = false;
+  }
+
+  const api = {
+    get renderer() { return rh.renderer; },
+    get scene() { return scene; },
+    camera, controls, stage, guides,
+    get host() { return rh; },
+    /** 'webgpu', 'webgl' or 'webgl-fallback': which backend the engine's render host draws on. */
+    get backend() { return rh.backend; },
+    get frames() { return frames; },
+    get fps() { return fps; },
+    get model() { return state.vrm || (state.root ? { scene: state.root, humanoid: null } : null); },
+    get headBone() { return state.headBone; },
+    get isClay() { return state.clay; },
+
+    /** A .vrm (or a .glb with a head bone) from its bytes, shown on the stage, MToon as the engine loads it. */
+    async load(bytes) {
+      const loader = new GLTFLoader();
+      const mt = rh.mtoonMaterial;
+      loader.register((parser) => new VRMLoaderPlugin(parser, mt ? { mtoonMaterialPlugin: new MToonMaterialLoaderPlugin(parser, { materialType: mt }) } : undefined));
+      const buf = bytes instanceof ArrayBuffer ? bytes : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      const gltf = await loader.parseAsync(buf, '');
+      if (state.disposed) { VRMUtils.deepDispose(gltf.scene); return null; }
+      clearModel();
+      const vrm = gltf.userData.vrm || null;
+      let root = gltf.scene;
+      if (vrm) {
+        VRMUtils.removeUnnecessaryVertices(vrm.scene);
+        VRMUtils.combineSkeletons(vrm.scene);
+        VRMUtils.rotateVRM0(vrm); // a 0.x model faces the other way
+        for (const [bone, z] of RELAXED) { const n = vrm.humanoid?.getNormalizedBoneNode(bone); if (n) n.rotation.z = z; }
+        vrm.update(0);
+        root = vrm.scene;
+      }
+      root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+      stage.add(root);
+      root.updateMatrixWorld(true);
+      state.root = root;
+      state.vrm = vrm;
+      state.headBone = vrm?.humanoid?.getRawBoneNode('head') || root.getObjectByName('J_Bip_C_Head') || root.getObjectByName('Head') || null;
+      applyLook();
+      frame();
+      const meta = vrm?.meta || {};
+      return { isVrm: !!vrm, title: meta.name || meta.title || null, version: meta.metaVersion === '0' ? '0.x' : vrm ? '1.0' : null, ready: Promise.resolve() };
+    },
+
+    /** A plain clay head, neck and bust base, with a head bone where Spec's is. */
+    useClayHead() {
+      clearModel();
+      const root = clayHead();
+      stage.add(root);
+      state.root = root;
+      state.headBone = root.getObjectByName('head');
+      state.clay = true;
+      frame();
+      return { isVrm: false, title: 'Clay head', version: null, ready: Promise.resolve() };
+    },
+
+    setFraming(f) { state.framing = f || 'hair'; frame(); },
+
+    /** Wear a hair item (GLB bytes from hair-locks, made for this head) on the head, springs moving. → { joints, chains } */
+    // follow: [{ name, role }]: the hair's collider bones (by node name) and the body's bones they ride on
+    async tryOn(bytes, { follow = [] } = {}) {
+      endTryOn();
+      const loader = new GLTFLoader();
+      const mt = rh.mtoonMaterial;
+      loader.register((parser) => new MToonMaterialLoaderPlugin(parser, mt ? { materialType: mt } : undefined));
+      loader.register((parser) => new VRMSpringBoneLoaderPlugin(parser));
+      const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      const gltf = await loader.parseAsync(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength), '');
+      const root = gltf.scene;
+      root.name = 'try-on-hair';
+      root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+      stage.add(root);
+      root.updateMatrixWorld(true);
+      const manager = gltf.userData.vrmSpringBoneManager || null;
+      // the hair's head node: the top of its chains (the file's root node that isn't the mesh)
+      const joint = manager ? [...manager.joints][0]?.bone : null;
+      let headNode = joint || root.children.find((o) => !o.isMesh);
+      while (headNode && headNode.parent && headNode.parent !== root) headNode = headNode.parent;
+      if (!headNode) { VRMUtils.deepDispose(root); throw new Error('the hair item has no head node'); }
+      // where it sits against the head bone at rest (they coincide for hair made on this head)
+      state.headBone.updateWorldMatrix(true, false);
+      const offset = new THREE.Matrix4().copy(state.headBone.matrixWorld).invert().multiply(headNode.matrixWorld);
+      const ride = [{ node: headNode, bone: state.headBone, offset }];
+      for (const f of follow) {
+        if (f.role === 'head') continue;
+        const node = root.getObjectByName(f.name), bone = state.vrm?.humanoid?.getRawBoneNode(f.role);
+        if (!node || !bone) continue;
+        // written at the bone's rest place, so it rides on the bone as it is (the body may not be at rest now: its arms
+        // hang relaxed, or a clip plays)
+        ride.push({ node, bone, offset: new THREE.Matrix4() });
+      }
+      state.tryOn = { root, manager, headNode, offset, follow: ride, helpers: [] };
+      stepTryOn(0);
+      manager?.setInitState();
+      const chains = new Set();
+      if (manager) for (const j of manager.joints) chains.add(j.bone.parent);
+      return { joints: manager ? manager.joints.size : 0, springs: manager?.springs?.length ?? null, colliders: manager ? [...manager.colliders].length : 0 };
+    },
+    endTryOn() { endTryOn(); stopMotion(); },
+    get tryingOn() { return !!state.tryOn; },
+    /** Motion for Try on: 'still', 'sway', or a clip: 'idle' | 'dance'. The springs start again from the pose. */
+    async playMotion(kind) {
+      stopMotion();
+      if (kind === 'sway') { motion.kind = 'sway'; motion.t = 0; }
+      else if (kind === 'idle' || kind === 'dance') {
+        if (!state.vrm) { motion.kind = 'sway'; return 'sway'; } // the clay head has no body to move: it sways
+        const anim = await clipOf(kind);
+        state.vrm.humanoid.resetNormalizedPose(); // bones the clip doesn't move rest in the T-pose
+        const clip = createVRMAnimationClip(anim, state.vrm);
+        motion.mixer = new THREE.AnimationMixer(state.vrm.scene);
+        motion.action = motion.mixer.clipAction(clip);
+        motion.action.setLoop(THREE.LoopRepeat, Infinity);
+        motion.action.play();
+        motion.kind = kind;
+      }
+      state.vrm?.update(0);
+      stepTryOn(0);
+      state.tryOn?.manager?.reset();
+      return motion.kind;
+    },
+    resetSprings() { state.tryOn?.manager?.reset(); },
+
+    /**
+     * The head's (and body's) outer surface measured from a point inside it: for rows × cols directions over the whole
+     * sphere (in head-bone space), how far the surface is. Rays come in from outside, so the first hit is the outside.
+     * The whole body counts, even when the Bust look trims it. → { centre (world), basis (head bone's world rotation),
+     * rows, cols, r: Float32Array (metres, -1 where nothing was hit) }
+     */
+    headField({ centre = [0, 0.09, 0], rows = 36, cols = 72, reach = 0.7 } = {}) {
+      if (!state.root || !state.headBone) return null;
+      const bone = state.headBone;
+      bone.updateWorldMatrix(true, false);
+      const C = new THREE.Vector3(...centre).applyMatrix4(bone.matrixWorld);
+      const basis = new THREE.Matrix4().extractRotation(bone.matrixWorld);
+      const meshes = [], swapped = [];
+      state.root.traverse((o) => {
+        if (!o.isMesh || !o.visible || o.userData.overlay) return;
+        meshes.push(o);
+        if ('fullIndex' in o.userData && o.geometry.index !== o.userData.fullIndex) { swapped.push([o, o.geometry.index]); o.geometry.setIndex(o.userData.fullIndex); }
+        o.geometry.computeBoundingSphere();
+        if (o.isSkinnedMesh) o.computeBoundingSphere?.();
+      });
+      const r = new Float32Array(rows * cols).fill(-1);
+      const ray = new THREE.Raycaster(), dir = new THREE.Vector3(), from = new THREE.Vector3();
+      try {
+        for (let i = 0; i < rows; i++) {
+          const phi = ((i + 0.5) / rows) * Math.PI;
+          for (let j = 0; j < cols; j++) {
+            const th = (j / cols) * Math.PI * 2;
+            dir.set(Math.sin(phi) * Math.sin(th), Math.cos(phi), Math.sin(phi) * Math.cos(th)).applyMatrix4(basis).normalize();
+            from.copy(C).addScaledVector(dir, reach);
+            ray.set(from, dir.clone().negate());
+            ray.far = reach;
+            const hit = ray.intersectObjects(meshes, false)[0];
+            if (hit) r[i * cols + j] = reach - hit.distance;
+          }
+        }
+      } finally { for (const [o, idx] of swapped) o.geometry.setIndex(idx); }
+      return { centre: C.toArray(), basis: basis.toArray(), rows, cols, r };
+    },
+    /** Show Try on's colliders as wire shapes (or hide them). */
+    showColliders(on) {
+      const w = state.tryOn;
+      if (!w) return;
+      for (const h of w.helpers) { h.removeFromParent(); h.dispose?.(); }
+      w.helpers = [];
+      if (!on || !w.manager) return;
+      for (const c of w.manager.colliders) { const h = new VRMSpringBoneColliderHelper(c); h.traverse((o) => { o.userData.overlay = true; }); stage.add(h); w.helpers.push(h); }
+    },
+    /** 'clay' or 'textured'. */
+    setHeadLook(look) { state.look = ['textured', 'clay'].includes(look) ? look : 'bust'; applyLook(); },
+    get headLook() { return state.look; },
+    setShift(px) { shift = Math.round(px) || 0; resize(); },
+    /** Look at the head from one side: 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom'. */
+    view(side) { frame(side); },
+    resetView() { frame('front'); },
+
+    // planeOnly: skip the head and land on the plane facing the view through `plane` (the head's middle when none)
+    pointOnHead(clientX, clientY, { lift = 0.002, plane = null, guides: onGuides = false, planeOnly = false } = {}) {
+      if (!state.root || !state.headBone) return null;
+      const rect = canvas.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(ndc, camera);
+      const targets = [];
+      state.root.traverse((o) => { if (o.isMesh && o.visible && !o.userData.overlay) targets.push(o); });
+      if (onGuides) guides.traverse((o) => { if (o.isMesh && o.visible && !o.userData.overlay) targets.push(o); });
+      const hit = planeOnly ? null : ray.intersectObjects(targets, false)[0];
+      if (planeOnly && !plane) plane = [0, 0.09, 0];
+      let p = null;
+      if (hit) {
+        p = hit.point.clone();
+        if (hit.face) {
+          const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+          if (n.dot(ray.ray.direction) > 0) n.negate(); // a double-sided hair seen from inside
+          p.addScaledVector(n, lift);
+        }
+      } else if (plane) {
+        state.headBone.updateWorldMatrix(true, false);
+        const at = new THREE.Vector3(...plane).applyMatrix4(state.headBone.matrixWorld);
+        const n = camera.getWorldDirection(new THREE.Vector3());
+        const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(n, at);
+        p = ray.ray.intersectPlane(pl, new THREE.Vector3());
+      }
+      if (!p) return null;
+      const l = state.headBone.worldToLocal(p);
+      return [l.x, l.y, l.z];
+    },
+
+    setOrbit(on) { controls.enabled = !!on; },
+
+    /** Move handles at `centre` (world): onChange(place) while dragging, onCommit(place) when let go; null removes them. */
+    setHandles(opts) {
+      // TransformControls is a Controls, not an Object3D (three r169): its gizmo is getHelper()
+      if (state.handles) { state.handles.detach(); stage.remove(state.handles.getHelper()); state.handles.dispose(); stage.remove(state.proxy); state.handles = null; }
+      if (!opts) return;
+      // opts: { centre (world), place: { move, turn (degrees), size (a number or [x, y, z]) }, mode: 'move' | 'turn' |
+      // 'size', onChange(place), onCommit(place) }: the proxy stands at centre + move, turned and sized as place says
+      const proxy = new THREE.Object3D();
+      const tc = new TransformControls(camera, canvas);
+      const pl = opts.place || {};
+      const m0 = pl.move || [0, 0, 0], t0 = pl.turn || [0, 0, 0], s0 = Array.isArray(pl.size) ? pl.size : [pl.size ?? 1, pl.size ?? 1, pl.size ?? 1];
+      proxy.position.set(opts.centre[0] + m0[0], opts.centre[1] + m0[1], opts.centre[2] + m0[2]);
+      proxy.rotation.set(...t0.map((d) => THREE.MathUtils.degToRad(d)), 'XYZ');
+      proxy.scale.set(...s0);
+      const read = () => ({
+        move: [0, 1, 2].map((a) => proxy.position.getComponent(a) - opts.centre[a]),
+        turn: ['x', 'y', 'z'].map((k) => THREE.MathUtils.radToDeg(proxy.rotation[k])),
+        size: [proxy.scale.x, proxy.scale.y, proxy.scale.z].map((v) => Math.min(3, Math.max(0.2, v))),
+      });
+      tc.setMode(opts.mode === 'turn' ? 'rotate' : opts.mode === 'size' ? 'scale' : 'translate');
+      tc.setSize(0.8);
+      tc.addEventListener('dragging-changed', (e) => { controls.enabled = !e.value; if (!e.value) opts.onCommit?.(read()); });
+      tc.addEventListener('objectChange', () => opts.onChange?.(read()));
+      stage.add(proxy);
+      tc.attach(proxy);
+      stage.add(tc.getHelper());
+      state.handles = tc;
+      state.proxy = proxy;
+    },
+
+    addGuide(obj) { guides.add(obj); },
+    removeGuide(obj) { obj.removeFromParent(); },
+
+    /** A PNG of the stage as it is drawn now (Uint8Array), read in the task that drew it. */
+    async picture() {
+      rh.render(1, false);
+      const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+      return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+    },
+
+    dispose() {
+      state.disposed = true;
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      timer.dispose?.();
+      api.setHandles(null);
+      clearModel();
+      controls.dispose();
+      rh.dispose();
+      canvas.remove();
+    },
+  };
+  return api;
+}
+
+// ---- the bust's base: a collar and a six-sided foot under the neck, in the clay ----
+function bustBase() {
+  const g = new THREE.Group();
+  g.name = 'bust-base';
+  const clay = new THREE.MeshStandardMaterial({ color: 0x9a999f, roughness: 0.9, metalness: 0 });
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.112, 0.05, 6, 1, false), clay);
+  collar.position.set(0, -0.088, -0.01);
+  collar.rotation.y = Math.PI / 6;
+  collar.scale.set(1, 1, 0.6);
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.108, 0.02, 6, 1, false), clay);
+  foot.position.set(0, -0.123, -0.01);
+  foot.rotation.y = Math.PI / 6;
+  foot.scale.set(1, 1, 0.6);
+  g.add(collar, foot);
+  g.traverse((o) => { o.userData.overlay = true; }); // not drawn on: pointOnHead skips it
+  return g;
+}
+
+// ---- the clay head ----
+// A sphere shaped into a head (a round cranium, a tapering jaw and small chin, a soft nose and brow, shallow eye
+// sockets), ears, a neck and a bust's base, in one grey clay. Sizes in metres, around Spec's head bone.
+function clayHead() {
+  const root = new THREE.Group();
+  root.name = 'clay-head';
+  const head = new THREE.Object3D();
+  head.name = 'head';
+  head.position.set(...SPEC_HEAD_BONE);
+  root.add(head);
+  const clay = new THREE.MeshStandardMaterial({ color: 0x9a999f, roughness: 0.9, metalness: 0 });
+
+  const g = new THREE.SphereGeometry(1, 128, 96);
+  const p = g.attributes.position;
+  const v = new THREE.Vector3();
+  const bump = (x, y, cx, cy, sx, sy) => Math.exp(-(((x - cx) / sx) ** 2 + ((y - cy) / sy) ** 2));
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    let { x, y, z } = v;
+    const front = z > 0;
+    let X = x * 0.086, Y, Z;
+    if (y >= 0) {
+      Y = y * 0.098;
+      Z = z * (front ? 0.088 : 0.097);
+    } else {
+      const t = -y;
+      Y = y * 0.11;
+      X *= 1 - 0.46 * t * t * (0.5 + 0.5 * t); // the jaw narrows to a small chin
+      Z = z * (front ? 0.088 * (1 - 0.1 * t * t) : 0.097 * (1 - 0.6 * t)); // the back of the skull tucks in towards the neck
+      if (front) Z += 0.007 * t * t * Math.max(0, 1 - Math.abs(x) * 2.6); // the chin
+    }
+    if (front) {
+      const zf = Math.max(0, z);
+      Z += 0.0045 * bump(x, y, 0, -0.4, 0.07, 0.13) * zf; // nose
+      Z -= 0.002 * (bump(x, y, 0.36, -0.12, 0.17, 0.11) + bump(x, y, -0.36, -0.12, 0.17, 0.11)) * zf; // eye sockets
+      Z += 0.0015 * bump(x, y, 0, 0.04, 0.5, 0.08) * zf; // brow
+    }
+    p.setXYZ(i, X, Y, Z);
+  }
+  g.computeVertexNormals();
+  const skull = new THREE.Mesh(g, clay);
+  skull.position.set(0, 0.086, 0.006);
+  skull.name = 'clay-skull';
+  head.add(skull);
+
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), clay);
+    ear.scale.set(0.008, 0.022, 0.014);
+    ear.position.set(s * 0.083, 0.068, -0.004);
+    ear.rotation.y = s * 0.3;
+    head.add(ear);
+  }
+  // neck and the bust's base
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.042, 0.13, 48, 1, true), clay);
+  neck.position.set(0, -0.025, -0.008);
+  head.add(neck);
+  const shoulders = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.112, 0.045, 6, 1, false), clay);
+  shoulders.position.set(0, -0.1, -0.008);
+  shoulders.rotation.y = Math.PI / 6;
+  shoulders.scale.set(1, 1, 0.6);
+  head.add(shoulders);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.108, 0.02, 6, 1, false), clay);
+  base.position.set(0, -0.1325, -0.008);
+  base.rotation.y = Math.PI / 6;
+  base.scale.set(1, 1, 0.6);
+  head.add(base);
+  root.traverse((o) => { if (o.isMesh) o.name ||= 'clay'; });
+  return root;
+}

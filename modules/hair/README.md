@@ -1,0 +1,91 @@
+# VRMXA Hair Editor 2.0 (web, first port)
+
+> Hair editor based on Stylized HairMesh Creator / HairHarpy by catarackta — <https://catarackta.netlify.app/>
+
+The 1.0 hair editor (curves, walls, guides, crowns, profile locks, flat locks, curls, waves, twist, conversion, rigging
+and the `.vrmxw` export) in a new dark studio frame for the web, with the first 2.0 features from the PRD. Licence:
+Apache-2.0 with the credit and terms in [NOTICE](NOTICE).
+
+## Build and run
+
+```bash
+npm install
+npm run build        # fetches the VRMXG engine first if it isn't there, then writes dist/
+npx serve dist       # or any static web server pointed at dist/
+```
+
+Open the address the server prints. Opening `dist/index.html` straight from the disk won't work: the page loads its
+models and modules from the site's root.
+
+`node scripts/check-generated.mjs` checks, without a browser, that the example generated hair is read correctly, that
+an edited copy keeps its bones, spring chains, material and licence record, and that its 30 chains become valid locks.
+
+## The engine
+
+The 3D view draws through the **VRMXG engine's render host**, as 1.0 did: its room environment and Neutral tone mapping,
+a key light that follows the camera, WebGPU where the browser has it (with the engine's patched MToonNodeMaterial), else
+WebGL. `?renderer=webgpu` or `?renderer=webgl` forces one (Display › Renderer). The engine is pinned by commit in
+`vrmxg.json`; `node scripts/engine.mjs fetch` clones it into `.engine/` (git-ignored) and installs it, and `npm run
+build` does that by itself when it's missing. Set `VRMXG_ENGINE` to use your own checkout. The build takes three.js,
+three-vrm and `@vrmxg/*` from the engine only, and writes `dist/engine.json` saying what it bundled.
+
+## The head
+
+The editor draws on **Spec**. The build puts it into `dist/models/spec.vrm` from `$VRMXA_SPEC_VRM`, else from the
+specification's copy beside this repository (`../../../vrmx-specification/assets/spec/spec.vrm`), else `public/models/`; Try on's idle clip comes from beside it or from the engine's sample clips. Spec
+is under the VRM Public License 1.0. Display › Head look shows it as a **Bust** (matte grey, the body trimmed below the neck on a small base: the
+default), **Clay** (the whole body in matte grey, to draw long hair onto the shoulders and back) or **Textured** (its
+own MToon materials). Without Spec the editor starts on a clay head whose head bone is where Spec's is.
+**File › Import Head (VRM)** loads any VRM.
+
+## What is new in 2.0 here
+
+| PRD | What |
+|---|---|
+| H2-32 | **A generated hair as a 3D guide**: File › Open Generated Hair (GLB/VRM), or Open Example Hair (`public/samples/hair-mesh.glb`, a HairDeck hair). See-through, solid or wires, with opacity; hidden and shown like a reference; never written into the hair item. **Draw on › Head + generated hair** lands anchors on it, to trace locks over it. |
+| H2-24 (on the generated hair) | **Move, Smooth and Inflate brushes** (B, `[` `]` for size) on the generated hair, with undo. **File › Export Edited Hair (GLB)** writes it back with only its positions and normals changed: its 170 bones, 30 spring chains, MToon material and its “Built with DINOv3” licence record are kept. |
+| H2-1 | **Reference pictures**: front, back, left and right, on planes behind the head, each shown only in its own view (or always), with opacity, size and height. Dropped on the outliner's Ref tab or loaded from the Reference menu. Kept for the session only (the PRD's Q1 is still open). |
+| H2-22 | **Mesh budget readout**: vertices and triangles for the selection and the whole hairstyle (converted locks plus the generated hair), and the frame rate. |
+| Fit (next in the queue, first version) | **Move and resize the generated hair to fit the head**: Fit to head (Meshes menu, the hair's panel, Display › Transform) moves it from Spec's head bone to the head on the stage and sizes it by width, height and depth to that head's box against Spec's; the Place tool (P) adds handles to move, turn and resize it (1, 2, 3), and Display › Transform has sliders for each. Locks made from its chains land where it is shown. |
+| Fit to scalp | **The generated hair fitted to the head**: measures the head's outer surface all round from its centre (rays from outside, the whole body even in the Bust look), pushes every vertex of the hair that sits inside the head or touches it out to the surface plus a Gap, and with Snug draws in hair floating just above. On the hair's panel and in the Meshes menu; one undo step; the exported GLB keeps its rig and licence record. `?example=1&scalp=1` (or `scalp=snug`) runs it from the address. |
+| H2-12 | **Spring colliders**: a set fitted to the body (Spec has none of its own): two spheres in the head (sized from the measured head, inside the scalp), a neck capsule, a torso capsule and one across the shoulders on the upper chest, and one along each upper arm. Written into the hair (VRMC_springBone colliders, every spring colliding with them); the item carries their bones as nodes mapped by role in rig.humanBones, so vrmxa-core's merge puts them on the wearer's bones. Try on uses them (Colliders, and the eye button to show them); they can be turned off there or in the Export dialog. |
+| H2-33 | **A generated hair as locks**: Meshes › Make Locks from Its Spring Chains (or the button on the generated hair's panel, or the Preset Library's "From the example generated hair"). Each spring chain becomes a profile lock: its line from the chain's joints, its width at the root, middle and tip from the vertices those joints move most. They go into Fringe, Sides and Back groups marked "(generated)", in the hair's average colour, as one undo step. The example gives 30 locks (13 fringe, 8 sides, 9 back). |
+| H2-15 | **Layers inside a group**: Bottom, Mid, Top and Accent. New curves go into the layer chosen in the top bar (Layer); the outliner lists each group's curves under its four layers (clicking a layer draws into it and selects its curves); a curve's Layer can be changed in its properties; Bottom, Top and Accent curves are drawn in their layer's colour. A 1.0 document's curves are all Mid. |
+| H2-15 (start) | A fresh hairstyle starts with Fringe, Side Fringe and Sides (mirrored), Back, Under-layer and Accents groups. |
+
+## How it differs from 1.0
+
+- **The 3D view** (`src/viewport/stage.js`) is a smaller stage than the studio's `engine.js`: the same render host,
+  scene tree and MToon loading, without the studio's motion, reveal, live edits and heat maps.
+- **Try on** is back (Preview › Try On, the shirt button, or Y), in the viewport itself rather than 1.0's dialog: the hair
+  rigged exactly as it is exported, worn on the head (its head node follows the head bone), its spring chains stepped
+  each frame while the head sways or the body plays vrmxa-core's idle or dance clip. 1.0 merged the item into Spec's VRM
+  with vrmxa-core's mergeWorn; that code isn't in this build. Spring colliders (H2-12) are still to come.
+- **Opening a `.vrmxw`** uses a light check (a ZIP with a manifest) instead of vrmxa-core's full checker, which would
+  bring in the character database. Only the item-writing files of vrmxa-core are in `src/vendor/vrmxa-core`.
+- The editor's model and maths (`src/editor.js`, `src/core`, `src/hair-locks`) are 1.0's, unchanged.
+
+## Links to a state
+
+The address can open the editor in a given state, which helps show a step in a browser that can't click, or share it:
+`?example=1` (the example generated hair), `?locks=1` (its spring chains made into locks), `?fit=1` (fitted to the head),
+`?look=bust|clay|textured`, `?mode=mesh`, `?tool=place|sculpt|draw`, `?tab=main|display|materials`,
+`?tryon=1` (with `?motion=still|sway|idle|dance`), `?left=locks|meshes|guides|ref`, `?preset=blockout|sample|empty`, `?view=front|back|left|right|top`, `?expand=1` (every group open in
+the outliner), `?layer=bottom|mid|top|accent`, `?renderer=webgpu|webgl`.
+Making locks or a preset is a step in the hairstyle like any other (Undo takes it back).
+
+## Keys
+
+V select · G move · D draw · U loop guide · X scissors · T twist · B mesh brushes · P place the generated hair · W wall · J weld · C walls or mesh ·
+F front view · ⌫ delete · ⌘Z / ⇧⌘Z undo and redo · ⌘S save · Alt + drag orbit · right drag pan · wheel zoom.
+
+## Where things are
+
+| Folder | What |
+|---|---|
+| `src/App.vue` | The screen: menus, outliner, viewport controls, attributes, status bar |
+| `src/components/` | The menu bar and the view cube |
+| `src/viewport/` | `stage.js` (the 3D stage and the clay head), `Viewport.vue` (tools and picking), `generated.js` (the generated hair, its brushes and its GLB writer), `references.js`, `hairView.js` and `overlay.js` (1.0's drawing of the document) |
+| `src/core/`, `src/editor.js`, `src/hair-locks/` | 1.0's document, maths, rig and export |
+| `src/studio/` | The studio's components and icons; `src/styles/studio.css` is the 2.0 frame |
+| `src/vendor/vrmxa-core/` | The files of vrmxa-core (MIT OR Apache-2.0) that write and read a hair item |

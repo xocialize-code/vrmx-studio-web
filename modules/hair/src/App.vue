@@ -1,0 +1,1310 @@
+<script setup lang="ts">
+// VRMXA Hair Editor 2.0 (web): the editor's one screen in a dark modelling-studio frame.
+//   menu bar (File, Edit, Curves, Meshes, Guides, Reference, Preview, Settings, Help) · glass outliner on the left
+//   (Locks, Meshes, Guides, Ref) · the viewport full-bleed behind, with the workspace strip, view icons, the view cube,
+//   the tool strip with its keys, the hints, the three mesh brushes and the budget readout · attribute panel on the right
+//   (Main, Display, Materials) · status bar.
+// The editing is 1.0's (editor.js and src/core, unchanged). New in 2.0 here: a generated hair opened as a guide
+// (H2-32) and shaped with brushes, reference pictures (H2-1), drawing onto the generated hair, and the mesh budget
+// readout (H2-22).
+import { ref, reactive, computed, shallowRef, onMounted, onBeforeUnmount } from 'vue';
+import Slider from '@/components/Slider.vue';
+import Segmented from '@/components/Segmented.vue';
+import Toggle from '@/components/Toggle.vue';
+import ColourRow from '@/components/ColourRow.vue';
+import Icon from '@/components/Icon.vue';
+import MenuBar from './components/MenuBar.vue';
+import type { Menu } from './components/MenuBar.vue';
+import ViewCube from './components/ViewCube.vue';
+import Viewport from './viewport/Viewport.vue';
+import ProfileEditor from './ProfileEditor.vue';
+import { PROFILES } from './core/tube.js';
+import { generateSample } from './samples/generate.js';
+import { convertDocument } from './core/convert.js';
+import { hairItem, hairGlb, documentFromItem, LICENCES } from './core/export.js';
+import { serializeDocument, getCurve, getWall, getGroup, getGuide, GROUP_COLORS, tubeOfCurve, ribbonOfCurve, curveTaken, newDocument, addGroup, fillDefaults, addCurve, addTube, parseDocument, LAYERS, layerOf } from './core/document.js';
+import { chainsFromGlb, addChainsToDocument } from './core/fromGenerated.js';
+import * as THREE from 'three';
+import { createEditor } from './editor.js';
+import { loadGenerated, fitToScalp } from './viewport/generated.js';
+import { SIDES } from './viewport/references.js';
+import { SPEC_HEAD_BONE } from './viewport/stage.js';
+import { APP_NAME, CREDIT_TEXT, CREDIT_URL } from './credit.js';
+
+const ed: any = createEditor({});
+// a first visit (nothing kept from before) starts with the usual groups, empty and ready to draw into: the fringe, the
+// mirrored side fringe and sides, the back, an under-layer (PRD H2-5) and accents
+const STARTER = [
+  { name: 'Fringe', color: '#7a5b2e' },
+  { name: 'Side Fringe', color: '#6b4a3a', sym: true },
+  { name: 'Sides', color: '#6b4a3a', sym: true },
+  { name: 'Back', color: '#4d3a30' },
+  { name: 'Under-layer', color: '#3f2f27' },
+  { name: 'Accents', color: '#7a5b2e' },
+];
+function isBlank(d: any) { return d.curves.length === 0 && d.walls.length === 0 && d.groups.length <= 1 && !(d.crowns || []).length && !(d.tubes || []).length; }
+if (isBlank(ed.document)) {
+  const d = newDocument();
+  d.groups[0].name = STARTER[0].name; d.groups[0].color = STARTER[0].color;
+  for (const g of STARTER.slice(1)) { const x = addGroup(d, { name: g.name, color: g.color }); if (g.sym) x.sym = true; }
+  ed.open(serializeDocument(fillDefaults(d)));
+}
+// the outliner's row tints: one label colour per row, as modelling tools colour their outliners (the hair colour itself is
+// the group's colour, shown by its swatch and set in Materials)
+const LABELS = ['#c0475f', '#8e5cc9', '#c9a24a', '#4fae6e', '#3fa3a3', '#4f74c9', '#8a8792'];
+const labelOf = (i: number) => LABELS[i % LABELS.length];
+const tool = ref('select');
+const showWalls = ref(true);
+const mode = ref('walls');
+const converted = ref<any[] | null>(null);
+const view = ref<any>(null);
+const docInput = ref<HTMLInputElement | null>(null);
+const guideInput = ref<HTMLInputElement | null>(null);
+const headInput = ref<HTMLInputElement | null>(null);
+const refInput = ref<HTMLInputElement | null>(null);
+const refSide = ref('front');
+const leftTab = ref('locks');
+const rightTab = ref('main');
+const workspace = ref('locks');
+const surface = ref('head');
+const openGroups = reactive<Record<string, boolean>>({});
+const dialog = ref<string | null>(null); // 'about' | 'keys' | 'export' | 'new'
+const info = reactive<any>({ backend: null, title: null, version: null, failed: '', clay: false, note: '', head: null });
+const busy = ref(false);
+const accent = '#63c7ff';
+// the renderer: the engine's choice (WebGPU where the page has it, else WebGL), or one forced by ?renderer= (reloads)
+const backendNames: Record<string, string> = { webgpu: 'WebGPU', webgl: 'WebGL', 'webgl-fallback': 'WebGL 2 (after a lost GPU)' };
+const backends = [{ value: 'auto', label: 'Auto' }, { value: 'webgpu', label: 'WebGPU' }, { value: 'webgl', label: 'WebGL' }];
+const backendChoice = (() => { const v = new URLSearchParams(location.search).get('renderer'); return v === 'webgpu' || v === 'webgl' ? v : 'auto'; })();
+function setBackend(v: string) { const q = new URLSearchParams(location.search); if (v === 'auto') q.delete('renderer'); else q.set('renderer', v); location.search = q.toString(); }
+const leftTabs = [['locks', 'Locks'], ['meshes', 'Meshes'], ['guides', 'Guides'], ['ref', 'Ref']];
+const rightTabs = [['main', 'Main'], ['display', 'Display'], ['materials', 'Materials']];
+const looks = [{ value: 'ghost', label: 'See-through' }, { value: 'solid', label: 'Solid' }, { value: 'wire', label: 'Wires' }];
+
+// ---- the generated hair (H2-32) ----
+const guide = shallowRef<any>(null);
+const guideRev = ref(0); // its look or shape changed
+const guideSelected = ref(false);
+const sculpt = reactive({ kind: 'move', radius: 0.02, strength: 0.5 });
+const meshUndo: any[] = [];
+const meshRedo: any[] = [];
+const meshUndoN = ref(0);
+async function openGuide(bytes: Uint8Array, name: string) {
+  busy.value = true;
+  try {
+    const g = await loadGenerated(bytes, name);
+    if (guide.value) { view.value?.stage?.removeGuide(guide.value.object); guide.value.dispose(); }
+    meshUndo.length = 0; meshRedo.length = 0; meshUndoN.value = 0;
+    guide.value = g;
+    place3.t = [0, 0, 0]; place3.r = [0, 0, 0]; place3.s = [1, 1, 1]; place3.u = 1; place3.fit = null; place3.fitted = '';
+    guideRev.value++;
+    guideSelected.value = true;
+    ed.clearSelection();
+    ed.sel.group = null;
+    leftTab.value = 'meshes';
+    workspace.value = 'generated';
+    rightTab.value = 'main';
+    ed.ui.message = '';
+  } catch (e: any) { ed.ui.message = `That file couldn't be opened as a hair: ${e?.message || e}`; } finally { busy.value = false; }
+}
+async function openExampleGuide() {
+  const res = await fetch('/samples/hair-mesh.glb');
+  if (!res.ok) { ed.ui.message = 'The example generated hair is missing from this build'; return; }
+  await openGuide(new Uint8Array(await res.arrayBuffer()), 'hair-mesh.glb (example)');
+}
+function guideLook(o: any) { guide.value?.setLook(o); guideRev.value++; }
+// the head's look: clay (a matte grey bust, as sculpting tools show a head) or its own textures in the engine's MToon
+const headLook = ref(((v) => (v === 'textured' || v === 'clay' ? v : 'bust'))(localStorage.getItem('vrmxa-hair-editor:head-look')));
+function setHeadLook(v: string) { headLook.value = v; try { localStorage.setItem('vrmxa-hair-editor:head-look', v); } catch { /* private mode */ } }
+// the average colour of the generated hair's texture: its locks are made in it
+function hairColourOf(g: any) {
+  try {
+    const img = g.meshes[0]?.userData.original?.map?.image;
+    if (!img) return '#6b4a3a';
+    const c = document.createElement('canvas'); c.width = c.height = 16;
+    const x = c.getContext('2d')!; x.drawImage(img, 0, 0, 16, 16);
+    const d = x.getImageData(0, 0, 16, 16).data;
+    let r = 0, gg = 0, b = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++; }
+    if (!n) return '#6b4a3a';
+    const h = (v: number) => Math.round(v / n).toString(16).padStart(2, '0');
+    return `#${h(r)}${h(gg)}${h(b)}`;
+  } catch { return '#6b4a3a'; }
+}
+// PRD H2-33: each spring chain of the generated hair becomes a profile lock (its centre line from the chain's joints, its
+// width from the vertices those joints move), in Fringe, Sides and Back groups marked "(generated)"; one undo step
+function locksFromGuide() {
+  const g = guide.value;
+  if (!g) { ed.ui.message = 'Open a generated hair first'; return; }
+  try {
+    const res = chainsFromGlb(g.edited ? g.exportGlb() : g.bytes);
+    // the locks land where the hair is shown: from the file's head, through its placement, into this head's space
+    const hw = view.value?.headWorld();
+    const K = new THREE.Matrix4();
+    if (hw) {
+      const placed = g.object.matrixAutoUpdate ? new THREE.Matrix4() : g.object.matrix.clone();
+      K.copy(new THREE.Matrix4().fromArray(hw.matrix).invert()).multiply(placed).multiply(new THREE.Matrix4().fromArray(res.headWorld));
+    }
+    const grow = Math.cbrt(Math.abs(K.determinant())) || 1;
+    const v = new THREE.Vector3();
+    const chains = res.chains.map((c: any) => ({ ...c, points: c.points.map((p: number[]) => v.set(p[0], p[1], p[2]).applyMatrix4(K).toArray()), radii: c.radii.map((r: number) => r * grow) }));
+    const r = parseDocument(ed.saveText());
+    if (!r.ok) throw new Error('the hairstyle open now could not be read');
+    const d = r.document;
+    const n = addChainsToDocument(d, chains, { addGroup, addCurve, addTube }, { color: hairColourOf(g) });
+    ed.openAsNew(serializeDocument(d), 'Locks from the generated hair');
+    const by = (p: string) => chains.filter((c: any) => c.place === p).length;
+    ed.ui.message = `${n.locks} locks made from the generated hair's spring chains: ${by('fringe')} fringe, ${by('sides')} sides, ${by('back')} back`;
+    guideLook({ opacity: 0.25 });
+    guideSelected.value = false;
+    leftTab.value = 'locks'; workspace.value = 'locks';
+  } catch (e: any) { ed.ui.message = `No locks: ${e?.message || e}`; }
+}
+// Fit to scalp: the generated hair pushed out of the head where it sits inside it (or touches it), and, with Snug, drawn
+// in where it floats just above; one undo step (with the brushes' strokes); the exported GLB keeps its rig
+const scalp = reactive({ margin: 0.002, snug: 0, result: '' });
+async function fitScalp() {
+  const g = guide.value;
+  if (!g) { ed.ui.message = 'Open a generated hair first'; return; }
+  busy.value = true;
+  await new Promise((r) => setTimeout(r, 30)); // let "Working…" show: measuring the head takes a moment
+  try {
+    const field = view.value?.headField();
+    if (!field) throw new Error('no head on the stage');
+    const r = fitToScalp(g, field, { margin: scalp.margin, snug: scalp.snug });
+    for (const rec of r.records) onStroke(rec);
+    const total = g.vertCount;
+    scalp.result = r.pushed || r.snugged
+      ? `Fitted to the scalp: ${fmt(r.pushed)} of ${fmt(total)} vertices pushed out of the head (up to ${(r.deepest * 1000).toFixed(1)} mm)${r.snugged ? `, ${fmt(r.snugged)} drawn in` : ''}. Undo takes it back.`
+      : 'Already clear of the head: nothing moved.';
+    ed.ui.message = scalp.result;
+  } catch (e: any) { ed.ui.message = `Fit to scalp: ${e?.message || e}`; } finally { busy.value = false; }
+}
+
+async function presetFromExample() {
+  dialog.value = null;
+  if (!guide.value || !/example/.test(guide.value.name)) await openExampleGuide();
+  locksFromGuide();
+}
+// where the generated hair sits (Display › Transform): moved, turned about Spec's head bone, sized
+// t: moved (m), r: turned (degrees), s: width/height/depth, u: overall size, all about the head bone (pivot), after the
+// fit (a matrix from Fit to head, or null)
+const place3 = reactive<any>({ t: [0, 0, 0], r: [0, 0, 0], s: [1, 1, 1], u: 1, fit: null, fitted: '' });
+const placeMode = ref('move');
+function pivotNow() { return view.value?.headWorld()?.position || [0, 1.3716, -0.0247]; }
+const placement = computed(() => ({ t: [...place3.t], r: [...place3.r], s: place3.s.map((v: number) => v * place3.u), pivot: pivotNow(), fit: place3.fit }));
+function applyPlace() { guide.value?.setPlacement(placement.value); }
+function setPlace(k: 't' | 'r' | 's' | 'u', i: number, v: number) {
+  if (k === 'u') place3.u = v; else place3[k][i] = v;
+  applyPlace();
+}
+function onPlace(pl: any) { place3.t = pl.move; place3.r = pl.turn; place3.s = pl.size; place3.u = 1; applyPlace(); }
+function resetPlace() { place3.t = [0, 0, 0]; place3.r = [0, 0, 0]; place3.s = [1, 1, 1]; place3.u = 1; place3.fit = null; place3.fitted = ''; guide.value?.setPlacement(null); }
+// Spec's head (the body generated hair is made for), measured in its head bone's space over the region the viewport
+// measures any head in (above the neck, within 20 cm of the bone's axis), from spec.vrm: its box, and its head bone
+const SPEC_HEAD_BOX = { min: [-0.1088, -0.0199, -0.1097], max: [0.1088, 0.2064, 0.1137] };
+const SPEC_HEAD = { t: [0, 1.3715633, -0.0247110], q: [0.0054043, 0, 0, 0.9999855] };
+// Fit to head: the hair moved from Spec's head bone to this head's, its box's middle onto this head's, and sized per axis
+// by how this head's box compares with Spec's (wider, taller, deeper). The handles and sliders then work from there.
+function fitToHead() {
+  const g = guide.value, hw = view.value?.headWorld(), box = view.value?.head?.box;
+  if (!g || !hw || !box) { ed.ui.message = 'Open a generated hair, with a head on the stage, to fit it'; return; }
+  const ext = (b: any, k: number) => b.max[k] - b.min[k], mid = (b: any, k: number) => (b.max[k] + b.min[k]) / 2;
+  const k = [0, 1, 2].map((i) => ext(box, i) / ext(SPEC_HEAD_BOX, i));
+  const Hspec = new THREE.Matrix4().compose(new THREE.Vector3(...SPEC_HEAD.t), new THREE.Quaternion(...SPEC_HEAD.q).normalize(), new THREE.Vector3(1, 1, 1));
+  const fit = new THREE.Matrix4().fromArray(hw.matrix)
+    .multiply(new THREE.Matrix4().makeTranslation(mid(box, 0), mid(box, 1), mid(box, 2)))
+    .multiply(new THREE.Matrix4().makeScale(k[0], k[1], k[2]))
+    .multiply(new THREE.Matrix4().makeTranslation(-mid(SPEC_HEAD_BOX, 0), -mid(SPEC_HEAD_BOX, 1), -mid(SPEC_HEAD_BOX, 2)))
+    .multiply(Hspec.invert());
+  place3.t = [0, 0, 0]; place3.r = [0, 0, 0]; place3.s = [1, 1, 1]; place3.u = 1;
+  place3.fit = fit.toArray();
+  const pc = (v: number) => `${Math.round(v * 100)} %`;
+  place3.fitted = `Fitted to this head: width ${pc(k[0])}, height ${pc(k[1])}, depth ${pc(k[2])} of Spec's`;
+  applyPlace();
+  ed.ui.message = place3.fitted;
+}
+function closeGuide() {
+  if (!guide.value) return;
+  view.value?.stage?.removeGuide(guide.value.object);
+  guide.value.dispose();
+  guide.value = null; guideSelected.value = false; surface.value = 'head';
+  if (tool.value === 'sculpt') tool.value = 'select';
+}
+function onStroke(rec: any) { meshUndo.push(rec); meshRedo.length = 0; meshUndoN.value = meshUndo.length; guideRev.value++; }
+function undoStroke() { const r = meshUndo.pop(); if (!r) return; meshRedo.push(view.value.restoreStroke(r)); meshUndoN.value = meshUndo.length; guideRev.value++; }
+function redoStroke() { const r = meshRedo.pop(); if (!r) return; meshUndo.push(view.value.restoreStroke(r)); meshUndoN.value = meshUndo.length; guideRev.value++; }
+function exportGuide() {
+  if (!guide.value) return;
+  const bytes = guide.value.exportGlb();
+  download(bytes, `${fileName(guide.value.name.replace(/\.(glb|vrm).*$/i, ''))}-edited.glb`, 'model/gltf-binary');
+}
+const guideInfo = computed<any>(() => { guideRev.value; return guide.value ? guide.value.info : null; });
+
+// ---- reference pictures (H2-1) ----
+const refsRev = ref(0);
+const refs = computed<any>(() => { refsRev.value; return view.value?.references?.settings || null; });
+const hasRefs = computed(() => !!refs.value && SIDES.some((s: string) => refs.value[s]?.url));
+const refOwnView = ref(true);
+function pickReference(side: string) { refSide.value = side; refInput.value?.click(); }
+async function setReference(side: string, file: File | null) {
+  const r = view.value?.references;
+  if (!r) return;
+  if (!file) { await r.set(side, ''); refsRev.value++; return; }
+  const url = URL.createObjectURL(file);
+  try { await r.set(side, url, file.name); } catch { ed.ui.message = 'That picture couldn\'t be read'; }
+  refsRev.value++;
+  leftTab.value = 'ref';
+}
+function onRefFile(e: Event) { const t = e.target as HTMLInputElement; const f = t.files?.[0] || null; t.value = ''; if (f) setReference(refSide.value, f); }
+const dragOver = ref<string | null>(null);
+function onDrop(side: string, e: DragEvent) { dragOver.value = null; const f = e.dataTransfer?.files?.[0]; if (f && f.type.startsWith('image/')) setReference(side, f); }
+async function onDropAnywhere(e: DragEvent) {
+  const f = e.dataTransfer?.files?.[0];
+  if (!f) return;
+  if (f.type.startsWith('image/')) { await setReference(SIDES.includes(cam.side) ? cam.side : 'front', f); return; }
+  if (/\.(glb|vrm)$/i.test(f.name)) { await openGuide(new Uint8Array(await f.arrayBuffer()), f.name); return; }
+  if (/\.vrmxw$/i.test(f.name)) {
+    const r = await documentFromItem(new Uint8Array(await f.arrayBuffer()));
+    if (r.ok) ed.open(serializeDocument(r.document)); else ed.ui.message = r.message;
+    return;
+  }
+  if (/\.json$/i.test(f.name)) { ed.open(await f.text()); return; }
+  ed.ui.message = `${f.name}: drop a .glb or .vrm hair, a hairstyle (.json or .vrmxw) or a picture`;
+}
+function refUpdate(side: string, o: any) { view.value?.references?.update(side, o); refsRev.value++; }
+function setOwnView(v: boolean) { refOwnView.value = v; if (view.value?.references) view.value.references.onlyOwnView = v; }
+
+// ---- files ----
+function download(bytes: BlobPart, name: string, type: string) {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([bytes], { type })), download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const fileName = (s: string) => (s.trim() || 'hair').replace(/[^\w.-]+/g, '-').toLowerCase();
+async function newFrom(kind: string) {
+  if (kind === 'blockout') ed.blockOut(view.value?.fitCrown());
+  else if (kind === 'sample') ed.openAsNew((await import('./samples/sample-hair.json?raw')).default, 'Open the sample hair');
+  else ed.clearAll();
+  dialog.value = null;
+  leftTab.value = 'locks';
+  workspace.value = 'locks';
+}
+function save() { download(ed.saveText(), 'hair.vrmxa-hair.json', 'application/json'); }
+async function onDocFile(e: Event) {
+  const t = e.target as HTMLInputElement;
+  const f = t.files?.[0];
+  t.value = '';
+  if (!f) return;
+  if (/\.vrmxw$/i.test(f.name)) {
+    const r = await documentFromItem(new Uint8Array(await f.arrayBuffer()));
+    if (r.ok) ed.open(serializeDocument(r.document)); else ed.ui.message = r.message;
+  } else if (/\.(glb|vrm)$/i.test(f.name)) {
+    await openGuide(new Uint8Array(await f.arrayBuffer()), f.name);
+  } else ed.open(await f.text());
+}
+async function onGuideFile(e: Event) { const t = e.target as HTMLInputElement; const f = t.files?.[0]; t.value = ''; if (f) await openGuide(new Uint8Array(await f.arrayBuffer()), f.name); }
+const headBytes = shallowRef<Uint8Array | null>(null);
+async function onHeadFile(e: Event) {
+  const t = e.target as HTMLInputElement; const f = t.files?.[0]; t.value = '';
+  if (!f) return;
+  busy.value = true;
+  try {
+    const b = new Uint8Array(await f.arrayBuffer());
+    await view.value.setHead(b);
+    headBytes.value = info.clay ? null : b;
+  } catch (err: any) { ed.ui.message = `That head couldn't be opened: ${err?.message || err}`; } finally { busy.value = false; }
+}
+// ---- Try on (1.0's, back in 2.0): the hair rigged as it is exported, worn on the head, its springs swinging while the
+// head sways or the body plays a clip
+const tryOn = reactive({ on: false, busy: false, motion: 'sway', joints: 0, springs: 0, look: '', colliders: 0, show: false });
+// spring colliders (H2-12): fitted to the body and written into the hair (Try on and the exported item); on unless turned off
+const useColliders = ref(localStorage.getItem('vrmxa-hair-editor:colliders') !== 'off');
+function setColliders(v: boolean) { useColliders.value = v; try { localStorage.setItem('vrmxa-hair-editor:colliders', v ? 'on' : 'off'); } catch { /* private mode */ } if (tryOn.on) { endTryOn(); startTryOn(); } }
+const motions = [{ value: 'still', label: 'Still' }, { value: 'sway', label: 'Sway' }, { value: 'idle', label: 'Idle' }, { value: 'dance', label: 'Dance' }];
+let specCache: Uint8Array | null = null;
+async function bodyForTryOn() {
+  if (headBytes.value) return headBytes.value;
+  if (info.clay) return bodyForExport();
+  if (!specCache) { const res = await fetch('/models/spec.vrm'); if (res.ok) specCache = new Uint8Array(await res.arrayBuffer()); }
+  return specCache || bodyForExport();
+}
+async function startTryOn() {
+  if (tryOn.busy) return;
+  tryOn.busy = true;
+  try {
+    if (ed.ui.drawing) ed.finishDrawing();
+    const { glb, hair, colliders } = hairGlb(ed.document, { body: await bodyForTryOn(), colliders: useColliders.value, headBox: view.value?.head?.box || undefined });
+    const r = await view.value.tryOn(glb, { follow: colliders.map((c: any) => ({ name: c.name, role: c.role })) });
+    tryOn.colliders = r.colliders || 0;
+    if (tryOn.show) view.value.showColliders(true);
+    tryOn.on = true;
+    tryOn.joints = r.joints;
+    tryOn.springs = hair?.rig?.springs?.length ?? r.springs ?? 0;
+    tryOn.look = headLook.value;
+    if (headLook.value === 'bust') headLook.value = 'textured'; // the whole body moves: shown whole, in its own materials
+    tryOn.motion = (await view.value.playMotion(tryOn.motion)) || tryOn.motion;
+    if (tool.value === 'place' || tool.value === 'sculpt') tool.value = 'select';
+    ed.ui.message = `Trying on: ${tryOn.springs} spring chains, ${tryOn.joints} joints, ${tryOn.colliders ? `${tryOn.colliders} colliders on the head, neck, shoulders and arms` : 'no colliders'}`;
+  } catch (e: any) {
+    ed.ui.message = /no hair to export/.test(String(e?.message)) ? 'Nothing to try on yet: make some locks first (wall two curves, add a profile, or make locks from a generated hair)' : `Try on: ${e?.message || e}`;
+  } finally { tryOn.busy = false; }
+}
+function endTryOn() {
+  view.value?.endTryOn();
+  tryOn.on = false;
+  if (tryOn.look) headLook.value = tryOn.look;
+  ed.ui.message = '';
+}
+async function setMotion(m: string) { tryOn.motion = m; try { tryOn.motion = (await view.value?.playMotion(m)) || m; } catch (e: any) { ed.ui.message = String(e?.message || e); } }
+function toggleTryOn() { if (tryOn.on) endTryOn(); else startTryOn(); }
+
+async function useClay() { await view.value?.setHead(null); headBytes.value = null; }
+// where the item's head bone is: from the VRM on the stage, else Spec's place (the clay head is built there)
+function bodyForExport() {
+  if (headBytes.value) return headBytes.value;
+  return { nodes: [{ name: 'J_Bip_C_Head', translation: SPEC_HEAD_BONE }], extensions: { VRMC_vrm: { humanoid: { humanBones: { head: { node: 0 } } } } } };
+}
+const AUTHOR_KEY = 'vrmxa-hair-editor:author';
+const exportForm = reactive({ name: 'Hair', author: (typeof localStorage !== 'undefined' && localStorage.getItem(AUTHOR_KEY)) || '', licence: LICENCES[0].url });
+const exportError = ref('');
+async function doExport() {
+  exportError.value = '';
+  if (!exportForm.author.trim()) { exportError.value = 'Who made this hair? An item names its authors.'; return; }
+  busy.value = true;
+  try {
+    if (ed.ui.drawing) ed.finishDrawing();
+    const { bytes } = await hairItem(ed.document, { body: await bodyForTryOn(), name: exportForm.name.trim() || 'Hair', meta: { authors: [exportForm.author.trim()], licenseUrl: exportForm.licence }, colliders: useColliders.value, headBox: view.value?.head?.box || undefined });
+    try { localStorage.setItem(AUTHOR_KEY, exportForm.author.trim()); } catch { /* private mode */ }
+    download(bytes, `${fileName(exportForm.name)}.vrmxw`, 'application/zip');
+    dialog.value = null;
+  } catch (e: any) { exportError.value = String(e?.message || e); } finally { busy.value = false; }
+}
+
+// ---- tools ----
+const tools = [
+  { value: 'select', icon: 'mouse-pointer-2', key: 'V', name: 'Select', title: 'Select and drag anchors, curves and walls (V)' },
+  { value: 'move', icon: 'move', key: 'G', name: 'Move', title: 'Move the selected anchors with the gizmo (G)' },
+  { value: 'draw', icon: 'pen-tool', key: 'D', name: 'Draw', title: 'Draw curves on the head (D)' },
+  { value: 'guide', icon: 'ruler', key: 'U', name: 'Guide', title: 'Drag a line across curves: a loop goes along it (U)' },
+  { value: 'scissors', icon: 'scissors', key: 'X', name: 'Scissors', title: 'Draw a line on a wall to cut it in two along it (X)' },
+  { value: 'twist', icon: 'rotate-cw', key: 'T', name: 'Twist', title: 'Paint twist along the selected profile lock (T)' },
+  { value: 'sculpt', icon: 'brush', key: 'B', name: 'Brush', title: 'Shape the generated hair with the move, smooth and inflate brushes (B)' },
+  { value: 'place', icon: 'move-3d', key: 'P', name: 'Place', title: 'Move, turn and resize the generated hair with handles to fit the head (P)' },
+];
+const toolNames: Record<string, string> = Object.fromEntries(tools.map((t) => [t.value, t.name]));
+const hints: Record<string, string> = {
+  select: 'Click to select · Shift adds · Drag an anchor to move it over the head · J welds anchors · C shows the mesh',
+  draw: 'Click on the head to place anchors · Start on a green crown anchor to root a lock at the parting · Enter or double-click finishes · Drag to draw freehand',
+  move: 'Drag the gizmo to move the selected anchors',
+  guide: 'Drag a line across two or more curves: a loop will go exactly along it',
+  scissors: 'Draw along a wall, from its root towards its tip: it is cut in two along your line',
+  twist: 'Paint along the selected profile lock: clockwise · Ctrl/⌘ anticlockwise · Alt erases · Shift smooths',
+  sculpt: 'Brush over the generated hair · Alt with Inflate pulls in · [ and ] size · ⌘Z undoes a stroke',
+  place: 'Drag the handles to move, turn or resize the generated hair · 1 move · 2 turn · 3 size · Fit to head sizes it to this head',
+};
+const brushes = [
+  { kind: 'move', label: 'Move Brush', icon: 'move' },
+  { kind: 'smooth', label: 'Smooth Brush', icon: 'waves' },
+  { kind: 'inflate', label: 'Inflate Brush', icon: 'eclipse' },
+];
+function useBrush(kind: string) {
+  if (!guide.value) { ed.ui.message = 'Open a generated hair first (File › Open Example Generated Hair)'; return; }
+  sculpt.kind = kind; tool.value = 'sculpt';
+}
+function pickTool(t: string) {
+  if (t === 'sculpt') useBrush(sculpt.kind);
+  else if (t === 'place' && !guide.value) ed.ui.message = 'Open a generated hair first (File › Open Example Hair), then place it';
+  else tool.value = t;
+}
+
+// ---- profile locks, flat locks: as in 1.0 ----
+const presets = Object.keys(PROFILES).map((k) => ({ value: k, label: k }));
+const places = [{ value: 0, label: 'Start' }, { value: 1, label: 'Middle' }, { value: 2, label: 'End' }];
+const place = ref(0);
+const brush = reactive({ strength: 0.5, radius: 60, amount: 0.35 });
+const deg = (v: number) => `${Math.round(v)}°`;
+const tips = [{ value: 'point', label: 'Point', title: 'Every column meets in one vertex at the tip' }, { value: 'gradual', label: 'Gradual', title: 'Columns merge one per loop towards the tip' }, { value: 'open', label: 'Open', title: 'The tip is left as wide as its curves end' }];
+const mm = (v: number) => `${(v * 1000).toFixed(1)} mm`;
+const pct = (v: number) => `${Math.round(v * 100)} %`;
+const turnsOf = (c: any) => Math.abs(c.d.reduce((s: number, v: number) => s + v, 0));
+
+const live = () => { ed.ui.revision; return ed.document; };
+const doc = computed<any>(() => live());
+const groups = computed<any[]>(() => { const d = live(); return d.groups.map((g: any) => ({
+  ...g,
+  curves: d.curves.filter((c: any) => c.group === g.id && c.id !== ed.ui.drawing),
+  walls: d.walls.filter((w: any) => w.group === g.id),
+})); });
+const curve = computed<any>(() => { const d = live(); const c = ed.sel.curves.length === 1 ? getCurve(d, ed.sel.curves[0]) : null; return c && { ...c }; });
+const tube = computed<any>(() => { const d = live(); const u = curve.value ? tubeOfCurve(d, curve.value.id) : null; return u && structuredClone(u); });
+const curveWalled = computed(() => { const d = live(); return !!curve.value && curveTaken(d, curve.value.id); });
+const ribbon = computed<any>(() => { const d = live(); const r = curve.value ? ribbonOfCurve(d, curve.value.id) : null; return r && structuredClone(r); });
+const ribAt = computed<any>(() => {
+  const r = ribbon.value, c = curve.value;
+  if (!r || !c) return null;
+  const a = ed.sel.anchors.find((x: string) => c.anchors.includes(x)) || c.anchors[Math.floor(c.anchors.length / 2)];
+  const v = r.k[a] || { w: ed.ui.lockWidth / 2, r: 0 };
+  return { anchor: a, width: v.w * 2, rot: v.r ?? 0, some: ed.sel.anchors.some((x: string) => c.anchors.includes(x)) };
+});
+const ribTargets = () => { const c = curve.value; const picked = ed.sel.anchors.filter((x: string) => c.anchors.includes(x)); return picked.length ? picked : null; };
+const zipN = computed(() => { live(); return ed.sel.anchors.length === 1 ? ed.zipCounts() : { up: 0, down: 0 }; });
+const setTube = (k: string, i: number, v: number) => { const u = tube.value; if (!u) return; const arr = [...u[k]]; arr[i] = v; ed.setProps('tube', u.id, { [k]: arr }); };
+const wall = computed<any>(() => { const d = live(); const w = ed.sel.walls.length === 1 ? getWall(d, ed.sel.walls[0]) : null; return w && { ...w }; });
+const group = computed<any>(() => { const d = live(); const g = ed.sel.group ? getGroup(d, ed.sel.group) : null; return g && { ...g }; });
+const conv = computed<any>(() => group.value?.conv || null);
+const guideLine = computed<any>(() => { const d = live(); const g = ed.sel.guides.length === 1 ? getGuide(d, ed.sel.guides[0]) : null; return g && { ...g }; });
+const guidesAll = computed<any[]>(() => live().guides || []);
+const crownsAll = computed<any[]>(() => live().crowns || []);
+const selCount = computed(() => ed.sel.curves.length + ed.sel.walls.length + ed.sel.anchors.length + ed.sel.guides.length + (ed.sel.group ? 1 : 0) + (guideSelected.value ? 1 : 0));
+const showGuidePanel = computed(() => guideSelected.value && !!guide.value && !curve.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length);
+const nothingSelected = computed(() => !curve.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length && !showGuidePanel.value);
+function toggleGroup(id: string) { openGroups[id] = !openGroups[id]; }
+// layers (H2-15): the one new curves are drawn into, a group's curves by layer, and moving a curve to another layer
+const layerName = (id: string) => LAYERS.find((l: any) => l.id === id)?.name || 'Mid';
+const layerColor = (id: string) => LAYERS.find((l: any) => l.id === id)?.color || '#5fbf7a';
+const activeLayer = computed({ get: () => ed.ui.layer || 'mid', set: (v: string) => { ed.ui.layer = v; } });
+const byLayer = (curves: any[], id: string) => curves.filter((c) => layerOf(c) === id);
+function pickLayer(g: any, id: string, e: MouseEvent) {
+  ed.ui.layer = id;
+  guideSelected.value = false;
+  const ids = byLayer(g.curves, id).map((c: any) => c.id);
+  if (!ids.length) { if (!e.shiftKey) ed.clearSelection(); return; }
+  if (!e.shiftKey) ed.clearSelection();
+  for (const c of ids) ed.select('curve', c, { add: true });
+}
+function setLayer(id: string) {
+  const ids = [...ed.sel.curves];
+  if (!ids.length) { ed.ui.layer = id; return; }
+  for (const c of ids) ed.setProps('curve', c, { layer: id });
+  ed.commitProps(`Move to ${layerName(id)}`);
+  ed.ui.layer = id;
+}
+function selectGroup(id: string) { guideSelected.value = false; ed.selectGroup(id); rightTab.value = 'main'; }
+function selectItem(kind: string, id: string, e: MouseEvent) { guideSelected.value = false; ed.select(kind, id, { add: e.shiftKey }); }
+function selectGuide() { ed.clearSelection(); ed.sel.group = null; guideSelected.value = true; rightTab.value = 'main'; }
+function toggleSym(g: any) { ed.setProps('group', g.id, { sym: !g.sym }, g.sym ? 'Mirror off' : 'Mirror on'); }
+
+// ---- the budget readout (H2-22) ----
+const fps = ref(60);
+const totals = computed(() => {
+  guideRev.value;
+  const c = converted.value;
+  let verts = 0, tris = 0;
+  if (c) for (const g of c) { verts += g.vertices; tris += g.tris; }
+  if (guide.value && guide.value.look.visible) { verts += guide.value.vertCount; tris += guide.value.triCount; }
+  return { verts, tris };
+});
+const selectedBudget = computed<any>(() => {
+  guideRev.value;
+  if (guideSelected.value && guide.value) return { verts: guide.value.vertCount, tris: guide.value.triCount };
+  const c = converted.value;
+  if (c && ed.sel.group) { const g = c.find((x: any) => x.group === ed.sel.group); if (g) return { verts: g.vertices, tris: g.tris }; }
+  return null;
+});
+const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+const convTotals = computed<any[] | null>(() => {
+  const c = converted.value;
+  if (!c) return null;
+  const sum = (k: string) => c.reduce((s: number, g: any) => s + g[k], 0);
+  return [['Locks', sum('locks')], ...(sum('tubes') ? [['Profile locks', sum('tubes')]] : []), ['Quads', sum('quads')], ['Triangles', sum('tris')], ['Vertices', sum('vertices')]];
+});
+const docCounts = computed<any[]>(() => { const d = live(); return [['Groups', d.groups.length], ['Curves', d.curves.length], ['Walls', d.walls.length], ['Anchors', Object.keys(d.anchors).length]]; });
+
+// ---- the camera, for the view cube and the brush ring ----
+const cam = reactive({ yaw: 0, pitch: 0, side: 'front' });
+const cursor = reactive({ x: -100, y: -100, px: 0 });
+let raf = 0;
+function watchCamera() {
+  raf = requestAnimationFrame(watchCamera);
+  const s = view.value?.stage;
+  if (!s) return;
+  const d = s.camera.position.clone().sub(s.controls.target);
+  const L = d.length() || 1;
+  cam.yaw = Math.atan2(d.x, d.z);
+  cam.pitch = Math.asin(Math.max(-1, Math.min(1, d.y / L)));
+  const ax = [['left', d.x], ['right', -d.x], ['top', d.y], ['bottom', -d.y], ['front', d.z], ['back', -d.z]] as [string, number][];
+  cam.side = ax.sort((a, b) => b[1] - a[1])[0][0];
+  fps.value = s.fps;
+  const h = s.renderer.domElement.clientHeight || 1;
+  cursor.px = (sculpt.radius / (2 * L * Math.tan((s.camera.fov * Math.PI) / 360))) * h;
+}
+function onCursor(p: { x: number; y: number }) { cursor.x = p.x; cursor.y = p.y; }
+function viewFrom(side: string) { view.value?.viewFrom(side); }
+
+// ---- workspace ----
+const workspaces = [{ value: 'locks', label: 'Locks' }, { value: 'generated', label: 'Generated hair' }, { value: 'references', label: 'References' }];
+const workspaceLabel = computed(() => workspaces.find((w) => w.value === workspace.value)?.label || '');
+function setWorkspace(w: string) {
+  workspace.value = w;
+  if (w === 'locks') { leftTab.value = 'locks'; if (tool.value === 'sculpt') tool.value = 'select'; }
+  else if (w === 'generated') { leftTab.value = 'meshes'; if (guide.value) selectGuide(); }
+  else { leftTab.value = 'ref'; rightTab.value = 'display'; }
+}
+function onWorkspace(e: Event) { setWorkspace((e.target as HTMLSelectElement).value); }
+const drawAs = computed({ get: () => (ed.ui.lock ? 'flat' : 'curve'), set: (v: string) => { ed.ui.lock = v === 'flat'; } });
+
+// ---- undo, keys ----
+// the generated hair's changes (brush strokes, Fit to scalp) undo first while it's what you're working on
+const onHair = () => tool.value === 'sculpt' || (guideSelected.value && !!guide.value);
+function undo() { if (onHair() && meshUndo.length) undoStroke(); else ed.undo(); }
+function redo() { if (onHair() && meshRedo.length) redoStroke(); else ed.redo(); }
+function onKey(e: KeyboardEvent) {
+  const t = e.target as HTMLElement;
+  if (t?.closest?.('input, textarea, select')) return;
+  const mod = e.metaKey || e.ctrlKey;
+  const k = e.key.toLowerCase();
+  if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+  if (mod && k === 'y') { e.preventDefault(); redo(); return; }
+  if (mod && k === 's') { e.preventDefault(); save(); return; }
+  if (mod) return;
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); ed.deleteSelected(); }
+  else if (k === 'v') tool.value = 'select';
+  else if (k === 'd') tool.value = 'draw';
+  else if (k === 'g') tool.value = 'move';
+  else if (k === 'w') ed.wallSelected();
+  else if (k === 'j') ed.weldSelected();
+  else if (k === 'u') tool.value = 'guide';
+  else if (k === 'x') tool.value = 'scissors';
+  else if (k === 't') tool.value = 'twist';
+  else if (k === 'b') useBrush(sculpt.kind);
+  else if (k === 'p') pickTool('place');
+  else if (k === 'y') toggleTryOn();
+  else if (tool.value === 'place' && (k === '1' || k === '2' || k === '3')) placeMode.value = ({ 1: 'move', 2: 'turn', 3: 'size' } as any)[k];
+  else if (k === 'c') mode.value = mode.value === 'mesh' ? 'walls' : 'mesh';
+  else if (k === 'f') viewFrom('front');
+  else if (e.key === '[') sculpt.radius = Math.max(0.003, sculpt.radius / 1.15);
+  else if (e.key === ']') sculpt.radius = Math.min(0.08, sculpt.radius * 1.15);
+  else if (e.key === 'Escape' && tool.value !== 'draw') { ed.clearSelection(); ed.sel.group = null; guideSelected.value = false; dialog.value = null; }
+}
+
+// ---- menus ----
+const menus = computed<Menu[]>(() => {
+  ed.ui.revision; meshUndoN.value; guideRev.value; refsRev.value;
+  const g = guide.value;
+  const sel = ed.sel;
+  const flip = () => (mode.value = mode.value === 'mesh' ? 'walls' : 'mesh');
+  const onGuide = () => (surface.value = surface.value === 'guide' ? 'head' : 'guide');
+  return [
+    { id: 'file', label: 'File', items: [
+      { label: 'New Hairstyle…', action: () => (dialog.value = 'new') },
+      { label: 'Open…', action: () => docInput.value?.click() },
+      { label: 'Save', key: '⌘S', action: save },
+      { sep: true },
+      { label: 'Export Hair Item…', action: () => (dialog.value = 'export') },
+      { sep: true },
+      { label: 'Open Generated Hair…', action: () => guideInput.value?.click() },
+      { label: 'Open Example Hair', id: 'open-example-hair', action: openExampleGuide },
+      { label: 'Export Edited Hair (GLB)', disabled: !g, action: exportGuide },
+      { sep: true },
+      { label: 'Import Head (VRM)…', action: () => headInput.value?.click() },
+      { label: 'Use Clay Head', disabled: info.clay, action: useClay },
+    ] },
+    { id: 'edit', label: 'Edit', items: [
+      { label: meshUndo.length && onHair() ? 'Undo Hair Change' : ed.ui.undoName ? `Undo ${ed.ui.undoName}` : 'Undo', key: '⌘Z', disabled: !(ed.ui.undoName || (onHair() && meshUndo.length)), action: undo },
+      { label: ed.ui.redoName ? `Redo ${ed.ui.redoName}` : 'Redo', key: '⇧⌘Z', disabled: !(ed.ui.redoName || (onHair() && meshRedo.length)), action: redo },
+      { label: 'Delete', key: '⌫', disabled: !sel.curves.length && !sel.walls.length && !sel.anchors.length && !sel.guides.length, action: () => ed.deleteSelected() },
+      { sep: true },
+      { label: 'Select None', key: 'Esc', action: () => { ed.clearSelection(); guideSelected.value = false; } },
+    ] },
+    { id: 'curves', label: 'Curves', items: [
+      { label: 'Wall Between Selected', key: 'W', disabled: sel.curves.length < 2, action: () => ed.wallSelected() },
+      { label: 'Weld Anchors', key: 'J', disabled: sel.anchors.length < 2, action: () => ed.weldSelected() },
+      { label: 'Cut Curve at Anchor', disabled: sel.anchors.length !== 1, action: () => ed.splitAtAnchor() },
+      { label: 'Split Wall', disabled: sel.walls.length !== 1, action: () => ed.splitSelectedWall(view.value?.head) },
+      { sep: true },
+      { label: 'Add Profile', disabled: !curve.value || curveWalled.value || !!tube.value || !!ribbon.value, action: () => ed.addProfile() },
+      { label: 'Make Flat Lock', disabled: !curve.value || curveWalled.value || !!tube.value || !!ribbon.value, action: () => ed.makeFlatLock() },
+      { sep: true },
+      { label: 'Draw Flat Locks', checked: !!ed.ui.lock, action: () => (ed.ui.lock = !ed.ui.lock) },
+      { sep: true },
+      ...LAYERS.map((l: any) => ({ label: `Draw into ${l.name}`, checked: activeLayer.value === l.id, action: () => setLayer(l.id) })),
+      { sep: true },
+      { label: 'Convert to Mesh', key: 'C', checked: mode.value === 'mesh', action: flip },
+    ] },
+    { id: 'meshes', label: 'Meshes', items: [
+      { label: 'Show Converted Mesh', key: 'C', checked: mode.value === 'mesh', action: flip },
+      { label: 'Show Walls', checked: showWalls.value, action: () => (showWalls.value = !showWalls.value) },
+      { sep: true },
+      { label: 'Generated Hair Visible', checked: !!g?.look.visible, disabled: !g, action: () => guideLook({ visible: !g.look.visible }) },
+      { label: 'See-through', checked: g?.look.mode === 'ghost', disabled: !g, action: () => guideLook({ mode: 'ghost' }) },
+      { label: 'Solid', checked: g?.look.mode === 'solid', disabled: !g, action: () => guideLook({ mode: 'solid' }) },
+      { label: 'Wires', checked: g?.look.mode === 'wire', disabled: !g, action: () => guideLook({ mode: 'wire' }) },
+      { label: 'Draw onto Generated Hair', checked: surface.value === 'guide', disabled: !g, action: onGuide },
+      { label: 'Make Locks from Its Spring Chains', disabled: !g, action: locksFromGuide },
+      { label: 'Fit Generated Hair to Head', disabled: !g, action: fitToHead },
+      { label: 'Fit Generated Hair to Scalp', disabled: !g, action: fitScalp },
+      { label: 'Move and Resize Generated Hair', key: 'P', disabled: !g, action: () => pickTool('place') },
+      { sep: true },
+      { label: 'Close Generated Hair', disabled: !g, action: closeGuide },
+    ] },
+    { id: 'guides', label: 'Guides', items: [
+      { label: 'Loop Guide Tool', key: 'U', action: () => (tool.value = 'guide') },
+      { label: 'Add Crown', action: () => ed.addCrown(view.value?.fitCrown()) },
+      { label: 'New Group', action: () => ed.newGroup() },
+      { label: 'Mirror Selected Group', checked: !!group.value?.sym, disabled: !group.value, action: () => toggleSym(group.value) },
+    ] },
+    { id: 'reference', label: 'Reference', items: [
+      ...SIDES.map((s: string) => ({ label: `Load ${s[0].toUpperCase()}${s.slice(1)} Picture…`, action: () => pickReference(s) })),
+      { sep: true },
+      { label: 'Show Each Only in Its Own View', checked: refOwnView.value, action: () => setOwnView(!refOwnView.value) },
+      { label: 'Clear Pictures', disabled: !hasRefs.value, action: () => { for (const s of SIDES) setReference(s, null); } },
+    ] },
+    { id: 'preview', label: 'Preview', items: [
+      { label: 'Front View', key: 'F', action: () => viewFrom('front') },
+      { label: 'Back View', action: () => viewFrom('back') },
+      { label: 'Left View', action: () => viewFrom('left') },
+      { label: 'Right View', action: () => viewFrom('right') },
+      { label: 'Top View', action: () => viewFrom('top') },
+      { sep: true },
+      { label: tryOn.on ? 'Stop Trying On' : 'Try On (Spring Bones)', key: 'Y', action: toggleTryOn },
+      { label: 'Spring Colliders', checked: useColliders.value, action: () => setColliders(!useColliders.value) },
+      { label: 'Show Colliders', checked: tryOn.show, disabled: !tryOn.on || !useColliders.value, action: () => { tryOn.show = !tryOn.show; view.value?.showColliders(tryOn.show); } },
+    ] },
+    { id: 'settings', label: 'Settings', items: [
+      { label: 'Show Walls', checked: showWalls.value, action: () => (showWalls.value = !showWalls.value) },
+      { label: 'Draw onto Generated Hair', checked: surface.value === 'guide', disabled: !g, action: onGuide },
+      { label: 'Draw Flat Locks', checked: !!ed.ui.lock, action: () => (ed.ui.lock = !ed.ui.lock) },
+      { label: 'Reference Pictures Only in Their Own View', checked: refOwnView.value, action: () => setOwnView(!refOwnView.value) },
+    ] },
+    { id: 'debug', label: 'Debug', items: [
+      { label: 'Copy Hairstyle as JSON', action: () => copyText(ed.saveText(), 'The hairstyle is on the clipboard') },
+      { label: 'Copy Conversion Report', action: () => copyText(JSON.stringify(commands.convert(), null, 2), 'The conversion report is on the clipboard') },
+      { label: 'Remake the Sample on This Head', action: async () => { const text = await generateSample(view.value); if (text) ed.openAsNew(text, 'Remake the sample'); } },
+      { sep: true },
+      { label: 'Reset View', action: () => viewFrom('front') },
+    ] },
+    { id: 'help', label: 'Help', items: [
+      { label: 'Keyboard Shortcuts', action: () => (dialog.value = 'keys') },
+      { label: 'About', action: () => (dialog.value = 'about') },
+    ] },
+  ];
+});
+
+// ---- probe commands, as in 1.0 ----
+const commands = {
+  generateSample: () => generateSample(view.value),
+  newDocument: (kind = 'empty') => newFrom(kind),
+  convert: () => convertDocument(ed.document, { head: view.value?.head }).map((g: any) => ({ group: g.group, quads: g.quads, tris: g.tris, vertices: g.pos.length })),
+  openExampleGuide,
+};
+async function copyText(text: string, done: string) {
+  try { await navigator.clipboard.writeText(text); ed.ui.message = done; } catch { ed.ui.message = 'The clipboard isn\'t available here'; }
+}
+function onReady(r: any) { Object.assign(info, r); if (r.note) ed.ui.message = r.note; refsRev.value++; openFromAddress(); }
+// Links that open the editor in a given state, for showing a step in a browser that can't click (Craft Anything's panel)
+// or sharing it: ?example=1 (the example generated hair) · ?locks=1 (its spring chains as locks) · ?fit=1 (fitted to the
+// head) · ?look=bust|clay|textured · ?mode=mesh · ?tool=place|sculpt|draw… · ?tab=main|display|materials ·
+// ?head=clay · ?guidelook=ghost|solid|wire · ?left=locks|meshes|guides|ref · ?preset=blockout|sample|empty · ?view=front|back|left|right|top · ?expand=1 (open every
+// group in the outliner) · ?layer=bottom|mid|top|accent. Read once.
+let linked = false;
+async function openFromAddress() {
+  if (linked) return;
+  linked = true;
+  const q = new URLSearchParams(location.search);
+  if (![...q.keys()].some((k) => k !== 'renderer')) return;
+  const preset = q.get('preset');
+  if (preset && ['blockout', 'sample', 'empty'].includes(preset)) await newFrom(preset);
+  if (q.get('head') === 'clay') await useClay();
+  if (q.get('example') === '1' || q.get('locks') === '1' || q.get('fit') === '1') await openExampleGuide();
+  if (q.get('scalp') === '1' || q.get('scalp') === 'snug') { if (q.get('scalp') === 'snug') scalp.snug = 0.5; await fitScalp(); }
+  const gl = q.get('guidelook');
+  if (guide.value && gl && ['ghost', 'solid', 'wire'].includes(gl)) guideLook({ mode: gl });
+  if (q.get('fit') === '1') fitToHead();
+  if (q.get('locks') === '1') locksFromGuide();
+  const look = q.get('look');
+  if (look && ['bust', 'clay', 'textured'].includes(look)) headLook.value = look; // for this visit only
+  if (q.get('mode') === 'mesh') mode.value = 'mesh';
+  const t = q.get('tool');
+  if (t && tools.some((x) => x.value === t)) pickTool(t);
+  const tab = q.get('tab');
+  if (tab && rightTabs.some((x) => x[0] === tab)) rightTab.value = tab;
+  const left = q.get('left');
+  if (left && leftTabs.some((x) => x[0] === left)) leftTab.value = left;
+  if (q.get('expand') === '1') for (const g of ed.document.groups) openGroups[g.id] = true;
+  const layer = q.get('layer');
+  if (layer && LAYERS.some((l: any) => l.id === layer)) ed.ui.layer = layer;
+  if (q.get('colliders') === 'show') tryOn.show = true;
+  if (q.get('tryon') === '1') { const m = q.get('motion'); if (m && motions.some((x) => x.value === m)) tryOn.motion = m; await startTryOn(); }
+  const side = q.get('view');
+  if (side) setTimeout(() => viewFrom(side), 50);
+}
+function onFailed(m: string) { info.failed = m; }
+
+onMounted(() => {
+  window.addEventListener('keydown', onKey);
+  watchCamera();
+  (window as any).__hairEditor = { info, editor: ed, tool, view: () => view.value, guide: () => guide.value, commands };
+});
+onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnimationFrame(raf); });
+</script>
+
+<template>
+  <div class="app hs" @dragover.prevent @drop.prevent="onDropAnywhere">
+    <main class="hs-main">
+    <header class="hs-top">
+      <MenuBar :menus="menus" />
+      <div class="hs-title"><img src="/favicon.svg" alt="" width="18" height="18" /><span>{{ APP_NAME }}</span><span class="ver">2.0</span></div>
+      <div class="hs-top-right">
+        <button id="keys" type="button" class="hs-icon-link" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" @click="dialog = 'keys'"><Icon name="keyboard" /></button>
+        <button id="about" type="button" class="hs-icon-link" title="About" aria-label="About" @click="dialog = 'about'"><Icon name="info" /></button>
+      </div>
+      <input ref="docInput" type="file" aria-label="Open a hairstyle, hair item or generated hair" accept=".json,application/json,.vrmxw,.glb,.vrm" hidden @change="onDocFile" />
+      <input ref="guideInput" type="file" aria-label="Open a generated hair" accept=".glb,.vrm,model/gltf-binary" hidden @change="onGuideFile" />
+      <input ref="headInput" type="file" aria-label="Import a head" accept=".vrm,.glb" hidden @change="onHeadFile" />
+      <input ref="refInput" type="file" aria-label="Load a reference picture" accept="image/*" hidden @change="onRefFile" />
+    </header>
+
+      <aside class="hs-panel hs-left" aria-label="Outliner">
+        <div class="hs-tabs" role="tablist">
+          <button v-for="t in leftTabs" :id="`outliner-${t[0]}`" :key="t[0]" type="button" role="tab" :aria-selected="leftTab === t[0]" :class="{ on: leftTab === t[0] }" @click="leftTab = t[0]">{{ t[1] }}</button>
+        </div>
+        <div class="hs-panel-body">
+          <div v-show="leftTab === 'locks'" role="tabpanel" aria-labelledby="outliner-locks">
+            <div id="outliner" class="hs-groups">
+              <div v-for="(g, gi) in groups" :key="g.id" :class="['hs-group', { on: ed.sel.group === g.id }]" :style="{ '--g': labelOf(gi) }">
+                <div class="hs-group-row">
+                  <button type="button" :class="['hs-disclose', { open: openGroups[g.id] }]" :aria-label="`Show the locks in ${g.name}`" :aria-expanded="!!openGroups[g.id]" @click="toggleGroup(g.id)"><Icon name="chevron-right" /></button>
+                  <button type="button" class="hs-eye" :aria-label="g.sym ? `Stop mirroring ${g.name}` : `Mirror ${g.name}`" :title="g.sym ? 'Mirrored across the head: click to stop' : 'Mirror across the head'" :style="{ opacity: g.sym ? 1 : 0.45 }" @click="toggleSym(g)"><Icon name="flip-horizontal-2" /></button>
+                  <button :id="`group-${g.id}`" type="button" class="hs-group-name" @click="selectGroup(g.id)"><span>{{ g.name }}</span><i class="hs-swatch" :style="{ background: g.color }" :title="`Hair colour ${g.color}`"></i><span class="hs-count">{{ g.curves.length }}</span></button>
+                </div>
+                <div v-if="openGroups[g.id]" class="hs-items">
+                  <template v-for="l in LAYERS" :key="l.id">
+                    <button type="button" :class="['hs-layer', { active: activeLayer === l.id }]" :style="{ '--lc': l.color }" :title="`${l.name}: draw into this layer and select its curves (Shift adds)`" @click="pickLayer(g, l.id, $event)">
+                      <i></i><span>{{ l.name }}</span><span class="hs-count">{{ byLayer(g.curves, l.id).length }}</span>
+                    </button>
+                    <button v-for="c in byLayer(g.curves, l.id)" :id="`row-${c.id}`" :key="c.id" type="button" :class="['hs-item', 'in-layer', { on: ed.sel.curves.includes(c.id) }]" :style="{ '--lc': l.color }" @click="selectItem('curve', c.id, $event)">
+                      <Icon :name="tubeOfCurve(doc, c.id) ? 'shapes' : ribbonOfCurve(doc, c.id) ? 'layers' : 'spline'" /><span>{{ c.name }}</span>
+                      <span class="cap">{{ tubeOfCurve(doc, c.id) ? 'profile' : ribbonOfCurve(doc, c.id) ? 'flat' : c.anchors.length }}</span>
+                    </button>
+                  </template>
+                  <button v-for="w in g.walls" :id="`row-${w.id}`" :key="w.id" type="button" :class="['hs-item', { on: ed.sel.walls.includes(w.id) }]" @click="selectItem('wall', w.id, $event)">
+                    <Icon name="layers" /><span>{{ w.name }}</span><span class="cap">wall</span>
+                  </button>
+                  <div v-if="!g.curves.length && !g.walls.length" class="hs-item empty">No locks yet: draw on the head (D)</div>
+                </div>
+              </div>
+            </div>
+            <div class="hs-outliner-actions">
+              <button id="new-group" type="button" class="hs-btn grow" @click="ed.newGroup()"><Icon name="plus" />New group</button>
+              <button id="add-crown" type="button" class="hs-btn grow" title="The crown around the parting, fitted on the head" @click="ed.addCrown(view?.fitCrown())"><Icon name="crown" />Crown</button>
+            </div>
+            <p v-if="!doc.curves.length" class="caption" style="margin-top: 12px; line-height: 1.5">Draw curves on the head with Draw (D), or add a block-out or the sample hair from the preset library (File › New Hairstyle).</p>
+            <p class="caption hs-drop-hint"><Icon name="upload" />Drop a generated hair, a hairstyle and its item, or a reference picture anywhere to open it.</p>
+          </div>
+
+          <div v-show="leftTab === 'meshes'" role="tabpanel" aria-labelledby="outliner-meshes">
+            <div class="hs-groups">
+              <div v-if="guide" :class="['hs-group', { on: guideSelected }]" style="--g: #63c7ff">
+                <div class="hs-group-row">
+                  <span class="hs-disclose open" aria-hidden="true"><Icon name="chevron-right" /></span>
+                  <button type="button" class="hs-eye" :aria-label="guide.look.visible ? 'Hide the generated hair' : 'Show the generated hair'" @click="guideLook({ visible: !guide.look.visible })"><Icon :name="guide.look.visible ? 'eye' : 'eye-off'" /></button>
+                  <button id="mesh-generated" type="button" class="hs-group-name" @click="selectGuide"><span>{{ guide.name }}</span><span class="hs-count">{{ guideInfo?.springs }}</span></button>
+                </div>
+                <div class="hs-items">
+                  <div class="hs-item"><Icon name="box" /><span>{{ fmt(guide.vertCount) }} verts · {{ fmt(guide.triCount) }} tris</span></div>
+                  <div class="hs-item"><Icon name="bone" /><span>{{ guideInfo?.springs }} spring chains, {{ guideInfo?.joints }} bones</span></div>
+                  <div v-if="guide.edited" class="hs-item"><Icon name="brush" /><span>Shaped with the brushes</span></div>
+                  <div class="hs-row" style="margin: 4px 0 2px">
+                    <button type="button" class="hs-btn grow" title="Move it onto this head and size it to its width, height and depth" @click="fitToHead"><Icon name="scan-face" />Fit</button>
+                    <button type="button" :class="['hs-btn', 'grow', { on: tool === 'place' }]" title="Move, turn and resize it with handles (P)" @click="pickTool('place')"><Icon name="move-3d" />Move / resize</button>
+                  </div>
+                </div>
+              </div>
+              <div v-for="c in converted || []" :key="c.group" class="hs-group" :style="{ '--g': labelOf(doc.groups.findIndex((x: any) => x.id === c.group)) }">
+                <div class="hs-group-row">
+                  <span class="hs-disclose"></span><span class="hs-eye"><Icon name="cuboid" /></span>
+                  <button type="button" class="hs-group-name" @click="selectGroup(c.group)"><span>{{ getGroup(doc, c.group)?.name || c.group }}</span><span class="hs-count">{{ c.quads }}</span></button>
+                </div>
+              </div>
+            </div>
+            <div class="hs-outliner-actions">
+              <button id="open-example" type="button" class="hs-btn grow" @click="openExampleGuide"><Icon name="sparkles" />Example hair</button>
+              <button type="button" class="hs-btn grow" @click="guideInput?.click()"><Icon name="folder-open" />Open GLB…</button>
+            </div>
+            <p class="caption" style="margin-top: 12px; line-height: 1.5">A generated hair opens as a see-through guide to draw over and shape with the brushes. The converted locks are listed here in Mesh mode (C).</p>
+          </div>
+
+          <div v-show="leftTab === 'guides'" role="tabpanel" aria-labelledby="outliner-guides">
+            <div class="hs-groups">
+              <div class="hs-group" style="--g: #5fe39a">
+                <div class="hs-group-row"><span class="hs-disclose"></span><span class="hs-eye"><Icon name="ruler" /></span><span class="hs-group-name"><span>Loop guides</span><span class="hs-count">{{ guidesAll.length }}</span></span></div>
+                <div class="hs-items">
+                  <button v-for="u in guidesAll" :id="`row-${u.id}`" :key="u.id" type="button" :class="['hs-item', { on: ed.sel.guides.includes(u.id) }]" @click="selectItem('guide', u.id, $event)"><Icon name="ruler" /><span>{{ u.name }}</span><span class="cap">{{ u.hits.length }} curves</span></button>
+                  <div v-if="!guidesAll.length" class="hs-item empty">Drag across curves with Guide (U)</div>
+                </div>
+              </div>
+              <div class="hs-group" style="--g: #e5c15f">
+                <div class="hs-group-row"><span class="hs-disclose"></span><span class="hs-eye"><Icon name="crown" /></span><span class="hs-group-name"><span>Crowns</span><span class="hs-count">{{ crownsAll.length }}</span></span></div>
+              </div>
+            </div>
+          </div>
+
+          <div v-show="leftTab === 'ref'" role="tabpanel" aria-labelledby="outliner-ref">
+            <h2 class="hs-panel-h2">Reference Images</h2>
+            <div class="hs-drops">
+              <div v-for="s in SIDES" :key="s" :class="['hs-drop', { has: refs?.[s]?.url, over: dragOver === s }]" :style="refs?.[s]?.url ? { backgroundImage: `url(${refs[s].url})` } : {}"
+                role="button" tabindex="0" :aria-label="`Reference picture, ${s}`" @click="pickReference(s)" @keydown.enter="pickReference(s)" @dragover.prevent="dragOver = s" @dragleave="dragOver = null" @drop.prevent.stop="onDrop(s, $event)">
+                <b>{{ s.toUpperCase() }}</b>
+                <span v-if="!refs?.[s]?.url">Drop image as reference</span>
+                <button v-if="refs?.[s]?.url" type="button" class="x" :aria-label="`Remove the ${s} picture`" @click.stop="setReference(s, null)"><Icon name="x" /></button>
+              </div>
+            </div>
+            <div class="hs-setting" style="margin-top: 10px"><span>Each only in its own view</span><Toggle :model-value="refOwnView" label="Each only in its own view" @update:model-value="setOwnView" /></div>
+            <p class="caption" style="margin-top: 8px; line-height: 1.5">Pictures sit behind the head and stay for this session. Opacity, size and height are in Display.</p>
+          </div>
+        </div>
+      </aside>
+
+        <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :accent="accent" :brush="brush" :sculpt="sculpt" :surface="surface" :guide="guide" :head-look="headLook" :placement="guide ? placement : null" :place-mode="placeMode"
+          @converted="(c: any) => (converted = c)" @ready="onReady" @failed="onFailed" @stroke="onStroke" @cursor="onCursor" @place="onPlace">
+          <div class="hs-dock hs-d-workspace">
+            <div class="hs-box">
+              <div class="hs-box-row">
+                <span class="hs-label">Workspace</span>
+                <span class="hs-select" style="width: 146px"><select id="viewportWorkspace" :value="workspace" aria-label="Workspace" @change="onWorkspace"><option v-for="w in workspaces" :key="w.value" :value="w.value">{{ w.label }}</option></select><Icon name="chevron-down" class="chev" /></span>
+              </div>
+              <div class="hs-box-row">
+                <span class="hs-label">Edit mode</span>
+                <div class="hs-seg2" role="group" aria-label="Display">
+                  <button type="button" :class="{ on: mode === 'walls' }" title="Curves, anchors and walls, for editing" @click="mode = 'walls'">Walls</button>
+                  <button type="button" :class="{ on: mode === 'mesh' }" title="The converted hair (C)" @click="mode = 'mesh'">Mesh</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="hs-dock hs-d-surface">
+            <div class="hs-box inline"><div class="hs-box-row">
+              <span class="hs-label">Draw on</span>
+              <span class="hs-select" style="width: 148px"><select id="drawSurface" v-model="surface" aria-label="Draw on"><option value="head">Head</option><option value="guide" :disabled="!guide">Head + generated hair</option><option value="plane">2D plane facing the view</option></select><Icon name="chevron-down" class="chev" /></span>
+              <button type="button" :class="['hs-square', { on: showWalls }]" title="Show walls" aria-label="Show walls" @click="showWalls = !showWalls"><Icon name="layers" /></button>
+            </div></div>
+          </div>
+          <div class="hs-dock hs-d-layer">
+            <div class="hs-box inline"><div class="hs-box-row">
+              <span class="hs-label">Layer</span>
+              <span class="hs-select hs-layer-select" style="width: 104px" :style="{ '--lc': layerColor(activeLayer) }"><select id="viewportDrawLayer" v-model="activeLayer" aria-label="Layer new curves are drawn into"><option v-for="l in LAYERS" :key="l.id" :value="l.id">{{ l.name }}</option></select><Icon name="chevron-down" class="chev" /></span>
+            </div></div>
+          </div>
+          <div class="hs-dock hs-d-icons">
+            <div class="hs-iconrow">
+              <button type="button" class="hs-iconbtn" title="Preset library: block out, the sample or empty" aria-label="Preset library" @click="dialog = 'new'"><Icon name="layout-grid" /></button>
+              <button type="button" class="hs-iconbtn" title="Back to the front view (F)" aria-label="Front view" @click="viewFrom('front')"><Icon name="focus" /></button>
+              <button type="button" :class="['hs-iconbtn', { on: mode === 'mesh' }]" title="Converted mesh (C)" aria-label="Converted mesh" @click="mode = mode === 'mesh' ? 'walls' : 'mesh'"><Icon name="cuboid" /></button>
+              <button type="button" :class="['hs-iconbtn', { on: !!guide?.look.visible }]" :disabled="!guide" title="Show the generated hair" aria-label="Show the generated hair" @click="guideLook({ visible: !guide.look.visible })"><Icon name="ghost" /></button>
+              <button type="button" class="hs-iconbtn" title="Add the crown around the parting" aria-label="Add the crown" @click="ed.addCrown(view?.fitCrown())"><Icon name="crown" /></button>
+              <button type="button" :class="['hs-iconbtn', { on: !!group?.sym }]" :disabled="!group" title="Mirror the selected group across the head" aria-label="Mirror group" @click="toggleSym(group)"><Icon name="flip-horizontal-2" /></button>
+              <button type="button" class="hs-iconbtn" :disabled="ed.sel.curves.length < 2" title="Wall between the selected curves (W)" aria-label="Wall" @click="ed.wallSelected()"><Icon name="layers" /></button>
+              <button type="button" class="hs-iconbtn" :disabled="ed.sel.anchors.length < 2" title="Weld the selected anchors (J)" aria-label="Weld" @click="ed.weldSelected()"><Icon name="merge" /></button>
+              <button type="button" :class="['hs-iconbtn', { on: hasRefs }]" title="Reference pictures" aria-label="Reference pictures" @click="setWorkspace('references')"><Icon name="image" /></button>
+              <button id="try-on" type="button" :class="['hs-iconbtn', { on: tryOn.on }]" :disabled="tryOn.busy" title="Try on: the hair worn, its spring bones swinging (Y)" aria-label="Try on" @click="toggleTryOn"><Icon name="shirt" /></button>
+            </div>
+          </div>
+          <div class="hs-dock hs-d-cube">
+            <ViewCube :yaw="cam.yaw" :pitch="cam.pitch" :active="cam.side" @view="viewFrom" />
+          </div>
+
+          <div class="hs-dock hs-d-tools">
+            <div class="hs-tools" role="toolbar" aria-label="Tools">
+              <button v-for="t in tools" :id="`tool-${t.value}`" :key="t.value" type="button" :class="['hs-tool', { on: tool === t.value }]" :title="t.title" :aria-label="t.name" :aria-pressed="tool === t.value" @click="pickTool(t.value)"><Icon :name="t.icon" /><span class="hs-key">{{ t.key }}</span></button>
+              <button type="button" class="hs-tool" :disabled="ed.sel.curves.length < 2" title="Wall between the selected curves (W)" aria-label="Wall" @click="ed.wallSelected()"><Icon name="layers" /><span class="hs-key">W</span></button>
+              <button type="button" class="hs-tool" :disabled="ed.sel.anchors.length < 2" title="Weld the selected anchors into one (J)" aria-label="Weld" @click="ed.weldSelected()"><Icon name="merge" /><span class="hs-key">J</span></button>
+              <button type="button" class="hs-tool" title="Add the crown around the parting" aria-label="Crown" @click="ed.addCrown(view?.fitCrown())"><Icon name="crown" /></button>
+            </div>
+          </div>
+
+          <div v-show="!tryOn.on" class="hs-dock hs-d-bottom-hints">
+            <div class="hs-hints">
+              <kbd>Alt + Left Mouse</kbd><span>Orbit</span>
+              <kbd>Right Mouse</kbd><span>Pan</span>
+              <kbd>Scrollwheel</kbd><span>Zoom</span>
+              <kbd>F</kbd><span>Front view</span>
+            </div>
+          </div>
+          <div class="hs-dock hs-d-brushbar">
+            <div v-if="tryOn.on" class="hs-brushes hs-tryon" role="group" aria-label="Try on">
+              <span class="hs-tryon-label"><Icon name="shirt" />Try on</span>
+              <button v-for="m in motions" :id="`motion-${m.value}`" :key="m.value" type="button" :class="['hs-btn', { on: tryOn.motion === m.value }]" @click="setMotion(m.value)">{{ m.label }}</button>
+              <button type="button" class="hs-btn" title="Start the springs again from the pose" @click="view?.resetSprings()"><Icon name="rotate-ccw" /></button>
+              <button id="try-on-colliders" type="button" :class="['hs-btn', { on: useColliders }]" title="Spring colliders on the head, neck, shoulders and arms" @click="setColliders(!useColliders)"><Icon name="shield-check" />Colliders</button>
+              <button type="button" :class="['hs-btn', { on: tryOn.show }]" :disabled="!useColliders" title="Show the colliders as wire shapes" @click="tryOn.show = !tryOn.show; view?.showColliders(tryOn.show)"><Icon name="eye" /></button>
+              <button id="try-on-stop" type="button" class="hs-btn primary" @click="endTryOn"><Icon name="x" />Stop</button>
+            </div>
+            <div v-else class="hs-brushes" role="group" aria-label="Brushes">
+              <button v-for="b in brushes" :id="`brush-${b.kind}`" :key="b.kind" type="button" :class="['hs-btn', { on: tool === 'sculpt' && sculpt.kind === b.kind }]" :title="`${b.label}: shape the generated hair`" :aria-label="b.label" @click="useBrush(b.kind)"><Icon :name="b.icon" /><span>{{ b.label }}</span></button>
+            </div>
+          </div>
+          <div v-show="!tryOn.on" class="hs-dock hs-d-readout">
+            <dl class="hs-readout" aria-label="Mesh budget">
+              <dt>Selected</dt><dd>{{ selectedBudget ? `${fmt(selectedBudget.verts)} verts / ${fmt(selectedBudget.tris)} tris` : '-- verts / -- tris' }}</dd>
+              <dt>Total</dt><dd>{{ fmt(totals.verts) }} verts / {{ fmt(totals.tris) }} tris</dd>
+              <dt>Performance</dt><dd>{{ fps }} FPS</dd>
+            </dl>
+          </div>
+        </Viewport>
+
+
+      <aside class="hs-panel hs-right" aria-label="Attributes">
+        <div class="hs-tabs" role="tablist">
+          <button v-for="t in rightTabs" :id="`attribute-${t[0]}`" :key="t[0]" type="button" role="tab" :aria-selected="rightTab === t[0]" :class="{ on: rightTab === t[0] }" @click="rightTab = t[0]">{{ t[1] }}</button>
+        </div>
+        <div class="hs-panel-body" style="padding: 0 6px">
+          <div v-show="rightTab === 'main'" role="tabpanel" aria-labelledby="attribute-main">
+            <section v-if="nothingSelected" class="hs-section">
+              <h2>No lock selected</h2>
+              <p>Select a lock in the viewport or outliner to edit its properties.</p>
+              <p>To begin a hairstyle, choose Draw from the toolbar, add one from the preset library, or open an example generated hair to trace over.</p>
+              <h3 style="margin-top: 18px">This hairstyle</h3>
+              <dl class="hs-kv"><template v-for="row in docCounts" :key="row[0]"><dt>{{ row[0] }}</dt><dd>{{ row[1] }}</dd></template></dl>
+              <div v-if="ed.ui.message" class="hs-note" style="margin-top: 12px">{{ ed.ui.message }}</div>
+            </section>
+
+            <section v-else-if="showGuidePanel" class="hs-section">
+              <h2>{{ guide.name }}</h2>
+              <p>A generated hair, shown as a guide to draw over. It is never written into the hair item.</p>
+              <h3 style="margin-top: 16px">Look</h3>
+              <Segmented id="guide-look" :model-value="guide.look.mode" :options="looks" block label="Look" @update:model-value="(v: string) => guideLook({ mode: v })" />
+              <Slider v-if="guide.look.mode !== 'solid'" id="guide-opacity" class="mt-2" name="Opacity" :value="guide.look.opacity" :min="0.05" :max="1" :step="0.05" :display="pct(guide.look.opacity)" @update:value="(v: number) => guideLook({ opacity: v })" />
+              <div class="hs-setting"><span>Visible</span><Toggle :model-value="guide.look.visible" label="Visible" @update:model-value="(v: boolean) => guideLook({ visible: v })" /></div>
+              <div class="hs-setting"><span>Draw onto it</span><Toggle :model-value="surface === 'guide'" label="Draw onto it" @update:model-value="(v: boolean) => (surface = v ? 'guide' : 'head')" /></div>
+              <h3 style="margin-top: 16px">Fit</h3>
+              <div class="hs-row" style="margin-top: 0">
+                <button type="button" class="hs-btn grow primary" @click="fitToHead"><Icon name="scan-face" />Fit to head</button>
+                <button type="button" :class="['hs-btn', 'grow', { on: tool === 'place' }]" @click="pickTool('place')"><Icon name="move-3d" />Move and resize (P)</button>
+              </div>
+              <p v-if="place3.fitted" class="caption" style="margin-top: 6px">{{ place3.fitted }}</p>
+              <Slider id="guide-size-main" class="mt-2" name="Size" :value="place3.u" :min="0.3" :max="2" :step="0.01" :reset-to="1" :display="`${place3.u.toFixed(2)}×`" @update:value="(v: number) => setPlace('u', 0, v)" />
+              <Slider v-for="(ax, i) in ['Width', 'Height', 'Depth']" :id="`guide-main-${ax.toLowerCase()}`" :key="`m${ax}`" :name="ax" :value="place3.s[i]" :min="0.5" :max="1.6" :step="0.01" :reset-to="1" :display="`${place3.s[i].toFixed(2)}×`" @update:value="(v: number) => setPlace('s', i, v)" />
+              <Slider v-for="(ax, i) in ['Left–right', 'Up–down', 'Back–front']" :id="`guide-main-move-${i}`" :key="`mt${i}`" :name="ax" :value="place3.t[i]" :min="-0.15" :max="0.15" :step="0.001" centred :reset-to="0" :display="mm(place3.t[i])" @update:value="(v: number) => setPlace('t', i, v)" />
+              <div class="hs-row">
+                <button type="button" class="hs-btn grow" @click="resetPlace"><Icon name="rotate-ccw" />As it was made</button>
+                <span class="caption grow" style="align-self: center">Turning is in Display › Transform.</span>
+              </div>
+              <h3 style="margin-top: 16px">Fit to scalp</h3>
+              <p class="caption">Pushes the hair out where it sits inside the head (or touches it); Snug also draws in hair floating just above. Undo takes it back.</p>
+              <Slider id="scalp-margin" class="mt-2" name="Gap" :value="scalp.margin" :min="0" :max="0.01" :step="0.0005" :reset-to="0.002" :display="mm(scalp.margin)" @update:value="(v: number) => (scalp.margin = v)" />
+              <Slider id="scalp-snug" name="Snug" :value="scalp.snug" :min="0" :max="1" :step="0.05" :reset-to="0" :display="pct(scalp.snug)" @update:value="(v: number) => (scalp.snug = v)" />
+              <button id="fit-scalp" type="button" class="hs-btn primary" style="width: 100%; margin-top: 6px" :disabled="busy" @click="fitScalp"><Icon name="scan-face" />Fit to scalp</button>
+              <p v-if="scalp.result" class="caption" style="margin-top: 6px">{{ scalp.result }}</p>
+              <h3 style="margin-top: 16px">As locks</h3>
+              <p class="caption">Each of its {{ guideInfo.springs }} spring chains becomes a profile lock you can edit: its line from the chain's bones, its width from the hair those bones move.</p>
+              <button id="locks-from-chains" type="button" class="hs-btn primary" style="width: 100%; margin-top: 8px" :disabled="!guideInfo.springs" @click="locksFromGuide"><Icon name="spline" />Make locks from its spring chains</button>
+              <h3 style="margin-top: 16px">Brushes</h3>
+              <div class="hs-row" style="margin-top: 0">
+                <button v-for="b in brushes" :key="b.kind" type="button" :class="['hs-btn', 'grow', { on: tool === 'sculpt' && sculpt.kind === b.kind }]" @click="useBrush(b.kind)">{{ b.label.replace(' Brush', '') }}</button>
+              </div>
+              <Slider id="brush-size" class="mt-2" name="Size" :value="sculpt.radius" :min="0.003" :max="0.08" :step="0.001" :display="mm(sculpt.radius)" @update:value="(v: number) => (sculpt.radius = v)" />
+              <Slider id="brush-strength-mesh" name="Strength" :value="sculpt.strength" :min="0.05" :max="1" :step="0.05" :display="pct(sculpt.strength)" @update:value="(v: number) => (sculpt.strength = v)" />
+              <div class="hs-row">
+                <button type="button" class="hs-btn grow" :disabled="!meshUndoN" @click="undoStroke"><Icon name="undo-2" />Undo hair change</button>
+                <button id="export-guide" type="button" class="hs-btn grow primary" @click="exportGuide"><Icon name="download" />Export GLB</button>
+              </div>
+              <h3 style="margin-top: 16px">What it holds</h3>
+              <dl class="hs-kv">
+                <dt>Meshes</dt><dd>{{ guideInfo.meshes }}</dd>
+                <dt>Vertices</dt><dd>{{ fmt(guideInfo.verts) }}</dd>
+                <dt>Triangles</dt><dd>{{ fmt(guideInfo.tris) }}</dd>
+                <dt>Bones</dt><dd>{{ guideInfo.joints }}</dd>
+                <dt>Spring chains</dt><dd>{{ guideInfo.springs }}{{ guideInfo.springs ? ` (${guideInfo.chainMin}–${guideInfo.chainMax} joints)` : '' }}</dd>
+                <dt>Colliders</dt><dd>{{ guideInfo.colliders }}</dd>
+                <dt>Material</dt><dd>{{ guideInfo.mtoon ? 'MToon' : guideInfo.materials[0] || '—' }}</dd>
+                <dt>Made by</dt><dd>{{ guideInfo.generator || '—' }}</dd>
+              </dl>
+              <div v-if="guideInfo.licence || guideInfo.copyright" class="hs-licence"><b>Licence record</b> · {{ guideInfo.attribution || guideInfo.copyright }}{{ guideInfo.licence ? ` · ${guideInfo.licence}` : '' }}<br />{{ guideInfo.notice }}<br /><span style="color: #a7a4ae">Kept unchanged in the exported GLB.</span></div>
+            </section>
+
+            <section v-else-if="curve" class="hs-section">
+              <h2>{{ curve.name }}</h2>
+              <div class="caption">{{ curve.anchors.length }} anchors</div>
+              <Slider id="curve-round" class="mt-2" name="Roundness" :value="curve.round" :display="pct(curve.round)" :reset-to="0.6" @update:value="(v: number) => ed.setProps('curve', curve.id, { round: v })" @release="ed.commitProps('Roundness')" />
+              <Slider id="curve-fair" name="Smoothing" :value="curve.fair" :display="pct(curve.fair)" :reset-to="0.5" @update:value="(v: number) => ed.setProps('curve', curve.id, { fair: v })" @release="ed.commitProps('Smoothing')" />
+              <div class="caption" style="margin-top: 12px">Layer</div>
+              <Segmented id="curve-layer" :model-value="layerOf(curve)" :options="LAYERS.map((l: any) => ({ value: l.id, label: l.name }))" block label="Layer" @update:model-value="setLayer" />
+              <label class="hs-flabel" for="curve-group">Group</label>
+              <select id="curve-group" class="hs-field" :value="curve.group" @change="ed.moveToGroup(($event.target as HTMLSelectElement).value)">
+                <option v-for="g in doc.groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+              </select>
+              <template v-if="tube">
+                <h3 style="margin-top: 18px">Profile · {{ tube.name }}</h3>
+                <select id="profile-preset" class="hs-field" value="" aria-label="Profile preset" @change="ed.setProfilePreset(tube.id, ($event.target as HTMLSelectElement).value, null); ($event.target as HTMLSelectElement).value = ''">
+                  <option value="" disabled>Preset for all three…</option>
+                  <option v-for="p in presets" :key="p.value" :value="p.value">{{ p.label }}</option>
+                </select>
+                <Segmented id="profile-place" class="mt-2" v-model="place" :options="places" block label="Profile" />
+                <ProfileEditor id="profile-editor" class="mt-2" :points="tube.profs[place]" :ghost="place > 0 ? tube.profs[place - 1] : null"
+                  @move="(j: number, xy: any) => ed.moveProfilePoint(tube.id, place, j, xy)" @release="ed.commitProps('Move profile point')"
+                  @insert="(j: number) => ed.insertProfilePoint(tube.id, j)" @remove="(j: number) => ed.removeProfilePoint(tube.id, j)" />
+                <div class="hs-row">
+                  <button v-if="place > 0" id="profile-same" type="button" class="hs-btn" @click="ed.copyProfile(tube.id, place - 1, place)"><Icon name="copy" />Same as {{ places[place - 1].label.toLowerCase() }}</button>
+                  <span class="caption grow">{{ tube.profs[0].length }} points · click an edge to add · double-click to remove</span>
+                </div>
+                <Slider id="tube-radius" class="mt-2" :name="`Radius, ${places[place].label.toLowerCase()}`" :value="tube.r[place]" :min="0.001" :max="0.06" :step="0.0005" :display="mm(tube.r[place])" @update:value="(v: number) => setTube('r', place, v)" @release="ed.commitProps('Profile radius')" />
+                <Slider id="tube-rot" :name="`Rotation, ${places[place].label.toLowerCase()}`" :value="tube.rot[place]" :min="-180" :max="180" :step="1" centred :display="deg(tube.rot[place])" :reset-to="0" @update:value="(v: number) => setTube('rot', place, v)" @release="ed.commitProps('Profile rotation')" />
+                <div class="hs-setting"><span>Narrow the tip to a point</span><Toggle id="tube-collapse" :model-value="tube.collapse" label="Narrow the tip" @update:model-value="(v: boolean) => ed.setProps('tube', tube.id, { collapse: v }, v ? 'Tip to a point' : 'Open tip')" /></div>
+                <Slider v-if="tube.collapse" id="tube-tip" name="Tip length" :value="tube.tipLen" :min="0.02" :max="0.8" :step="0.01" :display="pct(tube.tipLen)" :reset-to="0.25" @update:value="(v: number) => ed.setProps('tube', tube.id, { tipLen: v })" @release="ed.commitProps('Tip length')" />
+                <h3 style="margin-top: 18px">Curls</h3>
+                <template v-if="tube.curl">
+                  <Slider id="curl-radius" name="Coil radius" :value="tube.curl.r[0]" :min="0.001" :max="0.06" :step="0.0005" :display="mm(tube.curl.r[0])" @update:value="(v: number) => ed.setCurl(tube.id, { radius: v })" @release="ed.commitProps('Coil radius')" />
+                  <Slider id="curl-turns" name="Turns" :value="turnsOf(tube.curl)" :min="0.5" :max="24" :step="0.5" :display="`${turnsOf(tube.curl)}`" :reset-to="6" @update:value="(v: number) => ed.setCurl(tube.id, { turns: v })" @release="ed.commitProps('Curl turns')" />
+                  <Slider id="curl-phase" name="Start angle" :value="tube.curl.phase" :min="-180" :max="180" :step="5" centred :reset-to="0" :display="deg(tube.curl.phase)" @update:value="(v: number) => ed.setCurl(tube.id, { phase: v })" @release="ed.commitProps('Curl start')" />
+                  <div class="hs-setting"><span>Wind the other way</span><Toggle id="curl-way" :model-value="tube.curl.d[0] < 0" label="Wind the other way" @update:model-value="(v: boolean) => { ed.setCurl(tube.id, { way: v ? -1 : 1 }); ed.commitProps('Curl direction'); }" /></div>
+                  <div class="hs-setting"><span>Profile turns with the coil</span><Toggle id="curl-follow" :model-value="tube.curl.follow" label="Profile turns with the coil" @update:model-value="(v: boolean) => { ed.setCurl(tube.id, { follow: v }); ed.commitProps('Curl follow'); }" /></div>
+                  <button id="curl-remove" type="button" class="hs-btn" style="width: 100%; margin-top: 8px" @click="ed.removeCurl(tube.id)"><Icon name="trash-2" />Remove curls</button>
+                </template>
+                <button v-else id="curl-add" type="button" class="hs-btn" style="width: 100%" @click="ed.addCurlTo(tube.id)"><Icon name="rotate-cw" />Add curls</button>
+                <h3 style="margin-top: 18px">Waves</h3>
+                <template v-if="tube.wave">
+                  <Slider id="wave-amp" name="Depth" :value="tube.wave.amp" :min="0" :max="0.06" :step="0.0005" :display="mm(tube.wave.amp)" @update:value="(v: number) => ed.setWave(tube.id, { amp: v })" @release="ed.commitProps('Wave depth')" />
+                  <Slider id="wave-freq" name="Waves" :value="tube.wave.freq" :min="0.5" :max="12" :step="0.5" :reset-to="3" :display="`${tube.wave.freq}`" @update:value="(v: number) => ed.setWave(tube.id, { freq: v })" @release="ed.commitProps('Waves')" />
+                  <Slider id="wave-rot" name="Plane" :value="tube.wave.rot" :min="-180" :max="180" :step="5" centred :reset-to="0" :display="deg(tube.wave.rot)" @update:value="(v: number) => ed.setWave(tube.id, { rot: v })" @release="ed.commitProps('Wave plane')" />
+                  <Slider id="wave-pure" name="Regular" :value="tube.wave.pure" :reset-to="1" :display="pct(tube.wave.pure)" @update:value="(v: number) => ed.setWave(tube.id, { pure: v })" @release="ed.commitProps('Wave regularity')" />
+                  <button id="wave-remove" type="button" class="hs-btn" style="width: 100%; margin-top: 8px" @click="ed.removeWave(tube.id)"><Icon name="trash-2" />Remove waves</button>
+                </template>
+                <button v-else id="wave-add" type="button" class="hs-btn" style="width: 100%" @click="ed.addWaveTo(tube.id)"><Icon name="wind" />Add waves</button>
+                <h3 style="margin-top: 18px">Twist</h3>
+                <template v-if="tube.twist">
+                  <Slider id="twist-deg" name="Angle at full weight" :value="tube.twist.deg" :min="0" :max="720" :step="5" :display="deg(tube.twist.deg)" :reset-to="180" @update:value="(v: number) => ed.setProps('tube', tube.id, { twist: { ...tube.twist, deg: v } })" @release="ed.commitProps('Twist angle')" />
+                  <Slider id="brush-strength" name="Brush weight" :value="brush.strength" :min="0.05" :max="1" :step="0.05" :display="pct(brush.strength)" @update:value="(v: number) => (brush.strength = v)" />
+                  <Slider id="brush-radius" name="Brush size" :value="brush.radius" :min="10" :max="300" :step="5" :display="`${brush.radius} px`" @update:value="(v: number) => (brush.radius = v)" />
+                  <div class="hs-row">
+                    <button id="twist-brush" type="button" :class="['hs-btn', 'grow', { on: tool === 'twist' }]" @click="tool = 'twist'"><Icon name="rotate-cw" />Paint twist (T)</button>
+                    <button id="twist-remove" type="button" class="hs-btn grow" @click="ed.removeTwist(tube.id)"><Icon name="trash-2" />Remove</button>
+                  </div>
+                </template>
+                <button v-else id="twist-add" type="button" class="hs-btn" style="width: 100%" @click="ed.addTwistTo(tube.id); tool = 'twist'"><Icon name="rotate-cw" />Add twist</button>
+              </template>
+              <template v-else-if="ribbon && ribAt">
+                <h3 style="margin-top: 18px">Flat lock · {{ ribbon.name }}</h3>
+                <div class="caption">{{ ribAt.some ? 'At the selected anchors' : 'At every anchor (select anchors to set them one by one)' }}</div>
+                <Slider id="flat-width" class="mt-2" name="Width" :value="ribAt.width" :min="0" :max="0.08" :step="0.0005" :display="mm(ribAt.width)" @update:value="(v: number) => ed.setRibbonAt(ribbon.id, ribTargets(), { width: v })" @release="ed.commitProps('Flat lock width')" />
+                <Slider id="flat-rot" name="Rotation" :value="ribAt.rot" :min="-180" :max="180" :step="1" centred :reset-to="0" :display="deg(ribAt.rot)" @update:value="(v: number) => ed.setRibbonAt(ribbon.id, ribTargets(), { rot: v })" @release="ed.commitProps('Flat lock rotation')" />
+                <Slider id="flat-smooth" name="Smoothing" :value="ribbon.smooth" :display="pct(ribbon.smooth)" :reset-to="0.4" @update:value="(v: number) => ed.setProps('ribbon', ribbon.id, { smooth: v })" @release="ed.commitProps('Flat lock smoothing')" />
+                <Slider id="flat-tip" name="Tip" :value="ribbon.tip" :min="0" :max="0.8" :step="0.01" :display="pct(ribbon.tip)" :reset-to="0.25" @update:value="(v: number) => ed.setProps('ribbon', ribbon.id, { tip: v })" @release="ed.commitProps('Flat lock tip')" />
+                <div class="hs-row">
+                  <button id="flat-convert" type="button" class="hs-btn grow primary" @click="ed.convertFlatLock(ribbon.id)"><Icon name="check" />Curves and a wall</button>
+                  <button id="flat-plain" type="button" class="hs-btn" @click="ed.plainCurve(ribbon.id)"><Icon name="pencil" />Plain</button>
+                </div>
+              </template>
+              <div v-else-if="!curveWalled" class="hs-row">
+                <button id="add-profile" type="button" class="hs-btn grow" title="Make a lock of this one curve by sweeping a profile along it" @click="ed.addProfile()"><Icon name="shapes" />Add profile</button>
+                <button id="make-flat" type="button" class="hs-btn grow" title="Make a flat strip along this curve" @click="ed.makeFlatLock()"><Icon name="layers" />Flat lock</button>
+              </div>
+              <div class="hs-row">
+                <button id="delete" type="button" class="hs-btn grow" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>
+              </div>
+            </section>
+
+            <section v-else-if="wall" class="hs-section">
+              <h2>{{ wall.name }}</h2>
+              <div class="caption">{{ getCurve(doc, wall.a)?.name }} to {{ getCurve(doc, wall.b)?.name }}</div>
+              <Slider id="wall-bulge" class="mt-2" name="Bulge" :value="wall.bulge" :min="-1" :max="1" centred :reset-to="0.15" @update:value="(v: number) => ed.setProps('wall', wall.id, { bulge: v })" @release="ed.commitProps('Bulge')" />
+              <Slider id="wall-segs" name="Segments" :value="wall.segs" :min="1" :max="8" :step="1" :display="String(wall.segs)" :reset-to="1" @update:value="(v: number) => ed.setProps('wall', wall.id, { segs: Math.round(v) })" @release="ed.commitProps('Segments')" />
+              <div class="hs-setting"><span>Bulge inward</span><Toggle id="wall-flip" :model-value="wall.flip" label="Bulge inward" @update:model-value="(v: boolean) => ed.setProps('wall', wall.id, { flip: v }, 'Flip')" /></div>
+              <div class="hs-row">
+                <button id="split-wall" type="button" class="hs-btn grow" @click="ed.splitSelectedWall(view?.head)"><Icon name="split" />Split</button>
+                <button type="button" class="hs-btn grow" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>
+              </div>
+            </section>
+
+            <section v-else-if="group && conv" class="hs-section">
+              <h2>{{ group.name }}</h2>
+              <h3>Conversion</h3>
+              <Slider id="conv-step" name="Loop step" :value="conv.step" :min="0.002" :max="0.03" :step="0.0005" :display="mm(conv.step)" :reset-to="0.0094" @update:value="(v: number) => ed.setConv(group.id, { step: v })" @release="ed.commitProps('Loop step')" />
+              <Slider id="conv-dev" name="Closer on bends" :value="conv.dev" :display="pct(conv.dev)" :reset-to="0.3" @update:value="(v: number) => ed.setConv(group.id, { dev: v })" @release="ed.commitProps('Closer on bends')" />
+              <Slider id="conv-volume" name="Volume" :value="conv.volume || 0" :min="0" :max="0.03" :step="0.0005" :display="mm(conv.volume || 0)" :reset-to="0" @update:value="(v: number) => ed.setConv(group.id, { volume: v })" @release="ed.commitProps('Volume')" />
+              <Slider id="conv-orient" name="Loops across the lock" :value="conv.loopOrient" :display="pct(conv.loopOrient)" :reset-to="0.8" @update:value="(v: number) => ed.setConv(group.id, { loopOrient: v })" @release="ed.commitProps('Loop orientation')" />
+              <div class="hs-setting"><span>Mirror across the head</span><Toggle id="group-sym" :model-value="group.sym" label="Mirror across the head" @update:model-value="(v: boolean) => ed.setProps('group', group.id, { sym: v }, v ? 'Mirror on' : 'Mirror off')" /></div>
+              <button v-if="group.sym" id="bake-mirror" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="ed.bakeMirror(group.id)"><Icon name="copy" />Make the mirror real</button>
+              <h3>Tips</h3>
+              <Segmented id="conv-tip" :model-value="conv.tip" :options="tips" block label="Tips" @update:model-value="(v: string) => ed.setConv(group.id, { tip: v }, 'Tips')" />
+              <p class="caption" style="margin-top: 12px">Colour is in Materials.</p>
+            </section>
+
+            <section v-else-if="guideLine" class="hs-section">
+              <h2>{{ guideLine.name }}</h2>
+              <div class="caption">Across {{ guideLine.hits.length }} curves</div>
+              <Slider id="guide-density" class="mt-2" name="Loop density" :value="guideLine.density" :min="0.25" :max="4" :step="0.05" :display="`${guideLine.density.toFixed(2)}×`" :reset-to="1" @update:value="(v: number) => ed.setProps('guide', guideLine.id, { density: v })" @release="ed.commitProps('Loop density')" />
+              <Slider id="guide-radius" name="Radius" :value="guideLine.radius" :min="0" :max="20" :step="0.5" :display="`${guideLine.radius} loops`" :reset-to="4" @update:value="(v: number) => ed.setProps('guide', guideLine.id, { radius: v })" @release="ed.commitProps('Guide radius')" />
+              <Slider id="guide-blend" name="Fade" :value="guideLine.blend" :display="pct(guideLine.blend)" :reset-to="1" @update:value="(v: number) => ed.setProps('guide', guideLine.id, { blend: v })" @release="ed.commitProps('Guide fade')" />
+            </section>
+
+            <section v-else-if="ed.sel.anchors.length" class="hs-section">
+              <h2>{{ ed.sel.anchors.length }} anchor{{ ed.sel.anchors.length === 1 ? '' : 's' }}</h2>
+              <p>Drag to move{{ ed.sel.anchors.length >= 2 ? ', or weld them into one (J)' : '' }}{{ ed.sel.anchors.length === 2 ? '. In Flat lock drawing, a new lock branches from between them' : '' }}.</p>
+              <div class="hs-row">
+                <button v-if="ed.sel.anchors.length >= 2" id="weld" type="button" class="hs-btn grow" @click="ed.weldSelected()"><Icon name="merge" />Weld</button>
+                <button v-if="ed.sel.anchors.length === 1" id="cut" type="button" class="hs-btn grow" @click="ed.splitAtAnchor()"><Icon name="scissors" />Cut curve here</button>
+                <button v-if="zipN.up >= 2" id="zip-up" type="button" class="hs-btn grow" @click="ed.zip('up')"><Icon name="merge" />Zip {{ zipN.up }} above</button>
+                <button v-if="zipN.down >= 2" id="zip-down" type="button" class="hs-btn grow" @click="ed.zip('down')"><Icon name="merge" />Zip {{ zipN.down }} below</button>
+              </div>
+            </section>
+
+            <section v-if="ed.ui.message && !nothingSelected" class="hs-section"><div class="hs-note">{{ ed.ui.message }}</div></section>
+            <section v-if="convTotals" class="hs-section">
+              <h3>Converted</h3>
+              <dl id="converted" class="hs-kv"><template v-for="row in convTotals" :key="row[0]"><dt>{{ row[0] }}</dt><dd>{{ row[1] }}</dd></template></dl>
+            </section>
+          </div>
+
+          <div v-show="rightTab === 'display'" role="tabpanel" aria-labelledby="attribute-display">
+            <section class="hs-section">
+              <h2>3D View</h2>
+              <div class="hs-setting"><span>Walls</span><Toggle id="show-walls" v-model="showWalls" label="Show walls" /></div>
+              <div class="hs-setting"><span>Converted mesh</span><Toggle :model-value="mode === 'mesh'" label="Converted mesh" @update:model-value="(v: boolean) => (mode = v ? 'mesh' : 'walls')" /></div>
+              <h3 style="margin-top: 16px">Head</h3>
+              <dl class="hs-kv">
+                <dt>Head</dt><dd>{{ info.clay ? 'Clay head' : info.title ? `${info.title}${info.version ? ` (VRM ${info.version})` : ''}` : '—' }}</dd>
+                <dt>Renderer</dt><dd>{{ backendNames[info.backend] || info.backend || '—' }} · VRMX engine</dd>
+              </dl>
+              <div class="hs-row">
+                <button type="button" class="hs-btn grow" @click="headInput?.click()"><Icon name="user-round" />Import head…</button>
+                <button type="button" class="hs-btn grow" :disabled="info.clay" @click="useClay">Clay head</button>
+              </div>
+              <Segmented id="head-look" class="mt-2" :model-value="headLook" :options="[{ value: 'bust', label: 'Bust' }, { value: 'clay', label: 'Clay' }, { value: 'textured', label: 'Textured' }]" block label="Head look" @update:model-value="setHeadLook" />
+              <p class="caption" style="margin-top: 6px">Bust trims the body below the neck. Clay or Textured shows it whole, to draw long hair onto the shoulders and back.</p>
+              <Segmented id="backend" class="mt-2" :model-value="backendChoice" :options="backends" block label="Renderer" @update:model-value="setBackend" />
+              <div v-if="info.clay" class="hs-note info" style="margin-top: 10px">Spec isn't in this build, so the clay head stands in (its head bone is where Spec's is). Import Spec's VRM to draw on it.</div>
+            </section>
+            <section v-if="guide" class="hs-section">
+              <h3>Generated hair</h3>
+              <Segmented :model-value="guide.look.mode" :options="looks" block label="Guide look" @update:model-value="(v: string) => guideLook({ mode: v })" />
+              <Slider v-if="guide.look.mode !== 'solid'" id="guide-opacity-2" class="mt-2" name="Guide opacity" :value="guide.look.opacity" :min="0.05" :max="1" :step="0.05" :display="pct(guide.look.opacity)" @update:value="(v: number) => guideLook({ opacity: v })" />
+              <div class="hs-setting"><span>Visible</span><Toggle :model-value="guide.look.visible" label="Visible" @update:model-value="(v: boolean) => guideLook({ visible: v })" /></div>
+            </section>
+            <section class="hs-section">
+              <h2>Transform</h2>
+              <p class="caption">Move and resize the generated hair to fit the head. Locks made from it land where it is shown; its exported file keeps its own placement.</p>
+              <template v-if="guide">
+                <div class="hs-row">
+                  <button id="fit-to-head" type="button" class="hs-btn grow primary" @click="fitToHead"><Icon name="scan-face" />Fit to head</button>
+                  <button id="place-tool" type="button" :class="['hs-btn', 'grow', { on: tool === 'place' }]" @click="pickTool('place')"><Icon name="move-3d" />Handles (P)</button>
+                </div>
+                <Segmented id="place-mode" class="mt-2" v-model="placeMode" :options="[{ value: 'move', label: 'Move' }, { value: 'turn', label: 'Turn' }, { value: 'size', label: 'Size' }]" block label="Handles" />
+                <p v-if="place3.fitted" class="caption" style="margin-top: 6px">{{ place3.fitted }}</p>
+              </template>
+              <h3 style="margin-top: 12px">Translation</h3>
+              <template v-if="guide">
+                <Slider v-for="(ax, i) in ['X', 'Y', 'Z']" :id="`guide-move-${ax.toLowerCase()}`" :key="`t${ax}`" :name="ax" :value="place3.t[i]" :min="-0.15" :max="0.15" :step="0.001" centred :reset-to="0" :display="mm(place3.t[i])" @update:value="(v: number) => setPlace('t', i, v)" />
+              </template>
+              <h3>Rotation</h3>
+              <template v-if="guide">
+                <Slider v-for="(ax, i) in ['X', 'Y', 'Z']" :id="`guide-turn-${ax.toLowerCase()}`" :key="`r${ax}`" :name="ax" :value="place3.r[i]" :min="-180" :max="180" :step="1" centred :reset-to="0" :display="deg(place3.r[i])" @update:value="(v: number) => setPlace('r', i, v)" />
+              </template>
+              <h3>Scale</h3>
+              <template v-if="guide">
+                <Slider id="guide-scale" name="Size" :value="place3.u" :min="0.3" :max="2" :step="0.01" :reset-to="1" :display="`${place3.u.toFixed(2)}×`" @update:value="(v: number) => setPlace('u', 0, v)" />
+                <Slider v-for="(ax, i) in ['Width', 'Height', 'Depth']" :id="`guide-size-${ax.toLowerCase()}`" :key="`s${ax}`" :name="ax" :value="place3.s[i]" :min="0.5" :max="1.6" :step="0.01" :reset-to="1" :display="`${place3.s[i].toFixed(2)}×`" @update:value="(v: number) => setPlace('s', i, v)" />
+                <button type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="resetPlace"><Icon name="rotate-ccw" />Back to where it was made</button>
+              </template>
+              <p v-else class="caption">Open a generated hair to place it.</p>
+            </section>
+            <section class="hs-section">
+              <h3>Reference pictures</h3>
+              <div class="hs-setting"><span>Each only in its own view</span><Toggle :model-value="refOwnView" label="Each only in its own view" @update:model-value="setOwnView" /></div>
+              <template v-for="s in SIDES" :key="s">
+                <template v-if="refs?.[s]?.url">
+                  <div class="caption" style="margin-top: 10px; text-transform: capitalize; color: #d8d8de; font-weight: 700">{{ s }} · <span style="font-weight: 400; color: #a5a0ad">{{ refs[s].name }}</span></div>
+                  <Slider :id="`ref-${s}-opacity`" name="Opacity" :value="refs[s].opacity" :min="0.05" :max="1" :step="0.05" :display="pct(refs[s].opacity)" @update:value="(v: number) => refUpdate(s, { opacity: v })" />
+                  <Slider :id="`ref-${s}-scale`" name="Size" :value="refs[s].scale" :min="0.3" :max="3" :step="0.05" :display="`${refs[s].scale.toFixed(2)}×`" :reset-to="1" @update:value="(v: number) => refUpdate(s, { scale: v })" />
+                  <Slider :id="`ref-${s}-lift`" name="Height" :value="refs[s].lift" :min="-0.3" :max="0.3" :step="0.005" centred :display="mm(refs[s].lift)" :reset-to="0" @update:value="(v: number) => refUpdate(s, { lift: v })" />
+                </template>
+              </template>
+              <p v-if="!hasRefs" class="caption" style="margin-top: 6px">No pictures yet: drop them in the outliner's Ref tab or use the Reference menu.</p>
+            </section>
+          </div>
+
+          <div v-show="rightTab === 'materials'" role="tabpanel" aria-labelledby="attribute-materials">
+            <section class="hs-section">
+              <h2>Materials</h2>
+              <p style="margin-bottom: 10px">Each group's colour is the colour its locks are drawn and written in.</p>
+              <div v-for="g in doc.groups" :key="g.id" style="margin-bottom: 4px">
+                <ColourRow :id="`colour-${g.id}`" :name="g.name" :value="g.color" @update:value="(v: string) => ed.setProps('group', g.id, { color: v })" @reset="ed.setProps('group', g.id, { color: GROUP_COLORS[0] }, 'Colour')" />
+              </div>
+              <button id="group-colour-done" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="ed.commitProps('Colour')"><Icon name="check" />Keep colours</button>
+            </section>
+            <section v-if="guide" class="hs-section">
+              <h3>Generated hair</h3>
+              <dl class="hs-kv"><dt>Material</dt><dd>{{ guideInfo?.materials.join(', ') }}</dd><dt>Kind</dt><dd>{{ guideInfo?.mtoon ? 'MToon (shown by its texture)' : 'PBR' }}</dd></dl>
+              <div class="hs-setting"><span>Tint as a guide</span><Toggle :model-value="guide.look.tint" label="Tint as a guide" @update:model-value="(v: boolean) => guideLook({ tint: v })" /></div>
+            </section>
+          </div>
+        </div>
+      </aside>
+
+      <footer class="hs-status">
+      <span>{{ toolNames[tool] }} tool · {{ selCount }} object{{ selCount === 1 ? '' : 's' }} selected</span>
+      <span class="where">{{ workspaceLabel }} / {{ mode === 'mesh' ? 'Mesh' : 'Walls' }} · Head-bone axes</span>
+      <span :class="['msg', { warn: !!ed.ui.message }]">{{ ed.ui.message || (busy ? 'Working…' : hints[tool]) }}</span>
+      </footer>
+    </main>
+
+
+    <div v-if="tool === 'sculpt' && guide" class="hs-brush-ring" :style="{ left: `${cursor.x}px`, top: `${cursor.y}px`, width: `${cursor.px * 2}px`, height: `${cursor.px * 2}px` }"></div>
+
+    <div v-show="dialog === 'about'" class="hs-scrim" @click.self="dialog = null">
+      <div class="hs-dialog" role="dialog" aria-label="About">
+        <div class="dh"><Icon name="info" /><h2>{{ APP_NAME }} 2.0 (web, first port)</h2></div>
+        <div class="body">
+          <p id="about-credit"><a :href="CREDIT_URL" target="_blank" rel="noopener">{{ CREDIT_TEXT }}</a>.</p>
+          <p>Adapted from Stylized HairMesh Creator V1 with the author's written permission, and released under the Apache License 2.0 with her agreement. Rigging by hair-locks. The 3D view is drawn with three.js and three-vrm.</p>
+          <p>A generated hair keeps its source's licence record: a HairDeck hair carries Meta's DINOv3 terms and the “Built with DINOv3” notice.</p>
+        </div>
+        <div class="df"><button id="about-close" type="button" class="hs-btn primary" @click="dialog = null">Close</button></div>
+      </div>
+    </div>
+    <div v-show="dialog === 'keys'" class="hs-scrim" @click.self="dialog = null">
+      <div class="hs-dialog" role="dialog" aria-label="Keyboard shortcuts">
+        <div class="dh"><Icon name="keyboard" /><h2>Keyboard Shortcuts</h2></div>
+        <div class="body hs-keys">
+          <h3>Tools</h3>
+          <kbd>V</kbd><span>Select</span><kbd>G</kbd><span>Move</span><kbd>D</kbd><span>Draw</span><kbd>U</kbd><span>Loop guide</span><kbd>X</kbd><span>Scissors</span><kbd>T</kbd><span>Twist brush</span><kbd>B</kbd><span>Mesh brushes (generated hair)</span><kbd>P</kbd><span>Place the generated hair (1 move · 2 turn · 3 size)</span><kbd>[ ]</kbd><span>Brush size</span>
+          <h3>Selection</h3>
+          <kbd>Click</kbd><span>Select an anchor, curve or wall</span><kbd>Shift + click</kbd><span>Add to the selection</span><kbd>Esc</kbd><span>Select none</span>
+          <h3>Curves</h3>
+          <kbd>W</kbd><span>Wall between the selected curves</span><kbd>Layer</kbd><span>New curves go into the layer chosen in the top bar (Bottom, Mid, Top, Accent)</span><kbd>J</kbd><span>Weld the selected anchors</span><kbd>Enter / Esc</kbd><span>Finish the curve being drawn</span>
+          <h3>Editing</h3>
+          <kbd>⌘Z / ⇧⌘Z</kbd><span>Undo / redo</span><kbd>⌫</kbd><span>Delete</span><kbd>⌘S</kbd><span>Save</span>
+          <h3>General and Viewport</h3>
+          <kbd>C</kbd><span>Walls or mesh</span><kbd>Y</kbd><span>Try on (springs swinging)</span><kbd>F</kbd><span>Front view</span><kbd>Alt + drag</kbd><span>Orbit</span><kbd>Right drag</kbd><span>Pan</span><kbd>Wheel</kbd><span>Zoom</span>
+        </div>
+        <div class="df"><button type="button" class="hs-btn primary" @click="dialog = null">Close</button></div>
+      </div>
+    </div>
+    <div v-show="dialog === 'new'" class="hs-scrim" @click.self="dialog = null">
+      <div class="hs-dialog" role="dialog" aria-label="Preset Library">
+        <div class="dh"><Icon name="library" /><h2>Preset Library</h2></div>
+        <div class="body">
+          <h3 class="hs-dh3">Hairstyles</h3>
+          <p>Start a new hairstyle from one of these. The hairstyle open now is replaced; Undo brings it back.</p>
+          <div style="display: flex; flex-direction: column; gap: 6px; margin-top: 10px">
+            <button id="new-blockout" type="button" class="hs-btn primary" style="justify-content: flex-start" @click="newFrom('blockout')"><Icon name="layers" />Block out: Fringe, Sides and Back groups and the crown</button>
+            <button id="new-sample" type="button" class="hs-btn" style="justify-content: flex-start" @click="newFrom('sample')"><Icon name="sparkles" />The sample hair</button>
+            <button id="new-empty" type="button" class="hs-btn" style="justify-content: flex-start" @click="newFrom('empty')"><Icon name="file" />Empty</button>
+            <button id="new-from-generated" type="button" class="hs-btn" style="justify-content: flex-start" @click="presetFromExample"><Icon name="spline" />From the example generated hair: a lock for each of its spring chains</button>
+          </div>
+        </div>
+        <div class="df"><button id="new-cancel" type="button" class="hs-btn" @click="dialog = null">Cancel</button></div>
+      </div>
+    </div>
+    <div v-show="dialog === 'export'" class="hs-scrim" @click.self="dialog = null">
+      <div class="hs-dialog" role="dialog" aria-label="Export the hair item">
+        <div class="dh"><Icon name="download" /><h2>Export the Hair Item</h2></div>
+        <div class="body">
+          <p>A VRMXW hair item: the hair rigged with spring bones, placed for {{ info.clay ? 'Spec\'s head bone' : 'this head' }}, with this hairstyle inside so it opens here again.</p>
+          <label class="hs-flabel" for="export-name">Name</label>
+          <input id="export-name" v-model="exportForm.name" class="hs-field" />
+          <label class="hs-flabel" for="export-author">Made by</label>
+          <input id="export-author" v-model="exportForm.author" class="hs-field" placeholder="Your name or handle" />
+          <label class="hs-flabel" for="export-licence">Licence</label>
+          <select id="export-licence" v-model="exportForm.licence" class="hs-field"><option v-for="l in LICENCES" :key="l.url" :value="l.url">{{ l.name }}</option></select>
+          <div class="hs-setting" style="margin-top: 10px"><span>Spring colliders on the head, neck, shoulders and arms</span><Toggle :model-value="useColliders" label="Spring colliders" @update:model-value="setColliders" /></div>
+          <div v-if="exportError" class="hs-note" style="margin-top: 10px">{{ exportError }}</div>
+        </div>
+        <div class="df">
+          <button id="export-cancel" type="button" class="hs-btn" @click="dialog = null">Cancel</button>
+          <button id="export-go" type="button" class="hs-btn primary" :disabled="busy" @click="doExport"><Icon name="download" />Export</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
