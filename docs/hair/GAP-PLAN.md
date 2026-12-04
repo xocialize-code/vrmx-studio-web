@@ -34,6 +34,51 @@ These come first, because the reference challenge needs them too.
 | A5 | **Tests back.** 1.0 had a vitest suite (`vrmxa-hair-editor/tests`, 15 files); 2.0 kept only `check-generated.mjs`. Bring the suite over for the code 2.0 kept unchanged, and add tests for fit, the project and export. Fix the README, which says colliders are still to come | so later changes don't break 1.0's tools | |
 | A6 | **The Gaea step, by hand.** Write down the exact steps: the picture, `subject_box`, Spec as `body`, seed, `texture`; and where the GLB goes in the project. Nothing here calls Gaea yet; the app will | so the challenge can be repeated | |
 
+### Progress
+
+**A1, first version (2026-12-04).** Fit to head now works in two steps: it moves the hair from Spec onto the head on
+stage (as before), then fits it around the head (`src/core/fitAround.js`). The fit:
+- samples the hair's inner shell in each direction over the scalp, leaving out the face and the hanging lengths (the
+  vertex at the 10 % quantile of distance in each direction);
+- finds the move and size, one size or width, height and depth, that put that shell on the head's surface plus a gap
+  (3 mm); sitting inside costs six times as much as floating;
+- never makes a hair shorter unless the whole hair is shrinking, because squashing and lifting a hair also clears the
+  scalp but loses its lengths;
+- runs the per-axis search from three starts, because a single start can settle in that false fit.
+
+Other changes:
+- The head field is cast against plain copies of the meshes and kept per head: under 5 s, down from about a minute.
+- Fit to scalp leaves vertices more than 30 mm under the surface alone: the field holds the outermost surface, so the
+  open air beside a T-posed arm read as "inside". `?fit=1` now runs before `?scalp=1`.
+- `npm run check` runs `scripts/check-fit.mjs`: known answers on a round head.
+
+On the example hair (made on Spec):
+
+| | Scalp shell inside the head | Deepest |
+|---|---|---|
+| As made | 90 % | 81 mm |
+| After the fit (width 149 %, height 100 %, depth 168 %, moved 30 mm back) | 14 % | 15 mm |
+
+Fit to scalp then pushes 1,399 of its 20,320 vertices out, by up to 28 mm.
+
+Still to do in A1:
+- **Export Edited Hair doesn't carry the fit.** The placement only changes what's shown; the file is written where it
+  was made. Baking it in means moving the positions, the normals and the bones, and recomputing the inverse bind
+  matrices.
+- **Depth is limited to a 30 mm move.** The example reaches that limit.
+- **A size about the head's centre stretches long locks.** At 168 % depth, the lengths swing outwards behind the head.
+  A warp that grows the cap and keeps the lengths falling would be better.
+
+**A1b, first findings.**
+- The HairDeck port places hair exactly as HairDeck does: its README checks it against HairDeck's own Blender fit to
+  1e-8 m. The scale is the face mesh's width, and on Spec (the whole head skin, 0.2176 m) it reads correctly.
+- Spec's proportions match HairDeck's canonical head: head top to head joint is 0.915 face widths on Spec against
+  0.917.
+- So the tight cap comes from the generated shape itself. `node scripts/fit-report.mjs HAIR.glb` measures any hair in
+  under 2 s.
+- If several hairs from different pictures all need about the same correction (wider and deeper, the height kept),
+  it belongs in the port, as a head-shape correction for VRoid-style bodies. If it varies, it stays in the editor.
+
 ## 3. The Library layout (proposed, for A2)
 
 This follows the eye designer's folders (`Library/Eyes/<Name>/`, with `eyes.json` beside the pictures), so both

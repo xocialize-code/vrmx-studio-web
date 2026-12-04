@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { parseGlb, buildGlb, bufferViewRange } from '../vendor/vrmxa-core/glb.js';
+import { radiusAt } from '../core/fitAround.js';
 
 /** What a GLB says about itself, read from its JSON: meshes, size, bones, spring chains and its licence record. */
 export function describeGlb(bytes) {
@@ -165,33 +166,20 @@ export function patchGlb(bytes, edits) {
 }
 
 // ---- fitting a generated hair to a head ----
-/** The surface radius in a direction (head-bone space, unit) from a headField, bilinear, skipping misses; null if none. */
-function radiusAt(field, d) {
-  const { rows, cols, r } = field;
-  const phi = Math.acos(Math.max(-1, Math.min(1, d.y)));
-  let th = Math.atan2(d.x, d.z); if (th < 0) th += Math.PI * 2;
-  const fi = Math.max(0, Math.min(rows - 1.001, (phi / Math.PI) * rows - 0.5)), fj = (th / (Math.PI * 2)) * cols;
-  const i0 = Math.floor(fi), j0 = Math.floor(fj) % cols, i1 = Math.min(rows - 1, i0 + 1), j1 = (j0 + 1) % cols;
-  const a = fi - i0, b = fj - Math.floor(fj);
-  let sum = 0, wsum = 0;
-  for (const [i, j, w] of [[i0, j0, (1 - a) * (1 - b)], [i0, j1, (1 - a) * b], [i1, j0, a * (1 - b)], [i1, j1, a * b]]) {
-    const v = r[i * cols + j];
-    if (v > 0 && w > 0) { sum += v * w; wsum += w; }
-  }
-  return wsum > 0 ? sum / wsum : null;
-}
-
 /**
  * Fit a generated hair to the head (`field` from stage.headField): every vertex closer to the head's centre than its
  * surface plus `margin` (inside the head, or touching it) is pushed out to that distance along the line from the centre;
  * with `snug` (0–1), vertices floating within `band` above it are drawn in towards it, most at the surface, none at the
- * band's edge. Works on the guide as it is placed. → { pushed, snugged, deepest (m), records: undo records per mesh }
+ * band's edge. Vertices more than `reach` under the surface are left: the field holds the outermost surface along each
+ * line, so a point in the open between the head and a shoulder or a T-posed arm reads as deep "inside"; hair really in
+ * the head is close under its surface once Fit to head has placed it. Works on the guide as it is placed.
+ * → { pushed, snugged, tooDeep, deepest (m), records: undo records per mesh }
  */
-export function fitToScalp(guide, field, { margin = 0.002, snug = 0, band = 0.025 } = {}) {
+export function fitToScalp(guide, field, { margin = 0.002, snug = 0, band = 0.025, reach = 0.03 } = {}) {
   const C = new THREE.Vector3(...field.centre);
   const inv = new THREE.Matrix4().fromArray(field.basis).invert(); // world → head-bone directions
   const v = new THREE.Vector3(), d = new THREE.Vector3(), dh = new THREE.Vector3();
-  let pushed = 0, snugged = 0, deepest = 0;
+  let pushed = 0, snugged = 0, tooDeep = 0, deepest = 0;
   const records = [];
   guide.object.updateMatrixWorld(true);
   for (const mesh of guide.meshes) {
@@ -210,6 +198,7 @@ export function fitToScalp(guide, field, { margin = 0.002, snug = 0, band = 0.02
       if (R == null) continue;
       const want = R + margin;
       let next = dist;
+      if (dist < want - reach) { tooDeep++; continue; }
       if (dist < want) { next = want; pushed++; deepest = Math.max(deepest, want - dist); }
       else if (snug > 0 && dist < want + band) { const t = 1 - (dist - want) / band; next = dist - (dist - want) * snug * t * t; snugged++; }
       if (next === dist) continue;
@@ -225,7 +214,7 @@ export function fitToScalp(guide, field, { margin = 0.002, snug = 0, band = 0.02
     }
   }
   if (records.length) guide.edited = true;
-  return { pushed, snugged, deepest, records };
+  return { pushed, snugged, tooDeep, deepest, records };
 }
 
 // ---- brushes on a guide mesh ----

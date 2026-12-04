@@ -9,7 +9,9 @@
     "prebuild": "node scripts/ensure-engine.mjs",
     "build": "vite build",
     "engine": "node scripts/engine.mjs",
-    "typecheck": "vue-tsc --noEmit"
+    "typecheck": "vue-tsc --noEmit",
+    "check": "node scripts/check-generated.mjs && node scripts/check-fit.mjs",
+    "fit-report": "node scripts/fit-report.mjs"
   },
   "dependencies": {
     "@pixiv/three-vrm": "3.5.5",

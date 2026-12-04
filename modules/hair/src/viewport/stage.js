@@ -426,15 +426,24 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       if (!state.root || !state.headBone) return null;
       const bone = state.headBone;
       bone.updateWorldMatrix(true, false);
+      // the head doesn't change while it's on the stage: measured once per head and setting (Fit to head and Fit to
+      // scalp both ask), until another head is loaded
+      const key = [state.root.uuid, ...centre, rows, cols, reach, ...bone.matrixWorld.elements.map((v) => v.toFixed(5))].join(',');
+      if (state.fieldCache?.key === key) return state.fieldCache.field;
       const C = new THREE.Vector3(...centre).applyMatrix4(bone.matrixWorld);
       const basis = new THREE.Matrix4().extractRotation(bone.matrixWorld);
+      // rays hit plain copies: three.js skins a skinned mesh's vertices again for every ray, which made this take a
+      // minute; the head is measured in its rest pose, where the skinned shape is the bind shape
       const meshes = [], swapped = [];
       state.root.traverse((o) => {
         if (!o.isMesh || !o.visible || o.userData.overlay) return;
-        meshes.push(o);
         if ('fullIndex' in o.userData && o.geometry.index !== o.userData.fullIndex) { swapped.push([o, o.geometry.index]); o.geometry.setIndex(o.userData.fullIndex); }
         o.geometry.computeBoundingSphere();
-        if (o.isSkinnedMesh) o.computeBoundingSphere?.();
+        const m = new THREE.Mesh(o.geometry, o.material);
+        o.updateWorldMatrix(true, false);
+        m.matrixAutoUpdate = false;
+        m.matrixWorld.copy(o.matrixWorld); // at rest, bone · boneInverse is the identity, so a skinned vertex lands at matrixWorld · p
+        meshes.push(m);
       });
       const r = new Float32Array(rows * cols).fill(-1);
       const ray = new THREE.Raycaster(), dir = new THREE.Vector3(), from = new THREE.Vector3();
@@ -452,7 +461,9 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
           }
         }
       } finally { for (const [o, idx] of swapped) o.geometry.setIndex(idx); }
-      return { centre: C.toArray(), basis: basis.toArray(), rows, cols, r };
+      const field = { centre: C.toArray(), basis: basis.toArray(), rows, cols, r };
+      state.fieldCache = { key, field };
+      return field;
     },
     /** Show Try on's colliders as wire shapes (or hide them). */
     showColliders(on) {
