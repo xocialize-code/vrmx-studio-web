@@ -292,6 +292,12 @@ export function weld(pos, faces, eps, attrs = null, merge = (list) => list[0]) {
  * their surface there, whichever way each faces).
  */
 export function dedupeFaces(faces, enclosed = () => false) {
+  const keep = new Set(dedupeKept(faces, enclosed));
+  return faces.filter((_, i) => keep.has(i));
+}
+
+/** dedupeFaces' choice as the indices of the faces kept, in order. */
+export function dedupeKept(faces, enclosed = () => false) {
   const key = (f) => [...f].sort((a, b) => a - b).join(',');
   const turn = (f) => { const k = f.indexOf(Math.min(...f)); return [...f.slice(k), ...f.slice(0, k)]; };
   const seen = new Map();
@@ -305,12 +311,14 @@ export function dedupeFaces(faces, enclosed = () => false) {
     if (other.length && !drop.has(other[0])) ids.slice(1).forEach((i) => drop.add(i)); // open surfaces: one face stays
     else [same, other].forEach((list) => list.filter((i) => !drop.has(i)).slice(1).forEach((i) => drop.add(i)));
   }
-  return faces.filter((_, i) => !drop.has(i));
+  return faces.map((_, i) => i).filter((i) => !drop.has(i));
 }
 
 /**
  * Convert a document: one mesh per group that has walls.
- * → [{ group, pos, faces, quads, tris, locks, step, attrs? }]
+ * → [{ group, pos, faces, src, quads, tris, locks, step, attrs? }]
+ * `src`: one per face, what made it: { wall } (a walled lock's wall), { curve } (a profile or flat lock's curve),
+ * { crown } or { scalp }; a mirrored face names its original. Mesh mode picks and lights by it (core/sources.js).
  * `attr` (optional): per-vertex data carried through the same welds, for the rig (rig.js):
  *   { lock(lock, index, parts) → one per vertex of the parts in order, crown(crown, mesh) → one per vertex,
  *     tube(tube, index, mesh) → one per vertex of the tube's rings in order, ribbon(ribbon, index, mesh) → likewise,
@@ -319,19 +327,20 @@ export function dedupeFaces(faces, enclosed = () => false) {
 export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc), attr = null } = {}) {
   const byGroup = new Map();
   const groupOf = (id, step) => {
-    if (!byGroup.has(id)) byGroup.set(id, { group: id, pos: [], faces: [], vol: [], locks: 0, step, ...(attr ? { attrs: [] } : {}) });
+    if (!byGroup.has(id)) byGroup.set(id, { group: id, pos: [], faces: [], vol: [], src: [], locks: 0, step, ...(attr ? { attrs: [] } : {}) });
     return byGroup.get(id);
   };
   const tables = lockTables(doc, { samples });
   const join = { facing: facingWalls(doc), samples };
   tables.forEach((lock, li) => {
     const parts = lockWalls(lock, head, join);
-    const pos = [], faces = [];
-    for (const p of parts) { const o = pos.length; pos.push(...p.pos); faces.push(...p.faces.map((f) => f.map((i) => i + o))); }
+    const pos = [], faces = [], src = [];
+    for (const p of parts) { const o = pos.length, s = { wall: p.wall }; pos.push(...p.pos); faces.push(...p.faces.map((f) => f.map((i) => i + o))); src.push(...p.faces.map(() => s)); }
     const welded = weld(pos, faces, lock.conv.step * 0.04, attr ? attr.lock(lock, li, parts) : null, attr?.merge);
     const g = groupOf(lock.group, lock.conv.step), o = g.pos.length;
     g.pos.push(...welded.pos);
     g.faces.push(...welded.faces.map((f) => f.map((i) => i + o)));
+    g.src.push(...welded.kept.map((i) => src[i]));
     g.vol.push(...welded.faces.map(() => lock.walls.length > 1)); // a volume lock: its faces enclose
     if (attr) g.attrs.push(...welded.attrs);
     g.locks++;
@@ -342,9 +351,10 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     const m = tubeMesh(u, samples.get(u.curve), { conv, center: head.center });
     if (!m) return;
     const w = weld(m.pos, m.faces, conv.step * 0.04, attr ? attr.tube(u, ti, m) : null, attr?.merge);
-    const g = groupOf(u.group, conv.step), o = g.pos.length;
+    const g = groupOf(u.group, conv.step), o = g.pos.length, s = { curve: u.curve };
     g.pos.push(...w.pos);
     g.faces.push(...w.faces.map((f) => f.map((i) => i + o)));
+    g.src.push(...w.faces.map(() => s));
     if (attr) g.attrs.push(...w.attrs);
     g.tubes = (g.tubes || 0) + 1;
   });
@@ -357,9 +367,10 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     const m = ribbonMesh(r, samples.get(r.curve), c.anchors, { conv, per: SAMPLES_PER_SPAN, center: head.center, ends });
     if (!m) return;
     const w = weld(m.pos, m.faces, conv.step * 0.04, attr ? attr.ribbon(r, ri, m) : null, attr?.merge);
-    const g = groupOf(r.group, conv.step), o = g.pos.length;
+    const g = groupOf(r.group, conv.step), o = g.pos.length, s = { curve: r.curve };
     g.pos.push(...w.pos);
     g.faces.push(...w.faces.map((f) => f.map((i) => i + o)));
+    g.src.push(...w.faces.map(() => s));
     if (attr) g.attrs.push(...w.attrs);
     g.ribbons = (g.ribbons || 0) + 1;
   });
@@ -372,6 +383,8 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     g.pos.push(...m.pos);
     if (attr) g.attrs.push(...attr.crown(k, m));
     g.faces.push(...m.faces.map((f) => f.map((i) => i + o)));
+    const s = { crown: k.id };
+    g.src.push(...m.faces.map(() => s));
     g.crowns = (g.crowns || 0) + 1;
   }
   // scalp covers (scalp.js): a cap under the locks; in a mirrored group only its left half, which the mirroring completes
@@ -383,6 +396,8 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     g.pos.push(...m.pos);
     if (attr) g.attrs.push(...(attr.scalp ? attr.scalp(s, m) : attr.crown(s, m)));
     g.faces.push(...m.faces.map((f) => f.map((i) => i + o)));
+    const sc = { scalp: s.id };
+    g.src.push(...m.faces.map(() => sc));
     g.scalps = (g.scalps || 0) + 1;
   }
   // stitching (V1's mergeTrunks, its first steps): within a group, vertices of different locks that coincide (welded
@@ -391,8 +406,9 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
   for (const g of byGroup.values()) {
     while (g.vol.length < g.faces.length) g.vol.push(false); // profile and flat locks, crowns, scalp covers: open surfaces
     const w = weld(g.pos, g.faces, g.step * 0.04, attr ? g.attrs : null, attr?.merge);
-    const vol = w.kept.map((i) => g.vol[i]);
-    g.pos = w.pos; g.faces = dedupeFaces(w.faces, (i) => vol[i]);
+    const vol = w.kept.map((i) => g.vol[i]), src = w.kept.map((i) => g.src[i]);
+    const keep = dedupeKept(w.faces, (i) => vol[i]);
+    g.pos = w.pos; g.faces = keep.map((i) => w.faces[i]); g.src = keep.map((i) => src[i]);
     if (attr) g.attrs = w.attrs;
   }
   // a mirrored group: its mesh again, reflected across x = 0 (faces turned so they still face out), welded on the plane
@@ -402,7 +418,8 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     const pos = [...g.pos, ...g.pos.map((p) => [-p[0], p[1], p[2]])];
     const faces = [...g.faces, ...g.faces.map((f) => f.map((i) => i + n).reverse())];
     const w = weld(pos, faces, g.step * 0.04, attr ? [...g.attrs, ...g.attrs.map(attr.mirror)] : null, attr?.merge);
-    g.pos = w.pos; g.faces = w.faces; g.locks *= 2; g.mirrored = true;
+    const src = [...g.src, ...g.src];
+    g.pos = w.pos; g.faces = w.faces; g.src = w.kept.map((i) => src[i]); g.locks *= 2; g.mirrored = true;
     if (attr) g.attrs = w.attrs;
   }
   return [...byGroup.values()].map(({ vol, ...g }) => ({ ...g, quads: g.faces.filter((f) => f.length === 4).length, tris: g.faces.filter((f) => f.length === 3).length }));

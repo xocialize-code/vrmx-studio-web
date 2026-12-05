@@ -14,6 +14,8 @@ import * as THREE from 'three';
 import { createStage, hasWebGL } from './stage.js';
 import { createOverlay } from './overlay.js';
 import { createHairView, pickNearest, strokeAnchors } from './hairView.js';
+import { selectionOfSource, selectionTargets } from '../core/sources.js';
+import { getCurve as curveOf, getWall as wallOf, getGroup as groupOf } from '../core/document.js';
 import { createBrush } from './generated.js';
 import { createReferences } from './references.js';
 import { headFrame } from '../core/wall.js';
@@ -36,8 +38,9 @@ const props = defineProps({
   // the generated hair's placement, for the Place tool's handles: { t, r, s: [x, y, z], pivot } and the handles' mode
   placement: { type: Object, default: null },
   placeMode: { type: String, default: 'move' }, // 'move' | 'turn' | 'size'
+  hover: { type: Object, default: null }, // the outliner row under the pointer: { kind: 'curve' | 'wall' | 'group', id }, lit
 });
-const emit = defineEmits(['ready', 'failed', 'converted', 'stroke', 'cursor', 'place']);
+const emit = defineEmits(['ready', 'failed', 'converted', 'stroke', 'cursor', 'place', 'picked']);
 
 const host = ref(null);
 const status = ref('Loading the head…');
@@ -65,6 +68,15 @@ function render() {
   view.render(ed.document, ed.sel, { drawing: ed.ui.drawing, showWalls: props.showWalls, mode: props.mode, roots: props.tool === 'draw' });
   emit('converted', props.mode === 'mesh' ? view.meshes.map((g) => ({ group: g.group, quads: g.quads, tris: g.tris, vertices: g.pos.length, locks: g.locks, tubes: g.tubes || 0 })) : null);
   if (props.tool === 'move') placeGizmo();
+  lightNow();
+}
+
+// the light (B16): in Mesh mode the selection, in both modes the hovered outliner row, if it's still there
+function lightNow() {
+  if (!view) return;
+  const d = ed.document, h = props.hover;
+  const there = h && (h.kind === 'curve' ? curveOf(d, h.id) : h.kind === 'wall' ? wallOf(d, h.id) : groupOf(d, h.id));
+  view.light(d, [...(props.mode === 'mesh' ? selectionTargets(ed.sel) : []), ...(there ? [h] : [])]);
 }
 
 // one dab of the twist brush (V1's paintMask)
@@ -212,7 +224,31 @@ function guideHits(a, b) {
   return hits.sort((x, y) => x.u - y.u).map(({ curve, t }) => ({ curve, t }));
 }
 
+// Mesh mode: the converted hair under the pointer, unless the head is in front of it → true when the click was decided
+function meshPick(e, add) {
+  const objs = view.hairObjects;
+  if (!objs.length) return false;
+  const ray = rayAt(e);
+  const hit = ray.intersectObjects(objs, false)[0];
+  const body = [];
+  stage.value.model?.scene.traverse((m) => { if (m.isMesh && m.visible && !m.userData.overlay) body.push(m); });
+  const front = ray.intersectObjects(body, false)[0];
+  if (!hit || (front && front.distance < hit.distance)) {
+    if (!hit && !front) return false; // nothing there: the curves may still be picked
+    if (!add) { ed.clearSelection(); ed.sel.group = null; emit('picked', null); } // the head (or the body) in front
+    return true;
+  }
+  const g = view.meshes[hit.object.userData.meshIndex];
+  const fi = hit.object.userData.triFace[hit.faceIndex];
+  const s = selectionOfSource(g.group, g.src?.[fi]);
+  if (s.kind === 'group') ed.selectGroup(s.id);
+  else ed.select(s.kind, s.id, { add });
+  emit('picked', s);
+  return true;
+}
+
 function pick(e, add) {
+  if (props.mode === 'mesh' && meshPick(e, add)) return;
   const items = [];
   for (const [id, pts] of view.samples) for (const p of pts) items.push({ id, p });
   const g = pickNearest(view.guides.flatMap((x) => x.pts.map((p) => ({ id: x.id, p }))), toScreen, e.clientX, e.clientY, 8);
@@ -221,7 +257,7 @@ function pick(e, add) {
   if (c) return ed.select('curve', c.id, { add });
   const w = wallAt(e);
   if (w) return ed.select('wall', w, { add });
-  if (!add) ed.clearSelection();
+  if (!add) { ed.clearSelection(); ed.sel.group = null; }
 }
 function rayAt(e) {
   const r = host.value.getBoundingClientRect();
@@ -326,6 +362,7 @@ watch(() => props.tool, (t, old) => {
 });
 watch(() => [ed.ui.revision, ed.sel.curves, ed.sel.walls, ed.sel.anchors, ed.sel.guides, props.showWalls, props.mode], render, { deep: true });
 watch(() => props.headLook, (v) => stage.value?.setHeadLook(v));
+watch(() => [props.hover, ed.sel.group], lightNow, { deep: true });
 watch(() => props.guide, (g, old) => {
   if (old && old !== g) stage.value?.removeGuide(old.object);
   if (g && stage.value) stage.value.addGuide(g.object);

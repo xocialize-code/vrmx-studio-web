@@ -142,6 +142,11 @@ How to add a note:
   point. *Rule (how the conversion works).*
 - **Draw the hairline in the group whose colour the curtain should take.** A new curtain takes the colour of the first
   group with hair in it; on run 1's project that was the group the hairline was drawn in. *Seen.*
+- **To find a lock's row, click the lock in Mesh mode.** The outliner opens its group and scrolls to it; the "Curve N"
+  names don't say which lock is which. Hide the generated hair first: a click passes through it, so it would pick a lock
+  behind it you can't see. *Seen (challenge run 1's project).*
+- **To find where a row's lock is, point at the row.** It lights in the viewport, on top of the other hair, in either
+  mode. *Rule (how the editor works).*
 
 ## Keeping the work
 

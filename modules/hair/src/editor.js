@@ -134,7 +134,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     // ---- selection ----
     select(kind, id, { add = false } = {}) {
       const key = { curve: 'curves', wall: 'walls', anchor: 'anchors', guide: 'guides' }[kind];
-      if (!add) { clearSelection(); sel[key] = id ? [id] : []; }
+      if (!add) { clearSelection(); sel.group = null; sel[key] = id ? [id] : []; } // a new pick replaces a selected group too
       else if (id) sel[key] = sel[key].includes(id) ? sel[key].filter((x) => x !== id) : [...sel[key], id];
       if (kind === 'curve' && id) sel.group = null;
     },

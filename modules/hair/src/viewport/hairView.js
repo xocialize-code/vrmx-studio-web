@@ -6,6 +6,7 @@ import { convertDocument, pointAt, convOf } from '../core/convert.js';
 import { crownMesh } from '../core/crown.js';
 import { tubeMesh, MASK_N } from '../core/tube.js';
 import { ribbonMesh } from '../core/ribbon.js';
+import { litEdges, triangleFaces, sourceMatches } from '../core/sources.js';
 import { SAMPLES_PER_SPAN } from '../core/wall.js';
 import { LAYERS } from '../core/document.js';
 const LAYER_COLOR = Object.fromEntries(LAYERS.filter((l) => l.id !== 'mid').map((l) => [l.id, l.color]));
@@ -23,9 +24,11 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
   let anchorPts = [];
   let meshes = [];
   let guideLines = [];
+  let lit = null;
+  let hairObjects = [];
   const sel = { accent };
 
-  function clear() { for (const p of parts) p.dispose(); parts = []; }
+  function clear() { for (const p of parts) p.dispose(); parts = []; hairObjects = []; if (lit) { lit.forEach((p) => p.dispose()); lit = null; } }
 
   return {
     get samples() { return samples; },
@@ -36,6 +39,36 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
 
     /** The converted meshes of the last render in 'mesh' mode (convertDocument's groups), else []. */
     get meshes() { return meshes; },
+    /** Mesh mode: the three.js objects of the converted hair, for picking (userData: { meshIndex, triFace }). */
+    get hairObjects() { return hairObjects; },
+
+    /**
+     * Light what `targets` made ([{ kind: 'curve' | 'wall' | 'group', id }]): in Mesh mode the edges of its converted
+     * faces, in Walls mode the edges of its walls and its curves, in the accent colour on top. From the last render, so
+     * a hovered row lights without converting again; [] puts the light out.
+     */
+    light(doc, targets) {
+      if (lit) { lit.forEach((p) => p.dispose()); lit = null; }
+      if (!targets?.length) return;
+      lit = [];
+      if (meshes.length) {
+        const pairs = litEdges(meshes, doc, targets);
+        if (pairs.length) lit.push(overlay.segments(pairs, { color: sel.accent, opacity: 1, onTop: true }));
+        return;
+      }
+      const pairs = [];
+      for (const w of walls) {
+        const src = { wall: w.wall };
+        if (!targets.some((t) => sourceMatches(doc, w.group, src, t))) continue;
+        for (const f of w.faces) f.forEach((a, k) => pairs.push([w.pos[a], w.pos[f[(k + 1) % f.length]]]));
+      }
+      if (pairs.length) lit.push(overlay.segments(pairs, { color: sel.accent, opacity: 1, onTop: true }));
+      for (const c of doc.curves) {
+        const on = targets.some((t) => (t.kind === 'curve' && t.id === c.id) || (t.kind === 'group' && t.id === c.group));
+        const pts = on && samples.get(c.id);
+        if (pts?.length >= 2) lit.push(overlay.polyline(pts, { color: sel.accent, width: 4, onTop: true }));
+      }
+    },
 
     /**
      * Draw `doc` with `selection` ({ curves, walls, anchors }) and the curve being drawn. `mode`: 'walls' (editing:
@@ -48,12 +81,17 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
       if (mode === 'mesh') {
         const color = new Map(doc.groups.map((g) => [g.id, g.color]));
         meshes = convertDocument(doc, { head, samples });
-        for (const g of meshes) {
-          parts.push(overlay.mesh(g.pos, g.faces, { color: color.get(g.group) || '#6b4a3a' }));
+        guideLines = []; // not drawn here, so not picked
+        meshes.forEach((g, mi) => {
+          const m = overlay.mesh(g.pos, g.faces, { color: color.get(g.group) || '#6b4a3a' });
+          m.object.userData.meshIndex = mi;
+          m.object.userData.triFace = triangleFaces(g.faces);
+          hairObjects.push(m.object);
+          parts.push(m);
           const edges = new Map();
           for (const f of g.faces) f.forEach((a, k) => { const b = f[(k + 1) % f.length]; const key = a < b ? `${a}_${b}` : `${b}_${a}`; if (!edges.has(key)) edges.set(key, [g.pos[a], g.pos[b]]); });
           parts.push(overlay.segments([...edges.values()], { color: '#ffffff', opacity: 0.35 }));
-        }
+        });
         walls = [];
         anchorPts = []; // not drawn here, so not picked, dragged or snapped to
         for (const c of doc.curves) { const pts = samples.get(c.id); if (pts?.length >= 2) parts.push(overlay.polyline(pts, { color: CURVE, width: 1, onTop: true, opacity: 0.35 })); }

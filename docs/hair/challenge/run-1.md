@@ -72,7 +72,8 @@ Each says what was tried, what the editor did, and the Phase B row it bears on.
    mesh; the brushes can move them, but nothing selects and deletes cards, or shortens them. New row (**B15**).
 5. **Picking a lock in the viewport.** In Mesh mode, clicking a converted lock didn't select it (the crown stayed
    selected). The outliner lists the locks by group as "Curve 1 … Curve 24", so the lock in front of the face can't be
-   told from the list. New row (**B16**): click to select in Mesh mode, and the hovered row lit in the viewport.
+   told from the list. New row (**B16**): click to select in Mesh mode, and the hovered row lit in the viewport. (B16 since does this: a click selects the lock's
+   curve or wall and shows its row, and the crown no longer stays selected.)
 6. **Small things.**
    - The crown's group takes a green colour (`#2f5d50`) instead of the hairstyle's.
    - "Look from the top" is covered by "Look from the front" in the view buttons, so a click on it lands on the front

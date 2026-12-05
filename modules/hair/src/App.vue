@@ -7,7 +7,7 @@
 // The editing is 1.0's (editor.js and src/core, unchanged). New in 2.0 here: a generated hair opened as a guide
 // (H2-32) and shaped with brushes, reference pictures (H2-1), drawing onto the generated hair, and the mesh budget
 // readout (H2-22).
-import { ref, reactive, computed, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue';
+import { ref, reactive, computed, shallowRef, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import Slider from '@/components/Slider.vue';
 import Segmented from '@/components/Segmented.vue';
 import Toggle from '@/components/Toggle.vue';
@@ -686,7 +686,22 @@ async function remeasureScalp(id: string) {
 const selCount = computed(() => ed.sel.curves.length + ed.sel.walls.length + ed.sel.anchors.length + ed.sel.guides.length + (ed.sel.group ? 1 : 0) + (guideSelected.value ? 1 : 0));
 const showGuidePanel = computed(() => guideSelected.value && !!guide.value && !curve.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length);
 const nothingSelected = computed(() => !curve.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length && !showGuidePanel.value);
-function toggleGroup(id: string) { openGroups[id] = !openGroups[id]; }
+function toggleGroup(id: string) { openGroups[id] = !openGroups[id]; hover.value = null; } // its rows go: nothing stays lit
+// the outliner row under the pointer, lit in the viewport (B16)
+const hover = ref<{ kind: string; id: string } | null>(null);
+const hoverOn = (kind: string, id: string) => { hover.value = { kind, id }; };
+// a lock picked in the viewport: its group opened in the outliner and its row brought into view
+function onPicked(s: { kind: string; id: string } | null) {
+  guideSelected.value = false;
+  if (!s) return;
+  rightTab.value = 'main';
+  const d = ed.document;
+  const groupId = s.kind === 'group' ? s.id : s.kind === 'curve' ? getCurve(d, s.id)?.group : getWall(d, s.id)?.group;
+  if (!groupId) return;
+  leftTab.value = 'locks';
+  if (s.kind !== 'group') openGroups[groupId] = true;
+  nextTick(() => document.getElementById(s.kind === 'group' ? `group-${s.id}` : `row-${s.id}`)?.scrollIntoView({ block: 'nearest' }));
+}
 // layers (H2-15): the one new curves are drawn into, a group's curves by layer, and moving a curve to another layer
 const layerName = (id: string) => LAYERS.find((l: any) => l.id === id)?.name || 'Mid';
 const layerColor = (id: string) => LAYERS.find((l: any) => l.id === id)?.color || '#5fbf7a';
@@ -1004,24 +1019,24 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
         </div>
         <div class="hs-panel-body">
           <div v-show="leftTab === 'locks'" role="tabpanel" aria-labelledby="outliner-locks">
-            <div id="outliner" class="hs-groups">
+            <div id="outliner" class="hs-groups" @mouseleave="hover = null">
               <div v-for="(g, gi) in groups" :key="g.id" :class="['hs-group', { on: ed.sel.group === g.id }]" :style="{ '--g': labelOf(gi) }">
                 <div class="hs-group-row">
                   <button type="button" :class="['hs-disclose', { open: openGroups[g.id] }]" :aria-label="`Show the locks in ${g.name}`" :aria-expanded="!!openGroups[g.id]" @click="toggleGroup(g.id)"><Icon name="chevron-right" /></button>
                   <button type="button" class="hs-eye" :aria-label="g.sym ? `Stop mirroring ${g.name}` : `Mirror ${g.name}`" :title="g.sym ? 'Mirrored across the head: click to stop' : 'Mirror across the head'" :style="{ opacity: g.sym ? 1 : 0.45 }" @click="toggleSym(g)"><Icon name="flip-horizontal-2" /></button>
-                  <button :id="`group-${g.id}`" type="button" class="hs-group-name" @click="selectGroup(g.id)"><span>{{ g.name }}</span><i class="hs-swatch" :style="{ background: g.color }" :title="`Hair colour ${g.color}`"></i><span class="hs-count">{{ g.curves.length }}</span></button>
+                  <button :id="`group-${g.id}`" type="button" class="hs-group-name" @click="selectGroup(g.id)" @mouseenter="hoverOn('group', g.id)" @mouseleave="hover = null" @focus="hoverOn('group', g.id)" @blur="hover = null"><span>{{ g.name }}</span><i class="hs-swatch" :style="{ background: g.color }" :title="`Hair colour ${g.color}`"></i><span class="hs-count">{{ g.curves.length }}</span></button>
                 </div>
                 <div v-if="openGroups[g.id]" class="hs-items">
                   <template v-for="l in LAYERS" :key="l.id">
                     <button type="button" :class="['hs-layer', { active: activeLayer === l.id }]" :style="{ '--lc': l.color }" :title="`${l.name}: draw into this layer and select its curves (Shift adds)`" @click="pickLayer(g, l.id, $event)">
                       <i></i><span>{{ l.name }}</span><span class="hs-count">{{ byLayer(g.curves, l.id).length }}</span>
                     </button>
-                    <button v-for="c in byLayer(g.curves, l.id)" :id="`row-${c.id}`" :key="c.id" type="button" :class="['hs-item', 'in-layer', { on: ed.sel.curves.includes(c.id) }]" :style="{ '--lc': l.color }" @click="selectItem('curve', c.id, $event)">
+                    <button v-for="c in byLayer(g.curves, l.id)" :id="`row-${c.id}`" :key="c.id" type="button" :class="['hs-item', 'in-layer', { on: ed.sel.curves.includes(c.id) }]" :style="{ '--lc': l.color }" @click="selectItem('curve', c.id, $event)" @mouseenter="hoverOn('curve', c.id)" @mouseleave="hover = null" @focus="hoverOn('curve', c.id)" @blur="hover = null">
                       <Icon :name="tubeOfCurve(doc, c.id) ? 'shapes' : ribbonOfCurve(doc, c.id) ? 'layers' : 'spline'" /><span>{{ c.name }}</span>
                       <span class="cap">{{ tubeOfCurve(doc, c.id) ? 'profile' : ribbonOfCurve(doc, c.id) ? 'flat' : c.anchors.length }}</span>
                     </button>
                   </template>
-                  <button v-for="w in g.walls" :id="`row-${w.id}`" :key="w.id" type="button" :class="['hs-item', { on: ed.sel.walls.includes(w.id) }]" @click="selectItem('wall', w.id, $event)">
+                  <button v-for="w in g.walls" :id="`row-${w.id}`" :key="w.id" type="button" :class="['hs-item', { on: ed.sel.walls.includes(w.id) }]" @click="selectItem('wall', w.id, $event)" @mouseenter="hoverOn('wall', w.id)" @mouseleave="hover = null" @focus="hoverOn('wall', w.id)" @blur="hover = null">
                     <Icon name="layers" /><span>{{ w.name }}</span><span class="cap">wall</span>
                   </button>
                   <div v-if="!g.curves.length && !g.walls.length" class="hs-item empty">No locks yet: draw on the head (D)</div>
@@ -1101,6 +1116,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
       </aside>
 
         <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :accent="accent" :brush="brush" :sculpt="sculpt" :surface="surface" :guide="guide" :head-look="headLook" :placement="guide ? placement : null" :place-mode="placeMode"
+          :hover="hover || undefined" @picked="onPicked"
           @converted="(c: any) => (converted = c)" @ready="onReady" @failed="onFailed" @stroke="onStroke" @cursor="onCursor" @place="onPlace">
           <div class="hs-dock hs-d-workspace">
             <div class="hs-box">

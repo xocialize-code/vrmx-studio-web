@@ -483,7 +483,7 @@ row moves up when it holds up the challenge.
 
 **Challenge run 1 (2026-12-04, [challenge/run-1.md](challenge/run-1.md))**, long straight hair from a generated hair,
 moved B3, B4 and B7 up to P1 and added B15 and B16. Rows it didn't exercise keep their place. Suggested order now:
-B4 (done), B3 (done), B16, B15, B7, then B1.
+B4 (done), B3 (done), B16 (done), B15, B7, then B1.
 
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
@@ -502,7 +502,7 @@ B4 (done), B3 (done), B16, B15, B7, then B1.
 | B13 | Proportional editing of anchors | mirrored groups stay linked; no falloff | H2-23 | P2 |
 | B14 | Preset library: single elements, thumbnails, your own saved | four whole presets | H2-16 | P2 |
 | B15 | Select, delete and shorten cards of the generated hair | brushes only move them; run 1 had strays across the face | (new) | P1 (run 1) |
-| B16 | Pick a lock by clicking it in Mesh mode; the outliner's hovered lock lit in the viewport | clicking a converted lock doesn't select it; locks listed as "Curve N" | (new) | P1 (run 1) |
+| B16 | Pick a lock by clicking it in Mesh mode; the outliner's hovered lock lit in the viewport | **done 2026-12-04**: click to pick, hover to light (below) | (new) | P1 (run 1) |
 
 \* B5 is P3 in the PRD. It moves up because it is the quickest way to fix a generated hair's locks after they're made.
 
@@ -579,6 +579,40 @@ anchors or the curve's: a hairline drawn across the forehead, or a crown's lower
   - A long back curtain passes through the shoulders (B1).
   - Moved into a group with pointed tips, a curtain's hem collapses to a point.
   - It's a one-off action: changing the length afterwards is Undo and make it again, or moving anchors.
+
+**B16 (2026-12-04): picking a lock in the viewport.** In Mesh mode a click on the converted hair selects what made the
+face under the pointer, and the outliner shows it; a row the pointer is over lights its lock in the viewport.
+- **What made each face:** the conversion keeps a tag per face (`src` in `convertDocument`): the wall, for a walled
+  lock; the curve, for a profile or flat lock; the crown or the scalp cover. The tags follow the faces through the welds,
+  the stitching between locks and the mirror, so a face of a mirrored half names the original. `src/core/sources.js`
+  turns a tag into a selection and a selection into the faces to light. The conversion's output is otherwise unchanged:
+  the sample hairstyle converts as before.
+- **The click:** a wall selects the wall, a profile or flat lock its curve, a crown or a scalp cover its group. The body
+  hides what is behind it: a click on the face selects nothing, even with hair behind the head. A click on nothing clears
+  the selection; Shift adds. The left panel switches to the locks, opens the group and scrolls to the row.
+- **The light:** the selection in Mesh mode, and the row the pointer is over (a group, a curve or a wall, in both
+  modes), drawn in the accent colour on top of everything, so a lock behind other hair still shows where it is. A curve
+  of a walled lock lights its walls.
+- **A fix it needed:** picking a curve or a wall now lets go of a selected group. Before, the group stayed selected (run
+  1's "the crown stayed selected": the selection only dropped the group for curves, and a click on nothing kept it).
+- **Checked:**
+  - 6 unit tests: one tag per face, each naming an item of its own group, on the sample and on a document with every
+    kind of lock (profile, flat, scalp cover, curtain, gradual tips, a mirrored group); mirrored faces naming the
+    originals; what a tag selects; what a selection lights; the overlay's triangles back to faces; a pick replacing a
+    selected group in the editor. 170 tests in all.
+  - In the browser, on run 1's project, the generated hair hidden, in Mesh mode: the lock in front of the face selects
+    Curve 15, opens Sides (generated) and shows its row; the curtain selects Wall 12; the top of the head selects the
+    scalp cover's group, and from behind, Crown 1; a click on the face clears the selection; Shift adds a second lock;
+    with Sides (generated) mirrored for the test (then undone), a click on a mirrored lock selects the original and lights
+    both halves; after the crown, a lock click leaves the crown unselected.
+  - The light, on the same project: in Mesh mode the pointer over the Curtain 1 group row lights the curtain, the
+    Curve 15 row its lock, and a curtain curve's row (Curve 29) its two walls, seen through the generated hair; in Walls
+    mode the Curve 15 row lights its curve, the Curve 29 row its curve and its two walls, the Wall 1 row that wall
+    alone, and the Back (generated) group row its curves. Moving the pointer off each row takes the light away.
+- **Not done:**
+  - The generated hair, shown solid, doesn't hide what is behind it: a click passes through it to the locks.
+  - The outliner still names locks "Curve N". The click finds the row instead; naming locks is left for later.
+  - Walls mode picks as before (anchors, curves, walls by their drawn lines).
 
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp

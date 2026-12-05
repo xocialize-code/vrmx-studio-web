@@ -129,13 +129,14 @@ export async function createOverlay(renderer, parent) {
       return { object: mesh, dispose: () => drop(mesh) };
     },
 
-    /** Thin lines between pairs of points (head space), one pixel wide: a wall's grid. → { object, dispose() } */
-    segments(pairs, { color = 0xffffff, opacity = 0.5 } = {}) {
+    /** Thin lines between pairs of points (head space), one pixel wide: a wall's grid. onTop: seen through everything
+     *  (a lit lock, found even behind the head). → { object, dispose() } */
+    segments(pairs, { color = 0xffffff, opacity = 0.5, onTop = false } = {}) {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(flatten(pairs.flat()), 3));
-      const material = new THREE.LineBasicMaterial({ color: shown(color), transparent: true, opacity, depthWrite: false, toneMapped: false });
+      const material = new THREE.LineBasicMaterial({ color: shown(color), transparent: true, opacity, depthWrite: false, depthTest: !onTop, toneMapped: false });
       const lines = track(new THREE.LineSegments(geometry, material));
-      lines.renderOrder = ON_TOP - 1;
+      lines.renderOrder = onTop ? ON_TOP : ON_TOP - 1;
       return { object: lines, dispose: () => drop(lines) };
     },
 
