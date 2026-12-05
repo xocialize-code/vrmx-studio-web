@@ -148,6 +148,16 @@ How to add a note:
 - **Keep each point at least 1.3 mm wide where it splits** (the lock's width over the number of points). Narrower, the
   welds close the lower part of each point into a line: on a 4 mm lock, six points closed over their last 43 %, three
   only over their last 14 %. *Measured (B9).*
+- **Start a part from an element, then reshape it, rather than drawing it from nothing.** The Preset Library's
+  elements land where they were made on Spec, in the hairstyle's colour and selected, so the Move brush or
+  Proportional editing can take them where they need to go straight away; Undo takes the whole element back. *Rule (how
+  the editor works, B14).*
+- **When a lock comes out right, save it as an element** (select it, Preset Library › Save Selection as Element)
+  before moving on: the next hairstyle can start from it. Saved elements are kept in this browser only, so save the
+  hairstyle or project too if it must move. *Rule (how the editor works, B14).*
+- **Pick the picture's side to match where the element sits** (Back for a bun or a back panel, Side for a lock that
+  stands up): the picture is framed on the hair alone, without the head, seen from that side, so it shows the element
+  as it will be seen. *Seen (B14's pictures, one at full size).*
 - **Turn on Edge lines for split tips seen flat.** Without it, a flat lock's points show no line along their sides or
   in their notches from the front, as any open sheet (B22); with it, every notch is lined. *Seen with it (B9); without
   it, B22's rule.*

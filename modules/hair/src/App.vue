@@ -43,6 +43,9 @@ import { SPEC_HEAD_BONE } from './viewport/stage.js';
 import { fitAroundHead } from './core/fitAround.js';
 import { writeProject, readProject, projectFiles, projectFromFiles, licenceOf, withLicence, newId, stamp, folderName } from './core/project.js';
 import { createProjectStore } from './projectStore.js';
+import { createPresetStore } from './presetStore.js';
+import { BUILT_IN_ELEMENTS, builtInElement } from './core/presets.js';
+import { parseElement, extractElement } from './core/element.js';
 import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
 import { APP_NAME, CREDIT_TEXT, CREDIT_URL } from './credit.js';
 
@@ -422,6 +425,98 @@ async function newFrom(kind: string) {
   workspace.value = 'locks';
 }
 function saveHairstyle() { download(ed.saveText(), 'hair.vrmxa-hair.json', 'application/json'); }
+
+// ---- the Preset Library's elements and your own presets (gap plan B14, PRD H2-16) ----
+// Elements are added to the hairstyle open now (core/element.js); the built-in ones are ours (core/presets.js). Your own,
+// hairstyles and elements, are kept in this browser (presetStore.js) with their pictures and the licence records of the
+// project they came from. Pictures of the built-in ones are drawn by the stage the first time the library opens, one at
+// a time behind the dialog, and kept for the visit.
+const presetStore = createPresetStore();
+const custom = shallowRef<any[]>([]);
+const thumbs = reactive<Record<string, string>>({}); // 'b:<id>' built-in, 'c:<id>' yours, 'h:sample' → picture URL
+const presetForm = reactive({ name: '', from: 'front', busy: false, note: '' });
+const pictureFroms = [{ value: 'front', label: 'Front' }, { value: 'back', label: 'Back' }, { value: 'left', label: 'Side' }];
+let sampleText = '';
+async function sampleDoc() {
+  sampleText ||= (await import('./samples/sample-hair.json?raw')).default;
+  return parseDocument(sampleText).document;
+}
+const pngUrl = (png: Uint8Array) => URL.createObjectURL(new Blob([png as BlobPart], { type: 'image/png' }));
+/** A document's picture as the stage draws an item's (B14: from the front, back or side), or null. */
+async function pictureOf(d: any, from: string): Promise<Uint8Array | null> {
+  try { return (await view.value?.thumbnail(hairGlb(d).glb, { size: 160, from })) || null; } catch { return null; }
+}
+let drawingThumbs = false;
+async function drawBuiltInThumbs() {
+  if (drawingThumbs || !view.value) return;
+  drawingThumbs = true;
+  try {
+    const s = await sampleDoc();
+    const todo: [string, () => any, string][] = [['h:sample', () => s, 'front'], ...BUILT_IN_ELEMENTS.map((p) => [`b:${p.id}`, () => builtInElement(p.id, s), p.view] as [string, () => any, string])];
+    for (const [key, make, from] of todo) {
+      if (dialog.value !== 'new') break; // closed: the rest next time
+      if (thumbs[key]) continue;
+      const png = await pictureOf(make(), from);
+      if (png) thumbs[key] = pngUrl(png);
+    }
+  } finally { drawingThumbs = false; }
+}
+async function refreshCustom() {
+  custom.value = await presetStore.list();
+  for (const r of custom.value) if (r.thumbnail && !thumbs[`c:${r.id}`]) thumbs[`c:${r.id}`] = pngUrl(r.thumbnail);
+}
+watch(dialog, (d) => { if (d === 'new') { presetForm.note = ''; refreshCustom(); drawBuiltInThumbs(); } });
+const customHairstyles = computed(() => custom.value.filter((r) => r.kind === 'hairstyle'));
+const customElements = computed(() => custom.value.filter((r) => r.kind === 'element'));
+/** What Save as Element would keep, or why there is nothing to keep. */
+const elementPick = computed(() => {
+  if (dialog.value !== 'new') return { ok: false, why: '', name: '' }; // worked out only while the library is open
+  void ed.ui.revision; void ed.sel.curves.length; void ed.sel.walls.length; void ed.sel.group;
+  const s = ed.elementSelection();
+  if (!s) return { ok: false, why: 'Select a group, or locks in one, to save it as an element' };
+  const r: any = extractElement(ed.document, s); // (not ed.selectionElement: that finishes a curve being drawn)
+  if (r.error) return { ok: false, why: r.error.charAt(0).toUpperCase() + r.error.slice(1) };
+  const n = r.element.curves.length, g = r.element.groups.map((x: any) => x.name).join(', ');
+  return { ok: true, why: s.curves ? `${n} selected curve${n === 1 ? '' : 's'} of ${g}` : `The group ${g} (${n} curve${n === 1 ? '' : 's'})`, name: s.curves ? '' : r.element.groups[0].name };
+});
+function takeLicences(list: any[]) { for (const l of list || []) project.licences = withLicence(project.licences, l); }
+function afterPreset() { dialog.value = null; leftTab.value = 'locks'; workspace.value = 'locks'; }
+async function addBuiltIn(id: string) {
+  const p = BUILT_IN_ELEMENTS.find((x) => x.id === id)!;
+  if (ed.addElement(builtInElement(id, await sampleDoc()), p.name)) afterPreset();
+}
+function useCustom(r: any) {
+  if (r.kind === 'hairstyle') { if (!ed.openAsNew(r.text, `Open ${r.name}`)) return; }
+  else {
+    const e = parseElement(r.text);
+    if (e.error) { ed.ui.message = `${r.name}: ${e.error}`; return; }
+    if (!ed.addElement(e.element, r.name)) return;
+  }
+  takeLicences(r.licences); // hair traced from a generated hair keeps its records wherever it goes
+  afterPreset();
+}
+async function saveCustom(kind: 'element' | 'hairstyle') {
+  if (presetForm.busy) return;
+  let d: any;
+  if (kind === 'element') { const r = ed.selectionElement(); if (r.error) { presetForm.note = r.error; return; } d = r.element; }
+  else d = parseDocument(ed.saveText()).document;
+  const name = presetForm.name.trim() || (kind === 'element' ? elementPick.value.name || d.groups[0]?.name : '') || (kind === 'element' ? 'My element' : 'My hairstyle');
+  presetForm.busy = true;
+  try {
+    const thumbnail = await pictureOf(d, presetForm.from);
+    const rec = { id: newId(), kind, name, text: serializeDocument(d), thumbnail, licences: project.licences, created: stamp() };
+    if (!(await presetStore.put(rec))) { presetForm.note = 'This browser wouldn’t keep it (storage blocked or full)'; return; }
+    presetForm.note = `Saved “${name}” to your ${kind === 'element' ? 'elements' : 'hairstyles'}`;
+    presetForm.name = '';
+    await refreshCustom();
+  } finally { presetForm.busy = false; }
+}
+async function deleteCustom(r: any) {
+  if (!window.confirm(`Delete your preset “${r.name}” from this browser? This can’t be undone.`)) return;
+  if (!(await presetStore.remove(r.id))) { presetForm.note = 'This browser wouldn’t delete it'; return; }
+  if (thumbs[`c:${r.id}`]) { URL.revokeObjectURL(thumbs[`c:${r.id}`]); delete thumbs[`c:${r.id}`]; }
+  await refreshCustom();
+}
 
 // ---- the hair project (gap plan A2): everything above in the Library's layout, saved as one ZIP and kept in the
 // browser between visits (projectStore) ----
@@ -1802,19 +1897,56 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
       </div>
     </div>
     <div v-show="dialog === 'new'" class="hs-scrim" @click.self="dialog = null">
-      <div class="hs-dialog" role="dialog" aria-label="Preset Library">
+      <div class="hs-dialog wide" role="dialog" aria-label="Preset Library">
         <div class="dh"><Icon name="library" /><h2>Preset Library</h2></div>
         <div class="body">
           <h3 class="hs-dh3">Hairstyles</h3>
           <p>Start a new hairstyle from one of these. The hairstyle open now is replaced; Undo brings it back.</p>
           <div style="display: flex; flex-direction: column; gap: 6px; margin-top: 10px">
             <button id="new-blockout" type="button" class="hs-btn primary" style="justify-content: flex-start" @click="newFrom('blockout')"><Icon name="layers" />Block out: Fringe, Sides and Back groups and the crown</button>
-            <button id="new-sample" type="button" class="hs-btn" style="justify-content: flex-start" @click="newFrom('sample')"><Icon name="sparkles" />The sample hair</button>
+            <button id="new-sample" type="button" class="hs-btn" style="justify-content: flex-start" @click="newFrom('sample')"><img v-if="thumbs['h:sample']" class="hs-preset-mini" :src="thumbs['h:sample']" alt="" /><Icon v-else name="sparkles" />The sample hair</button>
             <button id="new-empty" type="button" class="hs-btn" style="justify-content: flex-start" @click="newFrom('empty')"><Icon name="file" />Empty</button>
             <button id="new-from-generated" type="button" class="hs-btn" style="justify-content: flex-start" @click="presetFromExample"><Icon name="spline" />From the example generated hair: a lock for each of its spring chains</button>
           </div>
+          <div v-if="customHairstyles.length" class="hs-presets" style="margin-top: 10px">
+            <div v-for="r in customHairstyles" :key="r.id" class="hs-preset">
+              <button type="button" class="hs-preset-pick" :data-custom="r.id" :title="`Start a new hairstyle from your ${r.name}`" @click="useCustom(r)">
+                <img v-if="thumbs[`c:${r.id}`]" :src="thumbs[`c:${r.id}`]" alt="" /><span v-else class="hs-preset-none"><Icon name="image" /></span>
+                <span class="hs-preset-name">{{ r.name }}</span>
+              </button>
+              <button type="button" class="hs-preset-del" :aria-label="`Delete ${r.name}`" title="Delete from this browser" @click="deleteCustom(r)"><Icon name="trash-2" /></button>
+            </div>
+          </div>
+          <h3 class="hs-dh3" style="margin-top: 16px">Elements</h3>
+          <p>Add one to the hairstyle open now, as one step Undo takes back. It lands where it was made on the head, in this hairstyle's colour, and is selected so it can be moved or changed.</p>
+          <div id="preset-elements" class="hs-presets" style="margin-top: 10px">
+            <div v-for="p in BUILT_IN_ELEMENTS" :key="p.id" class="hs-preset">
+              <button type="button" class="hs-preset-pick" :id="`preset-${p.id}`" :title="`${p.about}. Adds it to this hairstyle`" @click="addBuiltIn(p.id)">
+                <img v-if="thumbs[`b:${p.id}`]" :src="thumbs[`b:${p.id}`]" alt="" /><span v-else class="hs-preset-none"><Icon name="image" /></span>
+                <span class="hs-preset-name">{{ p.name }}</span>
+              </button>
+            </div>
+            <div v-for="r in customElements" :key="r.id" class="hs-preset">
+              <button type="button" class="hs-preset-pick" :data-custom="r.id" :title="`Your ${r.name}. Adds it to this hairstyle`" @click="useCustom(r)">
+                <img v-if="thumbs[`c:${r.id}`]" :src="thumbs[`c:${r.id}`]" alt="" /><span v-else class="hs-preset-none"><Icon name="image" /></span>
+                <span class="hs-preset-name">{{ r.name }}</span>
+              </button>
+              <button type="button" class="hs-preset-del" :aria-label="`Delete ${r.name}`" title="Delete from this browser" @click="deleteCustom(r)"><Icon name="trash-2" /></button>
+            </div>
+          </div>
+          <h3 class="hs-dh3" style="margin-top: 16px">Save Your Own</h3>
+          <p>Kept in this browser with a picture, under Hairstyles or Elements above. {{ elementPick.why }}.</p>
+          <label class="hs-flabel" for="preset-name">Name</label>
+          <input id="preset-name" v-model="presetForm.name" class="hs-field" :placeholder="elementPick.name || 'My hairstyle'" />
+          <label class="hs-flabel">Picture from</label>
+          <Segmented id="preset-from" :model-value="presetForm.from" :options="pictureFroms" block label="Picture from" @update:model-value="(v?: string) => (presetForm.from = v || 'front')" />
+          <div style="display: flex; gap: 6px; margin-top: 10px">
+            <button id="preset-save-element" type="button" class="hs-btn" :disabled="!elementPick.ok || presetForm.busy" :title="elementPick.why" @click="saveCustom('element')"><Icon name="plus" />Save Selection as Element</button>
+            <button id="preset-save-hairstyle" type="button" class="hs-btn" :disabled="presetForm.busy" title="The whole hairstyle open now, its look and springs too" @click="saveCustom('hairstyle')"><Icon name="save" />Save Hairstyle</button>
+          </div>
+          <div v-if="presetForm.note" id="preset-note" class="hs-note info" style="margin-top: 10px">{{ presetForm.note }}</div>
         </div>
-        <div class="df"><button id="new-cancel" type="button" class="hs-btn" @click="dialog = null">Cancel</button></div>
+        <div class="df"><button id="new-cancel" type="button" class="hs-btn" @click="dialog = null">Close</button></div>
       </div>
     </div>
     <div v-show="dialog === 'export'" class="hs-scrim" @click.self="dialog = null">

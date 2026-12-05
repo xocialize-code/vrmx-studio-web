@@ -561,6 +561,20 @@ async function setHead(bytes) {
   return loaded;
 }
 
+let thumbQueue = Promise.resolve();
+// the item's picture, with the drawing lines, the generated hair and the reference pictures set aside (thumbnail, below)
+async function takeThumbnail(bytes, o) {
+  const lines = overlay?.root.visible, guides = stage.value.guides.visible, pictures = refs?.group.visible;
+  if (overlay) overlay.root.visible = false;
+  stage.value.guides.visible = false;
+  if (refs) refs.group.visible = false; // the reference pictures stay out of the item's picture
+  try { return await stage.value.thumbnail(bytes, o); } finally {
+    if (overlay) overlay.root.visible = lines;
+    if (stage.value) stage.value.guides.visible = guides;
+    if (refs) refs.group.visible = pictures;
+    render();
+  }
+}
 defineExpose({
   get stage() { return stage.value; }, get overlay() { return overlay; }, get view() { return view; }, get references() { return refs; },
   toScreen: (p) => toScreen(p), get head() { return head; }, fitCrown: () => fitCrown(), headRay: (o, d) => headRay(o, d),
@@ -583,18 +597,13 @@ defineExpose({
     if (stage.value) { stage.value.guides.visible = true; stage.value.setFraming('hair'); }
     render();
   },
-  /** The hair item's picture for closet lists: worn at rest, from the front, square (stage.thumbnail). → PNG bytes */
-  thumbnail: async (bytes, o = {}) => {
-    const lines = overlay?.root.visible, guides = stage.value.guides.visible, pictures = refs?.group.visible;
-    if (overlay) overlay.root.visible = false;
-    stage.value.guides.visible = false;
-    if (refs) refs.group.visible = false; // the reference pictures stay out of the item's picture
-    try { return await stage.value.thumbnail(bytes, o); } finally {
-      if (overlay) overlay.root.visible = lines;
-      if (stage.value) stage.value.guides.visible = guides;
-      if (refs) refs.group.visible = pictures;
-      render();
-    }
+  /** The hair item's picture for closet lists: worn at rest, from the front, square (stage.thumbnail). → PNG bytes.
+   *  One at a time (the Preset Library draws several, B14): each sets the camera and what is shown aside and puts them
+   *  back, so a second begun meanwhile would put back the first one's changes. */
+  thumbnail: (bytes, o = {}) => {
+    const run = thumbQueue.then(() => takeThumbnail(bytes, o));
+    thumbQueue = run.catch(() => {});
+    return run;
   },
   /** Mesh mode with the item's look (B21): the item shown still on the head in place of the flat meshes, which stay for
    *  picking; the last look stays until this one is ready. → true when shown */

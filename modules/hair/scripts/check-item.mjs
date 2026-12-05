@@ -20,6 +20,8 @@ import { setAlong, ALONG_SHAPES } from '../src/core/along.js';
 import { tubeRings } from '../src/core/tube.js';
 import { sampleCurves } from '../src/core/wall.js';
 import { lookOf, lookMtoon } from '../src/core/look.js';
+import { BUILT_IN_ELEMENTS, builtInElement } from '../src/core/presets.js';
+import { insertElement } from '../src/core/element.js';
 const lookMtoonOf = (doc) => { const l = lookOf(doc); return l && lookMtoon(l); };
 import * as THREE from 'three';
 
@@ -106,6 +108,12 @@ const flatLocked = (() => {
   return d;
 })();
 const splitTipped = (() => { const d = structuredClone(flatLocked); d.ribbons.at(-1).split = { n: 3, len: 0.2, spread: 0.2 }; return d; })();
+// the Preset Library (B14): the sample with every built-in element added to it
+const presetted = (() => {
+  const d = structuredClone(sample);
+  for (const p of BUILT_IN_ELEMENTS) { const r = insertElement(d, builtInElement(p.id, structuredClone(sample))); if (r.error) throw new Error(`${p.id}: ${r.error}`); }
+  return d;
+})();
 
 const roleOf = (json) => Object.fromEntries(Object.entries(json.extensions.VRMC_vrm.humanoid.humanBones).map(([role, v]) => [v.node, role]));
 async function wear(bytes, edits = null) {
@@ -177,7 +185,7 @@ function itemVertices(glb) {
   return { all, onHead };
 }
 const verts = {}, warned = {}, worn = {}, wornSprings = {};
-for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['coloured', coloured], ['covered', covered], ['curtain', curtained], ['edged', edged], ['curtainEdged', curtainEdged], ['flat', flatLocked], ['split', splitTipped]]) {
+for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['coloured', coloured], ['covered', covered], ['curtain', curtained], ['edged', edged], ['curtainEdged', curtainEdged], ['flat', flatLocked], ['split', splitTipped], ['presets', presetted]]) {
   const { bytes } = await hairItem(doc, { body: spec, name: `Check ${label}`, meta: { authors: ['check'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, colliders: true, thumbnail: png });
   const item = await readItem(bytes);
   const isb = parseGlb(item.entries.get('model.glb')).json.extensions.VRMC_springBone;
@@ -295,6 +303,15 @@ console.log('shaped:', JSON.stringify({ locks: shaped.tubes.length, item: verts.
   checks.splitWorn = worn.split - worn.flat === verts.split.all - verts.flat.all;
   checks.splitNoNewWarnings = same(warned.split, warned.flat);
   console.log('split:', JSON.stringify({ item: { flat: verts.flat.all, split: verts.split.all }, triangles: { flat: a.triangles, split: b.triangles }, worn: { flat: worn.flat, split: worn.split }, warnings: warned.split }));
+}
+// the Preset Library (B14): every built-in element added to the sample makes an item that passes, worn with the added
+// locks' vertices on top of the sample's, and no new warnings
+{
+  const a = rigDocument(sample).stats, b = rigDocument(presetted).stats;
+  checks.presetsInItem = verts.presets.all - verts.sample.all === b.vertices - a.vertices && b.chains > a.chains;
+  checks.presetsWorn = worn.presets - worn.sample === verts.presets.all - verts.sample.all;
+  checks.presetsNoNewWarnings = same(warned.presets, warned.sample);
+  console.log('presets:', JSON.stringify({ elements: BUILT_IN_ELEMENTS.length, item: { sample: verts.sample.all, presets: verts.presets.all }, chains: { sample: a.chains, presets: b.chains }, warnings: warned.presets }));
 }
 console.log('checks:', JSON.stringify(checks));
 if (!Object.values(checks).every(Boolean)) process.exit(1);

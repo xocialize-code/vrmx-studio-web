@@ -3,7 +3,7 @@
 // without a GPU.
 import { reactive, shallowRef, triggerRef } from 'vue';
 import { SPLIT_DEFAULTS } from './core/ribbon.js';
-import { newDocument, addCurve, addCurveFrom, appendAnchor, appendExisting, addWall, removeItems, moveAnchor, addGroup, getCurve, getWall, getGroup, getGuide, getCrown, getScalp, addScalp, parseDocument, serializeDocument, fillDefaults, weldAnchors, addGuide, splitCurve, splitWall, bakeMirror, addCrown, addTube, addTwist, getTube, tubeOfCurve, addCurl, addWave, blockOutDocument, addRibbon, getRibbon, ribbonOfCurve, followEnds, convertRibbon, addAnchor, curveEndingAt } from './core/document.js';
+import { newDocument, addCurve, addCurveFrom, appendAnchor, appendExisting, addWall, removeItems, moveAnchor, addGroup, getCurve, getWall, getGroup, getGuide, getCrown, getScalp, addScalp, parseDocument, serializeDocument, fillDefaults, weldAnchors, addGuide, splitCurve, splitWall, bakeMirror, addCrown, addTube, addTwist, getTube, tubeOfCurve, addCurl, addWave, blockOutDocument, addRibbon, getRibbon, ribbonOfCurve, followEnds, convertRibbon, addAnchor, curveEndingAt, validateDocument } from './core/document.js';
 import { zipAt, zipParts } from './core/zip.js';
 import { makeCurtain, CURTAIN_DEFAULTS } from './core/curtain.js';
 import { headSurface } from './core/scalp.js';
@@ -14,6 +14,7 @@ import { createHistory } from './core/history.js';
 import { tubesOn, setTips, setGroupTips } from './core/tips.js';
 import { setAlong } from './core/along.js';
 import { LOOK_DEFAULTS } from './core/look.js';
+import { extractElement, insertElement } from './core/element.js';
 
 export const AUTOSAVE_KEY = 'vrmxa-hair-editor:document';
 const SAME_SPOT = 0.003; // metres
@@ -545,6 +546,41 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       else r.split = { ...SPLIT_DEFAULTS, ...(r.split || {}), ...props };
       if (name) commit(name); else changed();
       return r.split || null;
+    },
+    /**
+     * What Save as Element keeps (B14): the selected locks (the curves, and a selected wall's two curves) with their
+     * groups, else the selected group whole. → { groups, curves (null: all of them) } or null when nothing is selected
+     */
+    elementSelection() {
+      const d = doc.value;
+      const curves = new Set(sel.curves.filter((id) => getCurve(d, id)));
+      for (const id of sel.walls) { const w = getWall(d, id); if (w) { curves.add(w.a); curves.add(w.b); } }
+      if (curves.size) return { groups: [...new Set([...curves].map((id) => getCurve(d, id).group))], curves: [...curves] };
+      return sel.group && getGroup(d, sel.group) ? { groups: [sel.group], curves: null } : null;
+    },
+    /** The selection as an element (core/element.js). → { element } or { error } */
+    selectionElement() {
+      if (ui.drawing) api.finishDrawing();
+      const s = api.elementSelection();
+      return s ? extractElement(doc.value, s) : { error: 'select a group, or locks in one, first' };
+    },
+    /**
+     * Add an element (B14) to the hairstyle as one undo step, with fresh ids; what it added is selected. Nothing changes
+     * if it can't go in (another head, past a limit). → { groups, curves } (the new ids) or null, ui.message saying why
+     */
+    addElement(el, name = 'Element') {
+      if (ui.drawing) api.finishDrawing();
+      const next = structuredClone(doc.value);
+      const r = insertElement(next, el);
+      if (r.error) { ui.message = `Couldn’t add ${name}: ${r.error}`; return null; }
+      const v = validateDocument(next);
+      if (!v.ok) { ui.message = `Couldn’t add ${name}: ${v.errors[0]?.path} ${v.errors[0]?.message}`; return null; }
+      doc.value = next;
+      clearSelection();
+      sel.group = r.groups[0] || null;
+      sel.curves = r.curves;
+      commit(`Add ${name}`);
+      return r;
     },
     /** Change a group's conversion settings live; `name` makes it an undo step. */
     setConv(groupId, props, name = null) {

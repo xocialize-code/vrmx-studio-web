@@ -372,3 +372,15 @@ label.hs-flabel { display: block; font-size: 11px; color: #a7a4ae; margin: 10px 
 
 /* Materials: a group's root and shade colours under its colour (B6) */
 .hs-colour-more { margin: 2px 0 8px 18px; padding-left: 8px; border-left: 1px solid rgba(255, 255, 255, 0.08); }
+/* the Preset Library's tiles (gap plan B14): a picture and a name, your own with a delete button in the corner */
+.hs-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.hs-preset { position: relative; }
+.hs-preset-pick { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; padding: 4px; background: #26242c; border: 1px solid #3a3740; border-radius: 6px; color: #d9d6de; font-size: 11px; cursor: pointer; text-align: center; }
+.hs-preset-pick:hover { border-color: #63c7ff; }
+.hs-preset-pick:focus-visible { outline: 2px solid #63c7ff; outline-offset: 1px; }
+.hs-preset-pick img, .hs-preset-none { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 1; border-radius: 4px; background: #18161c; object-fit: cover; color: #5d5a64; }
+.hs-preset-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-preset-del { position: absolute; top: 6px; right: 6px; display: flex; padding: 3px; border-radius: 4px; background: #1f1d24cc; border: 1px solid #3a3740; color: #a7a4ae; cursor: pointer; }
+.hs-preset-del:hover { color: #ff8a8a; border-color: #ff8a8a; }
+.hs-preset-del svg, .hs-preset-none svg { width: 14px; height: 14px; }
+.hs-preset-mini { width: 22px; height: 22px; border-radius: 3px; object-fit: cover; background: #18161c; }

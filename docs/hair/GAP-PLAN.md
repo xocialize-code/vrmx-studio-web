@@ -491,7 +491,7 @@ moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Ro
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
 - P1 (run 2): B19 (done), B20 (done), B12 (done).
 - Then B5 (done), B10 (done), B6 (done), B13 (done), and B21 (done), B22 (done), B23 (done), B24 (done) and B25 (done).
-- Then the rows run 2 didn't exercise: B2 (done), B8 (done), B9 (done), B14, B11, B18.
+- Then the rows run 2 didn't exercise: B2 (done), B8 (done), B9 (done), B14 (done), B11, B18.
 
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
@@ -508,7 +508,7 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B11 | Ringlet preset; curls set per place along the lock | made by hand; one radius and turns for all four places | H2-6, H2-7 | P2, P3 |
 | B12 | The anime look in the preview, matching MToon in the item; dark hair that still reads (a highlight band, a shade or rim colour of its own) | **done 2026-12-04**: a highlight and a rim light in the item, worn in Try On (below); the look while editing is B21, outlines B22 | H2-27, H2-11 | P1 (run 2) |
 | B13 | Proportional editing of anchors | **done 2026-12-04**: a move drags the anchors near it with a falloff, along the locks or straight, roots held (below) | H2-23 | P2 |
-| B14 | Preset library: single elements, thumbnails, your own saved | four whole presets | H2-16 | P2 |
+| B14 | Preset library: single elements, thumbnails, your own saved | **done 2026-12-05**: seven built-in elements with pictures, added in one step; your own hairstyles and elements kept in the browser (below) | H2-16 | P2 |
 | B15 | Select, delete and shorten cards of the generated hair | **done 2026-12-04**: Select Cards, Delete cards, Shorten (below) | (new) | P1 (run 1) |
 | B16 | Pick a lock by clicking it in Mesh mode; the outliner's hovered lock lit in the viewport | **done 2026-12-04**: click to pick, hover to light (below) | (new) | P1 (run 1) |
 | B17 | Locks from a generated hair's chains as strands, not slabs | **done 2026-12-04**: Strands (below) | H2-13, H2-29 | P1 (run 1) |
@@ -1668,6 +1668,66 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
 - **Not done:** split tips on profile locks and walled locks; points of different lengths, or a point that curls away;
   a split part way down the lock rather than at its tip.
 
+### B14: The Preset Library's elements and your own presets (done 2026-12-05)
+
+- **The gap:** the Preset Library offered four whole hairstyles and nothing else: no single elements, no pictures, and
+  no way to keep a fringe or a lock you had tuned for the next hairstyle.
+- **Elements** (core/element.js): an element is a hairstyle document holding only the groups it came from and what
+  belongs to them: their curves (all, or the ones picked), the walls between those curves, the profile and flat locks
+  on them, the guides wholly on them, and the anchors they use (a flat lock's width anchors and a branch's two root
+  anchors included). So it is checked, saved and pictured as any hairstyle is. Anchors shared with curves left behind
+  (the sample fringe's roots on the crown's lower connector) are copied, so an element stands alone. Crowns and scalp
+  covers can't be elements: a second crown would lie on the first, and a cover's field is the head it was measured on.
+- **Adding one** gives everything fresh ids (as Make mirror does), so an element can go in any number of times; a group
+  whose name is taken becomes "Fringe 2". It lands where it was made, in head-bone space, and an element made on
+  another head is refused. Its groups take the hairstyle's colours when it has hair already (as a curtain or a cover
+  does): the colours of the hairstyle's first group with hair in it, so a fringe added to a black bob is black, and
+  your own Back added back to the sample comes out in the sample Fringe's colour; into an empty hairstyle they keep
+  their own. The hairstyle's look
+  and springs stay its own. One undo step ("Add Bun"), what was added selected; if it can't go in (another head, past a
+  limit) nothing changes and no step is added. The hairstyle's other locks convert exactly as before.
+- **Seven built-in elements** (core/presets.js), all ours: lifted out of the sample hair, which generate.js made on
+  Spec, or drawn there in numbers. Fringe (its four clumps, each a walled lock), Side locks (the mirrored pair), Back, Ringlet and Upturned
+  strand (the sample's two profile locks, each alone and not mirrored), Flat lock (the sample's longest back curve as a
+  flat lock) and Bun (one round lock, 11 mm in radius at the root, coiled two and a quarter turns high on the back of
+  the head, standing off it towards the centre). Alone they cost 260, 344, 456, 688, 51, 67 and 584 triangles.
+- **Pictures:** the stage's item picture (A4) taken from the front, the back or the side (the stage's thumbnail gained
+  `from`; the front, which the exported item's picture uses, is unchanged). The built-in ones are drawn the first time
+  the library opens in a visit, behind the dialog, and kept for the visit; the sample's goes beside it. A picture of
+  nothing (no box) now fails and is left out. Pictures are taken one at a time (the viewport queues them): each sets
+  the camera and what is shown aside and puts them back, so one begun during another would put back the first one's
+  changes.
+  A picture shows the hair alone on a clear background, without the head (seen at full size).
+- **Your own** (Save Your Own): the selected locks (curves, or a wall's two curves) or the selected group as an
+  element, or the whole hairstyle with its look and springs, under a name, with a picture from the front, back or
+  side. Kept in this browser in a database of their own (presetStore.js), apart from the project's, which holds
+  exactly the project's files and is cleared by New Project. Each keeps the licence records of the project it was
+  saved from, and using it adds them to the project open then, so hair traced from a generated hair keeps its records
+  wherever it goes (§3). Delete asks first. Save Selection as Element says what it would keep, or why not.
+- **Measured in the app** (the spare store, the sample open): the seven pictures drawn on first opening; Bun added as
+  one step "Add Bun", in the sample's fringe colour, selected, sitting high on the back of the head seen from behind;
+  Undo took it away. The Back group saved as "My back" (picture from the back) and the whole hairstyle as "Sample
+  copy", each listed with its picture; with the crown selected, Save Selection as Element was disabled with the reason
+  as its tooltip. After a reload both were still there; My back added as "Back 2" ("Add My back"), Sample copy opened
+  as a new hairstyle ("Open Sample copy"); both deleted.
+  - Saving a hairstyle straight after opening the library, while its pictures were drawing, then closing: the camera
+    and the drawing lines as before. With the item's look shown in Mesh mode, and again during Try On, the pictures
+    drawn and the look and the worn hair back after.
+- **The item:** the sample with all seven elements added passes vrmx-core's checker with no warnings and is worn with
+  the added locks on top (3,204 vertices against the sample's 1,671, 31 spring chains against 15). The sample's and
+  run 2's items hash as before.
+- **Checked:** 12 unit tests (`tests/presets.test.js`): lifting groups out leaves the source as it was and the element
+  saves and opens; picked curves keep only their walls and the guides wholly on them; a flat lock's widths and a
+  branch's root anchors come with it; crowns, covers and nothing refused; fresh ids twice over, the other groups'
+  meshes unchanged; colours taken or kept, another head refused; a mirrored group kept mirrored; one undo step with the
+  text back exactly after Undo; past a limit nothing changes; saving the selected locks or group; every built-in valid,
+  exporting alone and in the sample without warnings, the same each time. 312 tests in all.
+- **Not done:** your own presets in the project's ZIP or the `Library/` folder, so they move between browsers and to
+  the Mac app; placing an element somewhere other than where it was made (move it after with the Move tool or
+  Proportional editing); elements fitted to another head's shape; pictures with the head behind the hair (the stage's
+  item picture shows the hair alone); pictures for Block out, Empty and From the example generated hair, which keep
+  their icons.
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -1703,7 +1763,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-13 | Done | Curves per spring chain (B7, 2026-12-04): a wide lock in one line of walls gets a chain per few curves, blended between them; a curtain starts at 3. Locks from a generated hair's chains: a strand of cards each, on its own chain (B17) |
 | H2-14 | Missing | |
 | H2-15 | Done | Bottom, Mid, Top and Accent layers |
-| H2-16 | Partial | Block out, the sample, Empty, from the example generated hair; no elements, thumbnails or Custom |
+| H2-16 | Done (B14) | Whole hairstyles (Block out, the sample, Empty, from the example generated hair, your own) and seven built-in elements (fringe, side locks, back, ringlet, upturned strand, flat lock, bun) with pictures, added in one step; your own saved as hairstyles or elements in the browser. Not yet in the project's ZIP or shared between browsers |
 | H2-17 | Partly | Width, depth and twist graphs on profile locks, from named shapes (B10); not on wall or flat locks, no saved shapes of your own |
 | H2-18 | Partial | Five fixed profiles; no editing, offset or hair cards |
 | H2-19 | Done (B9) | Flat locks split into 2–6 points, with depth and spread. Not profile or walled locks |

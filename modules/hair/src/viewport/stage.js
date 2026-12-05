@@ -743,9 +743,10 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     /**
      * The item's picture for closet lists (gap plan A4): the hair item (GLB bytes) worn on the head at rest, seen from the
      * front, framed on the hair and cropped square, as a `size`-pixel PNG. The camera, the view's shift and anything
-     * being tried on come back as they were. → Uint8Array
+     * being tried on come back as they were. `from`: 'back', 'left' or 'right' (the character's) for a preset's
+     * picture (B14), where the hair is on the far side of the head from the front. → Uint8Array
      */
-    async thumbnail(bytes, { size = 256, margin = 1.25 } = {}) {
+    async thumbnail(bytes, { size = 256, margin = 1.25, from = 'front' } = {}) {
       const was = { pos: camera.position.clone(), target: controls.target.clone(), near: camera.near, far: camera.far, shift };
       const keep = state.tryOn; // something tried on: set aside, put back after
       if (keep) { state.tryOn = null; keep.root.visible = false; for (const x of keep.helpers || []) x.visible = false; }
@@ -762,9 +763,14 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         shift = 0; resize(); // centred: the crop is the middle of the canvas
         const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
         const half = w >= h ? THREE.MathUtils.degToRad(camera.fov) / 2 : Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect);
-        const d = (Math.max(dim.x, dim.y) / 2) * margin / Math.tan(half) + dim.z / 2;
+        // seen along z from the front or back, along x from a side: across it the width, along it the depth
+        const sideOn = from === 'left' || from === 'right', across = sideOn ? dim.z : dim.x, deep = sideOn ? dim.x : dim.z;
+        if (Math.max(across, dim.y) <= 0 || !Number.isFinite(across + dim.y)) throw new Error('nothing to picture');
+        const d = (Math.max(across, dim.y) / 2) * margin / Math.tan(half) + deep / 2;
         controls.target.copy(c);
-        camera.position.set(c.x, c.y, c.z + d);
+        if (from === 'back') camera.position.set(c.x, c.y, c.z - d);
+        else if (sideOn) camera.position.set(c.x + (from === 'left' ? d : -d), c.y, c.z);
+        else camera.position.set(c.x, c.y, c.z + d);
         camera.near = Math.max(d / 200, 0.005); camera.far = d * 40;
         camera.up.set(0, 1, 0); camera.lookAt(c); camera.updateProjectionMatrix(); controls.update();
         aimLight(true); // lit from its own camera, whatever the view's light: every item's picture alike

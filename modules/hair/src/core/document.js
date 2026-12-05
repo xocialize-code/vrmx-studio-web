@@ -97,7 +97,7 @@ export function newDocument({ head = 'spec' } = {}) {
   return doc;
 }
 
-const newId = (doc, prefix) => `${prefix}${doc.nextId++}`;
+export const newId = (doc, prefix) => `${prefix}${doc.nextId++}`;
 const byId = (list, id) => list.find((x) => x.id === id) || null;
 
 export const getCurve = (doc, id) => byId(doc.curves, id);
