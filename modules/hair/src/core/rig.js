@@ -151,6 +151,8 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
     attr: {
       lock: lockAttr,
       crown: (_k, m) => m.pos.map(() => ({ w: [[HEAD, 1]], uv: [0.5, 0] })),
+      // a scalp cover: on the head, in the root colour
+      scalp: (_s, m) => m.pos.map(() => ({ w: [[HEAD, 1]], uv: [0.5, 0] })),
       // a profile lock or a flat lock: one chain along its loop centres, weighted by loop like a walled lock
       tube: (u, ti, m) => alongChain(u, ti, m, 't', (j) => j / m.cols),
       ribbon: (r, ri, m) => alongChain(r, ri, m, 'r', (j) => j),

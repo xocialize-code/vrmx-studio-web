@@ -665,6 +665,18 @@ const conv = computed<any>(() => group.value?.conv || null);
 const guideLine = computed<any>(() => { const d = live(); const g = ed.sel.guides.length === 1 ? getGuide(d, ed.sel.guides[0]) : null; return g && { ...g }; });
 const guidesAll = computed<any[]>(() => live().guides || []);
 const crownsAll = computed<any[]>(() => live().crowns || []);
+// the selected group's scalp cover (gap plan B4), if it is one
+const scalpCover = computed<any>(() => { const g = group.value; const k = g && (live().scalps || []).find((x: any) => x.group === g.id); return k ? { ...k } : null; });
+async function addScalpCover() {
+  busy.value = true;
+  await new Promise((r) => setTimeout(r, 30)); // let "Working…" show: measuring the head takes a moment
+  try { ed.addScalp(view.value?.scalpField()); } finally { busy.value = false; }
+}
+async function remeasureScalp(id: string) {
+  busy.value = true;
+  await new Promise((r) => setTimeout(r, 30));
+  try { ed.remeasureScalp(id, view.value?.scalpField()); } finally { busy.value = false; }
+}
 const selCount = computed(() => ed.sel.curves.length + ed.sel.walls.length + ed.sel.anchors.length + ed.sel.guides.length + (ed.sel.group ? 1 : 0) + (guideSelected.value ? 1 : 0));
 const showGuidePanel = computed(() => guideSelected.value && !!guide.value && !curve.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length);
 const nothingSelected = computed(() => !curve.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length && !showGuidePanel.value);
@@ -852,6 +864,7 @@ const menus = computed<Menu[]>(() => {
     { id: 'guides', label: 'Guides', items: [
       { label: 'Loop Guide Tool', key: 'U', action: () => (tool.value = 'guide') },
       { label: 'Add Crown', action: () => ed.addCrown(view.value?.fitCrown()) },
+      { label: 'Add Scalp Cover', id: 'add-scalp-menu', action: addScalpCover },
       { label: 'New Group', action: () => ed.newGroup() },
       { label: 'Mirror Selected Group', checked: !!group.value?.sym, disabled: !group.value, action: () => toggleSym(group.value) },
     ] },
@@ -1011,6 +1024,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
             <div class="hs-outliner-actions">
               <button id="new-group" type="button" class="hs-btn grow" @click="ed.newGroup()"><Icon name="plus" />New group</button>
               <button id="add-crown" type="button" class="hs-btn grow" title="The crown around the parting, fitted on the head" @click="ed.addCrown(view?.fitCrown())"><Icon name="crown" />Crown</button>
+              <button id="add-scalp" type="button" class="hs-btn grow" title="A cover over the scalp under the locks, so no scalp shows between them" @click="addScalpCover"><Icon name="layers" />Scalp</button>
             </div>
             <p v-if="!doc.curves.length" class="caption" style="margin-top: 12px; line-height: 1.5">Draw curves on the head with Draw (D), or add a block-out or the sample hair from the preset library (File › New Hairstyle).</p>
             <p class="caption hs-drop-hint"><Icon name="upload" />Drop a generated hair, a hairstyle and its item, or a reference picture anywhere to open it.</p>
@@ -1341,6 +1355,16 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
               <Slider id="conv-orient" name="Loops across the lock" :value="conv.loopOrient" :display="pct(conv.loopOrient)" :reset-to="0.8" @update:value="(v: number) => ed.setConv(group.id, { loopOrient: v })" @release="ed.commitProps('Loop orientation')" />
               <div class="hs-setting"><span>Mirror across the head</span><Toggle id="group-sym" :model-value="group.sym" label="Mirror across the head" @update:model-value="(v: boolean) => ed.setProps('group', group.id, { sym: v }, v ? 'Mirror on' : 'Mirror off')" /></div>
               <button v-if="group.sym" id="bake-mirror" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="ed.bakeMirror(group.id)"><Icon name="copy" />Make the mirror real</button>
+              <template v-if="scalpCover">
+                <h3>Scalp cover</h3>
+                <p class="caption">Under the locks, so no scalp shows between them. The hairline is in degrees down from the top of the head.</p>
+                <Slider id="scalp-gap" class="mt-2" name="Gap from the head" :value="scalpCover.gap" :min="0" :max="0.01" :step="0.0005" :reset-to="0.002" :display="mm(scalpCover.gap)" @update:value="(v: number) => ed.setProps('scalp', scalpCover.id, { gap: v })" @release="ed.commitProps('Scalp gap')" />
+                <Slider id="scalp-front" name="Hairline in front" :value="scalpCover.front" :min="20" :max="90" :step="1" :reset-to="50" :display="deg(scalpCover.front)" @update:value="(v: number) => ed.setProps('scalp', scalpCover.id, { front: v })" @release="ed.commitProps('Scalp hairline')" />
+                <Slider id="scalp-side" name="Hairline at the sides" :value="scalpCover.side" :min="40" :max="120" :step="1" :reset-to="85" :display="deg(scalpCover.side)" @update:value="(v: number) => ed.setProps('scalp', scalpCover.id, { side: v })" @release="ed.commitProps('Scalp hairline')" />
+                <Slider id="scalp-back" name="Hairline behind" :value="scalpCover.back" :min="60" :max="140" :step="1" :reset-to="105" :display="deg(scalpCover.back)" @update:value="(v: number) => ed.setProps('scalp', scalpCover.id, { back: v })" @release="ed.commitProps('Scalp hairline')" />
+                <button id="scalp-measure" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" title="After changing the head" @click="remeasureScalp(scalpCover.id)"><Icon name="scan-face" />Measure the head again</button>
+                <button id="scalp-remove" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="ed.removeScalp(scalpCover.id)"><Icon name="trash-2" />Remove the cover</button>
+              </template>
               <h3>Tips</h3>
               <Segmented id="conv-tip" :model-value="conv.tip" :options="tips" block label="Tips" @update:model-value="(v: string) => ed.setConv(group.id, { tip: v }, 'Tips')" />
               <p class="caption" style="margin-top: 12px">Colour is in Materials.</p>

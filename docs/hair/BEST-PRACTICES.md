@@ -123,6 +123,13 @@ How to add a note:
 - **Locks made from a generated hair's chains leave the top of the head bare.** The chains start below the crown,
   and Crown builds its mesh only for wall locks rooted on it, not for these. Keep the generated hair visible over the
   scalp, or draw wall locks from the crown, until there's an under-layer surface (B4). *Seen (challenge run 1).*
+- **Add a scalp cover under locks made from chains** (Guides › Add Scalp Cover), instead of keeping the generated hair
+  over the scalp. It covers the top of the head down to its hairline, with the defaults clear of the ears on Spec.
+  *Seen (challenge run 1's project).*
+- **Measure the head again after changing the body.** The cover keeps the head's shape it measured, so a stored
+  project rebuilds the same; it doesn't follow a new head by itself. *Rule (how the editor works).*
+- **Bring the cover's hairline behind down to where the back locks start.** With the default 105°, run 1's back locks
+  left a band of bare head under the cover's edge; 140° covered it. *Seen (one hairstyle).*
 
 ## Keeping the work
 

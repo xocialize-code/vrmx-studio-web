@@ -483,14 +483,14 @@ row moves up when it holds up the challenge.
 
 **Challenge run 1 (2026-12-04, [challenge/run-1.md](challenge/run-1.md))**, long straight hair from a generated hair,
 moved B3, B4 and B7 up to P1 and added B15 and B16. Rows it didn't exercise keep their place. Suggested order now:
-B4, B3, B16, B15, B7, then B1.
+B4 (done), B3, B16, B15, B7, then B1.
 
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
 | B1 | Drawing onto the body, kept outside it: points pushed out of the body, as well as strokes landing on it | lands on the body in the Clay look; no collision | H2-2 | P1 |
 | B2 | Extend a curve from its end: drawing from an end anchor continues the same curve | starts a new curve from that anchor (a fork) | H2-3 | P2 |
 | B3 | Curtain tool | missing; run 1 needed it for a blunt fringe | H2-4 | P1 (run 1) |
-| B4 | Under-layer surface over the scalp | only a group with that name; run 1: the scalp is bare under locks made from chains, and the crown builds no mesh for them | H2-5 | P1 (run 1) |
+| B4 | Under-layer surface over the scalp | **done 2026-12-04**: the scalp cover (below) | H2-5 | P1 (run 1) |
 | B5 | Sculpt brushes on locks (move, smooth, inflate) | on the generated hair only | H2-24 | P2* |
 | B6 | Root and tip colours chosen per group | root is worked out as a darker tip | H2-10 | P2 |
 | B7 | Several chains across a wide lock | one chain per lock; run 1: locks from chains come out as broad slabs | H2-13 | P1 (run 1) |
@@ -506,9 +506,46 @@ B4, B3, B16, B15, B7, then B1.
 
 \* B5 is P3 in the PRD. It moves up because it is the quickest way to fix a generated hair's locks after they're made.
 
+### Progress
+
+**B4 (2026-12-04): the scalp cover.** **Guides › Add Scalp Cover** (or **Scalp** under the outliner) adds a cap over the
+head from its top down to a hairline, a little above the head's surface, in a group of its own ("Scalp 1"), coloured
+like the hair. It is ours (`src/core/scalp.js`), not adapted from V1: V1's "skin" is Fill holes, a different tool that
+fills between a group's wall curves (see "Later").
+- **The head's shape** comes from the stage's head field, measured from the head's centre, resampled to 18 × 36
+  directions and kept in the document with the cover, in millimetres. So the cover builds the same way without a stage
+  (the checks, the export) and a stored project rebuilds as it was. **Measure the head again** in its panel after
+  changing the body.
+- **Its panel:** the gap above the head (0–10 mm, 2 by default) and the hairline in front, at the sides and behind
+  (degrees from the top of the head: 50, 85 and 105 by default), joined smoothly round the head; **Measure the head
+  again**; **Remove the cover** (its group stays, as an empty group does).
+- **Rays that miss the head.** Below the ears and at the nape a ray from the head's centre can pass the head and land on
+  the shoulders (190–680 mm on Spec, against a head of 90–120 mm). A radius over 1.4 × the head's size (the median of
+  the upper half) is read as a miss, and a miss takes the mean of its ring. Before this, the side hairline at 120° threw
+  a spike down to the shoulder; after it, on run 1's head the cover reaches at most 121.6 mm from the centre at every
+  slider end.
+- **In the item:** a mesh weighted wholly to the head bone, with no springs or joints of its own, in the root colour. In
+  a mirrored group only half is built and the mirroring makes the other.
+- **Checked:**
+  - 10 unit tests on a sphere: the gap, the hairline, faces out, a missed direction filled from its ring, a body hit
+    read as a miss, the document's round trip and refusals, adding, removing and undoing in the editor (the document
+    stays valid, and a stored project opens with its cover), the rig, mirroring. A document without a cover saves as
+    before.
+  - `check-item.mjs` has a third case, the generated locks with a cover: the item passes vrmx-core's checker, the hair
+    follows a taller head as before, and the item has the cover's 673 vertices on top of the locks', all weighted
+    wholly to the head joint.
+  - In the browser, on run 1's project. Front and side: the cover sits over the top of the head under the locks made
+    from chains, and stops above the ears with the default hairline. Top: the crown's mesh and the cover lie close and
+    show through each other in patches. Back: with the default 105° a band of bare head shows between the cover and the
+    back locks, which start lower; 140° covers it. The cover and its settings survive a reload.
+- **Not done:** the cover is a smooth cap 2 mm above the head, so it hides the root of any lock that starts closer to
+  the head than that. There's no texture or strand detail on it, only the root colour. Run 1's back wants the hairline
+  behind further down than the default (G7).
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
-outline (H2-28), lock ↔ mesh (H2-29), the guide (H2-30), and sketching (H2-31).
+outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
+(H2-29), the guide (H2-30), and sketching (H2-31).
 
 ### Running the challenge
 
@@ -521,7 +558,7 @@ outline (H2-28), lock ↔ mesh (H2-29), the guide (H2-30), and sketching (H2-31)
 
 ## 5. Where every PRD item stands (2026-12-04)
 
-Read from the code, not the README. **Done 8, partly done 13, missing 12.**
+Read from the code, not the README. **Done 9, partly done 12, missing 12.**
 
 | ID | State | What's there / what's missing |
 |---|---|---|
@@ -529,7 +566,7 @@ Read from the code, not the README. **Done 8, partly done 13, missing 12.**
 | H2-2 | Partial | Draw lands on the whole body in the Clay look. Nothing keeps points outside the body |
 | H2-3 | Partial | Drawing from an anchor forks a new curve; it doesn't continue the old one |
 | H2-4 | Missing | |
-| H2-5 | Partial | An "Under-layer" group only; no surface |
+| H2-5 | Done | Met by our own scalp cover (B4, 2026-12-04), not a port of V1's "skin" fill: a cap under the locks, from the measured head, with its own hairline and gap |
 | H2-6 | Missing | The sample builds one by hand |
 | H2-7 | Partial | Four places in the model; one slider writes all four |
 | H2-8 | Missing | |
@@ -574,3 +611,4 @@ provisional). Nothing calls Gaea.
 | G4 | The extension that carries the document inside the item is provisional (`x-xocialize.hair-editor`). Propose it to `vrmx-specification` (VRMX-W) now, or once the app writes it? |
 | G6 | The example hair (`public/samples/hair-mesh.glb`) was made from a third-party character picture. The picture is kept out, as the rules ask; should the hair made from it stay as the repository's sample, or be replaced by one made from an original picture before anything is published? |
 | G5 | PRD Q2 and Q3 (body collision and colliders: Spec only, or the character being dressed?) matter for B1 and A4. Partly answered by A4 (2026-12-04): the colliders are made on Spec but sit on humanoid bones, and vrmx-core's merge puts them on the character's own bones, so they follow a taller or wider character. Still open: their sizes are Spec's, and B1 (drawing onto the body) works on Spec only |
+| G7 | The scalp cover's default hairline behind is 105°. Run 1's back locks start lower and leave a band of bare head that 140° covers. Lower the default, or wait for more hairstyles (one isn't enough)? |

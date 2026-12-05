@@ -1,5 +1,5 @@
-// Checks the hair item for the VRMX-A editor (gap plan A4) without a browser: the sample hairstyle, and locks made from
-// the example generated hair, each exported on Spec as
+// Checks the hair item for the VRMX-A editor (gap plan A4) without a browser: the sample hairstyle, locks made from the
+// example generated hair, and the same locks with a scalp cover (B4), each exported on Spec as
 // a .vrmxw with a thumbnail, passed by vrmx-core's item checker, then put on a character with vrmx-core's closet
 // (addItem, changeHair, drawAvatar), on Spec and on a taller body: the springs and colliders come along, the colliders
 // land on the character's own humanoid bones, the chains hang under its head, and the hair follows the head (vrmx-core
@@ -8,7 +8,8 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { hairItem } from '../src/core/export.js';
-import { parseDocument, newDocument, fillDefaults, addGroup, addCurve, addTube } from '../src/core/document.js';
+import { parseDocument, newDocument, fillDefaults, addGroup, addCurve, addTube, addScalp } from '../src/core/document.js';
+import { scalpField, scalpMesh } from '../src/core/scalp.js';
 import { chainsFromGlb, addChainsToDocument } from '../src/core/fromGenerated.js';
 import * as THREE from 'three';
 
@@ -39,6 +40,13 @@ const fromGenerated = (() => {
   const chains = res.chains.map((c) => ({ ...c, points: c.points.map((q) => v.set(q[0], q[1], q[2]).applyMatrix4(K).toArray()), radii: c.radii.map((r) => r * grow) }));
   const d = fillDefaults(newDocument());
   addChainsToDocument(d, chains, { addGroup, addCurve, addTube });
+  return d;
+})();
+// the same locks with a scalp cover (B4) under them; the cover's head is a sphere about Spec's head (the stage measures
+// the real head; here the point is that a cover goes through the export and onto a character)
+const covered = (() => {
+  const d = structuredClone(fromGenerated);
+  addScalp(d, scalpField({ rows: 36, cols: 72, r: new Float32Array(36 * 72).fill(0.09) }, [0, 0.08, 0.01]));
   return d;
 })();
 
@@ -74,10 +82,30 @@ function measure(w, isb) {
 }
 const specSprings = parseGlb(spec).json.extensions?.VRMC_springBone?.springs?.length || 0;
 const checks = {};
-for (const [label, doc] of [['sample', sample], ['generated', fromGenerated]]) {
+// the item's vertices, and those weighted wholly to its head joint
+function itemVertices(glb) {
+  const { json, bin } = parseGlb(glb);
+  const headNode = json.nodes.findIndex((n) => /head/i.test(n.name || ''));
+  let all = 0, onHead = 0;
+  json.nodes.forEach((n) => {
+    if (n.mesh == null) return;
+    const joints = n.skin != null ? json.skins[n.skin].joints : [];
+    for (const p of json.meshes[n.mesh].primitives) {
+      const pos = readAccessor(json, bin, p.attributes.POSITION), count = (pos.data ?? pos).length / 3;
+      all += count;
+      if (p.attributes.JOINTS_0 == null) continue;
+      const j = readAccessor(json, bin, p.attributes.JOINTS_0), w = readAccessor(json, bin, p.attributes.WEIGHTS_0), jd = j.data ?? j, wd = w.data ?? w;
+      for (let i = 0; i < count; i++) if (joints[jd[i * 4]] === headNode && wd[i * 4] > 0.999) onHead++;
+    }
+  });
+  return { all, onHead };
+}
+const verts = {};
+for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['covered', covered]]) {
   const { bytes } = await hairItem(doc, { body: spec, name: `Check ${label}`, meta: { authors: ['check'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, colliders: true, thumbnail: png });
   const item = await readItem(bytes);
   const isb = parseGlb(item.entries.get('model.glb')).json.extensions.VRMC_springBone;
+  verts[label] = itemVertices(item.entries.get('model.glb'));
   const report = await checkItem(bytes);
   const errors = (report.problems || []).filter((p) => p.severity === 'error');
   const warnings = (report.problems || []).filter((p) => p.severity === 'warning');
@@ -100,5 +128,10 @@ for (const [label, doc] of [['sample', sample], ['generated', fromGenerated]]) {
     taller: { headBoneRose: +(t.headY - p.headY).toFixed(4), headTopRose: +rise.toFixed(4), hairTopRose: +(t.hairTop - p.hairTop).toFixed(4) } }));
   if (errors.length) console.log(`${label} item errors:`, JSON.stringify(errors.slice(0, 5)));
 }
+// the cover reaches the item: its vertices on top of the same locks', all on the head joint
+const coverVerts = scalpMesh(covered.scalps[0]).pos.length;
+checks.coverInItem = verts.covered.all - verts.generated.all === coverVerts;
+checks.coverOnHead = verts.covered.onHead - verts.generated.onHead === coverVerts;
+console.log('cover:', JSON.stringify({ coverVerts, generated: verts.generated, covered: verts.covered }));
 console.log('checks:', JSON.stringify(checks));
 if (!Object.values(checks).every(Boolean)) process.exit(1);

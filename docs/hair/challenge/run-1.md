@@ -63,7 +63,7 @@ Each says what was tried, what the editor did, and the Phase B row it bears on.
 2. **The top of the head is bare once the generated hair is hidden.** The chains start below the crown, so the locks
    made from them do too. **Crown** added only its curves (the parting and nine crown curves, `Locks 0` in the panel):
    a crown builds its mesh where wall locks root on its connector, and locks made from chains are profile locks that
-   don't. Covering the scalp needs the under-layer surface (**B4**), or locks from chains that can root on the crown.
+   don't. Covering the scalp needs the under-layer surface (**B4**), or locks from chains that can root on the crown. (B4's scalp cover since does this.)
 3. **Wide flat slabs.** Each chain becomes one profile lock as wide as the hair its bones move, so the side and back
    locks are broad panels rather than strands. Several chains across a wide lock (**B7**), or splitting a lock into
    strands, would read closer to the picture; width along the lock (**B10**) would let the tips narrow.

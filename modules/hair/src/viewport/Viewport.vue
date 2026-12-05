@@ -20,6 +20,7 @@ import { headFrame } from '../core/wall.js';
 import { placeCrown, CROWN_TEMPLATE } from '../core/crown.js';
 import { resample } from '../core/curve.js';
 import { pointAt } from '../core/convert.js';
+import { scalpField } from '../core/scalp.js';
 
 const props = defineProps({
   editor: { type: Object, required: true },
@@ -415,6 +416,8 @@ defineExpose({
   resetSprings: () => stage.value?.resetSprings(),
   showColliders: (on) => stage.value?.showColliders(on),
   headField: (o) => stage.value?.headField({ centre: head?.center, ...o }),
+  /** The head's shape for a scalp cover (core/scalp.js): the head field, resampled small, its centre in head-bone space. */
+  scalpField: () => { const c = head?.center; const f = c && stage.value?.headField({ centre: c }); return f ? scalpField(f, c) : null; },
 });
 
 onMounted(async () => {

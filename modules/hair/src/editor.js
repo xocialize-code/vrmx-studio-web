@@ -2,7 +2,7 @@
 // Plain functions over a reactive object, so the panels and the viewport read the same thing and the tests can drive it
 // without a GPU.
 import { reactive, shallowRef, triggerRef } from 'vue';
-import { newDocument, addCurve, addCurveFrom, appendAnchor, appendExisting, addWall, removeItems, moveAnchor, addGroup, getCurve, getWall, getGroup, getGuide, getCrown, parseDocument, serializeDocument, fillDefaults, weldAnchors, addGuide, splitCurve, splitWall, bakeMirror, addCrown, addTube, addTwist, getTube, tubeOfCurve, addCurl, addWave, blockOutDocument, addRibbon, getRibbon, ribbonOfCurve, followEnds, convertRibbon, addAnchor } from './core/document.js';
+import { newDocument, addCurve, addCurveFrom, appendAnchor, appendExisting, addWall, removeItems, moveAnchor, addGroup, getCurve, getWall, getGroup, getGuide, getCrown, getScalp, addScalp, parseDocument, serializeDocument, fillDefaults, weldAnchors, addGuide, splitCurve, splitWall, bakeMirror, addCrown, addTube, addTwist, getTube, tubeOfCurve, addCurl, addWave, blockOutDocument, addRibbon, getRibbon, ribbonOfCurve, followEnds, convertRibbon, addAnchor } from './core/document.js';
 import { zipAt, zipParts } from './core/zip.js';
 import { sampleCurves } from './core/wall.js';
 import { insertProfilePoint, removeProfilePoint, paintMask, profilesOf } from './core/tube.js';
@@ -230,6 +230,32 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       commit(`Add ${r.crown.name}`);
       return r;
     },
+    /** A scalp cover (gap plan B4) from the head measured on the stage (core/scalp.js scalpField): a new group "Scalp N". */
+    addScalp(field) {
+      if (!field) { ui.message = 'The head couldn’t be measured for a scalp cover'; return null; }
+      const r = addScalp(doc.value, field);
+      clearSelection();
+      sel.group = r.group.id;
+      commit(`Add ${r.scalp.name}`);
+      ui.message = `${r.scalp.name}: a cover over the scalp under the locks, ${Math.round(r.scalp.gap * 1000)} mm above the head. Set its hairline in its group's panel.`;
+      return r;
+    },
+    /** Measure the head again for a scalp cover (after changing the head). */
+    remeasureScalp(id, field) {
+      const k = getScalp(doc.value, id);
+      if (!k || !field) { ui.message = 'The head couldn’t be measured'; return null; }
+      k.field = field;
+      commit(`Measure ${k.name} again`);
+      return k;
+    },
+    /** Take a scalp cover away; its group stays, as an empty group does. */
+    removeScalp(id) {
+      const k = getScalp(doc.value, id);
+      if (!k) return false;
+      removeItems(doc.value, [id]);
+      commit(`Remove ${k.name}`);
+      return true;
+    },
     // ---- flat locks and zip (phase 4b) ----
     /** The selected curve made a flat lock (Lock mode on an existing curve). */
     makeFlatLock() {
@@ -392,7 +418,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     /** Change settings of a curve, wall or group live; `name` makes it an undo step (a slider's release). */
     setProps(kind, id, props, name = null) {
       const d = doc.value;
-      const it = kind === 'curve' ? getCurve(d, id) : kind === 'wall' ? getWall(d, id) : kind === 'guide' ? getGuide(d, id) : kind === 'tube' ? getTube(d, id) : kind === 'ribbon' ? getRibbon(d, id) : getGroup(d, id);
+      const it = kind === 'curve' ? getCurve(d, id) : kind === 'wall' ? getWall(d, id) : kind === 'guide' ? getGuide(d, id) : kind === 'tube' ? getTube(d, id) : kind === 'ribbon' ? getRibbon(d, id) : kind === 'scalp' ? getScalp(d, id) : getGroup(d, id);
       if (!it) return;
       Object.assign(it, props);
       if (name) commit(name); else changed();

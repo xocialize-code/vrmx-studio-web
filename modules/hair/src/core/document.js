@@ -20,14 +20,18 @@
 //     ribbons: [{ id, group, name, curve, k: { [anchor]: { w, r } }, smooth, tip, view, ends }],   a flat lock along one
 //                                                       curve (V1's Lock mode, ribbon.js); ends: null or the two anchors
 //                                                       a branch starts between
+//     scalps:  [{ id, group, name, gap, front, side, back, field }],   a cover over the scalp under the locks (scalp.js);
+//                                                       written only when there is one
 //     nextId }
 //
-// Anchors are the only stored geometry: curves, walls and meshes are worked out from them. Every default is written
+// Anchors are the only stored geometry: curves, walls and meshes are worked out from them. The one exception is a
+// scalp cover's field, the head's shape measured from the stage and kept so the cover rebuilds without it. Every default is written
 // out (fillDefaults), so a stored document rebuilds the same way whatever the defaults later become.
 // The curve defaults (roundness 60 %, smoothing 50 %) and the wall's (bulge 0.15, one segment) are V1's
 // (Stylized HairMesh Creator 1.0.3 by catarackta: NEW_CURVE, makeSurface).
 import { EDITOR_VERSION } from './version.js';
 import { CONV_DEFAULTS } from './rows.js';
+import { SCALP_DEFAULTS, scalpProblem } from './scalp.js';
 import { TUBE_DEFAULTS, TWIST_DEFAULTS, MASK_N, profilesOf, autoRadius, CURL_DEFAULTS, WAVE_DEFAULTS } from './tube.js';
 import { RIBBON_DEFAULTS, ribbonEdges } from './ribbon.js';
 
@@ -55,6 +59,7 @@ export const LIMITS = Object.freeze({
   walls: 4000,
   guides: 1000,
   crowns: 16,
+  scalps: 4,
   tubes: 2000,
   ribbons: 2000,
   profilePoints: 32,
@@ -84,6 +89,7 @@ export const getWall = (doc, id) => byId(doc.walls, id);
 export const getGroup = (doc, id) => byId(doc.groups, id);
 export const getGuide = (doc, id) => byId(doc.guides || [], id);
 export const getCrown = (doc, id) => byId(doc.crowns || [], id);
+export const getScalp = (doc, id) => byId(doc.scalps || [], id);
 export const getTube = (doc, id) => byId(doc.tubes || [], id);
 export const tubeOfCurve = (doc, curveId) => (doc.tubes || []).find((t) => t.curve === curveId) || null;
 export const getRibbon = (doc, id) => byId(doc.ribbons || [], id);
@@ -160,6 +166,19 @@ export function weldAnchors(doc, ids) {
   }
   removeItems(doc, [...gone]);
   return keep;
+}
+
+/**
+ * A scalp cover (scalp.js) from a measured field ({ centre, rows, cols, r }): in its own group "Scalp", coloured as
+ * the hairstyle's first group with hair in it, under the locks. → { scalp, group }
+ */
+export function addScalp(doc, field, settings = {}) {
+  const used = new Set([...doc.curves.map((c) => c.group), ...(doc.tubes || []).map((u) => u.group), ...(doc.ribbons || []).map((r) => r.group)]);
+  const like = doc.groups.find((g) => used.has(g.id) && !(doc.scalps || []).some((k) => k.group === g.id));
+  const g = addGroup(doc, { name: nextName(doc.groups, 'Scalp'), ...(like ? { color: like.color } : {}) });
+  const k = { id: newId(doc, 's'), group: g.id, name: nextName(doc.scalps || [], 'Scalp cover'), ...SCALP_DEFAULTS, ...settings, field };
+  (doc.scalps ||= []).push(k);
+  return { scalp: k, group: g };
 }
 
 /**
@@ -441,6 +460,7 @@ export function removeItems(doc, ids) {
     if (want.has(k.id) || dead.has(k.part) || dead.has(k.low)) { gone.push(k.id); return false; }
     return true;
   });
+  if (doc.scalps) doc.scalps = doc.scalps.filter((k) => { if (want.has(k.id)) { gone.push(k.id); return false; } return true; });
   doc.ribbons = (doc.ribbons || []).filter((r) => {
     if (want.has(r.id) || dead.has(r.curve)) { gone.push(r.id); return false; }
     if (r.ends && r.ends.some((a) => want.has(a))) r.ends = null; // a branch whose end anchors went is a plain flat lock
@@ -487,6 +507,7 @@ export function fillDefaults(doc) {
   out.groups = out.groups.map((g) => ({ sym: false, ...g, conv: { ...CONV_DEFAULTS, ...(g.conv || {}) } }));
   out.guides = (out.guides || []).map((u) => ({ ...GUIDE_DEFAULTS, ...u }));
   out.crowns = out.crowns || [];
+  if (out.scalps?.length) out.scalps = out.scalps.map((k) => ({ ...SCALP_DEFAULTS, ...k })); else delete out.scalps;
   out.ribbons = (out.ribbons || []).map((r) => ({ ...RIBBON_DEFAULTS, ends: null, ...r }));
   out.tubes = (out.tubes || []).map((u) => ({ ...TUBE_DEFAULTS, twist: null, curl: null, wave: null, ...u, rot: u.rot || [...TUBE_DEFAULTS.rot] }));
   return out;
@@ -509,6 +530,7 @@ export function validateDocument(doc) {
   if (doc.crowns !== undefined && !Array.isArray(doc.crowns)) err('crowns', 'is not a list');
   if (doc.tubes !== undefined && !Array.isArray(doc.tubes)) err('tubes', 'is not a list');
   if (doc.ribbons !== undefined && !Array.isArray(doc.ribbons)) err('ribbons', 'is not a list');
+  if (doc.scalps !== undefined && !Array.isArray(doc.scalps)) err('scalps', 'is not a list');
   if (errors.length) return { ok: false, errors };
 
   const anchorIds = Object.keys(doc.anchors);
@@ -577,6 +599,16 @@ export function validateDocument(doc) {
     if (!isName(k.name)) err(`${p}.name`, 'bad name');
     if (!groups.has(k.group)) err(`${p}.group`, 'no such group');
     if (!curves.has(k.part) || !curves.has(k.low) || k.part === k.low) err(p, 'needs its parting line and lower connector');
+  });
+  if ((doc.scalps || []).length > LIMITS.scalps) err('scalps', `more than ${LIMITS.scalps}`);
+  (doc.scalps || []).forEach((k, i) => {
+    const p = `scalps[${i}]`;
+    if (!k || !isId(k.id)) return err(p, 'bad id');
+    once(k.id, p);
+    if (!isName(k.name)) err(`${p}.name`, 'bad name');
+    if (!groups.has(k.group)) err(`${p}.group`, 'no such group');
+    const why = scalpProblem({ ...SCALP_DEFAULTS, ...k });
+    if (why) err(p, why);
   });
   if ((doc.tubes || []).length > LIMITS.tubes) err('tubes', `more than ${LIMITS.tubes}`);
   const tubed = new Set();

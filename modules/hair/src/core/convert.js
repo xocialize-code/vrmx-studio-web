@@ -12,6 +12,7 @@ import { lockRows, CONV_DEFAULTS } from './rows.js';
 import { wallMesh, sampleCurves, SPEC_HEAD, SAMPLES_PER_SPAN } from './wall.js';
 import { polylineLength, resample } from './curve.js';
 import { crownMesh } from './crown.js';
+import { scalpMesh } from './scalp.js';
 import { tubeMesh } from './tube.js';
 import { ribbonMesh } from './ribbon.js';
 import { facingWalls } from './join.js';
@@ -370,11 +371,22 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     g.faces.push(...m.faces.map((f) => f.map((i) => i + o)));
     g.crowns = (g.crowns || 0) + 1;
   }
+  // scalp covers (scalp.js): a cap under the locks; in a mirrored group only its left half, which the mirroring completes
+  for (const s of doc.scalps || []) {
+    const grp = getGroup(doc, s.group), conv = convOf(grp);
+    const m = scalpMesh(s, { half: !!grp?.sym });
+    if (!m) continue;
+    const g = groupOf(s.group, conv.step), o = g.pos.length;
+    g.pos.push(...m.pos);
+    if (attr) g.attrs.push(...(attr.scalp ? attr.scalp(s, m) : attr.crown(s, m)));
+    g.faces.push(...m.faces.map((f) => f.map((i) => i + o)));
+    g.scalps = (g.scalps || 0) + 1;
+  }
   // stitching (V1's mergeTrunks, its first steps): within a group, vertices of different locks that coincide (welded
   // trunks share their loops one to one, locks meet crowns loop to loop) become one, and faces left doubled go: two
   // facing opposite ways are both inside the joined volume, two facing the same way are one
   for (const g of byGroup.values()) {
-    while (g.vol.length < g.faces.length) g.vol.push(false); // profile and flat locks, crowns: open surfaces
+    while (g.vol.length < g.faces.length) g.vol.push(false); // profile and flat locks, crowns, scalp covers: open surfaces
     const w = weld(g.pos, g.faces, g.step * 0.04, attr ? g.attrs : null, attr?.merge);
     const vol = w.kept.map((i) => g.vol[i]);
     g.pos = w.pos; g.faces = dedupeFaces(w.faces, (i) => vol[i]);
