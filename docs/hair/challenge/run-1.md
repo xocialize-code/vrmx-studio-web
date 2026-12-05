@@ -69,7 +69,8 @@ Each says what was tried, what the editor did, and the Phase B row it bears on.
    locks are broad panels rather than strands. Several chains across a wide lock (**B7**), or splitting a lock into
    strands, would read closer to the picture; width along the lock (**B10**) would let the tips narrow. (B7 since gives
    a wide lock drawn as one line of walls, such as a curtain, a chain per few curves; these profile locks from chains
-   are still one chain each: row B17.)
+   are still one chain each: row B17. B17 since makes them strands: a chain's nearby cards as one lock each, on its own
+   chain, starting at the crown.)
 4. **Taking out or trimming part of the generated hair.** The two strands over the face are cards of the generated
    mesh; the brushes can move them, but nothing selects and deletes cards, or shortens them. New row (**B15**). (B15
    since does this: Select Cards, then Delete cards or Shorten.)

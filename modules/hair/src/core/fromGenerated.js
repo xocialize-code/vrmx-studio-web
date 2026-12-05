@@ -5,7 +5,16 @@
 //
 // Space: the chains' joints hang under the file's head node (J_Bip_C_Head, the head bone of the body the hair was made
 // for); their positions relative to it are the editor's head-bone space, the space the document is stored in.
+//
+// Strands (gap plan B17): one lock per chain is as wide as all the cards the chain moves (up to 76 mm across on the
+// sample), so the sides and back come out as broad slabs moving as one. With `strand` set, a chain's cards are put
+// together into strands of cards lying near one another all along (every card of a strand within `strand` of every
+// other, on average along their length), and each strand becomes its own lock along the mean of its cards' centre
+// lines, as wide as its own cards. Each lock gets its own spring chain in the rig, so the 1024-joint budget bounds how
+// many: `strandsFromGlb` widens the cap until the strands' joints fit their share. Ours.
 import { parseGlb, readAccessor } from '../vendor/vrmxa-core/glb.js';
+import { cardTable } from './cards.js';
+import { heldLength, RIG_LIMITS } from '../hair-locks/rig.js'; // by path: this file runs in Node without the alias
 
 // ---- small affine maths: column-major 4×4 as glTF writes them ----
 function compose(t = [0, 0, 0], q = [0, 0, 0, 1], s = [1, 1, 1]) {
@@ -65,11 +74,56 @@ export function placeOf(root) {
   return 'sides';
 }
 
+const N = 16; // points along a card's centre line when comparing cards and averaging them
+
+/** A polyline resampled to `n` points evenly along its length. → { line, length } */
+function resample(pts, n = N) {
+  const s = [0];
+  for (let k = 1; k < pts.length; k++) s.push(s[k - 1] + len(sub(pts[k], pts[k - 1])));
+  const L = s[s.length - 1];
+  const line = Array.from({ length: n }, (_, i) => {
+    const x = (i / (n - 1)) * L;
+    let k = 0;
+    while (k < s.length - 2 && s[k + 1] < x) k++;
+    const u = s[k + 1] > s[k] ? (x - s[k]) / (s[k + 1] - s[k]) : 0;
+    return [0, 1, 2].map((d) => pts[k][d] + (pts[k + 1][d] - pts[k][d]) * u);
+  });
+  return { line, length: L };
+}
+// two resampled lines' mean distance, point by point
+const lineGap = (a, b) => a.reduce((t, p, i) => t + len(sub(p, b[i])), 0) / a.length;
+
+/** Cards put together so every card of a group is within `cap` of every other (lineGap); nearest pairs first. */
+export function groupCards(cards, cap) {
+  let groups = cards.map((c) => [c]);
+  const far = (g, h) => Math.max(...g.flatMap((a) => h.map((b) => lineGap(a.line, b.line))));
+  for (;;) {
+    let best = null;
+    for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) {
+      const d = far(groups[i], groups[j]);
+      if (d < cap && (!best || d < best[0])) best = [d, i, j];
+    }
+    if (!best) return groups;
+    const [, i, j] = best;
+    groups[i] = groups[i].concat(groups[j]);
+    groups.splice(j, 1);
+  }
+}
+
+/** The joints the rig would give a lock this long (hair-locks' planChain with its defaults): its moving joints and tail. */
+export function jointsFor(length) {
+  if (length < RIG_LIMITS.minLength) return 0;
+  const count = Math.min(RIG_LIMITS.maxJoints, Math.max(1, Math.round((length - heldLength(length)) / RIG_LIMITS.jointSpacing)));
+  return count + 1;
+}
+
 /**
  * The chains of a generated hair (GLB bytes) as locks. → { chains: [{ name, points: [[x,y,z]…] (head-bone space),
- * radii: [root, middle, tip] (metres, half the lock's width), place: 'fringe' | 'sides' | 'back' }], head, licence }
+ * radii: [root, middle, tip] (metres, half the lock's width), place: 'fringe' | 'sides' | 'back', from (the chain's
+ * name), cards (how many it is made of; 0 for a lock along the chain's joints) }], head, licence }
+ * `strand` (metres): 0 for one lock per chain along its joints; else a lock per strand of the chain's cards (above).
  */
-export function chainsFromGlb(bytes) {
+export function chainsFromGlb(bytes, { strand = 0 } = {}) {
   const { json, bin } = parseGlb(bytes);
   const nodes = json.nodes || [];
   const springs = json.extensions?.VRMC_springBone?.springs || [];
@@ -91,7 +145,7 @@ export function chainsFromGlb(bytes) {
 
   const chains = springs.map((s, k) => {
     const ids = (s.joints || []).map((j) => j.node).filter((i) => Number.isInteger(i) && nodes[i]);
-    return { name: s.name || `Chain ${k + 1}`, ids, points: ids.map(pos), dists: ids.map(() => []), owned: 0, drawn: 0 };
+    return { name: s.name || `Chain ${k + 1}`, ids, points: ids.map(pos), dists: ids.map(() => []), owned: 0, drawn: 0, cards: [] };
   }).filter((c) => c.points.length >= 2);
 
   // each skinned vertex, by the joint that moves it most, to its chain and the segment from that joint
@@ -108,7 +162,11 @@ export function chainsFromGlb(bytes) {
       const count = P.length / 3;
       // only vertices a triangle still uses: a card deleted in the editor (gap plan B15) keeps its vertices, not its faces
       let drawn = null;
-      if (prim.indices != null) { drawn = new Uint8Array(count); for (const i of readAccessor(json, bin, prim.indices)) drawn[i] = 1; }
+      const index = prim.indices != null ? readAccessor(json, bin, prim.indices) : null;
+      if (index) { drawn = new Uint8Array(count); for (const i of index) drawn[i] = 1; }
+      // strands: each card the index still draws, by the chain most of its vertices hang on
+      const table = strand > 0 ? cardTable(P, index, a.TEXCOORD_0 != null ? readAccessor(json, bin, a.TEXCOORD_0) : null) : null;
+      const votes = table ? Array.from({ length: table.count }, () => new Map()) : null;
       for (let v = 0; v < count; v++) {
         let best = 0;
         for (let q = 1; q < 4; q++) if (W[v * 4 + q] > W[v * 4 + best]) best = q;
@@ -119,17 +177,58 @@ export function chainsFromGlb(bytes) {
         c.owned++;
         if (drawn && !drawn[v]) continue;
         c.drawn++;
+        if (votes) { const m = votes[table.card[v]]; m.set(ci, (m.get(ci) || 0) + 1); }
         const p = apply(meshM, [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]);
         const k2 = Math.min(k, c.points.length - 2);
         c.dists[k].push(toSegment(p, c.points[k2], c.points[k2 + 1]));
       }
+      if (!table) continue;
+      const at = (i) => apply(meshM, [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]);
+      votes.forEach((m, card) => {
+        if (!m.size) return; // not drawn, or on no chain
+        const ci = [...m.entries()].reduce((b, e) => (e[1] > b[1] ? e : b))[0];
+        let rings = table.rings[card];
+        if (!rings || rings.length < 2) { chains[ci].unread = true; return; }
+        const centre = (r) => { const q = [0, 0, 0]; for (const i of r) { const p = at(i); for (let d = 0; d < 3; d++) q[d] += p[d] / r.length; } return q; };
+        let cen = rings.map(centre);
+        // root first: the end farther from the chain's tip (HairDeck's chains start partway down, below the crown where
+        // the cards start, so the end nearer the first joint can be the tip)
+        const tip = chains[ci].points[chains[ci].points.length - 1];
+        if (len(sub(cen[cen.length - 1], tip)) > len(sub(cen[0], tip))) { rings = [...rings].reverse(); cen = cen.reverse(); }
+        const { line, length } = resample(cen);
+        // each vertex with how far along the card it sits (0 root … 1 tip), by its ring
+        const verts = rings.flatMap((r, k) => r.map((i) => [at(i), k / (rings.length - 1)]));
+        chains[ci].cards.push({ line, length, verts });
+      });
     }
   });
 
   const MIN = 0.003, MAX = 0.04;
   const clamp = (x) => Math.min(MAX, Math.max(MIN, x));
+  // a strand: the mean of its cards' lines (each resampled root to tip), as wide as its cards' vertices lie from it
+  const strandOf = (c, group, n) => {
+    const line = Array.from({ length: N }, (_, i) => [0, 1, 2].map((d) => group.reduce((t, g) => t + g.line[i][d], 0) / group.length));
+    const L = group.reduce((t, g) => t + g.length, 0) / group.length;
+    const parts = [[], [], []]; // root, middle and tip thirds
+    for (const g of group) for (const [p, f] of g.verts) {
+      const x = f * (N - 1), i = Math.min(N - 2, Math.floor(x));
+      parts[Math.min(2, Math.floor(f * 3))].push(toSegment(p, line[i], line[i + 1]));
+    }
+    const [root, mid, tip] = parts.map((d) => clamp(percentile(d, 0.8) ?? MIN));
+    // anchors about every 4 cm along it, 3 to 10 (the document draws a smooth curve through them)
+    const anchors = Math.max(3, Math.min(10, Math.round(L / 0.04) + 1));
+    return {
+      name: n > 1 ? `${c.name}.${String.fromCharCode(97 + Math.min(25, n - 1))}` : c.name, points: resample(line, anchors).line,
+      radii: [root, Math.min(mid, root * 1.2), Math.max(MIN, Math.min(tip, root))], place: placeOf(c.points[0]), from: c.name, cards: group.length, length: L,
+    };
+  };
   // a chain whose cards were all deleted makes no lock (one that never carried vertices still does, as before)
-  const out = chains.filter((c) => !(c.owned > 0 && c.drawn === 0)).map((c) => {
+  const out = chains.filter((c) => !(c.owned > 0 && c.drawn === 0)).flatMap((c) => {
+    if (strand > 0 && c.cards.length && !c.unread) {
+      const groups = groupCards(c.cards, strand);
+      groups.sort((g, h) => Math.min(...g.map((x) => x.line[0][0])) - Math.min(...h.map((x) => x.line[0][0]))); // left to right
+      return groups.map((g, i) => strandOf(c, g, groups.length > 1 ? i + 1 : 1));
+    }
     // the lock's half-width at each joint: most of its vertices lie within it
     const at = c.dists.map((d) => percentile(d, 0.8));
     const known = at.map((x, i) => [x, i]).filter(([x]) => x != null);
@@ -137,10 +236,37 @@ export function chainsFromGlb(bytes) {
     const r = at.map((x, i) => clamp(x ?? near(i)));
     const last = Math.max(0, r.length - 2); // the end node carries no vertices of its own
     const root = r[0], tip = Math.min(r[last], root), mid = r[Math.floor(last / 2)];
-    return { name: c.name, points: c.points, radii: [root, Math.min(mid, root * 1.2), Math.max(MIN, tip)], place: placeOf(c.points[0]) };
+    return [{ name: c.name, points: c.points, radii: [root, Math.min(mid, root * 1.2), Math.max(MIN, tip)], place: placeOf(c.points[0]), from: c.name, cards: 0 }];
   });
   const extras = json.asset?.extras?.mes || json.asset?.extras || {};
   return { chains: out, head: head >= 0 ? nodes[head].name : null, headWorld: head >= 0 ? world(head) : compose(), licence: { copyright: json.asset?.copyright || '', licence: extras.license || '', notice: extras.notice || '' } };
+}
+
+/** The joints a set of locks would take in the rig (jointsFor each, by its length along its points). */
+export function jointsOf(chains) {
+  return chains.reduce((t, c) => {
+    let L = 0;
+    for (let k = 1; k < c.points.length; k++) L += len(sub(c.points[k], c.points[k - 1]));
+    return t + jointsFor(L);
+  }, 0);
+}
+
+export const STRAND_DEFAULTS = Object.freeze({ cap: 0.015, budget: 512, step: 1.5, widest: 0.1 });
+
+/**
+ * A generated hair as strands (B17): chainsFromGlb with `strand` at `cap`, widened by `step` while the locks' joints
+ * would take more than `budget` (half the rig's 1024, leaving the rest for drawn locks, crowns and curtains) or a place
+ * would have more locks than a group holds (128); past `widest`, one lock per chain. → chainsFromGlb's result, with
+ * `strand` (the cap used, 0 for one per chain) and `joints`.
+ */
+export function strandsFromGlb(bytes, { cap = STRAND_DEFAULTS.cap, budget = STRAND_DEFAULTS.budget, step = STRAND_DEFAULTS.step, widest = STRAND_DEFAULTS.widest } = {}) {
+  const fits = (r) => jointsOf(r.chains) <= budget && ['fringe', 'sides', 'back'].every((pl) => r.chains.filter((c) => c.place === pl).length <= 128);
+  for (let s = cap; s <= widest; s *= step) {
+    const r = chainsFromGlb(bytes, { strand: s });
+    if (fits(r)) return { ...r, strand: s, joints: jointsOf(r.chains) };
+  }
+  const r = chainsFromGlb(bytes);
+  return { ...r, strand: 0, joints: jointsOf(r.chains) };
 }
 
 export const GENERATED_GROUPS = Object.freeze([

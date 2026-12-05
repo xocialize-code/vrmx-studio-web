@@ -483,7 +483,7 @@ row moves up when it holds up the challenge.
 
 **Challenge run 1 (2026-12-04, [challenge/run-1.md](challenge/run-1.md))**, long straight hair from a generated hair,
 moved B3, B4 and B7 up to P1 and added B15 and B16. Rows it didn't exercise keep their place. Suggested order now:
-B4 (done), B3 (done), B16 (done), B15 (done), B7 (done), B1 (done), then B17.
+B4 (done), B3 (done), B16 (done), B15 (done), B7 (done), B1 (done), B17 (done).
 
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
@@ -503,7 +503,7 @@ B4 (done), B3 (done), B16 (done), B15 (done), B7 (done), B1 (done), then B17.
 | B14 | Preset library: single elements, thumbnails, your own saved | four whole presets | H2-16 | P2 |
 | B15 | Select, delete and shorten cards of the generated hair | **done 2026-12-04**: Select Cards, Delete cards, Shorten (below) | (new) | P1 (run 1) |
 | B16 | Pick a lock by clicking it in Mesh mode; the outliner's hovered lock lit in the viewport | **done 2026-12-04**: click to pick, hover to light (below) | (new) | P1 (run 1) |
-| B17 | Locks from a generated hair's chains as strands, not slabs | split from B7, which doesn't reach them: each chain becomes one profile lock as wide as the hair its bones move, so run 1's side and back locks are broad panels moving as one | H2-13, H2-29 | P1 (run 1) |
+| B17 | Locks from a generated hair's chains as strands, not slabs | **done 2026-12-04**: Strands (below) | H2-13, H2-29 | P1 (run 1) |
 | B18 | A long curtain kept outside the shoulders | the curtain hangs its curves from the head's field, which leaves the body out, so a back curtain past the shoulders goes through them; B1 keeps drawn curves out only (B3's note) | H2-2 | P2 |
 
 \* B5 is P3 in the PRD. It moves up because it is the quickest way to fix a generated hair's locks after they're made.
@@ -697,7 +697,8 @@ chains, one chain each, not walled locks. They are now row B17.
     unevenly. The camera turned during the shots, so whether each clump swings on its own was not judged by eye; the
     weights tests cover it.
 - **Not done:**
-  - Locks made from a generated hair's chains are still one chain each, so run 1's broad slabs still move as one (B17).
+  - ~~Locks made from a generated hair's chains are still one chain each, so run 1's broad slabs still move as one
+    (B17).~~ Done in B17: they are strands now, each on its own chain.
   - The all-or-nothing rule at the bone budget (1024 joints) has no test: no test hair comes near the budget.
   - A clumped lock with pointed tips pins its clumps together at the tip.
   - Clumps are runs of neighbouring curves only: no picking which curves go together.
@@ -752,6 +753,68 @@ the chest goes over the shoulder, not through it (`src/core/body.js`, adapted fr
   - While Try on plays, the copy follows the bones as they stand and the stage shows the last frame drawn, so the two
     can differ by a frame (2 of 57 points in the sway); after it stops they agree.
 
+**B17 (2026-12-04): locks from a generated hair's chains as strands.** **Make locks from its spring chains** (the
+Generated hair workspace, As locks) now makes **Strands** by default; **One per chain** makes the locks as before. As
+strands, each chain's cards that lie close together make one profile lock along the mean of their centre lines, as wide
+as those cards, with its own spring chain (`strandsFromGlb` and `chainsFromGlb(bytes, { strand })` in
+`src/core/fromGenerated.js`; ours).
+- **The gap, measured first:** every card of the example hair and of run 1's hairs (s42, s7) hangs on exactly one
+  chain, and a chain carries 1 to 11 cards, side by side and layered. One lock per chain is as wide as all of them: on
+  run 1's s42 the locks' half-width at the root had a median of 26.7 mm and reached the 40 mm limit; on the example,
+  18.8 mm and 37.5 mm.
+- **Which cards go together:** within a chain, cards whose centre lines (each resampled root to tip) lie within 15 mm of
+  one another on average, every card of a strand within that of every other, nearest pairs first. Linking neighbours
+  alone (A near B near C) made strands as wide as the chain again, so the cap holds for every pair.
+- **Each strand:** its line is the mean of its cards' lines, with 3 to 10 anchors about every 4 cm; its width at the
+  root, middle and tip is where most (80 %) of its cards' vertices lie from that line in each third. The root is the
+  end farther from the chain's tip: HairDeck's chains start partway down, below the crown where the cards start, so
+  "nearer the chain's first joint" picked the tip for every card. The strands start at the crown, which the locks along
+  the joints never did (run 1's gap 2). A strand stays in its chain's group (Fringe, Sides or Back), named after it
+  (`HairGen chain 0`, `HairGen chain 0.b` …).
+- **The bone budget:** each lock gets a chain of up to 7 joints, and the rig fixes whole chains to the head past 1024.
+  One lock per card would take 503 joints on the example (132 locks), 486 on s42 and 289 on s7: within the budget, but
+  near half of it, with cards layered over one another getting a lock each. The 15 mm cap puts layered cards together,
+  and the strands take at most half the budget (512, leaving the rest for drawn locks, crowns and curtains) and no more
+  than 128 locks in a group (hair-locks' document limit; the editor's own documents don't check it): past either the
+  cap widens by half again until they fit, and past 10 cm it falls back to one lock per chain. The estimate matched
+  the rig to the joint.
+- **Before and after (root half-width, median and widest):**
+
+  | Hair | One per chain | Strands (15 mm) | Locks | Joints |
+  |---|---|---|---|---|
+  | Example (`hair-mesh.glb`) | 18.8 mm, 37.5 mm | 6.8 mm, 16 mm | 30 → 94 | 78 → 385 |
+  | Run 1, s42 | 26.7 mm, 40 mm | 8.5 mm, 24.3 mm | 24 → 59 | 107 → 342 |
+  | Run 1, s7 | 30.6 mm, 40 mm | 14 mm, 25.2 mm | 13 → 38 | 70 → 234 |
+
+  Joints are the rig's count, with the head. The widest strands are single wide cards. Vertices go up four- to
+  sixfold (example: 1750 → 11,254).
+- **Checked:**
+  - 7 unit tests on the example hair: one lock per chain unless asked; 94 strands using each of its 132 cards once,
+    each from one chain, narrower, root above the tip, in head-bone space and in its chain's group; the cap held for
+    every pair (three lines 10 mm apart: two strands at 15 mm, one at 25, three at 5); rigged with a chain each and the
+    joints as estimated, none fixed for the budget; the cap widened for a smaller budget and one per chain at the last;
+    a file without texture rows gives one lock per chain; a deleted card left out, and a chain whose cards are all
+    deleted making nothing. 195 tests in all.
+  - `check-item.mjs` has a strands case: the item passes vrmx-core's checker, its springs and colliders come with it,
+    and it follows a taller character.
+  - In the browser on a spare store (port 5184), the example hair: 94 locks (38 fringe, 29 sides, 27 back; 384 joints)
+    reading as strands where the locks were panels; Try on with 95 chains (and Group 1's lock), 293 moving joints;
+    one undo step takes them all back; One per chain still makes 30.
+  - Inside the head, against the head's measured surface: the example hair as it opens has its scalp part inside
+    Spec's head, so both kinds of locks made from it go in (strands: 341 of 680 anchors more than 2 mm inside, median
+    18 mm; one per chain: 82 of 169, median 18 mm). After Fit to head and Fit to scalp, as run 1 did: 7 of 670 anchors,
+    up to 28 mm, and from the side the strands cover the head.
+- **Not done:**
+  - Run 1's hairs (s42, s7) were measured by script only; the browser check was on the example hair.
+  - Run 1's own project wasn't redone with strands (its locks are the operator's to keep or remake).
+  - A strand's line is its cards' own, so along the scalp it lies on the surface and its tube sinks by its radius;
+    a few anchors stay inside after fitting (7 of 670 on the example). Keep curves outside the body (B1) is for drawing,
+    not for locks made this way.
+  - A strand is a round profile lock as wide as its cards: a card is flat, so a strand of one wide card is thicker
+    than the card was. A flat lock (ribbon) per card would match better.
+  - The 15 mm cap is fixed: no setting for coarser or finer strands.
+  - Cards whose rows can't be read (no texture coordinates) give their chain one lock along its joints, as before.
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -768,7 +831,7 @@ outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which
 
 ## 5. Where every PRD item stands (2026-12-04)
 
-Read from the code, not the README. **Done 12, partly done 11, missing 10.**
+Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 
 | ID | State | What's there / what's missing |
 |---|---|---|
@@ -784,7 +847,7 @@ Read from the code, not the README. **Done 12, partly done 11, missing 10.**
 | H2-10 | Partial | One colour per group; the root is worked out from it |
 | H2-11 | Missing | One small colour texture, one UV set |
 | H2-12 | Done | Colliders fitted to the body, written into the item, used in Try on |
-| H2-13 | Done | Curves per spring chain (B7, 2026-12-04): a wide lock in one line of walls gets a chain per few curves, blended between them; a curtain starts at 3. Not for locks from a generated hair's chains |
+| H2-13 | Done | Curves per spring chain (B7, 2026-12-04): a wide lock in one line of walls gets a chain per few curves, blended between them; a curtain starts at 3. Locks from a generated hair's chains: a strand of cards each, on its own chain (B17) |
 | H2-14 | Missing | |
 | H2-15 | Done | Bottom, Mid, Top and Accent layers |
 | H2-16 | Partial | Block out, the sample, Empty, from the example generated hair; no elements, thumbnails or Custom |
@@ -800,11 +863,11 @@ Read from the code, not the README. **Done 12, partly done 11, missing 10.**
 | H2-26 | Missing | |
 | H2-27 | Missing | |
 | H2-28 | Partial | Import Head (VRM); no scalp outline or root painting |
-| H2-29 | Missing | |
+| H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line. No lock turned into an editable mesh |
 | H2-30 | Missing | Keys dialog and status-bar hints only |
 | H2-31 | Missing | The 2D plane draws real curves, not sketches |
 | H2-32 | Done | Open, see-through or solid or wires, draw on it, fit, brushes, export it edited. **But see A1: the fit is wrong** |
-| H2-33 | Done | Each chain becomes a profile lock, in groups marked "(generated)" |
+| H2-33 | Done | Each chain becomes profile locks, in groups marked "(generated)": a lock per strand of its cards (B17, the default) or one along its joints |
 
 ~~**Save today** downloads `hair.vrmxa-hair.json` (the document only).~~ Since A2, Save Project writes the whole project
 (§3) and Save Hairstyle Only writes the document. **Export** writes a `.vrmxw` containing the

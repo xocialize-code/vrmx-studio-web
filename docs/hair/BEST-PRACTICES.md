@@ -147,6 +147,9 @@ How to add a note:
   behind it you can't see. *Seen (challenge run 1's project).*
 - **To find where a row's lock is, point at the row.** It lights in the viewport, on top of the other hair, in either
   mode. *Rule (how the editor works).*
+- **Fit the generated hair to the head before making locks from it.** The locks are made where it is shown; the example
+  hair as it opens has its scalp part inside Spec's head, and half the locks' anchors went inside with it (median 18 mm).
+  After Fit to head and Fit to scalp, 7 of 670. *Measured (example hair, strands and one per chain alike).*
 - **Delete stray cards of the generated hair before making locks from its chains.** A chain whose cards are all deleted
   then makes no lock. A stray usually shares its chain with other cards (run 1's hair: 5 of 24 chains carry one card),
   so its lock still comes: delete that lock in the outliner too. *Seen (the example hair, run 1's seed 42).*
@@ -166,6 +169,13 @@ How to add a note:
 - **Use clumps with open tips, and draw the lock as one line of walls.** Pointed tips meet in one vertex, pinning the
   clumps together at the tip. A ring of walls, a lock that branches, and a lock that a fork joins keep one chain whatever
   the setting. *Rule (how the rig works).*
+- **Make locks from a generated hair as strands, not one per chain.** A HairDeck chain carries up to 11 cards side by
+  side, so one lock per chain is up to 8 cm wide and moves as one; as strands, a chain's nearby cards make a lock each
+  (median half-width at the root 27 → 8.5 mm on run 1's s42), each on its own chain. *Measured (example hair, run 1's
+  s42 and s7).*
+- **A HairDeck chain starts below the crown; its cards start at the crown.** So the end of a card nearer the chain's
+  first joint can be its tip: the root is the end farther from the chain's tip. Locks along the joints miss the top of
+  the head; strands of cards don't. *Measured (example hair).*
 
 ## Keeping the work
 

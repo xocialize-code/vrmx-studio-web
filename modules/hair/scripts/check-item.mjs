@@ -13,7 +13,7 @@ import { scalpField, scalpMesh, headSurface } from '../src/core/scalp.js';
 import { makeCurtain } from '../src/core/curtain.js';
 import { placeCrown } from '../src/core/crown.js';
 import { convertDocument } from '../src/core/convert.js';
-import { chainsFromGlb, addChainsToDocument } from '../src/core/fromGenerated.js';
+import { chainsFromGlb, strandsFromGlb, addChainsToDocument } from '../src/core/fromGenerated.js';
 import * as THREE from 'three';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -35,8 +35,8 @@ const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
 // two hairstyles: the sample (made by hand), and locks made from the example generated hair's spring chains, as
 // Make Locks from Its Spring Chains does (long hair, the everyday path)
 const sample = parseDocument(readFileSync(here('../src/samples/sample-hair.json'), 'utf8')).document;
-const fromGenerated = (() => {
-  const res = chainsFromGlb(new Uint8Array(readFileSync(here('../public/samples/hair-mesh.glb'))));
+const generatedBytes = new Uint8Array(readFileSync(here('../public/samples/hair-mesh.glb')));
+const locksOf = (res) => {
   const sj = parseGlb(spec).json, hw = worldMatrix(sj.nodes, sj.extensions.VRMC_vrm.humanoid.humanBones.head.node, parents(sj.nodes));
   const K = new THREE.Matrix4().fromArray(hw).invert().multiply(new THREE.Matrix4().fromArray(res.headWorld)), v = new THREE.Vector3();
   const grow = Math.cbrt(Math.abs(K.determinant())) || 1;
@@ -44,7 +44,10 @@ const fromGenerated = (() => {
   const d = fillDefaults(newDocument());
   addChainsToDocument(d, chains, { addGroup, addCurve, addTube });
   return d;
-})();
+};
+const fromGenerated = locksOf(chainsFromGlb(generatedBytes));
+// the same hair as strands (B17): a lock per strand of nearby cards, each on its own chain
+const strands = locksOf(strandsFromGlb(generatedBytes));
 // the same locks with a scalp cover (B4) under them; the cover's head is a sphere about Spec's head (the stage measures
 // the real head; here the point is that a cover goes through the export and onto a character)
 const covered = (() => {
@@ -113,7 +116,7 @@ function itemVertices(glb) {
   return { all, onHead };
 }
 const verts = {};
-for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['covered', covered], ['curtain', curtained]]) {
+for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['covered', covered], ['curtain', curtained]]) {
   const { bytes } = await hairItem(doc, { body: spec, name: `Check ${label}`, meta: { authors: ['check'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, colliders: true, thumbnail: png });
   const item = await readItem(bytes);
   const isb = parseGlb(item.entries.get('model.glb')).json.extensions.VRMC_springBone;

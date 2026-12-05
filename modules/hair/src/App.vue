@@ -24,7 +24,7 @@ import { generateSample } from './samples/generate.js';
 import { convertDocument } from './core/convert.js';
 import { hairItem, hairGlb, documentFromItem, LICENCES } from './core/export.js';
 import { serializeDocument, getCurve, getWall, getGroup, getGuide, GROUP_COLORS, tubeOfCurve, ribbonOfCurve, curveTaken, newDocument, addGroup, fillDefaults, addCurve, addTube, parseDocument, LAYERS, layerOf } from './core/document.js';
-import { chainsFromGlb, addChainsToDocument } from './core/fromGenerated.js';
+import { chainsFromGlb, strandsFromGlb, addChainsToDocument } from './core/fromGenerated.js';
 import * as THREE from 'three';
 import { createEditor } from './editor.js';
 import { loadGenerated, fitToScalp, warpGuide, unwarpGuide, peelWarp } from './viewport/generated.js';
@@ -142,12 +142,15 @@ function hairColourOf(g: any) {
   } catch { return '#6b4a3a'; }
 }
 // PRD H2-33: each spring chain of the generated hair becomes a profile lock (its centre line from the chain's joints, its
-// width from the vertices those joints move), in Fringe, Sides and Back groups marked "(generated)"; one undo step
+// width from the vertices those joints move), in Fringe, Sides and Back groups marked "(generated)"; one undo step.
+// As strands (gap plan B17, the default): a lock per strand of nearby cards in each chain, each with its own chain
+const asStrands = ref(true);
 function locksFromGuide() {
   const g = guide.value;
   if (!g) { ed.ui.message = 'Open a generated hair first'; return; }
   try {
-    const res = chainsFromGlb(g.edited ? g.exportGlb() : g.bytes);
+    const bytes = g.edited ? g.exportGlb() : g.bytes;
+    const res: any = asStrands.value ? strandsFromGlb(bytes) : chainsFromGlb(bytes);
     // the locks land where the hair is shown: from the file's head, through its placement, into this head's space
     const hw = view.value?.headWorld();
     const K = new THREE.Matrix4();
@@ -164,7 +167,8 @@ function locksFromGuide() {
     const n = addChainsToDocument(d, chains, { addGroup, addCurve, addTube }, { color: hairColourOf(g) });
     ed.openAsNew(serializeDocument(d), 'Locks from the generated hair');
     const by = (p: string) => chains.filter((c: any) => c.place === p).length;
-    ed.ui.message = `${n.locks} locks made from the generated hair's spring chains: ${by('fringe')} fringe, ${by('sides')} sides, ${by('back')} back`;
+    const how = res.strand ? ` as strands (cards within ${Math.round(res.strand * 1000)} mm put together; ${res.joints} joints)` : '';
+    ed.ui.message = `${n.locks} locks made from the generated hair's ${new Set(chains.map((c: any) => c.from)).size} spring chains${how}: ${by('fringe')} fringe, ${by('sides')} sides, ${by('back')} back`;
     guideLook({ opacity: 0.25 });
     guideSelected.value = false;
     leftTab.value = 'locks'; workspace.value = 'locks';
@@ -1285,7 +1289,11 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
               <button id="fit-scalp" type="button" class="hs-btn primary" style="width: 100%; margin-top: 6px" :disabled="busy" @click="fitScalp"><Icon name="scan-face" />Fit to scalp</button>
               <p v-if="scalp.result" class="caption" style="margin-top: 6px">{{ scalp.result }}</p>
               <h3 style="margin-top: 16px">As locks</h3>
-              <p class="caption">Each of its {{ guideInfo.springs }} spring chains becomes a profile lock you can edit: its line from the chain's bones, its width from the hair those bones move.</p>
+              <p class="caption">Its {{ guideInfo.springs }} spring chains become profile locks you can edit. As strands, each chain's cards that lie close together make one lock, as wide as those cards, with its own spring chain; one per chain follows the chain's bones and is as wide as all the hair they move.</p>
+              <div class="hs-row" style="margin-top: 6px">
+                <button id="locks-as-strands" type="button" :class="['hs-btn', 'grow', { on: asStrands }]" :aria-pressed="asStrands" @click="asStrands = true">Strands</button>
+                <button id="locks-per-chain" type="button" :class="['hs-btn', 'grow', { on: !asStrands }]" :aria-pressed="!asStrands" @click="asStrands = false">One per chain</button>
+              </div>
               <button id="locks-from-chains" type="button" class="hs-btn primary" style="width: 100%; margin-top: 8px" :disabled="!guideInfo.springs" @click="locksFromGuide"><Icon name="spline" />Make locks from its spring chains</button>
               <h3 style="margin-top: 16px">Brushes</h3>
               <div class="hs-row" style="margin-top: 0">
