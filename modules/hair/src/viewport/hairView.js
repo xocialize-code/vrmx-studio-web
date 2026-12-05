@@ -145,7 +145,8 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
         parts.push(tm);
         if (g?.sym) parts.push(overlay.mesh(mirrorPts(m.pos), m.faces.map((f) => f.slice().reverse()), { color: color.get(u.group) || '#6b4a3a', opacity: 0.45 }));
         const grid = [];
-        for (let k = 0; k < m.rows; k++) for (let j = 0; j < m.cols; j++) grid.push([m.pos[k * m.cols + j], m.pos[k * m.cols + ((j + 1) % m.cols)]]);
+        const pc = m.strand || m.cols; // a braid's ring is its three strands' rings (braid.js): each closed on its own
+        for (let k = 0; k < m.rows; k++) for (let j = 0; j < m.cols; j++) { const o = j - (j % pc); grid.push([m.pos[k * m.cols + j], m.pos[k * m.cols + o + ((j - o + 1) % pc)]]); }
         parts.push(overlay.segments(grid, { color: on ? sel.accent : '#ffffff', opacity: on ? 0.8 : 0.25 }));
         if (u.twist && line?.length >= 2) {
           const cw = [], ccw = [];

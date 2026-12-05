@@ -14,6 +14,7 @@ import { wallMiddle, pointAt, shareAt } from './core/convert.js';
 import { createHistory } from './core/history.js';
 import { tubesOn, setTips, setGroupTips } from './core/tips.js';
 import { addWaves, setWaves, removeWaves } from './core/waves.js';
+import { makeBraid, setBraid } from './core/braid.js';
 import { setAlong } from './core/along.js';
 import { LOOK_DEFAULTS } from './core/look.js';
 import { extractElement, insertElement } from './core/element.js';
@@ -433,6 +434,39 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       makeDrill(t, polylineLength(line || []), { turns });
       commit('Make drill ringlet');
       return t;
+    },
+    /**
+     * A braid (H2-20, braid.js) on the selected curve: its profile lock made a plait of three strands, or one added (a
+     * curve with walls or a flat lock can't). One undo step. → the tube or null, ui.message saying why
+     */
+    makeBraid(props = {}) {
+      const d = doc.value;
+      if (sel.curves.length !== 1) { ui.message = 'Select one curve to make a braid of'; return null; }
+      const id = sel.curves[0], line = sampleCurves(d).get(id);
+      let t = tubeOfCurve(d, id);
+      if (!t) {
+        t = addTube(d, id, { profile: 'Quad', samples: sampleCurves(d) });
+        if (!t) { ui.message = 'A curve with walls or a flat lock is already a lock: a braid goes on a curve of its own'; return null; }
+      }
+      makeBraid(t, polylineLength(line || []), props);
+      commit('Make braid');
+      return t;
+    },
+    /** A braid's tightness, depth and tail, live; `name` makes it an undo step. → whether it changed */
+    setBraid(tubeId, props, name = null) {
+      const t = getTube(doc.value, tubeId);
+      if (!t?.braid) return false;
+      const did = setBraid(t.braid, props);
+      if (name) commit(name); else if (did) changed();
+      return did;
+    },
+    /** The plait taken off: the lock is one sweep again, with the strand's profile and the plait's width. */
+    removeBraid(tubeId) {
+      const t = getTube(doc.value, tubeId);
+      if (!t?.braid) return false;
+      delete t.braid;
+      commit('Remove braid');
+      return true;
     },
     /** A twist's full turns at full weight (B11: up to twelve), live; `name` makes it an undo step. */
     setTwistTurns(tubeId, turns, name = null) {

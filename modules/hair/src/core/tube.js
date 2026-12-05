@@ -9,7 +9,8 @@
 //
 // A tube: { id, group, name, curve, profs: [start, middle, end], r: [start, middle, end] (m), rot: [start, middle,
 // end] (degrees), collapse, tipLen, twist: { deg, mask: [MASK_N numbers −1…1] }, along: { width, depth, twist } (B10,
-// along.js: graphs root to tip on top of the rest) }
+// along.js: graphs root to tip on top of the rest), braid: { tight, depth, tail, hand } (H2-20, braid.js: three strands
+// in place of the one sweep) }
 // A profile is [[x, y], …] in −1…1: x across the lock, y outward (away from the head's vertical axis); the three
 // profiles have the same number of points, and each point goes from one to the next along the lock.
 import { resample, polylineLength } from './curve.js';
@@ -17,6 +18,7 @@ import { spineRows, atF, CONV_DEFAULTS } from './rows.js';
 import { sub, add, scale, dot, cross, normalize, lengthSq, dist, clamp } from './vec.js';
 import { lifted } from './volume.js';
 import { graphAt } from './along.js';
+import { braidMesh } from './braid.js';
 
 export const PROFILES = Object.freeze({
   Quad: [[-1, -0.35], [1, -0.35], [1, 0.35], [-1, 0.35]],
@@ -29,7 +31,7 @@ export const TUBE_DEFAULTS = Object.freeze({ rot: [0, 0, 0], collapse: true, tip
 export const TWIST_DEFAULTS = Object.freeze({ deg: 180 });
 export const TWIST_MAX = 4320; // degrees at full weight: twelve turns (1440, four, until B11: a drill wraps about eight)
 export const MASK_N = 96; // V1's MASK_N: weights at even shares of the curve's length
-const TWIST_CW = -1; // V1: weight +1 turns the profile `deg` clockwise, seen from the root
+export const TWIST_CW = -1; // V1: weight +1 turns the profile `deg` clockwise, seen from the root
 const NS = 160;
 
 const ease = (s) => s * s * (3 - 2 * s);
@@ -135,6 +137,7 @@ export function makeDrill(tube, length, { turns = DRILL_DEFAULTS.turns } = {}) {
   tube.curl = null;
   tube.wave = null;
   delete tube.along;
+  delete tube.braid; // a drill is one ribbon, not a plait
   return tube;
 }
 const TWIST_STEP = 30; // degrees: with twist.smooth, no loop turns further than this from the one before
@@ -181,7 +184,7 @@ const rootIn = (t) => ease(clamp(t / 0.08, 0, 1)); // the root stays where it is
 export const curlTurns = (c) => c.d.reduce((s, v) => s + v, 0);
 
 // the centre line displaced by the curl and wave, and the extra turn of the profile: V1's applyExtras (curl, noise)
-function applyCurlWave(tube, F) {
+export function applyCurlWave(tube, F) {
   const n = F.length, off = F.map(() => [0, 0, 0]), turn = new Array(n).fill(0);
   const w = tube.wave;
   if (w && w.amp > 0) {
@@ -263,6 +266,7 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
  * → { pos, faces, rows, cols, cent, along } or null
  */
 export function tubeMesh(tube, line, opts = {}) {
+  if (tube.braid) return braidMesh(tube, line, opts); // a plait of three strands (H2-20, braid.js)
   const R = tubeRings(tube, line, opts);
   if (!R || R.rings.length < 2) return null;
   const n = R.rings[0].length, rows = R.rings.length;

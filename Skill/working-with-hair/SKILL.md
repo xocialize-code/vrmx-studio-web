@@ -56,9 +56,11 @@ finding goes into BEST-PRACTICES, not into this file:
 9. **Write the run up** (if it's a challenge run) in `docs/hair/challenge/run-N.md`: steps with numbers, how close it
    came, gaps found, not exercised. Add the findings to BEST-PRACTICES.
 
-What HairDeck can't give, so expect to make it by hand: plaits (the editor has none yet, H2-20; a drill ringlet stands
-in poorly), flat ringlets, ornaments that come out as cards, a thick tail that comes out as a few thin cards, and
-asymmetry and sweep.
+What HairDeck can't give, so expect to make it by hand: flat ringlets, ornaments that come out as cards, a thick tail
+that comes out as a few thin cards, and asymmetry and sweep. HairDeck can give plaits, but Make Locks from Its Spring
+Chains cuts each into short strands. Delete them, draw one curve down the plait's middle, and **Make braid** on it
+(H2-20, `core/braid.js`): three strands over and under, Width, Tightness, Depth, and a Tuft after the tie. A crown
+plait's curve goes above the hair by half the plait's depth.
 
 TRELLIS.2 (`mesh.generate`, `trellis2-512`) on a wig sheet gives a good sculpted shape to trace. It is a shape, not an
 item: it has no bones, and it lands at the origin about 1 m tall, so Fit to Head can't find it until it is moved and
@@ -73,6 +75,9 @@ after each build. Serve `dist/` with any static server, started in the backgroun
 
 - **The user's origin holds their work.** Projects autosave to IndexedDB, and IndexedDB is kept per origin (host and
   port). Use only non-destructive actions there.
+- **A page opened by a link doesn't autosave** (any query but `renderer`: `?guide=…`, `?locks=1`). That is by design: a
+  link shows a state without overwriting the saved project. Work done there is lost on reload. To keep it, start from
+  the bare address, or save the project.
 - **Run tests that change or replace the project on another port.** The built-in browser keeps that origin's project
   between sessions. Check what is open before replacing it.
 
@@ -84,7 +89,8 @@ page load, and anything you added to `window` is lost on a reload.
   - selection: `select`, `selectGroup`, `selectGroupLocks`, `clearSelection`;
   - anchors: `setAnchors` / `commitMove` (one undo step);
   - many locks: `setGroupTips`, `setLockTips`, `addLockWaves`, `setLockWaves`, `removeLockWaves`, `setLockAlong`;
-  - single locks: `addWaveTo`, `setWave`, `addCurlTo`, `addTwistTo`, `makeDrill`, `setProfilePreset`;
+  - single locks: `addWaveTo`, `setWave`, `addCurlTo`, `addTwistTo`, `makeDrill`, `makeBraid` / `setBraid` /
+    `removeBraid`, `setProfilePreset`;
   - groups and look: `setGroupColour`, `setLook`, `setSprings`, `newGroup`, `moveToGroup`;
   - scalp: `addScalp`, `makeCurtain`;
   - history and files: `undo`, `redo`, `saveText`, `open`.

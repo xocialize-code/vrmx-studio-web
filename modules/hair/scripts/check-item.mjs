@@ -18,6 +18,7 @@ import { chainsFromGlb, strandsFromGlb, addChainsToDocument } from '../src/core/
 import { setGroupTips, setTips } from '../src/core/tips.js';
 import { setAlong, ALONG_SHAPES } from '../src/core/along.js';
 import { tubeRings, makeDrill } from '../src/core/tube.js';
+import { makeBraid } from '../src/core/braid.js';
 import { polylineLength } from '../src/core/curve.js';
 import { sampleCurves } from '../src/core/wall.js';
 import { lookOf, lookMtoon } from '../src/core/look.js';
@@ -117,6 +118,16 @@ const drilled = (() => {
   makeDrill(t, polylineLength(sampleCurves(d).get(c.id)));
   return d;
 })();
+// the braid (H2-20): the sample with twin plaits, a mirrored group's one plait from behind the right ear to 60 cm down,
+// gathered into a tuft
+const braided = (() => {
+  const d = structuredClone(sample), g = addGroup(d, { name: 'Plaits' });
+  g.sym = true;
+  const c = addCurve(d, [[-0.075, 0.12, -0.06], [-0.095, 0.05, -0.075], [-0.11, -0.03, -0.08], [-0.12, -0.13, -0.075], [-0.125, -0.25, -0.07], [-0.125, -0.36, -0.065], [-0.125, -0.46, -0.06]], { group: g.id });
+  const t = addTube(d, c.id, { samples: sampleCurves(d) });
+  makeBraid(t, polylineLength(sampleCurves(d).get(c.id)), { tail: 0.15 });
+  return d;
+})();
 // the Preset Library (B14): the sample with every built-in element added to it
 const presetted = (() => {
   const d = structuredClone(sample);
@@ -194,7 +205,7 @@ function itemVertices(glb) {
   return { all, onHead };
 }
 const verts = {}, warned = {}, worn = {}, wornSprings = {};
-for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['coloured', coloured], ['covered', covered], ['curtain', curtained], ['edged', edged], ['curtainEdged', curtainEdged], ['flat', flatLocked], ['split', splitTipped], ['presets', presetted], ['drill', drilled]]) {
+for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['coloured', coloured], ['covered', covered], ['curtain', curtained], ['edged', edged], ['curtainEdged', curtainEdged], ['flat', flatLocked], ['split', splitTipped], ['presets', presetted], ['drill', drilled], ['braid', braided]]) {
   const { bytes } = await hairItem(doc, { body: spec, name: `Check ${label}`, meta: { authors: ['check'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, colliders: true, thumbnail: png });
   const item = await readItem(bytes);
   const isb = parseGlb(item.entries.get('model.glb')).json.extensions.VRMC_springBone;
@@ -330,6 +341,15 @@ console.log('shaped:', JSON.stringify({ locks: shaped.tubes.length, item: verts.
   checks.drillWorn = worn.drill - worn.sample === verts.drill.all - verts.sample.all;
   checks.drillNoNewWarnings = same(warned.drill, warned.sample);
   console.log('drill:', JSON.stringify({ added: { vertices: b.vertices - a.vertices, triangles: b.triangles - a.triangles, chains: b.chains - a.chains }, warnings: warned.drill }));
+}
+// the braid (H2-20): its item passes, worn with its vertices on top of the sample's, no new warnings, a spring chain for
+// each plait of the pair
+{
+  const a = rigDocument(sample).stats, b = rigDocument(braided).stats;
+  checks.braidInItem = verts.braid.all - verts.sample.all === b.vertices - a.vertices && b.vertices - a.vertices > 2000 && b.chains === a.chains + 2;
+  checks.braidWorn = worn.braid - worn.sample === verts.braid.all - verts.sample.all;
+  checks.braidNoNewWarnings = same(warned.braid, warned.sample);
+  console.log('braid:', JSON.stringify({ added: { vertices: b.vertices - a.vertices, triangles: b.triangles - a.triangles, chains: b.chains - a.chains }, warnings: warned.braid }));
 }
 console.log('checks:', JSON.stringify(checks));
 if (!Object.values(checks).every(Boolean)) process.exit(1);

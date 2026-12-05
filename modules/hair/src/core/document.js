@@ -20,6 +20,7 @@
 //                                                       one curve (a profile modifier, tube.js); twist: { deg, mask, smooth? }
 //                                                       (deg to ±4320, twelve turns, since B11; smooth: more loops so none turns over 30°),
 //                                                       curl: { r, d, phase, follow }, wave: { amp, freq, rot, pure, seed }, or null;
+//                                                       braid: { tight, depth, tail, hand } makes it a plait (H2-20, braid.js), absent otherwise;
 //                                                       face: "head" lies flat on the head with its root closed (B20),
 //                                                       absent keeps V1's frames and open root; along: { width, depth,
 //                                                       twist } graphs root to tip (B10, along.js), absent as before
@@ -51,6 +52,7 @@ import { RIBBON_DEFAULTS, SPLIT_LIMITS, ribbonEdges } from './ribbon.js';
 import { LOOK_DEFAULTS, LOOK_LIMITS, OUTLINE_DEFAULTS } from './look.js';
 import { SPRING_LIMITS } from './springs.js';
 import { graphProblem } from './along.js';
+import { BRAID_LIMITS } from './braid.js';
 
 export const FORMAT = 'vrmxa-hair-editor';
 export const VERSION = 1;
@@ -366,6 +368,8 @@ export function bakeMirror(doc, groupId) {
       // a mirror image coils and waves the other way round
       curl: u.curl ? { ...u.curl, r: [...u.curl.r], d: u.curl.d.map((v) => -v), phase: -u.curl.phase } : null,
       wave: u.wave ? { ...u.wave, rot: -u.wave.rot } : null,
+      // and plaits the other way round: the strands swing to the other side (braid.js)
+      ...(u.braid ? { braid: { ...u.braid, hand: (u.braid.hand ?? 1) < 0 ? 1 : -1 } } : {}),
     });
   }
   for (const r of (doc.ribbons || []).filter((x) => x.group === g.id && cmap.has(x.curve))) {
@@ -715,6 +719,16 @@ export function validateDocument(doc) {
       if (!four(c.d, -8, 8)) err(`${p}.curl.d`, 'is not four turns a quarter, −8–8');
       if (!isNum(c.phase) || Math.abs(c.phase) > 720) err(`${p}.curl.phase`, 'is not −720–720°');
       if (typeof c.follow !== 'boolean') err(`${p}.curl.follow`, 'is not true or false');
+    }
+    if (u.braid != null) { // H2-20: a plait of three strands
+      const b = u.braid, within = (v, [lo, hi]) => isNum(v) && v >= lo && v <= hi;
+      if (typeof b !== 'object' || Array.isArray(b)) err(`${p}.braid`, 'is not { tight, depth, tail, hand }');
+      else {
+        if (!within(b.tight, BRAID_LIMITS.tight)) err(`${p}.braid.tight`, `is not ${BRAID_LIMITS.tight.join('–')}`);
+        if (!within(b.depth, BRAID_LIMITS.depth)) err(`${p}.braid.depth`, `is not ${BRAID_LIMITS.depth.join('–')}`);
+        if (!within(b.tail, BRAID_LIMITS.tail)) err(`${p}.braid.tail`, `is not ${BRAID_LIMITS.tail.join('–')}`);
+        if (b.hand !== 1 && b.hand !== -1) err(`${p}.braid.hand`, 'is not 1 or −1');
+      }
     }
     if (u.wave != null) {
       const w = u.wave;

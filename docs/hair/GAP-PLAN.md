@@ -1851,7 +1851,7 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
     radii, settles the sample entirely and the curtain's middle, but the outer clumps still swing 12–13 cm.
 
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
-library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
+library and hair cards (H2-18), ~~braids (H2-20)~~ (done 2026-12-05), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
 (H2-29), the guide (H2-30), and sketching (H2-31).
 
@@ -1955,6 +1955,116 @@ those 18:** "0.01", typed as metres before, is now 0.01 mm.
 - **Not done:** where along the lock the waves start. They start at the root, eased in over its first part; run 3's
   picture waves only in the lower half. A "from" share would be a field of the wave and a change to the conversion.
 
+### Braids (H2-20, done 2026-12-05)
+
+Two of challenge run 3's three pictures have a plait, and the editor had none: run 3 drew the princess's crown plait as
+a drill ringlet, a twist that stood up like a crest from the side (run 3's gap 1). A third plaited picture, two long
+loose plaits ending in ribbons, was kept for this (`work/braid-refs/`, git-ignored, with run 3's two).
+
+**A braid is a profile lock with `braid` set** (`src/core/braid.js`, our own geometry, from the shape of a plait):
+`{ tight, depth, tail, hand }`. Its curve is the plait's middle, its radius (with the tip narrowing and the width
+graph) the plait's half width, and its profile each strand's cross-section. `tubeMesh` makes the three strands in place
+of the one sweep, so conversion, the live view, the rig and the export take it with no change of their own; any other
+lock meshes byte for byte as before.
+
+- **Three strands**, out of step by a third of a turn, swing side to side and in and out at twice the rate. So each
+  passes over, then under, the strand it crosses, as a three-strand plait does. A stitch (one crossing of the middle)
+  is half as long as the plait is wide at **Tightness** 1, from 0.25 to 4. It shortens as the plait narrows, so the
+  plait keeps its look down to the tie.
+- **Width** sets the root's and keeps the taper; **Depth** (in strand widths) is how far the strands go in and out
+  where they cross. The default 0.8 clears the strands at every crossing; much below about half they pass through each
+  other.
+- **Tuft:** over the last share (default 10 %) the strands are gathered at a tie and come out as a loose tuft
+  narrowing to points, as all three pictures' plaits end. At 0 it plaits to the tip.
+- **Mirrored**, a plait plaits the other way round (`hand`), so a baked mirror is the exact mirror image and a mirrored
+  group shows twin plaits.
+- **Made** by **Make braid** (the profile panel, under Make drill ringlet) or **Braid** beside Drill ringlet for a
+  plain curve; one undo step. It replaces the profile, radius, rotation, twist, curls, waves and graphs, as the drill
+  does, and a drill and a braid replace each other. Rotation, twist, curls, waves and the graphs, set afterwards, act on
+  the plait as a whole. **Remove braid** leaves the one sweep.
+- **Strands made wide and flat.** The first build's strands were round, and a stitch as long as the plait was wide.
+  From the face it read as a rope, with gaps between long diagonal strands. Wider, flatter strands (a circle pressed to
+  0.43 of its width, each swinging 0.9 of its half width) and stitches half as long read as a plait: stacked V's that
+  touch.
+- **Loops:** at least four a stitch, and at least one a loop step, whatever the group's loop step. Four looked smooth
+  close up on the crown plait; six had cost half as many triangles again. A 60 cm plait is about 3,000 vertices and
+  6,000 triangles: the twin plaits in `npm run check` add 6,308 vertices and 12,620 triangles (with six a stitch,
+  8,842 and 17,750).
+- **A cap on stitches:** a plait gets at most 160 stitches (640 loops, about 15,000 vertices), whatever its settings.
+  A 1 m plait 4 mm wide at tightness 4 would ask for 2,000, more loops than the samples carry. Past the cap its
+  stitches lengthen to fit.
+- **Lies flat:** at the defaults a plait is 0.65 as deep as it is wide (29.6 mm wide, 19.2 mm deep on a 50 cm plait).
+
+**Gaea on the new picture** (`scripts/gaea-hair.mjs`, the head and both plaits boxed, 0.06, 0.00, 0.88, 0.70; no Klein
+step; seeds 42, 7, 3, 11): all four kept both plaits. Seeds 42 and 11 are the cleanest, with stitched V's down each
+plait and a tuft after the tie; seed 7 spread to 0.98 m below the head bone. Measured on seed 11 after Make Locks from
+Its Spring Chains: the plaits are about 35–45 mm wide, tied about 0.6 m below the head bone, and their tufts are about a
+fifth of their length.
+
+**Make Locks from Its Spring Chains cuts a generated plait into short strands.** Seed 11's two plaits became 61 strands
+of 5–11 cm (the cards within 15 mm put together), not one lock a plait. The way through, used here: delete those strands,
+draw one curve down the middle of each plait, and make it a braid (on 5185 the curve was traced through the strands'
+anchors, 5 cm apart).
+
+- **Checked in the browser** (5185): seed 11's plaits replaced by two traced curves made braids, 40 mm wide, tuft 20 %.
+  From the face the first build read as a rope. With the strands widened and the stitches halved (by hand on the page,
+  the same as today's defaults) it read as stacked V's. (That project was lost on reload: a page opened by a link, such
+  as `?guide=…`, doesn't autosave, by design, so a link shows a state without overwriting the saved project.)
+- **Again at the defaults as built, through the panel:**
+  - seed 11's plait strands deleted (61), a New group made mirrored with its Mirror button, and one curve traced down
+    her left plait;
+  - **Braid** (the plain curve's button) made it a plait, and the mirror showed the twin;
+  - typed into the Braid block: Width 40 → 40.0 mm, Tuft 20 → 20 %, Tightness 1.5 and Depth 0.9, each one undo step
+    ("Braid width", "Braid tuft", "Braid tightness", "Braid depth"); two undos took back depth and tightness;
+  - a value typed again unchanged made no empty undo step.
+
+  From behind, the twin plaits hang from the nape to the tufts. Try On: "36 spring chains, 115 joints, 7 colliders".
+  In Sway each plait swings on its own chain against the back, without blowing up. The tuft at 20 % reads as a long
+  taper more than a loose tuft. On run 3's princess, the crown
+  plait (the drill) made a braid 26 mm wide with no tuft: from above and behind it lies in the hair as a three-strand
+  plait. Try On: "63 spring chains, 307 joints, 7 colliders", the plait held.
+- **Checked:** 14 tests of the braid:
+  - at every crossing the strands clear each other, and each strand alternates over and under, at three tightnesses;
+  - as wide as its radius, its depth under three quarters of its width (no crest), stitches as the tightness says;
+  - at least four loops a stitch at a fine, the default and a coarse loop step;
+  - the tuft no longer crosses and ends in points; no tuft plaits to the end;
+  - limits; other locks unchanged; a drill takes the braid off;
+  - within its loop budget at the sliders' extremes, still alternating (1 m, 4 mm wide, tightness 4);
+  - rotation turning its width in and out, the width graph halving it, the depth graph flattening it, 0.5–0.75 as deep
+    as wide;
+  - waves, curls and twist acting on it with every point a number;
+  - points with the tip narrowed and no tuft; a cap on each strand's root when it lies flat on the head;
+  - kept by saving and opening; wrong settings named;
+  - the baked mirror the exact mirror image, each point within 1 µm, off the middle and turned;
+  - converted and rigged on one chain;
+  - the editor's make, set and remove as one undo step each.
+
+  `npm run check` now exports the sample with twin plaits (a mirrored group, 60 cm, tuft 15 %): the item passes
+  vrmx-core's checker, is worn on Spec and a taller body, carries a chain for each plait, and gains no new warnings.
+  358 tests in all; the sample's and run 2's items unchanged (`85afd55a6e9973e9`, `faae8408c96325a1`).
+- **Another way to build a plait, seen in a downloaded VRM character** with twin plaits. It stays in `work/braid-refs/`
+  because its licence record forbids redistribution and commercial use, so nothing of it goes into anything of ours;
+  this is what its construction shows, in numbers:
+  - each plait is 16 separate closed pieces of about 116 vertices, not continuous strands;
+  - the pieces are in pairs at one height, one each side of the plait's line (5–10 mm off it), a pair every 6–8 cm;
+  - each piece is 8–12 cm long, overlapping the next, leaning about 10° near the top to about 40° near the tie;
+  - the last pair is the tuft;
+  - about 1,850 vertices and 3,600 triangles for a 70 cm plait, against about 3,000 vertices for our 60 cm one;
+  - the rig is one chain of 12 bones 5.7 cm apart, the mesh weighted across two or three of them, one spring group
+    (stiffness 0.6, no gravity, drag 0.4, hit radius 2 cm) and no colliders;
+  - the tie is a separate ring of 384 triangles.
+- **Not done:**
+  - **The tie** itself: a band or ribbon (H2-14, accessories).
+  - **A plait lying on the head is centred on its curve:** draw the curve above the hair by half the plait's depth.
+    Run 3's strands stand about 22 mm off the head, so the crown curve sits 26 mm out, and the plait's underside comes
+    to about 18 mm.
+  - **Plaits of more strands**, French plaits that take in hair as they go, and fishtails.
+  - **Closed loops (H2-9),** which the PRD relates to braids (a plaited crown ring), are still missing.
+  - **A way to make a braid straight from a generated plait's strands.**
+  - **A cheaper plait of overlapping pieces**, as that model's: about half the vertices, at the cost of the strands'
+    continuity.
+  - **A tuft that splays** rather than tapers.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -1989,7 +2099,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-17 | Partly | Width, depth and twist graphs on profile locks, from named shapes (B10); not on wall or flat locks, no saved shapes of your own |
 | H2-18 | Partial | Five fixed profiles; no editing, offset or hair cards |
 | H2-19 | Done (B9) | Flat locks split into 2–6 points, with depth and spread. Not profile or walled locks |
-| H2-20 | Missing | |
+| H2-20 | Done | Braids (2026-12-05): three strands plaited along a curve, with tightness, width, depth and a tuft after the tie; mirrored; one spring chain. Not the tie itself, plaits of more strands or French plaits |
 | H2-21 | Missing | |
 | H2-22 | Partial | Vertices, triangles and frame rate; wall segments and closer on bends; no radial segments per lock |
 | H2-23 | Done | Live mirrored groups; proportional editing of anchors, along the locks or straight (B13). Groups that aren't mirrored get no paired edit |

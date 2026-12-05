@@ -102,7 +102,7 @@ Doesn't, yet:
 ## Gaps found
 
 1. **No braid** (H2-20, P3, Missing). A drill stands in, poorly. Two of this run's three pictures have a plait. Worth
-   moving up.
+   moving up. (Since done: gap plan, "Braids". The crown plait, made a braid, lies in the hair.)
 2. **Waves are one lock at a time.** As tips were before B19: many selected locks should share Add Waves and the wave
    sliders. (B19's pattern: `setLockTips` on many curve ids.) (Since done: gap plan, "Waves on many locks".)
 3. **No way to lengthen many locks.** Proportional drag of the tips works but takes a careful pick of every tip anchor;

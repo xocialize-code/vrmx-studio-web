@@ -842,6 +842,15 @@ function setSplitCount(ribbonId: string, n: number) {
 const shadeReach = (look: any) => -(look?.shadeShift ?? SHADE_DEFAULTS.shadeShift);
 const signedPct = (v: number) => `${v > 0.005 ? '+' : ''}${Math.round(v * 100)} %`;
 const turnsOf = (c: any) => Math.abs(c.d.reduce((s: number, v: number) => s + v, 0));
+// H2-20: the braid, three strands plaited along the curve (braid.js)
+const BRAID_TITLE = 'Three strands plaited along the curve, each passing over and under in turn, a stitch half as long as the plait is wide, gathered at a tie into a loose tuft. One undo step';
+/** The plait's width (m, twice its radius at the root), live: the radius at the middle and tip keep their share of it. */
+function setBraidWidth(v: number) {
+  const u = tube.value;
+  if (!u || !(u.r[0] > 0)) return;
+  const k = v / (2 * u.r[0]);
+  ed.setProps('tube', u.id, { r: u.r.map((x: number) => Math.min(x * k, 0.06)) });
+}
 // B11: the drill ringlet, and a curl set for the whole lock or place by place (PRD H2-6, H2-7)
 const DRILL_TITLE = 'A flat ribbon twisted about the curve so it wraps like a drill: wide at the root, narrowing to the tip, eight turns (Twist › Turns at full weight changes them). One undo step';
 const curlSet = ref('whole');
@@ -1628,6 +1637,16 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <Slider v-if="tube.collapse" id="tube-tip" name="Tip length" :value="tube.tipLen" :min="0.02" :max="0.8" :step="0.01" :display="pct(tube.tipLen)" :reset-to="0.25" @update:value="(v: number) => ed.setProps('tube', tube.id, { tipLen: v })" @release="ed.commitProps('Tip length')" />
                 <AlongPanel :editor="ed" :ids="[tube.curve]" :tube="tube" />
                 <button id="tube-drill" type="button" class="hs-btn" style="width: 100%; margin-top: 10px" :title="`${DRILL_TITLE}. Replaces this lock's profile, radius, rotation, twist, curls, waves and graphs along it`" @click="ed.makeDrill()"><Icon name="rotate-cw" />Make drill ringlet</button>
+                <h3 style="margin-top: 18px">Braid</h3>
+                <template v-if="tube.braid">
+                  <p class="caption">Three strands plaited along the curve, which runs down its middle. The radius above is half its width and narrows it the same way; the profile is each strand's.</p>
+                  <Slider id="braid-width" name="Width" :value="2 * tube.r[0]" :min="0.004" :max="0.1" :step="0.0005" :display="mm(2 * tube.r[0])" @update:value="(v: number) => setBraidWidth(v)" @release="ed.commitProps('Braid width')" />
+                  <Slider id="braid-tight" name="Tightness" title="How close the crossings are: at 1 a stitch is half as long as the plait is wide; higher packs them closer" :value="tube.braid.tight" :min="0.25" :max="4" :step="0.05" :display="`${tube.braid.tight.toFixed(2)}`" :reset-to="1" @update:value="(v: number) => ed.setBraid(tube.id, { tight: v })" @release="ed.setBraid(tube.id, {}, 'Braid tightness')" />
+                  <Slider id="braid-depth" name="Depth" title="How far the strands go in and out where they cross, in strand widths: lower lies flatter, but much below the strand's own depth they pass through each other" :value="tube.braid.depth" :min="0.3" :max="2" :step="0.05" :display="`${tube.braid.depth.toFixed(2)}`" :reset-to="0.8" @update:value="(v: number) => ed.setBraid(tube.id, { depth: v })" @release="ed.setBraid(tube.id, {}, 'Braid depth')" />
+                  <Slider id="braid-tail" name="Tuft" title="The share of the lock after the tie, where the strands come loose and narrow to points; 0 plaits to the tip" :value="tube.braid.tail" :min="0" :max="0.4" :step="0.01" :display="pct(tube.braid.tail)" :reset-to="0.1" @update:value="(v: number) => ed.setBraid(tube.id, { tail: v })" @release="ed.setBraid(tube.id, {}, 'Braid tuft')" />
+                  <button id="braid-remove" type="button" class="hs-btn" style="width: 100%" @click="ed.removeBraid(tube.id)"><Icon name="trash-2" />Remove braid</button>
+                </template>
+                <button v-else id="tube-braid" type="button" class="hs-btn" style="width: 100%" :title="`${BRAID_TITLE}. Replaces this lock's profile, radius, rotation, twist, curls, waves and graphs along it`" @click="ed.makeBraid()"><Icon name="merge" />Make braid</button>
                 <h3 style="margin-top: 18px">Curls</h3>
                 <template v-if="tube.curl">
                   <Segmented id="curl-set" :model-value="curlSet" :options="curlSets" block label="Curl settings for" @update:model-value="(v?: string) => (curlSet = v || 'whole')" />
@@ -1695,6 +1714,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
               </div>
               <div v-if="!curveWalled && !tube && !ribbon" class="hs-row">
                 <button id="add-drill" type="button" class="hs-btn grow" :title="DRILL_TITLE" @click="ed.makeDrill()"><Icon name="rotate-cw" />Drill ringlet</button>
+                <button id="add-braid" type="button" class="hs-btn grow" :title="BRAID_TITLE" @click="ed.makeBraid()"><Icon name="merge" />Braid</button>
               </div>
               <CurtainPanel v-if="!curveWalled && !tube && !ribbon && curve.anchors.length >= 2" :settings="ed.ui.curtain" :roots="curve.anchors.length" @make="makeCurtain" />
               <div class="hs-row">

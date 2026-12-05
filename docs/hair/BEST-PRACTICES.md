@@ -58,6 +58,9 @@ How to add a note:
   down; the other three shredded them into small tufts or sheets. The good one made them too long: to Spec's thighs
   (0.68 m), where the picture's end near the waist (by eye).
   Make four seeds of a braided hairstyle. *Measured (one picture, 2026-12-05).*
+- **For plaits, box the head and the plaits and skip the wig sheet.** A small full-body picture with two long plaits
+  (324 × 866), boxed from the top of the head to just below the plaits' ties, kept both plaits in all four seeds. The
+  wig sheet had lost the princess's crown plait. *Measured (one picture, four seeds, braids 2026-12-05).*
 - **An ornament on black hair comes out as a grey streak.** A skull clip on long black hair became one pale card down
   the fringe in two seeds of four. *Seen (one picture).*
 
@@ -221,9 +224,28 @@ How to add a note:
 - **Wave many strands at once, not one by one.** Select them (a group's Select the locks, or Shift-clicks) and use
   the Waves block under Tips: each gets a seed of its own, so they wave out of step, and one Depth sets them all.
   *Rule (waves on many locks).*
-- **A drill ringlet stands in for a plait only from above.** Ten turns, 10 mm wide and level, it reads as a twisted rope
+- ~~**A drill ringlet stands in for a plait only from above.** Ten turns, 10 mm wide and level, it reads as a twisted rope
   from above and behind, and as a crest standing up from the side. There is no braid yet (H2-20). *Seen (challenge
-  run 3).*
+  run 3).*~~ Use a braid (H2-20), below.
+- **Make a plait a braid on one curve down its middle.** Make Braid plaits three strands along the curve, each over
+  and under in turn, gathered at a tie into a tuft. On run 3's princess, the crown plait made a braid lay in the hair
+  as a plait from above and behind. *Seen (braids).*
+- **Plait with wide, flat strands and short stitches.** Round strands, with a stitch as long as the plait was wide,
+  read as a rope from the face, with gaps. Strands pressed to 0.43 of their width, overlapping, with a stitch half as
+  long as the plait is wide, read as stacked V's. Those are the defaults; raise the Tightness to pack them closer.
+  *Seen (braids, from the face in the browser).*
+- **Replace a generated plait's strands with one braid.** Make Locks from Its Spring Chains cuts a generated plait into
+  short strands of 5–11 cm (61 for two plaits). Delete them, draw one curve down each plait's middle, and make it a
+  braid. Seed 11's plaits measured 35–45 mm wide, with a tuft about a fifth of their length, so Width 40 mm and Tuft 20 %
+  are a start. *Measured (one hair, braids); not yet compared side by side.*
+- **Draw a crown plait's curve above the hair by half the plait's depth.** The curve is the plait's middle, so half
+  the plait lies below it. *Rule (how the braid is built).*
+- **One spring chain carries a plait.** Twin plaits, each on its own chain, swung against the back in Try On's Sway
+  without blowing up. A downloaded VRM character's plaits use one chain each as well. *Seen (braids).*
+- **A plait can be built cheaper from overlapping pieces.** A downloaded VRM character's 70 cm plaits are pairs of
+  separate closed pieces, about 10 cm long, one each side of the plait's line, a pair every 6–8 cm, leaning more toward
+  the tie. That comes to about 1,850 vertices a plait, against about 3,000 for our continuous strands. *Measured (one
+  model; its licence keeps it to our own reference).*
 - **Keep a curtain in its own group, or in one with open tips.** Pointed or gradual tips gather the whole hem into one
   point. *Rule (how the conversion works).*
 - **Draw the hairline in the group whose colour the curtain should take.** A new curtain takes the colour of the first
