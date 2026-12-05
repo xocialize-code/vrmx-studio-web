@@ -44,6 +44,10 @@ How to add a note:
   [GAEA-STEP.md](GAEA-STEP.md). *Measured (Gaea 1.14.0).*
 - **Send Spec again with every job.** MES uploads are single use. In the app, keep Spec's bytes in memory.
   *Rule (MES base).*
+- **A short bob from a front portrait is as easy for HairDeck as long straight hair.** Its four seeds were 6–9 mm
+  apart, against run 1's 8–12 mm. HairDeck got the outline, the side parting and the side-swept fringe, but made
+  pointed, ragged tips where the picture's ends are blunt, and left a few stray cards at ear level. Expect to blunt the
+  ends in the editor. *Measured (challenge run 2).*
 
 ## Seeds
 
@@ -176,6 +180,9 @@ How to add a note:
 - **A HairDeck chain starts below the crown; its cards start at the crown.** So the end of a card nearer the chain's
   first joint can be its tip: the root is the end farther from the chain's tip. Locks along the joints miss the top of
   the head; strands of cards don't. *Measured (example hair).*
+- **Blunting strands' tips is one lock at a time, for now.** A group's tip setting (Open) shapes wall locks only.
+  Strands are profile locks, each with its own "Narrow the tip to a point" and "Tip length", and the panel can't edit
+  several selected locks at once: run 2's bob had 43 (B19). *Seen (challenge run 2).*
 
 ## Keeping the work
 
@@ -205,6 +212,11 @@ How to add a note:
 - **The hair follows a taller character's head.** vrmx-core fits hair by the head, so on a taller body the hair rises
   with the head's top (195 and 188 mm against 189 mm). Check a very different head by eye. *Measured
   (`check-item.mjs`).*
+- **Choose a dark grey or a coloured black for black hair, not near-black.** The item's colours are all multiples of
+  the group's colour: the root is 0.8 ×, and MToon's shade is about 0.68 × the texture. So `#1f1f1f`, which the editor
+  read from run 2's generated hair, wears as one flat silhouette with no shading. A lighter, slightly blue black keeps
+  some form until the editor has a highlight band and a shade colour of its own (B12, B6). *Measured (run 2's item);
+  a lighter colour not yet tried.*
 - **The item's picture is drawn for you.** Export Hair Item draws the hair alone from the front; the closet shows it. If
   the editor says it exported without a picture, export again once the stage has drawn. *Rule (how the editor works).*
 
@@ -227,6 +239,9 @@ How to add a note:
   gaea-plugin-trellis2 0.2.2 load BiRefNet's weights up front (AB-A-0376).
 - **Read a job's `warnings` for `worker_restarted`** (Gaea 1.14.0 and later). It means the worker died during the job
   and Gaea ran it again on a new one; the result is still good. *Rule (Gaea 1.14.0).*
+- **vrmx-core's `checkItem` returns the list of findings itself**, each with `severity`, `code` and `message`. It
+  isn't an object with a `problems` field: `check-item.mjs` read `report.problems` until run 2, so its pass check
+  couldn't fail. Run again, it still passes. *Measured (vrmx-core `checker.js`, `Report.done`).*
 
 ## Rights
 

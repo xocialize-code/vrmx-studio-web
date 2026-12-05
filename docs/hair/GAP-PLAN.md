@@ -485,25 +485,36 @@ row moves up when it holds up the challenge.
 moved B3, B4 and B7 up to P1 and added B15 and B16. Rows it didn't exercise keep their place. Suggested order now:
 B4 (done), B3 (done), B16 (done), B15 (done), B7 (done), B1 (done), B17 (done).
 
+**Challenge run 2 (2026-12-04, [challenge/run-2.md](challenge/run-2.md))** was a side-parted black bob made from a
+generated hair and taken all the way to an exported item, which vrmx-core's checker passed clean. It added B19 and B20,
+moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Rows it didn't exercise keep their place.
+A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
+- P1 (run 2): B19 (one tip setting for many locks), B20 (strands that start on the scalp), B12 (dark hair that still
+  reads).
+- Then B5, B10, B6, B13.
+- Then the rows run 2 didn't exercise: B2, B8, B9, B14, B11, B18.
+
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
 | B1 | Drawing onto the body, kept outside it: points pushed out of the body, as well as strokes landing on it | **done 2026-12-04**: Keep curves outside the body (below) | H2-2 | P1 |
 | B2 | Extend a curve from its end: drawing from an end anchor continues the same curve | starts a new curve from that anchor (a fork) | H2-3 | P2 |
 | B3 | Curtain tool | **done 2026-12-04**: Make Curtain (below) | H2-4 | P1 (run 1) |
 | B4 | Under-layer surface over the scalp | **done 2026-12-04**: the scalp cover (below) | H2-5 | P1 (run 1) |
-| B5 | Sculpt brushes on locks (move, smooth, inflate) | on the generated hair only | H2-24 | P2* |
-| B6 | Root and tip colours chosen per group | root is worked out as a darker tip | H2-10 | P2 |
+| B5 | Sculpt brushes on locks (move, smooth, inflate) | on the generated hair only; turning run 2's 43 strand ends inward would be one lock at a time | H2-24 | P2* (run 2: first of the P2 rows) |
+| B6 | Root and tip colours chosen per group, and a shade colour | root is worked out as a darker tip (0.8 ×); the shade is a fixed 0.68 × the texture, so a near-black colour has no visible shading (run 2) | H2-10 | P2 |
 | B7 | Several chains across a wide lock | **done 2026-12-04**: Curves per spring chain (below), for locks drawn as one line of walls | H2-13 | P1 (run 1) |
 | B8 | Physics preview controls: gravity, stiffness, damping, shake, drag the head | Try on with Still, Sway, Idle, Dance; fixed spring settings | H2-25 | P2 |
 | B9 | Split tips | missing | H2-19 | P2 |
-| B10 | Curves along the lock (width, depth, twist as graphs) | start, middle and end values only | H2-17 | P2 |
+| B10 | Curves along the lock (width, depth, twist as graphs) | start, middle and end values only; a blunt end or a narrowing root is a per-lock setting (run 2) | H2-17 | P2 |
 | B11 | Ringlet preset; curls set per place along the lock | made by hand; one radius and turns for all four places | H2-6, H2-7 | P2, P3 |
-| B12 | The anime look in the preview, matching MToon in the item | standard material in the preview; MToon with a shade colour in the item | H2-27, H2-11 | P2 |
+| B12 | The anime look in the preview, matching MToon in the item; dark hair that still reads (a highlight band, a shade or rim colour of its own) | standard material in the preview; MToon with a shade colour in the item. Run 2's black (`#1f1f1f`, read from the generated hair) wears as a flat silhouette: lit, shade and root all near-black, and no highlight | H2-27, H2-11 | P1 (run 2) |
 | B13 | Proportional editing of anchors | mirrored groups stay linked; no falloff | H2-23 | P2 |
 | B14 | Preset library: single elements, thumbnails, your own saved | four whole presets | H2-16 | P2 |
 | B15 | Select, delete and shorten cards of the generated hair | **done 2026-12-04**: Select Cards, Delete cards, Shorten (below) | (new) | P1 (run 1) |
 | B16 | Pick a lock by clicking it in Mesh mode; the outliner's hovered lock lit in the viewport | **done 2026-12-04**: click to pick, hover to light (below) | (new) | P1 (run 1) |
 | B17 | Locks from a generated hair's chains as strands, not slabs | **done 2026-12-04**: Strands (below) | H2-13, H2-29 | P1 (run 1) |
+| B19 | One tip setting for many locks: the group's tip shape reaching its profile locks (strands), and a setting changed across selected locks | the group's Open shapes wall locks only; each profile lock has its own "Narrow the tip to a point" and "Tip length"; selecting several shows "No lock selected", so run 2's blunt bob would take 43 edits | H2-17, H2-23 | P1 (run 2) |
+| B20 | Strands that start on the scalp: roots narrowing into it or starting on the cover, and the cover reaching down the sides and behind the ears | strand roots at the crown end in square blocks above the cover; between strands the head shows below the cover's default hairline, which ends above the ears | H2-5, H2-29 | P1 (run 2) |
 | B18 | A long curtain kept outside the shoulders | the curtain hangs its curves from the head's field, which leaves the body out, so a back curtain past the shoulders goes through them; B1 keeps drawn curves out only (B3's note) | H2-2 | P2 |
 
 \* B5 is P3 in the PRD. It moves up because it is the quickest way to fix a generated hair's locks after they're made.

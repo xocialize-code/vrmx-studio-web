@@ -121,9 +121,9 @@ for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['
   const item = await readItem(bytes);
   const isb = parseGlb(item.entries.get('model.glb')).json.extensions.VRMC_springBone;
   verts[label] = itemVertices(item.entries.get('model.glb'));
-  const report = await checkItem(bytes);
-  const errors = (report.problems || []).filter((p) => p.severity === 'error');
-  const warnings = (report.problems || []).filter((p) => p.severity === 'warning');
+  const report = await checkItem(bytes); // an array of findings (vrmx-core checker.js Report.done)
+  const errors = report.filter((p) => p.severity === 'error');
+  const warnings = report.filter((p) => p.severity === 'warning');
   const plain = await wear(bytes), tall = await wear(bytes, setEdits(newEdits(), [['body.height', 1]]));
   const p = measure(plain, isb), t = measure(tall, isb);
   const rise = t.bodyTop - p.bodyTop; // the head's top
