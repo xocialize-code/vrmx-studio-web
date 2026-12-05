@@ -24,6 +24,7 @@ import { SceneTree } from '@vrmxg/core';
 import { m0Registry } from '@vrmxg/registry/m0';
 import { cameraFor, keyLightOffset } from '../studio/stage/framing.js';
 import { hasGPU } from '../studio/stage/webgl.js';
+import { RELAXED_ARMS } from '../core/colliders.js';
 
 export const STAGE_FOV = 24;
 // how the head sits in the viewport: the head, neck and shoulders, as a sculpting bust is shown
@@ -34,7 +35,7 @@ export const FRAMINGS = {
   body: { anchor: 'box', worldHeight: 1.06, offset: 0, height: 0.86, bottom: 0.07 },
 };
 export const SPEC_HEAD_BONE = [0, 1.3716, -0.0247];
-const RELAXED = [['leftUpperArm', -1.12], ['rightUpperArm', 1.12]];
+const RELAXED = RELAXED_ARMS; // the arms hanging relaxed (core/colliders.js: the item's hit radii allow for it)
 
 // The stage's world in the engine's scene format: the studio's (the sample scenes' look on a transparent background)
 export const STAGE_ENVIRONMENT = Object.freeze({ background: 'transparent', environment: 'room', environmentIntensity: 0.35, ambientIntensity: 0.5, toneMapping: 'neutral', exposure: 1 });

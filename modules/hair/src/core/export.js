@@ -6,7 +6,7 @@ import { writeHairGlb, headOf } from '@hair-locks';
 import { createItem, writeItem, readItem } from '@vrmxa-core/vrmxw.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { rigDocument } from './rig.js';
-import { fitColliders } from './colliders.js';
+import { fitColliders, hitRoom } from './colliders.js';
 import { serializeDocument, parseDocument } from './document.js';
 import { EDITOR_VERSION } from './version.js';
 import { lookForItem, lookOf } from './look.js';
@@ -34,8 +34,11 @@ export function hairGlb(doc, { body, settings, name = 'Hair', colliders = true, 
   const json = body ? (body instanceof Uint8Array || body instanceof ArrayBuffer ? parseGlb(new Uint8Array(body)).json : body) : null;
   // spring colliders fitted to the body (PRD 2.0 H2-12): on its head, neck, upper chest and upper arms
   const fitted = colliders && json ? fitColliders(json, headBox ? { headBox } : {}) : [];
+  // no joint starting inside them: each joint's hit radius kept to its room at rest, arms out and relaxed
+  const head = json ? headOf(json) : {};
+  if (fitted.length) hitRoom(hair.rig, fitted, head);
   // the highlight and rim (B12), when the hairstyle has a look; without one the item is as before
-  const glb = writeHairGlb(hair, { ...(json ? headOf(json) : {}), name, generator: TOOL, colliders: fitted, look: lookForItem(doc) });
+  const glb = writeHairGlb(hair, { ...head, name, generator: TOOL, colliders: fitted, look: lookForItem(doc) });
   return { glb, hair, colliders: fitted };
 }
 

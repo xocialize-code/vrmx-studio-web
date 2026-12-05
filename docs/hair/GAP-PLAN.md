@@ -1833,12 +1833,88 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
 - **Not done:** the sheet between curves that go over by different ways, 20–25 vertices on a 40–60 cm curtain (above);
   the sheet between the curves either side of the ear (the rungs there cross the body at the ear's height; not looked
   at closer); worn in Try On and held still, a 60 cm curtain sprawls in front of the chest, made with the body or
-  without it (seen, not looked into: probably the springs).
+  without it. **The cause (looked into 2026-12-05): the spring colliders, not the curtain. Fixed the same day: Colliders
+  inside the skin, below.**
+  - With every collider shrunk to nothing in Try On, no joint moves more than 17 mm held still. With them as they are,
+    the two outer clumps' tips swing 309 and 358 mm forward over the shoulders and the next two 146 and 192 mm back.
+  - One collider at a time: the capsule across the shoulders alone makes the whole sprawl (350 and 301 mm); each
+    upper arm's alone swings the clump on its side 17–19 cm (Try On's arms hang relaxed, down where the curtain's
+    sides are); the torso's alone about 4 cm; the neck's alone pushes the sample's own short back locks 2.5–4.6 cm.
+  - The joints start inside them: the fit (colliders.js) is from the bones only and stands out of Spec's body (the
+    shoulder capsule 8 mm above the shoulder's top and 22 mm behind its back, the neck capsule 14 mm behind the nape,
+    the torso capsule about 5 cm behind the back at its top), and each joint's hit radius is its lock's half width
+    (4–30 mm) while hair lies 4 mm off the skin. The sample alone has 5 joints whose centre is inside a collider at
+    rest; with the curtain, 11.
+  - The torso capsule is also tilted 19° forward: its offsets are written in the upper chest bone's own space, and
+    Spec's upper chest bone is turned 19° at rest, so its foot sits 9 cm forward.
+  - Gravity doesn't settle it (0.2: 266 mm still). Shrinking every collider by 25 mm, which stands in for small hit
+    radii, settles the sample entirely and the curtain's middle, but the outer clumps still swing 12–13 cm.
 
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
 (H2-29), the guide (H2-30), and sketching (H2-31).
+
+### Colliders inside the skin (done 2026-12-05)
+
+Worn and held still, a 60 cm curtain sprawled over the shoulders and the sample's short back locks stood off the nape
+(B18's Not done, above, for how it was traced). Two changes, both in `src/core/colliders.js`:
+
+- **The fit inside Spec's skin.** Measured on Spec at rest (body coordinates, metres): the nape 29.5–34 mm behind the
+  neck's axis, its side 33 mm; the back 68 mm behind the chest's axis at the shoulder blades (y 1.25) and 24 mm at the
+  waist (y 1.06); the shoulders' top at y 1.289–1.303 from 5 to 11 cm out, their back at z −0.064 to −0.073; the upper
+  arm 30 mm thick at the shoulder and 19 at the elbow. Now:
+
+  | Collider | Before | Now |
+  |---|---|---|
+  | Neck capsule | radius 43 mm, 14 mm out of the nape | radius 28 mm |
+  | Torso capsule | offsets in the upper chest bone's own space: tilted 19° with Spec's bone, about 5 cm out of the back at its top | placed in the body's axes from the chest bone's position (y 1.25 → 1.04, leaning as the back does), radius 55 mm, its back about 3 mm inside Spec's |
+  | Across the shoulders | 8 mm above their top, 22 mm behind their back | between the upper arms at 0.8 of their spread, 8 mm lower, radius 35 mm, under the top and inside the back |
+  | Upper arms | radius 34 mm | radius 20 mm |
+
+  The head spheres are unchanged. Sizes still scale with the body (`size`), so a bigger or smaller body keeps them in
+  proportion.
+- **Each joint's hit radius kept to its room at rest.** VRMC_springBone tests a joint's hit sphere at its tail (the next
+  joint), so a lock wider than the gap between its hair and the skin started inside a collider and was thrown off it
+  at the first frame. `hitRoom` (called by `hairGlb` when it writes colliders) narrows each joint's hit radius to the
+  distance from its tail to the nearest collider less 1 mm, never below 2 mm, never wider than it was; it measures
+  against the arms out (the T-pose the item is written in) and hanging relaxed (as Try On and most motions hold them;
+  `RELAXED_ARMS`, the same turn the stage uses). Locks clear of the body keep their half width.
+
+  | Item | Joints with a hit radius | Narrowed | The most narrowed (mm) |
+  |---|---|---|---|
+  | The sample | 34 | 6 | 19.8 → 9.7, 16.3 → 6.9, 16.3 → 7.7, 11.2 → 6.0 |
+  | Run 2's bob | 139 | 4 | 24.2 → 18.1, 28.3 → 23.5, 13.4 → 13.2, 27.3 → 27.2 |
+
+**Seen in Try On (Spec, 5185):**
+
+| Held still, 3 s | Before | Now |
+|---|---|---|
+| Where the colliders stand | the shoulder capsule 8 mm above the shoulders and 22 mm behind, the neck's 14 mm behind the nape, the torso's about 5 cm behind the back at its top | inside the skin: of 60 surface points each, none outside (the torso 2) |
+| The sample: joints moving more than 20 mm | its short back locks pushed 2.5–4.6 cm off the nape (5 joints started inside a collider) | none (the most 0 mm) |
+| A 60 cm round-hem curtain from the crown, with the sample: the most any joint moves | 358 mm (outer clumps forward over the shoulders) | 8 mm |
+
+In a 4 s sway (the curtain and the sample), 81 of 1,296 joint readings were inside the body with the new colliders,
+against 153 with the colliders turned off. The old colliders weren't measured in sway. The curtain hangs behind the
+shoulders as drawn.
+
+- **The items change:** the sample 152,492 bytes, `85afd55a6e9973e9` (was 152,572, `22e928df80cbdf20`); run 2's bob
+  564,592, `faae8408c96325a1` (was 564,644, `92f56844d4d8cf26`). Only the colliders' shapes and the narrowed hit radii
+  differ; the meshes and the rest of the rig are as they were.
+- **Checked:** the two items written with the colliders off hash the same before and after (the sample 151,160 bytes,
+  `c5f789daefe1ab23`; run 2's bob 562,636, `61bfa5222c22e985`). `check-generated` now finds the specification's copy
+  of Spec when the reference copy isn't there, so its collider checks run; their least radius is 15 mm (was over
+  20). 6 unit tests: the torso and shoulders placed the same whatever way the chest bone is turned; the fit's
+  sizes and places on Spec as measured; a hit radius narrowed to its room, never widened, kept at 2 mm when its tail
+  is inside, and narrowed for the arms hanging relaxed when they're clear held out; and the sample worn on Spec with no
+  tail inside a collider and every hit radius within its room, arms out or relaxed. 337 tests in all; `npm run check`
+  passes.
+- **Not done:** the fit is still from the bones and measured on Spec; a body much unlike Spec's (broad shoulders, a
+  thick neck) gets the same proportions, not its own skin. Three of the sample's joints sit inside the body itself at
+  rest (01f_02, 07_01, 07m_01), which no collider can fix. A narrowed hit radius is the price: a lock 20 mm in half
+  width that now collides at 9.7 mm can, in motion, sink about a centimetre into the body before it is stopped (the
+  colliders sit a few millimetres under the skin). Hair that rests on a moving arm is still pushed by it, as it
+  should be.
 
 ### Running the challenge
 
@@ -1866,7 +1942,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-9 | Missing | |
 | H2-10 | Done | A tip colour per group, and a root colour and a shade colour of its own when chosen (B6), written into the item's colour and shade textures |
 | H2-11 | Partly | The highlight band, as a matcap set per group (B12), not a second UV set: a band along each lock can't make a ring. No strand lines in the texture, no clump or nape shading |
-| H2-12 | Done | Colliders fitted to the body, written into the item, used in Try on |
+| H2-12 | Done | Colliders fitted to the body inside its skin, and each joint's hit radius kept to its room at rest (2026-12-05), written into the item, used in Try on |
 | H2-13 | Done | Curves per spring chain (B7, 2026-12-04): a wide lock in one line of walls gets a chain per few curves, blended between them; a curtain starts at 3. Locks from a generated hair's chains: a strand of cards each, on its own chain (B17) |
 | H2-14 | Missing | |
 | H2-15 | Done | Bottom, Mid, Top and Accent layers |

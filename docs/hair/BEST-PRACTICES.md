@@ -182,6 +182,15 @@ How to add a note:
 - **After a long curtain goes over the shoulders, look at the shoulder tops in Mesh mode.** The curves stay out, but
   between side curves that both went over the sheet can cut the shoulder's corner (on Spec 25 of 2,270 vertices on a
   60 cm curtain, the median 13 mm in, the deepest 40). *Measured (B18).*
+- **Hair resting on the shoulders or the nape can be judged in Try On.** The colliders sit inside the skin and each
+  joint's hit radius is kept to its room at rest, so locks lying there stay put held still (a 60 cm curtain moves 8 mm
+  at most, where it swung 36 cm). *Measured (colliders inside the skin).*
+- **A collider must sit inside the skin, and no joint's hit sphere may start inside one.** Spring hair touching a
+  collider at rest is thrown off it at the first frame, and the springs keep it swinging: a capsule 8 mm above the
+  shoulders was enough to sprawl a curtain. Fit colliders a few millimetres under the skin and keep each hit radius
+  under the gap between that joint's tail and the nearest collider. Place a capsule in the body's axes, not a bone's:
+  a chest bone turned at rest (Spec's by 19°) tilts everything written in its space. *Measured (colliders inside the
+  skin).*
 - **Keep a curtain in its own group, or in one with open tips.** Pointed or gradual tips gather the whole hem into one
   point. *Rule (how the conversion works).*
 - **Draw the hairline in the group whose colour the curtain should take.** A new curtain takes the colour of the first

@@ -60,15 +60,17 @@ if (!Object.values(lockChecks).every(Boolean)) process.exit(1);
 
 // H2-12: spring colliders fitted to Spec (when the reference copy of 1.0 with Spec is beside this app)
 const { existsSync } = await import('node:fs');
-const specPath = new URL('../../reference/hair-editor/public/models/spec.vrm', import.meta.url);
-if (existsSync(specPath)) {
+// (or the specification's own copy of Spec, beside the VRMX repositories)
+const specPath = [new URL('../../reference/hair-editor/public/models/spec.vrm', import.meta.url),
+  new URL('../../../../vrmx-specification/assets/spec/spec.vrm', import.meta.url)].find((u) => existsSync(u));
+if (specPath) {
   const { fitColliders } = await import('../src/core/colliders.js');
   const spec = parseGlb(new Uint8Array(readFileSync(specPath))).json;
   const cols = fitColliders(spec);
   const shapes = cols.flatMap((c) => c.shapes.map((s) => ({ role: c.role, ...(s.sphere || s.capsule), kind: s.sphere ? 'sphere' : 'capsule' })));
   const colliderChecks = {
     roles: ['head', 'neck', 'upperChest', 'leftUpperArm', 'rightUpperArm'].every((r) => cols.some((c) => c.role === r)),
-    radiiPlausible: shapes.every((s) => s.radius > 0.02 && s.radius < 0.12),
+    radiiPlausible: shapes.every((s) => s.radius >= 0.015 && s.radius < 0.12), // the arms 20 mm, inside the skin (2026-12-05)
     headInsideScalp: cols.find((c) => c.role === 'head').shapes.every((s) => s.sphere.offset[1] + s.sphere.radius < 0.206),
   };
   console.log('colliders:', JSON.stringify({ count: shapes.length, byRole: cols.map((c) => `${c.role}:${c.shapes.length}`), ...colliderChecks }));

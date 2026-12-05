@@ -8,6 +8,16 @@
 // are in that bone's space (VRMC_springBone 1.0 sphere and capsule). A hair item carries these bones as extra nodes
 // mapped by role (rig.humanBones), and vrmxa-core's merge puts the colliders on the wearer's own bones.
 // No three.js, so it runs in Node too.
+//
+// Inside the skin (2026-12-05): the first fit stood out of Spec's body (the shoulder capsule 8 mm above the shoulder
+// and 22 mm behind the back, the neck capsule 14 mm behind the nape, the torso capsule about 5 cm behind the back and
+// tilted 19° forward, its offsets written in the upper chest bone's own space, which Spec turns 19°), so hair lying on
+// the body started inside a collider and was thrown off it when worn: a 60 cm curtain's outer clumps swung 30–36 cm
+// over the shoulders, held still. Each shape is now placed from points in the body's axes and sized to sit about 3 mm
+// inside Spec's skin as measured on the stage: the neck 28 mm (the nape 30–34 mm from its axis), the torso 55 mm along
+// the back (the back from 67 mm behind the upper chest at the shoulder blades to 25 mm at the waist), the shoulders
+// 35 mm under their top and inside the back, the upper arms 20 mm (30 mm thick at the shoulder, 19 mm at the elbow).
+// The head's spheres were inside already. And a joint's hit radius is kept to the room it has at rest (hitRoom).
 
 const qmul = (a, b) => [
   a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
@@ -68,20 +78,76 @@ export function fitColliders(json, { headBox = SPEC_HEAD_BOX } = {}) {
     { sphere: { offset: r4([0, headBox.min[1] + 0.3 * ext[1], mid[2] + 0.006]), radius: +(0.27 * minE).toFixed(4) } },
   ]);
   // the neck: a capsule from its bone to the head's
-  if (B.neck) add('neck', [{ capsule: { offset: [0, 0, 0], tail: r4(local('neck', B.head.t)), radius: +(0.043 * size).toFixed(4) } }]);
-  // the upper body: a torso capsule down the back and front, and one across the shoulders to the upper arms
+  if (B.neck) add('neck', [{ capsule: { offset: [0, 0, 0], tail: r4(local('neck', B.head.t)), radius: +(0.028 * size).toFixed(4) } }]);
+  // the upper body: a torso capsule down the back, leaning as the back does, and one across the shoulders under their
+  // top; points in the body's axes from the chest bone, then into its space (local), so a turned bone doesn't tilt them
   const chest = B.upperChest ? 'upperChest' : B.chest ? 'chest' : null;
   if (chest) {
-    const shapes = [{ capsule: { offset: r4([0, 0.07 * size, -0.01]), tail: r4([0, -0.2 * size, -0.01]), radius: +(0.09 * size).toFixed(4) } }];
+    const c = B[chest].t, at = (d) => r4(local(chest, [c[0] + d[0] * size, c[1] + d[1] * size, c[2] + d[2] * size]));
+    const shapes = [{ capsule: { offset: at([0, 0.084, -0.0135]), tail: at([0, -0.126, 0.0285]), radius: +(0.055 * size).toFixed(4) } }];
     if (B.leftUpperArm && B.rightUpperArm) {
-      const l = local(chest, B.leftUpperArm.t), r = local(chest, B.rightUpperArm.t);
-      shapes.push({ capsule: { offset: r4([l[0] * 0.8, l[1] - 0.01, l[2] - 0.01]), tail: r4([r[0] * 0.8, r[1] - 0.01, r[2] - 0.01]), radius: +(0.055 * size).toFixed(4) } });
+      const across = (a) => r4(local(chest, [a[0] * 0.8, a[1] - 0.008 * size, a[2] + 0.0015 * size]));
+      shapes.push({ capsule: { offset: across(B.leftUpperArm.t), tail: across(B.rightUpperArm.t), radius: +(0.035 * size).toFixed(4) } });
     }
     add(chest, shapes);
   }
   // the upper arms, shoulder to elbow
   for (const [arm, low] of [['leftUpperArm', 'leftLowerArm'], ['rightUpperArm', 'rightLowerArm']]) {
-    if (B[arm] && B[low]) add(arm, [{ capsule: { offset: [0, 0, 0], tail: r4(local(arm, B[low].t)), radius: +(0.034 * size).toFixed(4) } }]);
+    if (B[arm] && B[low]) add(arm, [{ capsule: { offset: [0, 0, 0], tail: r4(local(arm, B[low].t)), radius: +(0.02 * size).toFixed(4) } }]);
   }
   return out;
+}
+
+// The arms hanging relaxed (the stage's still pose, as a body stands in the game): each upper arm turned about the
+// body's forward axis, radians (the normalized bone's rotation.z), from the T-pose the item's colliders are written in.
+export const RELAXED_ARMS = Object.freeze([['leftUpperArm', -1.12], ['rightUpperArm', 1.12]]);
+
+const rotZ = (a, v) => [Math.cos(a) * v[0] - Math.sin(a) * v[1], Math.sin(a) * v[0] + Math.cos(a) * v[1], v[2]];
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** The colliders' shapes in the body's coordinates: [{ a, b, r }] (a sphere has a = b); with `relaxed`, the arms down. */
+export function colliderShapes(colliders, { relaxed = false } = {}) {
+  const out = [];
+  for (const c of colliders || []) {
+    const turn = relaxed ? RELAXED_ARMS.find(([role]) => role === c.role)?.[1] : null;
+    const place = (p) => { const v = qrot(c.r, p); return [c.t[0] + (turn ? rotZ(turn, v)[0] : v[0]), c.t[1] + (turn ? rotZ(turn, v)[1] : v[1]), c.t[2] + (turn ? rotZ(turn, v)[2] : v[2])]; };
+    for (const s of c.shapes || []) {
+      const g = s.sphere || s.capsule;
+      out.push({ a: place(g.offset), b: place(s.capsule ? g.tail : g.offset), r: g.radius });
+    }
+  }
+  return out;
+}
+/** How far `p` is outside a shape (negative: inside it). */
+export function outside(p, { a, b, r }) {
+  const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2;
+  const u = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1] + (p[2] - a[2]) * ab[2]) / L2)) : 0;
+  return dist(p, [a[0] + ab[0] * u, a[1] + ab[1] * u, a[2] + ab[2] * u]) - r;
+}
+
+export const HIT_ROOM = Object.freeze({ margin: 0.001, least: 0.002 });
+
+/**
+ * Keep each spring joint's hit radius to the room it has at rest, so no joint starts inside a collider and is thrown
+ * off when worn. A joint's sphere sits on its tail (the next joint along the spring, as VRMC_springBone collides it); its
+ * room is its distance from the nearest collider's surface, with the item's arms out (the T-pose it is written in) and
+ * hanging relaxed, less `margin`; never below `least`, and never more than the lock's own (its half width). Changed in
+ * place: `rig` is a rig's { joints, springs } (joint positions in head-bone space), `head` where the head bone is in
+ * the body ({ headTranslation, headRotation }). → how many joints were narrowed
+ */
+export function hitRoom(rig, colliders, head = {}) {
+  const shapes = [...colliderShapes(colliders), ...colliderShapes(colliders.filter((c) => RELAXED_ARMS.some(([role]) => role === c.role)), { relaxed: true })];
+  if (!shapes.length) return 0;
+  const R = head.headRotation || [0, 0, 0, 1], T = head.headTranslation || [0, 0, 0];
+  const body = (p) => { const v = qrot(R, p); return [v[0] + T[0], v[1] + T[1], v[2] + T[2]]; };
+  let n = 0;
+  for (const s of rig.springs || []) {
+    s.joints.forEach((j, k) => {
+      if (!('hitRadius' in j) || k + 1 >= s.joints.length) return;
+      const tail = body(rig.joints[s.joints[k + 1].joint].position);
+      const room = Math.min(...shapes.map((x) => outside(tail, x))) - HIT_ROOM.margin;
+      const r = Math.max(HIT_ROOM.least, Math.min(j.hitRadius, room));
+      if (r < j.hitRadius) { j.hitRadius = +r.toFixed(4); n++; }
+    });
+  }
+  return n;
 }
