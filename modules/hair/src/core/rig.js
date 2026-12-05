@@ -25,6 +25,7 @@ import { sampleCurves, SPEC_HEAD } from './wall.js';
 import { getGroup } from './document.js';
 import { dist } from './vec.js';
 import { freeEdges, hemRings } from './hem.js';
+import { springsOf } from './springs.js';
 
 const HEAD = 'head';
 // a joint key's mirror image: c3:1 ↔ c3~m:1, a clump's c3.1:2 ↔ c3.1~m:2 (the head is its own)
@@ -104,11 +105,12 @@ function spineOf(points) {
  * Rig a document. → { groups: [{ id, name, color, mesh }], rig: { joints, springs }, stats, chains }
  * `groups[].mesh` and `rig` are what hair-locks' writeHairGlb takes: positions in the head bone's space, quads split
  * into triangles, joint 0 the head bone itself.
- * `settings`: spring settings over hair-locks' defaults (SPRING_DEFAULTS).
+ * `settings`: spring settings over the document's own (`springs`, B8, springs.js) over hair-locks' defaults (SPRING_DEFAULTS).
  * `hem`: add a hem along the free edges of open sheets, so the outline lines them too (B24, hem.js); `stats.hem` then
  * counts what it added.
  */
-export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc), settings = {}, hem = false } = {}) {
+export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc), settings: given = {}, hem = false } = {}) {
+  const settings = { ...springsOf(doc), ...given };
   const chains = []; // { key, name, joints: [{ position, along }], spring, parent (joint key), group, mirrorOf }
   const locks = []; // per lock table index: { along, weightAt(a), jointBefore(a) }
   const sym = (groupId) => !!getGroup(doc, groupId)?.sym;

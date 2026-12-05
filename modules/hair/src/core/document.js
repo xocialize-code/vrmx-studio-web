@@ -32,6 +32,8 @@
 //              (0–3 mm) and its tone (0–0.5 of the hair's colour, B22); the shadow line's shift (−1…1) and toony
 //              (0–0.98, B23); edge lines, true to line the open sheets' free edges too (B24);
 //                                                       absent in a document from before, whose item is written as it was
+//     springs: { stiffness?, gravityPower?, dragForce? }, the spring settings every joint of the item carries (B8,
+//              springs.js; hair-locks' ranges 0–4, 0–2, 0–1); absent, hair-locks' defaults and the item as before
 //     nextId }
 //
 // Anchors are the only stored geometry: curves, walls and meshes are worked out from them. The one exception is a
@@ -45,6 +47,7 @@ import { SCALP_DEFAULTS, scalpProblem } from './scalp.js';
 import { TUBE_DEFAULTS, TWIST_DEFAULTS, MASK_N, profilesOf, autoRadius, CURL_DEFAULTS, WAVE_DEFAULTS } from './tube.js';
 import { RIBBON_DEFAULTS, ribbonEdges } from './ribbon.js';
 import { LOOK_DEFAULTS, LOOK_LIMITS, OUTLINE_DEFAULTS } from './look.js';
+import { SPRING_LIMITS } from './springs.js';
 import { graphProblem } from './along.js';
 
 export const FORMAT = 'vrmxa-hair-editor';
@@ -588,6 +591,11 @@ export function validateDocument(doc) {
       for (const [k, [a, b]] of Object.entries(LOOK_LIMITS)) if (doc.look[k] !== undefined && !(isNum(doc.look[k]) && doc.look[k] >= a && doc.look[k] <= b)) err(`look.${k}`, `is not a number from ${a} to ${b}`);
       if (doc.look.edgeLines !== undefined && typeof doc.look.edgeLines !== 'boolean') err('look.edgeLines', 'is not true or false');
     }
+  }
+  // the spring settings (B8): absent or null is an item written as before
+  if (doc.springs != null) {
+    if (typeof doc.springs !== 'object' || Array.isArray(doc.springs)) err('springs', 'is not an object');
+    else for (const [k, [a, b]] of Object.entries(SPRING_LIMITS)) if (doc.springs[k] !== undefined && !(isNum(doc.springs[k]) && doc.springs[k] >= a && doc.springs[k] <= b)) err(`springs.${k}`, `is not a number from ${a} to ${b}`);
   }
   if (errors.length) return { ok: false, errors };
 

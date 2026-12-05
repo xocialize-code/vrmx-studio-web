@@ -215,6 +215,14 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
 
   // Try on's motion and scratch matrix: made before the first frame draws (loop() runs once at once)
   const motion = { kind: 'still', t: 0, mixer: null, action: null, cache: new Map() };
+  // Try on's head moved by hand (B8): a shake (a quick turn side to side, dying away) and a turn held by dragging, eased
+  // back when let go; both on top of the motion, as head and neck turns
+  const handHead = { shake: -1, yaw: 0, pitch: 0, held: false };
+  // each turned bone's pose before the turn, and after it: put back before the next frame's motion, unless something
+  // wrote the bone since, so a clip that leaves the head or neck alone (Idle) doesn't pile the turns up
+  const handTurned = new Map();
+  const SHAKE_TIME = 1.6;
+  const _q = new THREE.Quaternion(), _e = new THREE.Euler();
   const _m = new THREE.Matrix4();
   let raf = 0;
   function loop(now) {
@@ -224,7 +232,9 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     if (rh.lost) return;
     controls.update();
     aimLight();
+    unturnHandHead();
     stepMotion(dt);
+    stepHandHead(dt);
     state.vrm?.update?.(dt);
     stepTryOn(dt);
     placeLook();
@@ -290,6 +300,32 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       chest?.rotation.set(0, yaw * 0.25, 0);
     } else if (state.headBone && state.clay) state.headBone.rotation.set(nod, yaw, roll);
   }
+  function stepHandHead(dt) {
+    if (!state.tryOn) return;
+    let yaw = handHead.yaw, pitch = handHead.pitch;
+    if (!handHead.held && (yaw || pitch)) { const k = Math.exp(-dt * 6); handHead.yaw = Math.abs(yaw * k) < 1e-4 ? 0 : yaw * k; handHead.pitch = Math.abs(pitch * k) < 1e-4 ? 0 : pitch * k; }
+    if (handHead.shake >= 0) {
+      const t = (handHead.shake += dt);
+      if (t > SHAKE_TIME) handHead.shake = -1;
+      else yaw += 0.5 * Math.sin(2 * Math.PI * 2.5 * t) * Math.exp(-2.2 * t);
+    }
+    if (!yaw && !pitch) return;
+    const h = state.vrm?.humanoid;
+    const turn = (node, share) => {
+      if (!node) return;
+      const base = node.quaternion.clone();
+      node.quaternion.multiply(_q.setFromEuler(_e.set(pitch * share, yaw * share, 0)));
+      handTurned.set(node, { base, turned: node.quaternion.clone() });
+    };
+    if (h) { turn(h.getNormalizedBoneNode('head'), 0.6); turn(h.getNormalizedBoneNode('neck'), 0.4); }
+    else if (state.headBone && state.clay) turn(state.headBone, 1);
+  }
+  function unturnHandHead() {
+    for (const [node, { base, turned }] of handTurned) if (node.quaternion.equals(turned)) node.quaternion.copy(base);
+    handTurned.clear();
+  }
+  function clearHandHead() { unturnHandHead(); handHead.shake = -1; handHead.yaw = 0; handHead.pitch = 0; handHead.held = false; }
+
   function stepTryOn(dt) {
     const w = state.tryOn;
     if (!w || !state.headBone) return;
@@ -466,7 +502,29 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       if (manager) for (const j of manager.joints) chains.add(j.bone.parent);
       return { joints: manager ? manager.joints.size : 0, springs: manager?.springs?.length ?? null, colliders: manager ? [...manager.colliders].length : 0 };
     },
-    endTryOn() { endTryOn(); stopMotion(); },
+    endTryOn() { clearHandHead(); endTryOn(); stopMotion(); },
+    /**
+     * The hair's spring settings on the springs swinging now (B8): { stiffness, gravityPower, dragForce }, as the item
+     * built from the document would carry them; each joint's hit radius and gravity direction stay its own.
+     */
+    setSprings(s) {
+      for (const j of state.tryOn?.manager?.joints || []) {
+        const set = j.settings;
+        if (!set) continue;
+        for (const k of ['stiffness', 'gravityPower', 'dragForce']) if (Number.isFinite(s?.[k])) set[k] = s[k];
+      }
+    },
+    /** The springs' settings now, one entry per joint: { stiffness, gravityPower, dragForce, hitRadius, gravityDir } (for checks). */
+    get springSettings() { return [...(state.tryOn?.manager?.joints || [])].map((j) => ({ ...j.settings, gravityDir: j.settings?.gravityDir?.toArray?.() ?? j.settings?.gravityDir })); },
+    /** Shake the head once, side to side, dying away (B8). */
+    shake() { if (state.tryOn) handHead.shake = 0; },
+    /** Turn the head by hand (B8), radians: held while `held`; null lets it go, eased back to the motion. */
+    setHeadTurn(yaw, pitch = 0) {
+      if (yaw == null) { handHead.held = false; return; }
+      handHead.held = true;
+      handHead.yaw = Math.max(-1, Math.min(1, yaw));
+      handHead.pitch = Math.max(-0.6, Math.min(0.6, pitch));
+    },
 
     /**
      * Show the item's look (GLB bytes) in place of the last one, which stays until this one is ready (B21). `keep()` is

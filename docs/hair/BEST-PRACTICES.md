@@ -300,6 +300,18 @@ How to add a note:
 - **Judge colours, highlight and rim in Mesh mode; judge movement in Try On.** Mesh mode shows the item still, rebuilt
   a fifth of a second after each change, so a slider can be tuned by eye. Try On adds the springs and the body's
   motion. *Measured (run 2's bob, B21).*
+- **For hair that trails less, raise Stiffness, not Drag** (Materials › Springs). Stiffness pulls each lock back to
+  its drawn shape: under Sway the sample's tips moved 79, 44 and 25 mm at 0.2, 0.6 and 2. Drag is air holding the lock
+  back, so more of it makes the hair trail further behind the head (20, 44 and 73 mm at 0.05, 0.4 and 1); what it
+  does take away is the bounce after a quick move (1.2 s after a Shake, still up to 4.1 mm from rest at 0.05, 1.2 mm
+  at 1). *Measured
+  (the sample in Try On, B8).*
+- **Keep Gravity low, and lift long locks to make up for it.** The views show the hair as drawn; worn, gravity pulls it
+  away from there (at 1, the sample's tips settled 24 mm from their drawn places on average, up to 51 mm, about 8 mm of
+  it down). *Measured (the sample at Still, B8).*
+- **Try spring settings with Shake and Turn head, not only the motions.** A Shake shows how a lock settles after a quick
+  move, which Sway's steady swing doesn't: at drag 0.05 and 1 the sample swung 20 and 73 mm under Sway, but 1.2 s
+  after a Shake its tips were still up to 4.1 and 1.2 mm from rest. *Measured (the sample in Try On, B8).*
 
 ## Testing and measuring
 

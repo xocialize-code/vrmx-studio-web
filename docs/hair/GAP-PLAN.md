@@ -491,7 +491,7 @@ moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Ro
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
 - P1 (run 2): B19 (done), B20 (done), B12 (done).
 - Then B5 (done), B10 (done), B6 (done), B13 (done), and B21 (done), B22 (done), B23 (done), B24 (done) and B25 (done).
-- Then the rows run 2 didn't exercise: B2 (done), B8, B9, B14, B11, B18.
+- Then the rows run 2 didn't exercise: B2 (done), B8 (done), B9, B14, B11, B18.
 
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
@@ -502,7 +502,7 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B5 | Sculpt brushes on locks (move, smooth, inflate) | **done 2026-12-04**: in the Locks workspace the three brushes shape the locks' anchors, many locks a stroke, roots held, kept off the head (below) | H2-24 | P2* (run 2: first of the P2 rows) |
 | B6 | Root and tip colours chosen per group, and a shade colour | **done 2026-12-04**: a root colour and a shade colour of its own per group, in the item's colour texture and a shade texture of its own (below) | H2-10 | P2 |
 | B7 | Several chains across a wide lock | **done 2026-12-04**: Curves per spring chain (below), for locks drawn as one line of walls | H2-13 | P1 (run 1) |
-| B8 | Physics preview controls: gravity, stiffness, damping, shake, drag the head | Try on with Still, Sway, Idle, Dance; fixed spring settings | H2-25 | P2 |
+| B8 | Physics preview controls: gravity, stiffness, damping, shake, drag the head | **done 2026-12-05**: Stiffness, Gravity and Drag for the hairstyle (Materials › Springs), written into every spring of the item and live in Try On; Shake and Turn head in the Try On bar (below) | H2-25 | P2 |
 | B9 | Split tips | missing | H2-19 | P2 |
 | B10 | Curves along the lock (width, depth, twist as graphs) | **done 2026-12-04**: a profile lock's width, depth and twist as graphs root to tip, from named shapes, on one lock or several (below) | H2-17 | P2 |
 | B11 | Ringlet preset; curls set per place along the lock | made by hand; one radius and turns for all four places | H2-6, H2-7 | P2, P3 |
@@ -1566,6 +1566,59 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
 - **Not done:** carrying a curve on from its root (backwards, a new root); a tip shared by two curves can't be carried on
   (which one?); a mirrored group's copy isn't drawn on (as before: the source is).
 
+### B8: Spring settings, Shake and Turn head (done 2026-12-05)
+
+- **The gap:** Try On swung the hair with fixed spring settings (stiffness 0.6, no gravity, drag 0.4, the hair-locks
+  rig's), and the only ways to move the head were the four motions. Whether a lock was too loose or too stiff couldn't
+  be tried, and the item always carried those settings.
+- **How:** **Materials › Springs**: **Stiffness** (0.1–2), **Gravity** (0–1) and **Drag** (0.05–1), each one undo step
+  on release, and **Defaults**, which takes them out. They are the hairstyle's (`springs` in the document, only the
+  keys set; `src/core/springs.js`), and rigDocument writes them into every spring joint of the item, so the game swings
+  the hair as Try On does. A hairstyle without them, or with the defaults written out, exports byte for byte as before;
+  once one is moved, the item changes. In Try On they change the swinging springs as the slider moves (an undo or an
+  opened file too), with no new rig. The Try On bar adds **Shake** (the head shaken once side to side, 1.6 s, dying
+  away), **Turn head** (while on, a drag in the view turns the head, 0.6 of it in the head and 0.4 in the neck; let go
+  and it eases back; Alt + drag still orbits, a right drag still pans) and **Springs**, which opens the panel. Both
+  turn the head on top of the motion, and Stop puts the head back. The turn is undone before each frame's motion
+  unless the motion wrote the bone since: Idle's clip moves the arms but not the head or neck, and a turn simply
+  multiplied on each frame wound them round (−3 to +3 rad within a second, and stuck at −1.9 when let go).
+- **Drag, not damping:** VRM's dragForce is air holding each joint back, not a damper on the swing. Measured below, more
+  drag makes the hair trail further behind a moving head, and kills the bounce after a quick move. The slider was
+  first called Damping, "higher swings less"; the measurements turned that over, so it is named and described as what
+  it does.
+- **Measured in the app** (the spare store, the sample, Try On on Spec, the ten profile locks' tips in the head's own
+  space, so only the springs' movement counts):
+  - The live settings equal those of a fresh Try On from the saved document, all 34 joints of the 15 chains; each
+    joint's hit radius and gravity direction are left as they were.
+  - The Stiffness slider dragged by the pointer: the document and all 34 joints at 1.55, one undo step "Spring
+    stiffness"; undone in Try On, the swinging springs went back to 0.6, and redone, to 1.55. Defaults took the setting
+    out ("Default springs") and the springs went back to the defaults. The bar's Springs button opened Materials with
+    the panel in view; Shake, clicked, turned the head up to 0.24 rad.
+  - How far the tips moved from their average place over 2.5 s of Sway, 1.2 s after the springs were reset (a longer
+    window gave 40 mm for 44 at the defaults: the figures carry some of the start, the order doesn't change):
+    - drag 0.4: up to 79 / 44 / 25 mm at stiffness 0.2 / 0.6 / 2;
+    - stiffness 0.6: up to 20 / 44 / 73 mm at drag 0.05 / 0.4 / 1, the hair trailing further as drag rises.
+  - Shake at Still, stiffness 0.6: at drag 0.05 the tips swung up to 112 mm from rest and were still up to 4.1 mm from
+    it in the 1.2 s after; at drag 1, up to 51 mm, then 1.2 mm.
+  - Still, gravity 1 against 0: the tips settled 23.5 mm from where they were on average, up to 51 mm, about 8 mm of it
+    down on average; at gravity 0 they stayed within 0.02 mm.
+  - Turn head held at 0.5 rad: at Still and under Idle the head stayed at 0.3 and the neck at 0.2 every frame, and
+    both were back at rest 1.3 s after letting go; under Sway the turn rode on the sway. On the clay head, at Still, the
+    head bone at 0.5. Dance's clip isn't in this build, so Dance wasn't tried.
+  - Turn head by pointer: a 150-pixel drag turned the head 0.36 rad, the locks and the selection untouched; let go, it
+    was back at rest within 1.5 s, let go over the menu bar too (a real drag). Alt + drag turned the view and a right
+    drag panned it, the head left alone.
+  - Stop after a Shake and a held turn, at Still, Idle and Sway on Spec and at Sway on the clay head: the head bone's
+    world matrix and the head's and neck's turns were exactly as before Try On.
+  - The sample's and run 2's items hash as before; every item check passes, a new one (`springsWorn`) reading the
+    settings back from the worn character after vrmx-core's merge.
+- **Checked:** 5 unit tests (`tests/springs.test.js`): the settings kept in range, defaults for the rest; not in a new
+  hairstyle, and an item without them, with the defaults written out or with `{}` byte for byte as before; every moving
+  joint carrying them, hit radius, gravity direction and node unchanged, an explicit setting winning; validated and
+  saved; set, undone and taken out as undo steps. 289 tests in all.
+- **Not done:** settings per group or per lock (a fringe stiffer than the back); moving the head, rather than turning
+  it; a gravity direction other than down; wind.
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -1610,7 +1663,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-22 | Partial | Vertices, triangles and frame rate; wall segments and closer on bends; no radial segments per lock |
 | H2-23 | Done | Live mirrored groups; proportional editing of anchors, along the locks or straight (B13). Groups that aren't mirrored get no paired edit |
 | H2-24 | Done | Move, smooth and inflate on the locks' anchors, many locks a stroke (B5), as well as on the generated hair |
-| H2-25 | Partial | Try on with motions and colliders; no physics settings, shake or head handle |
+| H2-25 | Done (B8) | Try on with motions and colliders; Stiffness, Gravity and Drag for the hairstyle, in the item; Shake; Turn head by dragging. Not per group |
 | H2-26 | Missing | |
 | H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21); an outline as wide as Spec's (B22); a shadow line set for the hairstyle (B23); lines along open sheets' free edges (B24); a preview light that stays put, as a scene's sun does (B25). Not yet: silhouette and overlap thickness; a shade colour per group is B6's (done) |
 | H2-28 | Partial | Import Head (VRM); no scalp outline or root painting |

@@ -24,6 +24,8 @@ import ProfileEditor from './ProfileEditor.vue';
 import { PROFILES } from './core/tube.js';
 import { tubesOn, tubesOfGroup, tipsOf } from './core/tips.js';
 import { LOOK_DEFAULTS, OUTLINE_DEFAULTS, SHADE_DEFAULTS } from './core/look.js';
+import { springValues } from './core/springs.js';
+import { SPRING_DEFAULTS } from '@hair-locks';
 import { rootHexOf, shadeHexOf } from './core/rig.js';
 import { PROPORTIONAL_DEFAULTS, PROPORTIONAL_LIMITS, FALLOFF_NAMES } from './core/proportional.js';
 import { generateSample } from './samples/generate.js';
@@ -583,7 +585,7 @@ async function onHeadFile(e: Event) {
 }
 // ---- Try on (1.0's, back in 2.0): the hair rigged as it is exported, worn on the head, its springs swinging while the
 // head sways or the body plays a clip
-const tryOn = reactive({ on: false, busy: false, motion: 'sway', joints: 0, springs: 0, look: '', colliders: 0, show: false });
+const tryOn = reactive({ on: false, busy: false, motion: 'sway', joints: 0, springs: 0, look: '', colliders: 0, show: false, head: false });
 // spring colliders (H2-12): fitted to the body and written into the hair (Try on and the exported item); on unless turned off
 const useColliders = ref(localStorage.getItem('vrmxa-hair-editor:colliders') !== 'off');
 function setColliders(v: boolean) { useColliders.value = v; try { localStorage.setItem('vrmxa-hair-editor:colliders', v ? 'on' : 'off'); } catch { /* private mode */ } if (tryOn.on) { endTryOn(); startTryOn(); } }
@@ -619,9 +621,14 @@ async function startTryOn() {
 function endTryOn() {
   view.value?.endTryOn();
   tryOn.on = false;
+  tryOn.head = false;
   if (tryOn.look) headLook.value = tryOn.look;
   ed.ui.message = '';
 }
+// the hair's spring settings (B8) on the springs swinging in Try On as they change: a slider, an undo, a file opened
+const springsNow = computed(() => { ed.ui.revision; return springValues(ed.document); });
+watch(() => [tryOn.on, springsNow.value], () => { if (tryOn.on) view.value?.setSprings(springsNow.value); });
+function openSprings() { rightTab.value = 'materials'; nextTick(() => document.getElementById('springs')?.scrollIntoView({ block: 'nearest' })); }
 // the item's look in Mesh mode (B21): the item itself, as Try On and the export make it (no colliders: they don't show),
 // rebuilt as the document changes and shown on the head in place of the flat colours; the last one stays until the next
 // is ready. Off, or with nothing to build, Mesh mode draws each group in its one colour as before.
@@ -1237,7 +1244,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
         </div>
       </aside>
 
-        <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :keep-out="keepOut" :accent="accent" :brush="brush" :sculpt="sculptProps" :surface="surface" :guide="guide" :head-look="headLook" :preview-light="previewLight" :placement="guide ? placement : null" :place-mode="placeMode" :proportional="proportional"
+        <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :keep-out="keepOut" :accent="accent" :brush="brush" :sculpt="sculptProps" :surface="surface" :guide="guide" :head-look="headLook" :preview-light="previewLight" :head-handle="tryOn.on && tryOn.head" :placement="guide ? placement : null" :place-mode="placeMode" :proportional="proportional"
           :hover="hover || undefined" @picked="onPicked"
           @converted="(c: any) => (converted = c)" @ready="onReady" @failed="onFailed" @stroke="onStroke" @cursor="onCursor" @place="onPlace" @cards="(n: number) => (cardsPicked = n)" @moving="(v: boolean) => (moving = v)">
           <div class="hs-dock hs-d-workspace">
@@ -1308,7 +1315,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
             <div v-if="tryOn.on" class="hs-brushes hs-tryon" role="group" aria-label="Try on">
               <span class="hs-tryon-label"><Icon name="shirt" />Try on</span>
               <button v-for="m in motions" :id="`motion-${m.value}`" :key="m.value" type="button" :class="['hs-btn', { on: tryOn.motion === m.value }]" @click="setMotion(m.value)">{{ m.label }}</button>
-              <button type="button" class="hs-btn" title="Start the springs again from the pose" @click="view?.resetSprings()"><Icon name="rotate-ccw" /></button>
+              <button type="button" class="hs-btn" title="Start the springs again from the pose" aria-label="Reset springs" @click="view?.resetSprings()"><Icon name="rotate-ccw" /></button>
+              <button id="try-on-shake" type="button" class="hs-btn" title="Shake the head once, side to side, to see the hair swing and settle" @click="view?.shake()"><Icon name="waves" />Shake</button>
+              <button id="try-on-head" type="button" :class="['hs-btn', { on: tryOn.head }]" :aria-pressed="tryOn.head" title="Drag in the view to turn the head; let go and it turns back (Alt + drag still turns the view)" @click="tryOn.head = !tryOn.head"><Icon name="hand" />Turn head</button>
+              <button id="try-on-springs" type="button" class="hs-btn" title="The hair's spring settings: stiffness, gravity and drag, written into the item" @click="openSprings"><Icon name="sliders-horizontal" />Springs</button>
               <button id="try-on-colliders" type="button" :class="['hs-btn', { on: useColliders }]" title="Spring colliders on the head, neck, shoulders and arms" @click="setColliders(!useColliders)"><Icon name="shield-check" />Colliders</button>
               <button type="button" :class="['hs-btn', { on: tryOn.show }]" :disabled="!useColliders" title="Show the colliders as wire shapes" @click="tryOn.show = !tryOn.show; view?.showColliders(tryOn.show)"><Icon name="eye" /></button>
               <button id="try-on-stop" type="button" class="hs-btn primary" @click="endTryOn"><Icon name="x" />Stop</button>
@@ -1720,6 +1730,14 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                   <p class="caption">Profile locks and strands get the line all round; walls, flat locks and the crown, open sheets, only where they curve away from you, unless Edge lines is on, which lines the free edges of walls and flat locks too (six triangles an edge; not the crown, whose rim counts as a root).</p>
                 </template>
               </template>
+            </section>
+            <section id="springs" class="hs-section">
+              <h3>Springs</h3>
+              <Slider id="springs-stiffness" class="mt-2" name="Stiffness" :value="springsNow.stiffness" :min="0.1" :max="2" :step="0.05" :reset-to="SPRING_DEFAULTS.stiffness" :display="springsNow.stiffness.toFixed(2)" title="How strongly each lock springs back to its drawn shape: higher swings less and settles sooner" @update:value="(v: number) => ed.setSprings({ stiffness: v })" @release="ed.commitProps('Spring stiffness')" />
+              <Slider id="springs-gravity" class="mt-2" name="Gravity" :value="springsNow.gravityPower" :min="0" :max="1" :step="0.05" :reset-to="SPRING_DEFAULTS.gravityPower" :display="springsNow.gravityPower.toFixed(2)" title="How much the hair hangs down: above 0 it sags from the drawn shape once worn" @update:value="(v: number) => ed.setSprings({ gravityPower: v })" @release="ed.commitProps('Spring gravity')" />
+              <Slider id="springs-drag" class="mt-2" name="Drag" :value="springsNow.dragForce" :min="0.05" :max="1" :step="0.05" :reset-to="SPRING_DEFAULTS.dragForce" :display="springsNow.dragForce.toFixed(2)" title="How much the air holds each lock back: higher trails further behind the head and settles without bouncing; lower keeps up with a slow move but whips past a quick one and bounces" @update:value="(v: number) => ed.setSprings({ dragForce: v })" @release="ed.commitProps('Spring drag')" />
+              <p class="caption">Written into every spring of the item, so the game swings the hair as Try On does: try them with Sway, Shake or Turn head. Gravity above 0 pulls the worn hair down from the shape you drew (the views here show it as drawn), so lift long locks a little to make up for it. {{ doc.springs ? '' : 'Not set: the item carries the defaults.' }}</p>
+              <button v-if="doc.springs" id="springs-reset" type="button" class="hs-btn mt-2" @click="ed.setSprings(false, 'Default springs')"><Icon name="rotate-ccw" />Defaults</button>
             </section>
             <section v-if="guide" class="hs-section">
               <h3>Generated hair</h3>

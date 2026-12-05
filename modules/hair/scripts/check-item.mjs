@@ -76,6 +76,7 @@ const coloured = (() => {
   const d = structuredClone(strands);
   for (const g of d.groups) { g.root = '#1a1410'; g.shade = '#3a4460'; }
   d.look = { ...d.look, shadeShift: -0.2, shadeToony: 0.95 }; // and a shadow line of its own (B23)
+  d.springs = { stiffness: 1.1, gravityPower: 0.15, dragForce: 0.55 }; // and spring settings of its own (B8)
   return d;
 })();
 // the same locks with a scalp cover (B4) under them; the cover's head is a sphere about Spec's head (the stage measures
@@ -167,7 +168,7 @@ function itemVertices(glb) {
   });
   return { all, onHead };
 }
-const verts = {}, warned = {}, worn = {};
+const verts = {}, warned = {}, worn = {}, wornSprings = {};
 for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['coloured', coloured], ['covered', covered], ['curtain', curtained], ['edged', edged], ['curtainEdged', curtainEdged]]) {
   const { bytes } = await hairItem(doc, { body: spec, name: `Check ${label}`, meta: { authors: ['check'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, colliders: true, thumbnail: png });
   const item = await readItem(bytes);
@@ -181,6 +182,8 @@ for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['
   const p = measure(plain, isb), t = measure(tall, isb);
   looks[label] = { doc: lookMtoonOf(doc), worn: hairLook(plain) };
   worn[label] = wornVertices(plain);
+  // the hair's spring settings as the character carries them: its springs come after the body's own
+  wornSprings[label] = [...new Set(plain.json.extensions.VRMC_springBone.springs.slice(-isb.springs.length).flatMap((sp) => sp.joints).filter((j) => 'stiffness' in j).map((j) => `${j.stiffness}/${j.gravityPower}/${j.dragForce}`))];
   const rise = t.bodyTop - p.bodyTop; // the head's top
   Object.assign(checks, {
     [`${label}ItemPasses`]: errors.length === 0,
@@ -213,6 +216,10 @@ checks.outlineWorn = ['strands', 'blunt', 'covered', 'curtain'].every((k) => loo
 // own (no field written)
 checks.shadowWorn = looks.coloured.worn.mtoon.shadingShiftFactor === -0.2 && looks.coloured.worn.mtoon.shadingToonyFactor === 0.95
   && ['sample', 'strands', 'blunt', 'covered', 'curtain'].every((k) => looks[k].worn.mtoon.shadingShiftFactor === undefined && looks[k].worn.mtoon.shadingToonyFactor === undefined);
+// the spring settings (B8): the coloured strands, which set their own, wear them on every hair joint as written; the
+// others carry hair-locks' defaults
+checks.springsWorn = same(wornSprings.coloured, ['1.1/0.15/0.55']) && same(wornSprings.strands, ['0.6/0/0.4']) && same(wornSprings.sample, ['0.6/0/0.4']);
+console.log('springs worn:', JSON.stringify({ coloured: wornSprings.coloured, strands: wornSprings.strands }));
 checks.noLookWithout = !looks.sample.doc && !looks.sample.worn.matcap && !looks.sample.worn.rimMask && looks.sample.worn.mtoon.parametricRimColorFactor === undefined;
 console.log('look:', JSON.stringify({ strands: { ...looks.strands.worn, colours: undefined, shades: undefined }, sample: { ...looks.sample.worn, colours: undefined, shades: undefined } }));
 // root and shade colours (B6): worn with a shade texture of its own, the chosen root at its root end and the chosen

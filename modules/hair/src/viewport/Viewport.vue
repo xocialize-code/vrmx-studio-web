@@ -42,6 +42,7 @@ const props = defineProps({
   surface: { type: String, default: 'head' }, // 'head' | 'guide': what drawing lands on
   guide: { type: Object, default: null }, // the generated hair (generated.js), or null
   headLook: { type: String, default: 'bust' }, // 'bust' | 'clay' | 'textured'
+  headHandle: { type: Boolean, default: false }, // Try on (B8): a drag turns the head, whatever the tool
   previewLight: { type: Object, default: null }, // the key light (B25): { fixed, turn, height } (framing.js's previewLightOf); null or not fixed, from the camera
   // the generated hair's placement, for the Place tool's handles: { t, r, s: [x, y, z], pivot } and the handles' mode
   placement: { type: Object, default: null },
@@ -174,6 +175,13 @@ const FREEHAND_PX = 6;
 
 function onDownCapture(e) {
   if (!stage.value || !view || e.button !== 0 || e.altKey) return; // Alt + drag: the view turns whatever the tool
+  if (props.headHandle && stage.value.tryingOn) {
+    // trying on with the head handle (B8): the drag turns the head, held until let go
+    stage.value.setOrbit(false);
+    press = { x: e.clientX, y: e.clientY, kind: 'head' };
+    e.target.setPointerCapture?.(e.pointerId);
+    return;
+  }
   if (props.tool === 'sculpt' && props.sculpt.kind === 'cards') {
     // picking cards (B15): on release, if the pointer hardly moved, so a drag still turns the view
     if (!props.guide || !props.guide.look.visible) { ed.ui.message = 'Show the generated hair to pick its cards'; return; }
@@ -241,6 +249,7 @@ function onMove(e) {
     }
     return;
   }
+  if (press.kind === 'head') { stage.value.setHeadTurn((e.clientX - press.x) / 250, (e.clientY - press.y) / 250); return; }
   if (press.kind === 'sculpt') { brushTool.drag(e); return; }
   if (press.kind === 'lockBrush') { lockBrushDab(e, press.st); return; }
   if (press.kind === 'scissors') {
@@ -277,6 +286,7 @@ function onUp(e) {
   const pr = press;
   press = null;
   stage.value?.setOrbit(true);
+  if (pr.kind === 'head') { stage.value?.setHeadTurn(null); return; }
   if (pr.kind === 'sculpt') { const rec = brushTool.end(); if (rec) { props.guide.edited = true; emit('stroke', rec); } }
   else if (pr.kind === 'draw') {
     // a click going on from the curve being drawn: points between first where the way to it cuts through the body
@@ -592,6 +602,8 @@ defineExpose({
   endLook: () => { stage.value?.endLook(); view?.setLook(false); },
   playMotion: (kind) => stage.value?.playMotion(kind),
   resetSprings: () => stage.value?.resetSprings(),
+  setSprings: (s) => stage.value?.setSprings(s),
+  shake: () => stage.value?.shake(),
   showColliders: (on) => stage.value?.showColliders(on),
   headField: (o) => stage.value?.headField({ centre: head?.center, ...o }),
   /** The head's shape for a scalp cover (core/scalp.js): the head field, resampled small, its centre in head-bone space. */

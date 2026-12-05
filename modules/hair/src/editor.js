@@ -525,6 +525,14 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       if (name) commit(name); else changed();
       return d.look || null;
     },
+    /** The hair's spring settings (B8, core/springs.js), live; `name` makes it an undo step; false takes them all out. */
+    setSprings(props, name = null) {
+      const d = doc.value;
+      if (props === false) delete d.springs;
+      else d.springs = { ...(d.springs || {}), ...props };
+      if (name) commit(name); else changed();
+      return d.springs || null;
+    },
     /** Change a group's conversion settings live; `name` makes it an undo step. */
     setConv(groupId, props, name = null) {
       const g = getGroup(doc.value, groupId);
