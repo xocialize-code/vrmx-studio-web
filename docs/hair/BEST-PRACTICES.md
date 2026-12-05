@@ -202,6 +202,10 @@ How to add a note:
   back ends, 17 mm in the middle. Start the stroke on a lock (off them it turns the view), go over the hem more than
   once for the ends it misses, and select locks first to keep the brush to them. Below the ears nothing keeps the ends
   out of the neck. *Measured (run 2's bob, B5).*
+- **To turn one lock's end in exactly, move its tip with Proportional editing on (O).** Along the locks, the anchors
+  before the tip follow less and less, so the lock bends smoothly instead of kinking at its last anchor, and the locks
+  beside it stay (a wall lock's two curves move together). Set the reach to two or three anchor spans: run 2's strands have anchors about 38 mm apart, so 30 mm
+  reached nothing and 120 mm bent the last four. *Measured (run 2's bob, B13).*
 - **If the head shows between short strands at the sides, lower the cover before adding locks.** Hairline at the sides
   and Hairline behind take the cover down past the ears (on run 2's bob, 110° and 125° bring its lowest point from
   75 to 36 mm above the head bone at the sides). Lying flat, run 2's strands closed the gaps by themselves. *Measured

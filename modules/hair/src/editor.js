@@ -157,9 +157,9 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       followEnds(doc.value); // a flat lock started between two anchors keeps its root between them
       changed();
     },
-    commitMove() {
-      const n = api.movingAnchors().length;
-      commit(n === 1 ? 'Move anchor' : `Move ${n} anchors`);
+    /** One undo step for a move: `n` anchors moved, `dragged` more with them by proportional editing (B13). */
+    commitMove(n = api.movingAnchors().length, dragged = 0) {
+      commit((n === 1 ? 'Move anchor' : `Move ${n} anchors`) + (dragged ? ` and ${dragged} near ${n === 1 ? 'it' : 'them'}` : ''));
     },
     /** A brush stroke on the locks (B5: setAnchors while it's brushed), as one undo step named for its brush. */
     commitBrush(kind) {

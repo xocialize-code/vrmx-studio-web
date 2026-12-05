@@ -24,6 +24,7 @@ import { PROFILES } from './core/tube.js';
 import { tubesOn, tubesOfGroup, tipsOf } from './core/tips.js';
 import { LOOK_DEFAULTS } from './core/look.js';
 import { rootHexOf, shadeHexOf } from './core/rig.js';
+import { PROPORTIONAL_DEFAULTS, PROPORTIONAL_LIMITS, FALLOFF_NAMES } from './core/proportional.js';
 import { generateSample } from './samples/generate.js';
 import { convertDocument } from './core/convert.js';
 import { hairItem, hairGlb, documentFromItem, LICENCES } from './core/export.js';
@@ -105,6 +106,10 @@ const guide = shallowRef<any>(null);
 const guideRev = ref(0); // its look or shape changed
 const guideSelected = ref(false);
 const sculpt = reactive({ kind: 'move', radius: 0.02, strength: 0.5, holdRoots: true });
+// proportional editing (B13): a move drags the anchors near it; O switches it on and off
+const proportional = reactive<any>({ ...PROPORTIONAL_DEFAULTS });
+const falloffs = Object.entries(FALLOFF_NAMES).map(([value, label]) => ({ value, label }));
+const moving = ref(false); // a move with proportional editing under way: its reach shown round the pointer
 // what the brushes shape (B5): the generated hair in its workspace, else the locks' anchors
 const sculptTarget = computed(() => (workspace.value === 'generated' ? 'guide' : 'locks'));
 const sculptProps = computed(() => ({ ...sculpt, target: sculptTarget.value }));
@@ -822,7 +827,7 @@ const docCounts = computed<any[]>(() => { const d = live(); return [['Groups', d
 
 // ---- the camera, for the view cube and the brush ring ----
 const cam = reactive({ yaw: 0, pitch: 0, side: 'front' });
-const cursor = reactive({ x: -100, y: -100, px: 0 });
+const cursor = reactive({ x: -100, y: -100, px: 0, reach: 0 });
 let raf = 0;
 function watchCamera() {
   raf = requestAnimationFrame(watchCamera);
@@ -837,6 +842,7 @@ function watchCamera() {
   fps.value = s.fps;
   const h = s.renderer.domElement.clientHeight || 1;
   cursor.px = (sculpt.radius / (2 * L * Math.tan((s.camera.fov * Math.PI) / 360))) * h;
+  cursor.reach = (proportional.radius / (2 * L * Math.tan((s.camera.fov * Math.PI) / 360))) * h;
 }
 function onCursor(p: { x: number; y: number }) { cursor.x = p.x; cursor.y = p.y; }
 function viewFrom(side: string) { view.value?.viewFrom(side); }
@@ -879,6 +885,7 @@ function onKey(e: KeyboardEvent) {
   else if (k === 't') tool.value = 'twist';
   else if (k === 'b') useBrush(sculpt.kind);
   else if (k === 'p') pickTool('place');
+  else if (k === 'o') proportional.on = !proportional.on;
   else if (k === 'y') toggleTryOn();
   else if (tool.value === 'place' && (k === '1' || k === '2' || k === '3')) placeMode.value = ({ 1: 'move', 2: 'turn', 3: 'size' } as any)[k];
   else if (k === 'c') mode.value = mode.value === 'mesh' ? 'walls' : 'mesh';
@@ -1185,9 +1192,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
         </div>
       </aside>
 
-        <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :keep-out="keepOut" :accent="accent" :brush="brush" :sculpt="sculptProps" :surface="surface" :guide="guide" :head-look="headLook" :placement="guide ? placement : null" :place-mode="placeMode"
+        <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :keep-out="keepOut" :accent="accent" :brush="brush" :sculpt="sculptProps" :surface="surface" :guide="guide" :head-look="headLook" :placement="guide ? placement : null" :place-mode="placeMode" :proportional="proportional"
           :hover="hover || undefined" @picked="onPicked"
-          @converted="(c: any) => (converted = c)" @ready="onReady" @failed="onFailed" @stroke="onStroke" @cursor="onCursor" @place="onPlace" @cards="(n: number) => (cardsPicked = n)">
+          @converted="(c: any) => (converted = c)" @ready="onReady" @failed="onFailed" @stroke="onStroke" @cursor="onCursor" @place="onPlace" @cards="(n: number) => (cardsPicked = n)" @moving="(v: boolean) => (moving = v)">
           <div class="hs-dock hs-d-workspace">
             <div class="hs-box">
               <div class="hs-box-row">
@@ -1281,6 +1288,16 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
         </div>
         <div class="hs-panel-body" style="padding: 0 6px">
           <div v-show="rightTab === 'main'" role="tabpanel" aria-labelledby="attribute-main">
+            <section v-if="tool === 'select' || tool === 'move'" id="proportional" class="hs-section">
+              <div class="hs-setting" title="Moving anchors drags the anchors near them, less the farther they are (O)"><span><b>Proportional editing</b> <span class="caption">O</span></span><Toggle id="proportional-on" :model-value="proportional.on" label="Proportional editing" @update:model-value="(v: boolean) => (proportional.on = v)" /></div>
+              <template v-if="proportional.on">
+                <Slider id="proportional-radius" class="mt-2" name="Reach" :value="proportional.radius * 1000" :min="PROPORTIONAL_LIMITS.radius[0] * 1000" :max="PROPORTIONAL_LIMITS.radius[1] * 1000" :step="1" :reset-to="PROPORTIONAL_DEFAULTS.radius * 1000" :display="`${Math.round(proportional.radius * 1000)} mm`" title="How far from the moving anchors others are dragged" @update:value="(v: number) => (proportional.radius = v / 1000)" />
+                <Segmented id="proportional-falloff" class="mt-2" :model-value="proportional.falloff" :options="falloffs" block label="Falloff" @update:model-value="(v?: string) => (proportional.falloff = v || 'smooth')" />
+                <div class="hs-setting" title="Measured along the locks, so only the anchors on the same lock (and locks joined to it) follow; off, straight through space, so nearby locks follow too"><span>Along the locks</span><Toggle id="proportional-along" :model-value="proportional.along" label="Along the locks" @update:model-value="(v: boolean) => (proportional.along = v)" /></div>
+                <div class="hs-setting" title="Each lock's first anchor stays where it is, unless it's one of those moved"><span>Hold the roots</span><Toggle id="proportional-roots" :model-value="proportional.holdRoots" label="Hold the roots" @update:model-value="(v: boolean) => (proportional.holdRoots = v)" /></div>
+                <p class="caption">Drag an anchor with Select, or move the selection with the Move tool's handles: anchors within the reach follow, fully next to it and not at all at the reach's edge. The circle shows the reach while you move.</p>
+              </template>
+            </section>
             <section v-if="tool === 'sculpt' && sculptTarget === 'locks'" id="lock-brushes" class="hs-section">
               <h2>Brushes on locks</h2>
               <p class="caption">Brush over the locks to shape many at once: their anchors move, and walls and profiles follow. {{ ed.sel.curves.length ? `Only the ${ed.sel.curves.length} selected ${ed.sel.curves.length === 1 ? 'lock' : 'locks'}.` : 'Every lock under the brush; select some to brush only those.' }} Each stroke is one undo step.</p>
@@ -1655,6 +1672,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
     </main>
 
 
+    <div v-if="moving && proportional.on && (tool === 'select' || tool === 'move')" id="proportional-ring" class="hs-brush-ring" :style="{ left: `${cursor.x}px`, top: `${cursor.y}px`, width: `${cursor.reach * 2}px`, height: `${cursor.reach * 2}px` }"></div>
     <div v-if="tool === 'sculpt' && sculpt.kind !== 'cards' && (guide || sculptTarget === 'locks')" class="hs-brush-ring" :style="{ left: `${cursor.x}px`, top: `${cursor.y}px`, width: `${cursor.px * 2}px`, height: `${cursor.px * 2}px` }"></div>
 
     <div v-show="dialog === 'about'" class="hs-scrim" @click.self="dialog = null">
@@ -1673,7 +1691,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
         <div class="dh"><Icon name="keyboard" /><h2>Keyboard Shortcuts</h2></div>
         <div class="body hs-keys">
           <h3>Tools</h3>
-          <kbd>V</kbd><span>Select</span><kbd>G</kbd><span>Move</span><kbd>D</kbd><span>Draw</span><kbd>U</kbd><span>Loop guide</span><kbd>X</kbd><span>Scissors</span><kbd>T</kbd><span>Twist brush</span><kbd>B</kbd><span>Mesh brushes (generated hair)</span><kbd>P</kbd><span>Place the generated hair (1 move · 2 turn · 3 size)</span><kbd>[ ]</kbd><span>Brush size</span>
+          <kbd>V</kbd><span>Select</span><kbd>G</kbd><span>Move</span><kbd>D</kbd><span>Draw</span><kbd>U</kbd><span>Loop guide</span><kbd>X</kbd><span>Scissors</span><kbd>T</kbd><span>Twist brush</span><kbd>B</kbd><span>Mesh brushes (generated hair)</span><kbd>P</kbd><span>Place the generated hair (1 move · 2 turn · 3 size)</span><kbd>[ ]</kbd><span>Brush size</span><kbd>O</kbd><span>Proportional editing: a move drags the anchors near it</span>
           <h3>Selection</h3>
           <kbd>Click</kbd><span>Select an anchor, curve or wall</span><kbd>Shift + click</kbd><span>Add to the selection</span><kbd>Esc</kbd><span>Select none</span>
           <h3>Curves</h3>

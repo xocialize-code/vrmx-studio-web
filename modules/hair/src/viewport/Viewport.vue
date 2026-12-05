@@ -27,6 +27,7 @@ import { resample } from '../core/curve.js';
 import { pointAt } from '../core/convert.js';
 import { scalpField, headSurface } from '../core/scalp.js';
 import { brushable, brushCentre, brushWeights, moveDab, smoothDab, inflateDab, neighbours, keepOff } from '../core/sculpt.js';
+import { proportionalWeights, proportionalMove, onMirrorPlane } from '../core/proportional.js';
 import { between, outsidePath, outsideCurve } from '../core/body.js';
 
 const props = defineProps({
@@ -43,10 +44,12 @@ const props = defineProps({
   // the generated hair's placement, for the Place tool's handles: { t, r, s: [x, y, z], pivot } and the handles' mode
   placement: { type: Object, default: null },
   placeMode: { type: String, default: 'move' }, // 'move' | 'turn' | 'size'
+  // proportional editing (B13): { on, radius, falloff, along, holdRoots } (core/proportional.js)
+  proportional: { type: Object, default: null },
   hover: { type: Object, default: null }, // the outliner row under the pointer: { kind: 'curve' | 'wall' | 'group', id }, lit
   keepOut: { type: Boolean, default: true }, // keep drawn curves outside the body (B1)
 });
-const emit = defineEmits(['ready', 'failed', 'converted', 'stroke', 'cursor', 'place', 'picked', 'cards']);
+const emit = defineEmits(['ready', 'failed', 'converted', 'stroke', 'cursor', 'place', 'picked', 'cards', 'moving']);
 
 const host = ref(null);
 const status = ref('Loading the head…');
@@ -216,7 +219,7 @@ function onDownCapture(e) {
       stage.value.setOrbit(false);
       if (!ed.sel.anchors.includes(a.id)) ed.select('anchor', a.id, { add: e.shiftKey });
       const ids = ed.movingAnchors();
-      press = { x: e.clientX, y: e.clientY, kind: 'drag', anchor: a.id, from: ed.document.anchors[a.id].slice(), start: new Map(ids.map((id) => [id, ed.document.anchors[id].slice()])), moved: false };
+      press = { x: e.clientX, y: e.clientY, kind: 'drag', anchor: a.id, from: ed.document.anchors[a.id].slice(), ids, ...dragsWith(ids), moved: false };
       render();
       return;
     }
@@ -261,8 +264,9 @@ function onMove(e) {
     const p = onHead(e, press.from);
     if (!p) return;
     const d = [p[0] - press.from[0], p[1] - press.from[1], p[2] - press.from[2]];
+    if (!press.moved && press.weights.length) emit('moving', true); // the reach shown once it moves, not on a click
     press.moved = true;
-    ed.setAnchors([...press.start].map(([id, q]) => [id, id === press.anchor ? p : [q[0] + d[0], q[1] + d[1], q[2] + d[2]]]));
+    ed.setAnchors(movedBy(press, d, (id) => (id === press.anchor ? p : null)));
   }
 }
 
@@ -287,7 +291,7 @@ function onUp(e) {
     const kept = body ? outsidePath(pr.stroke, body) : pr.stroke;
     ed.addStroke(outsideCurve(strokeAnchors(kept, 0.025, resample), body), { start: pr.anchor });
   }
-  else if (pr.kind === 'drag') { if (pr.moved) ed.commitMove(); }
+  else if (pr.kind === 'drag') { if (pr.moved) ed.commitMove(pr.ids.length, pr.weights.length); emit('moving', false); }
   else if (pr.kind === 'lockBrush') ed.commitBrush(pr.st.kind);
   else if (pr.kind === 'twist') ed.commitProps('Paint twist');
   else if (pr.kind === 'guide') { view.setStroke(null); ed.addGuide(guideHits(pr.from, pr.to)); }
@@ -432,6 +436,23 @@ function fitCrown() {
   return { part: placed.part.map(out), rad: placed.rad.map((r) => r.map(out)), scale: s };
 }
 
+// ---- a move's neighbours (B13) ----
+// at the press: the anchors that move fully (`ids`), those dragged with them and their weights (none with proportional
+// editing off), where all of them were, the mirror planes' anchors and the head's surface to keep them off
+function dragsWith(ids) {
+  const d = ed.document, pr = props.proportional;
+  const weights = pr?.on ? proportionalWeights(d, ids, pr) : [];
+  const start = new Map([...ids, ...weights.map(([id]) => id)].map((id) => [id, d.anchors[id].slice()]));
+  return { weights, start, plane: weights.length ? onMirrorPlane(d) : new Set(), head: weights.length ? headSurfaceNow() : null };
+}
+// the positions for a move by `delta` (head space): the moving anchors by all of it (or where `at(id)` puts one), the
+// rest by their weight, kept off the head but never pushed out past where they were at the press
+function movedBy(m, delta, at = () => null) {
+  const full = m.ids.map((id) => { const q = m.start.get(id); return [id, at(id) || [q[0] + delta[0], q[1] + delta[1], q[2] + delta[2]]]; });
+  if (!m.weights.length) return full;
+  return [...full, ...keepOff(proportionalMove(m.start, m.weights, delta, m.plane), m.head, undefined, (id) => m.start.get(id))];
+}
+
 // ---- the move gizmo ----
 let gizmo = null;
 function placeGizmo() {
@@ -443,11 +464,12 @@ function placeGizmo() {
   stage.value.setHandles({
     centre: c.toArray(), place: { move: [0, 0, 0], turn: [0, 0, 0], size: 1 }, mode: 'move',
     onChange: (place) => {
-      if (!gizmo.dragging) gizmo = { ...gizmo, dragging: true, start: new Map(ids.map((id) => [id, toWorld(ed.document.anchors[id])])) };
-      const m = new THREE.Vector3(...place.move);
-      ed.setAnchors([...gizmo.start].map(([id, w]) => [id, toHead(w.clone().add(m))]));
+      if (!gizmo.dragging) { gizmo = { ...gizmo, dragging: true, ...dragsWith(ids), ids }; if (gizmo.weights.length) emit('moving', true); }
+      // the handles' move, in head space (the head bone's frame: the same for every anchor)
+      const m = new THREE.Vector3(...place.move), a = toHead(c), b = toHead(c.clone().add(m));
+      ed.setAnchors(movedBy(gizmo, [b[0] - a[0], b[1] - a[1], b[2] - a[2]]));
     },
-    onCommit: () => { if (gizmo?.dragging) { gizmo.dragging = false; ed.commitMove(); placeGizmo(); } },
+    onCommit: () => { if (gizmo?.dragging) { gizmo.dragging = false; ed.commitMove(gizmo.ids.length, gizmo.weights.length); emit('moving', false); placeGizmo(); } },
   });
 }
 

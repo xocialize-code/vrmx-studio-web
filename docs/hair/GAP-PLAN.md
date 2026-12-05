@@ -490,7 +490,7 @@ generated hair and taken all the way to an exported item, which vrmx-core's chec
 moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Rows it didn't exercise keep their place.
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
 - P1 (run 2): B19 (done), B20 (done), B12 (done).
-- Then B5 (done), B10 (done), B6 (done), B13, and B21, B22 and B23 (found in B12 and B6).
+- Then B5 (done), B10 (done), B6 (done), B13 (done), and B21, B22 and B23 (found in B12 and B6).
 - Then the rows run 2 didn't exercise: B2, B8, B9, B14, B11, B18.
 
 | # | What | State now | PRD | Priority |
@@ -507,7 +507,7 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B10 | Curves along the lock (width, depth, twist as graphs) | **done 2026-12-04**: a profile lock's width, depth and twist as graphs root to tip, from named shapes, on one lock or several (below) | H2-17 | P2 |
 | B11 | Ringlet preset; curls set per place along the lock | made by hand; one radius and turns for all four places | H2-6, H2-7 | P2, P3 |
 | B12 | The anime look in the preview, matching MToon in the item; dark hair that still reads (a highlight band, a shade or rim colour of its own) | **done 2026-12-04**: a highlight and a rim light in the item, worn in Try On (below); the look while editing is B21, outlines B22 | H2-27, H2-11 | P1 (run 2) |
-| B13 | Proportional editing of anchors | mirrored groups stay linked; no falloff | H2-23 | P2 |
+| B13 | Proportional editing of anchors | **done 2026-12-04**: a move drags the anchors near it with a falloff, along the locks or straight, roots held (below) | H2-23 | P2 |
 | B14 | Preset library: single elements, thumbnails, your own saved | four whole presets | H2-16 | P2 |
 | B15 | Select, delete and shorten cards of the generated hair | **done 2026-12-04**: Select Cards, Delete cards, Shorten (below) | (new) | P1 (run 1) |
 | B16 | Pick a lock by clicking it in Mesh mode; the outliner's hovered lock lit in the viewport | **done 2026-12-04**: click to pick, hover to light (below) | (new) | P1 (run 1) |
@@ -866,8 +866,9 @@ Gradual, Open) shaped its wall locks only. Now (`src/core/tips.js`, ours):
     passes vrmx-core's checker, carries every vertex the conversion makes, follows a taller character, and has more
     triangles than the pointed strands (22,524 against 21,950).
 - **Not done:**
-  - The ends turning in, as run 2's picture does a little: a change of shape along each lock (B5 brushes on locks,
-    B13 proportional editing).
+  - ~~The ends turning in, as run 2's picture does a little: a change of shape along each lock (B5 brushes on locks,
+    B13 proportional editing).~~ Both done: the Inflate brush with Ctrl/⌘ (B5), or the ends moved with Proportional
+    editing (B13).
   - Flat locks (ribbons) keep their own Tip; the group's Tips and the panel for several curves don't touch them.
   - Other settings across several locks (radius, rotation, profile, curls) aren't in the panel yet.
   - ~~The root end is still open, and starts at full width (B20).~~ Done in B20 for locks that lie flat: Root width,
@@ -1186,6 +1187,62 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
 - **Not done:** the shadow line (B23); a root-to-tip blend of more than two colours, streaks or recolouring chosen locks
   (§2.5); root and shade in Mesh mode (B21); `fromGenerated` reads one colour from a generated hair, not its roots.
 
+### B13: Proportional editing of anchors (done 2026-12-04)
+
+- **The gap:** a move (the Select tool's drag, or the Move tool's handles) took only the anchors picked. Turning a
+  lock's end in moved its last anchor alone, leaving a kink a span from the tip; bending a lock's lower half was an
+  anchor at a time. B19 left the ends turning in to B5 and B13.
+- **What it does** (`core/proportional.js`): with Proportional editing on (O, or the switch on the Main tab with the
+  Select or Move tool), every other anchor within the reach of the moving ones moves too, as far as its weight: 1 next
+  to them, 0 at the reach, by the falloff's shape (Smooth, Linear, Sharp, Round).
+  - **Along the locks** (on by default): the distance runs along the curves, joined where curves share an anchor and
+    across a wall between two curves (each anchor to the one as far along the other), so a wall lock moves as one and
+    the lock beside it stays. Off, it's straight through space, so nearby locks move together.
+  - The crown's curves (its parting, crown curves and connector) are never dragged along: the crown is placed with its
+    own tool.
+  - **Hold the roots** (on by default): each curve's first anchor stays, unless it's one of those moved, and the
+    distance doesn't run through it, so a lock's move doesn't reach a hairline or parting it's rooted on, or the other
+    locks rooted there.
+  - A mirrored group's anchors on its middle plane keep to it, so the seam stays shut. The group's mirror follows, as
+    with any move.
+  - The anchors dragged along are kept off the head (with Keep curves outside the body), never pushed out past where
+    they were at the press, as the brushes' are (`sculpt.js keepOff`). The anchors moved fully go where the move puts
+    them, as before.
+  - The reach shows as a circle round the pointer once the move starts (not on a click), and goes at the release. One undo step, named for both: "Move anchor and 3 near
+    it". The reach starts at 60 mm: hand-drawn anchors lie about 25 mm apart, generated strands about 38 mm, so 30 mm
+    reached nothing on run 2's. O is in the Keyboard shortcuts dialog.
+- **What it gives that the Move brush doesn't:** the anchors that move fully are exactly the ones picked, by the
+  handles' exact amounts or the pointer, and the falloff runs along the lock from them; the brush moves whatever lies
+  under it, by its weight, on the plane facing the view.
+- **Measured** (run 2's project on the spare store, port 5185, Locks workspace, back view; a back strand near the
+  middle, eight anchors about 38 mm apart; the drags were pointer events sent from a script to the stage, the handles'
+  moves their change handler called from a script, so neither was a hand on the mouse):
+  - The Move tool's handles took its tip 25 mm towards the face. Without the falloff, only the tip moved (0 on the seven
+    before it). With it (reach 120 mm, Smooth, along the locks), the last four anchors moved 0.06, 7.2, 18.8 and 25 mm,
+    rising to the tip, the root and the anchors near it not at all, and no other lock: "Move anchor and 3 near it".
+  - Dragging the tip with Select did the same (0.17, 20.1, 52.9 and 70.4 mm), the circle showing the reach while it
+    moved (668 px across at that view) and gone after.
+  - Along the locks off, the same drag moved 71 anchors on 24 strands, 23 of them neighbours (their tips up to 68 mm),
+    and no root.
+  - The fourth anchor pushed 60 mm into the head with the handles: with Keep curves outside the body on, the anchor
+    before it stopped 118 mm from about the head's centre (0, 0.09, 0) and the one after at 106 mm; off, they went to 94 and 103 mm. The
+    anchor moved fully went in, as any move does.
+  - At the 60 mm default, after the ring change (the project then open on the spare store, a ten-anchor lock's tip
+    dragged with Select): the anchor before the tip followed 7.1 mm, "Move anchor and 1 near it"; no ring on the press
+    or on a click without moving, the ring once it moved, gone at the release; one undo put it back.
+- **Checked:** 8 unit tests (`tests/proportional.test.js`): the falloffs; distance along the lock (the lock beside it
+  untouched) and straight (it follows); a lock's end turned in rising from 0 at the held root to all of it at the tip;
+  a held root neither moving nor passing the move on to a hairline and the locks rooted there, unless the roots are
+  free; round a closed curve both ways; a mirrored group's middle anchors kept on the plane, and a move kept off a
+  head; a wall lock in the shipped sample moving as one (the wall's other curve following, at the 60 mm default) and
+  nothing of its crown moving, even straight through space from the lock anchor nearest it; the undo step's name and
+  undo. 245 tests in all.
+- **Shared code:** item-scene-tools has no proportional editing; its sculptor's brush falloff (`sculptor.js`) and its
+  modifiers' fixed smooth falloff (`modifiers.js`) are for meshes. Nothing taken.
+- **Not done:** the reach changed while moving (Blender's scroll wheel); the Move tool's turn and size; the dragged
+  anchors highlighted before moving; groups that aren't mirrored get no paired edit (as B5 noted); the anchors moved
+  fully aren't kept off the head (as before).
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -1228,7 +1285,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-20 | Missing | |
 | H2-21 | Missing | |
 | H2-22 | Partial | Vertices, triangles and frame rate; wall segments and closer on bends; no radial segments per lock |
-| H2-23 | Partial | Live mirrored groups; no proportional editing |
+| H2-23 | Done | Live mirrored groups; proportional editing of anchors, along the locks or straight (B13). Groups that aren't mirrored get no paired edit |
 | H2-24 | Done | Move, smooth and inflate on the locks' anchors, many locks a stroke (B5), as well as on the generated hair |
 | H2-25 | Partial | Try on with motions and colliders; no physics settings, shake or head handle |
 | H2-26 | Missing | |
