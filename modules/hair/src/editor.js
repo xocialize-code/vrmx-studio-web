@@ -2,13 +2,13 @@
 // Plain functions over a reactive object, so the panels and the viewport read the same thing and the tests can drive it
 // without a GPU.
 import { reactive, shallowRef, triggerRef } from 'vue';
-import { newDocument, addCurve, addCurveFrom, appendAnchor, appendExisting, addWall, removeItems, moveAnchor, addGroup, getCurve, getWall, getGroup, getGuide, getCrown, getScalp, addScalp, parseDocument, serializeDocument, fillDefaults, weldAnchors, addGuide, splitCurve, splitWall, bakeMirror, addCrown, addTube, addTwist, getTube, tubeOfCurve, addCurl, addWave, blockOutDocument, addRibbon, getRibbon, ribbonOfCurve, followEnds, convertRibbon, addAnchor } from './core/document.js';
+import { newDocument, addCurve, addCurveFrom, appendAnchor, appendExisting, addWall, removeItems, moveAnchor, addGroup, getCurve, getWall, getGroup, getGuide, getCrown, getScalp, addScalp, parseDocument, serializeDocument, fillDefaults, weldAnchors, addGuide, splitCurve, splitWall, bakeMirror, addCrown, addTube, addTwist, getTube, tubeOfCurve, addCurl, addWave, blockOutDocument, addRibbon, getRibbon, ribbonOfCurve, followEnds, convertRibbon, addAnchor, curveEndingAt } from './core/document.js';
 import { zipAt, zipParts } from './core/zip.js';
 import { makeCurtain, CURTAIN_DEFAULTS } from './core/curtain.js';
 import { headSurface } from './core/scalp.js';
 import { sampleCurves } from './core/wall.js';
-import { insertProfilePoint, removeProfilePoint, paintMask, profilesOf } from './core/tube.js';
-import { wallMiddle } from './core/convert.js';
+import { insertProfilePoint, removeProfilePoint, paintMask, profilesOf, MASK_N } from './core/tube.js';
+import { wallMiddle, pointAt, shareAt } from './core/convert.js';
 import { createHistory } from './core/history.js';
 import { tubesOn, setTips, setGroupTips } from './core/tips.js';
 import { setAlong } from './core/along.js';
@@ -24,7 +24,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
   const sel = reactive({ curves: [], walls: [], anchors: [], guides: [], group: null });
   // lock: drawing makes flat locks (V1's Lock mode), lockWidth their width (m, both sides), view the camera's direction
   // in head space (the viewport keeps it), ribEnds the two anchors a flat lock being drawn starts between
-  const ui = reactive({ drawing: null, undoName: null, redoName: null, message: '', revision: 0, lock: false, lockWidth: 0.012, view: [0, 0, 1], ribEnds: null, layer: 'mid', curtain: { ...CURTAIN_DEFAULTS } });
+  const ui = reactive({ drawing: null, extending: null, undoName: null, redoName: null, message: '', revision: 0, lock: false, lockWidth: 0.012, view: [0, 0, 1], ribEnds: null, layer: 'mid', curtain: { ...CURTAIN_DEFAULTS } });
 
   function changed() {
     triggerRef(doc);
@@ -50,9 +50,39 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     sel.anchors = sel.anchors.filter((id) => d.anchors[id]);
     sel.guides = sel.guides.filter((id) => getGuide(d, id));
     if (sel.group && !getGroup(d, sel.group)) sel.group = null;
-    if (ui.drawing && !getCurve(d, ui.drawing)) ui.drawing = null;
+    if (ui.drawing && !getCurve(d, ui.drawing)) { ui.drawing = null; stopExtending(); }
   }
   function clearSelection() { sel.curves = []; sel.walls = []; sel.anchors = []; sel.guides = []; }
+  // a curve being carried on from its tip (B2): its id, how many anchors it had and its line before, or null
+  // (ui.extending: its id, so the outliner keeps listing it while it grows)
+  let extending = null;
+  function startExtending(c) {
+    extending = { id: c.id, n: c.anchors.length, before: sampleCurves(doc.value).get(c.id) };
+    ui.extending = c.id;
+    clearSelection();
+    sel.curves = [c.id];
+  }
+  function stopExtending() { extending = null; ui.extending = null; }
+  // What marks a place on a curve by a share of its length stays at that place when the curve is made longer: a guide's
+  // crossings, moved back to where they crossed, and a profile lock's painted twist, its weights re-spread over the
+  // longer lock by length with the new part unpainted. Shapes along the lock (along graphs, curl, wave, tip length)
+  // stretch with it, as for a curve made longer by moving its anchors.
+  const lengthOf = (P) => { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]); return L; };
+  function keepPlaces(id, before) {
+    const after = sampleCurves(doc.value).get(id);
+    if (!before || !after) return;
+    for (const g of doc.value.guides || []) for (const h of g.hits) if (h.curve === id) h.t = shareAt(after, pointAt(before, h.t));
+    const tube = tubeOfCurve(doc.value, id), mask = tube?.twist?.mask;
+    if (mask?.length === MASK_N) {
+      const k = lengthOf(after) / (lengthOf(before) || 1);
+      tube.twist.mask = Array.from({ length: MASK_N }, (_, i) => {
+        const x = (i / (MASK_N - 1)) * k * (MASK_N - 1);
+        if (x > MASK_N - 1 + 1e-9) return 0;
+        const j = Math.min(MASK_N - 2, Math.floor(x));
+        return Math.round((mask[j] + (mask[j + 1] - mask[j]) * (x - j)) * 1000) / 1000;
+      });
+    }
+  }
 
   const api = {
     doc, sel, ui, history,
@@ -65,13 +95,17 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
 
     // ---- drawing ----
     /** A click on the head while drawing: the first starts a curve, each next one adds an anchor. With `anchor` (an
-     *  existing anchor clicked), the curve uses that anchor: it starts from it, or runs into it (a fork, a shared tip). */
-    drawPoint(p, { anchor = null } = {}) {
+     *  existing anchor clicked), the curve uses that anchor: it starts from it, or runs into it (a fork, a shared tip).
+     *  Started on a curve's tip, it carries that curve on instead (B2), unless `fork`. */
+    drawPoint(p, { anchor = null, fork = false } = {}) {
       const d = doc.value;
       const cur = ui.drawing && getCurve(d, ui.drawing);
       if (anchor && d.anchors[anchor]) {
+        const on = !cur && !fork && curveEndingAt(d, anchor);
         if (cur) appendExisting(d, cur.id, anchor);
+        else if (on) { ui.drawing = on.id; startExtending(on); }
         else {
+          stopExtending();
           const c = addCurveFrom(d, anchor, { group: api.targetGroup(), layer: ui.layer });
           ui.drawing = c.id;
           clearSelection();
@@ -90,6 +124,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
         // a flat lock from two selected anchors (V1's branch): its root halfway between them, the click its next point
         const [a, b] = sel.anchors;
         const mid = [0, 1, 2].map((q) => (d.anchors[a][q] + d.anchors[b][q]) / 2);
+        stopExtending();
         const c = addCurve(d, [mid, p], { group: getCurve(d, d.curves.find((x) => x.anchors.includes(a))?.id)?.group || api.targetGroup(), layer: ui.layer });
         ui.drawing = c.id;
         ui.ribEnds = [a, b];
@@ -98,6 +133,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       }
       else {
         // a curve of one anchor for now: it becomes a curve once a second anchor is placed (finishDrawing checks)
+        stopExtending();
         const c = addCurve(d, [p], { group: api.targetGroup(), layer: ui.layer });
         ui.drawing = c.id;
         clearSelection();
@@ -113,16 +149,36 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       const c = getCurve(doc.value, id);
       const ends = ui.ribEnds;
       ui.ribEnds = null;
+      const ext = extending?.id === id ? extending : null;
+      stopExtending();
+      if (ext && c) {
+        // carried on from its tip: one step if anything was added, its flat lock or profile going on with it
+        if (c.anchors.length === ext.n) { changed(); return null; }
+        keepPlaces(c.id, ext.before);
+        commit(`Extend ${c.name}`);
+        return c;
+      }
       if (!c || c.anchors.length < 2) { removeItems(doc.value, [id]); prune(); changed(); ui.message = 'A curve needs at least 2 points'; return null; }
       if (ui.lock) { const r = addRibbon(doc.value, c.id, { w: ui.lockWidth / 2, view: ui.view, ends }); commit(`Draw ${r?.name || c.name}`); return c; }
       commit(`Draw ${c.name}`);
       return c;
     },
-    /** A freehand stroke, already fitted to anchors: one curve, one step. */
-    addStroke(points, { start = null } = {}) {
+    /** A freehand stroke, already fitted to anchors: one curve, one step. Begun on a curve's tip, it carries that curve
+     *  on (B2), unless `fork`. */
+    addStroke(points, { start = null, fork = false } = {}) {
       if (points.length < 2) return null;
       if (ui.drawing) api.finishDrawing();
       const d = doc.value;
+      const on = start && !fork && curveEndingAt(d, start);
+      if (on) {
+        const before = sampleCurves(d).get(on.id);
+        for (const p of points.slice(1)) appendAnchor(d, on.id, p);
+        keepPlaces(on.id, before);
+        clearSelection();
+        sel.curves = [on.id];
+        commit(`Extend ${on.name}`);
+        return on;
+      }
       // a stroke begun on an existing anchor starts from it (a fork)
       let c;
       if (start && d.anchors[start]) { c = addCurveFrom(d, start, { group: api.targetGroup(), layer: ui.layer }); for (const p of points.slice(1)) appendAnchor(d, c.id, p); }
@@ -477,6 +533,16 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       if (name) commit(name); else changed();
     },
     deleteSelected() {
+      // carrying a lock on (B2): Delete takes back the last anchor added, never the lock
+      if (extending && ui.drawing === extending.id) {
+        const d = doc.value, c = getCurve(d, extending.id);
+        if (c && c.anchors.length > extending.n) {
+          const a = c.anchors.pop();
+          if (!d.curves.some((x) => x.anchors.includes(a))) delete d.anchors[a];
+          changed();
+        }
+        return [];
+      }
       const ids = [...sel.anchors, ...sel.curves, ...sel.walls, ...sel.guides];
       if (!ids.length) return [];
       const gone = removeItems(doc.value, ids);
@@ -550,7 +616,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       const r = parseDocument(text);
       if (!r.ok) { ui.message = `Not a hair document: ${r.errors[0]?.path} ${r.errors[0]?.message}`.trim(); return r; }
       doc.value = r.document;
-      ui.drawing = null;
+      ui.drawing = null; stopExtending();
       clearSelection();
       sel.group = null;
       history.reset(doc.value);
@@ -562,7 +628,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     /** A new document blocked out: Fringe, Sides and Back groups and the crown (`placed`, fitted by the viewport). */
     blockOut(placed) {
       doc.value = fillDefaults(blockOutDocument(placed));
-      ui.drawing = null;
+      ui.drawing = null; stopExtending();
       clearSelection();
       sel.group = doc.value.groups[0].id;
       commit('Block out');
@@ -573,14 +639,14 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       const r = parseDocument(text);
       if (!r.ok) { ui.message = `Not a hair document: ${r.errors[0]?.path || ''} ${r.errors[0]?.message || ''}`.trim(); return false; }
       doc.value = r.document;
-      ui.drawing = null;
+      ui.drawing = null; stopExtending();
       clearSelection();
       commit(name);
       return true;
     },
     clearAll() {
       doc.value = fillDefaults(newDocument());
-      ui.drawing = null;
+      ui.drawing = null; stopExtending();
       clearSelection();
       sel.group = null;
       commit('New document');

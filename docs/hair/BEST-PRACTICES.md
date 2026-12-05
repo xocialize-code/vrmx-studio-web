@@ -137,6 +137,10 @@ How to add a note:
 
 ## Drawing
 
+- **A lock drawn too short: start drawing on its tip to carry it on, rather than moving its anchors.** The new
+  anchors join the same lock and its wall, so the guide crossings and painted twist stay where they were; hold Shift
+  for a new lock from the tip. Where locks overlap on screen, turn the view until the tip is clear of other anchors:
+  the nearest anchor under the pointer is the one taken. *Measured (the sample's fringe, B2).*
 - **Make a blunt fringe as a curtain from a hairline curve.** Draw a curve across the forehead where the hair starts,
   then Make Curtain with the length to the eyebrows (about 110 mm on Spec). Run 1's generated fringe was a few thin
   strands; the curtain is one solid sheet. *Seen (challenge run 1's project).*

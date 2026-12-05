@@ -153,6 +153,24 @@ export function appendExisting(doc, curveId, anchorId) {
   return true;
 }
 
+/**
+ * The curve that drawing from this anchor goes on with (gap plan B2): the one whose tip (last anchor) it is, when
+ * exactly one curve ends there and it is open. Never on a crown: its curves keep their template's shape, and a lock
+ * drawn from any of its anchors roots there (a fork), even where another lock already runs into it. → the curve, or
+ * null (drawing from the anchor starts a fork).
+ */
+export function curveEndingAt(doc, anchorId) {
+  if (!doc.anchors[anchorId]) return null;
+  const crown = new Set((doc.crowns || []).flatMap((k) => [k.part, k.low])), crownGroups = new Set((doc.crowns || []).map((k) => k.group));
+  const ofCrown = (c) => crown.has(c.id) || crownGroups.has(c.group);
+  // an anchor on a crown (a lock run into it included) roots a new lock, as the draw tool promises
+  if (doc.curves.some((c) => ofCrown(c) && c.anchors.includes(anchorId))) return null;
+  const ending = doc.curves.filter((c) => c.anchors[c.anchors.length - 1] === anchorId);
+  if (ending.length !== 1) return null;
+  const c = ending[0];
+  return c.closed || c.anchors.length >= LIMITS.anchorsPerCurve ? null : c;
+}
+
 /** A curve that starts on an existing anchor. */
 export function addCurveFrom(doc, anchorId, { group, ...settings } = {}) {
   const c = { id: newId(doc, 'c'), group: group || doc.groups[0]?.id || addGroup(doc).id, name: nextName(doc.curves, 'Curve'), anchors: [anchorId], ...CURVE_DEFAULTS, ...settings };

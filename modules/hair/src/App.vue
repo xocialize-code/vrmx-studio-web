@@ -690,7 +690,7 @@ const tools = [
 const toolNames: Record<string, string> = Object.fromEntries(tools.map((t) => [t.value, t.name]));
 const hints: Record<string, string> = {
   select: 'Click to select · Shift adds · Drag an anchor to move it over the head · J welds anchors · C shows the mesh',
-  draw: 'Click on the head to place anchors · Start on a green crown anchor to root a lock at the parting · Enter or double-click finishes · Drag to draw freehand',
+  draw: 'Click on the head to place anchors · Start on a green crown anchor to root a lock at the parting · Start on a lock\'s tip to carry it on (Shift: a new lock from it) · Enter or double-click finishes · Drag to draw freehand',
   move: 'Drag the gizmo to move the selected anchors',
   guide: 'Drag a line across two or more curves: a loop will go exactly along it',
   scissors: 'Draw along a wall, from its root towards its tip: it is cut in two along your line',
@@ -737,7 +737,7 @@ const live = () => { ed.ui.revision; return ed.document; };
 const doc = computed<any>(() => live());
 const groups = computed<any[]>(() => { const d = live(); return d.groups.map((g: any) => ({
   ...g,
-  curves: d.curves.filter((c: any) => c.group === g.id && c.id !== ed.ui.drawing),
+  curves: d.curves.filter((c: any) => c.group === g.id && (c.id !== ed.ui.drawing || c.id === ed.ui.extending)), // a new curve shows once drawn; one carried on stays listed
   walls: d.walls.filter((w: any) => w.group === g.id),
 })); });
 const curve = computed<any>(() => { const d = live(); const c = ed.sel.curves.length === 1 ? getCurve(d, ed.sel.curves[0]) : null; return c && { ...c }; });
@@ -1761,7 +1761,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
           <h3>Selection</h3>
           <kbd>Click</kbd><span>Select an anchor, curve or wall</span><kbd>Shift + click</kbd><span>Add to the selection</span><kbd>Esc</kbd><span>Select none</span>
           <h3>Curves</h3>
-          <kbd>W</kbd><span>Wall between the selected curves</span><kbd>Layer</kbd><span>New curves go into the layer chosen in the top bar (Bottom, Mid, Top, Accent)</span><kbd>J</kbd><span>Weld the selected anchors</span><kbd>Enter / Esc</kbd><span>Finish the curve being drawn</span>
+          <kbd>W</kbd><span>Wall between the selected curves</span><kbd>Layer</kbd><span>New curves go into the layer chosen in the top bar (Bottom, Mid, Top, Accent)</span><kbd>J</kbd><span>Weld the selected anchors</span><kbd>Enter / Esc</kbd><span>Finish the curve being drawn</span><kbd>Draw from a tip</kbd><span>Carry that lock on (⌫ takes back the last point); Shift: a new lock from it</span>
           <h3>Editing</h3>
           <kbd>⌘Z / ⇧⌘Z</kbd><span>Undo / redo</span><kbd>⌫</kbd><span>Delete</span><kbd>⌘S</kbd><span>Save</span>
           <h3>General and Viewport</h3>

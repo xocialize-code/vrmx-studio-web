@@ -200,7 +200,7 @@ function onDownCapture(e) {
     const p = a ? ed.document.anchors[a.id].slice() : onHead(e);
     if (!p) return;
     stage.value.setOrbit(false);
-    press = { x: e.clientX, y: e.clientY, kind: 'draw', start: p, stroke: [p], anchor: a?.id || null };
+    press = { x: e.clientX, y: e.clientY, kind: 'draw', start: p, stroke: [p], anchor: a?.id || null, fork: e.shiftKey }; // Shift: a fork even from a tip (B2)
   } else if (props.tool === 'scissors') {
     const w = wallHit(e);
     if (!w) return;
@@ -283,7 +283,7 @@ function onUp(e) {
     const body = bodyNow(), cur = ed.ui.drawing && curveOf(ed.document, ed.ui.drawing);
     const last = cur && ed.document.anchors[cur.anchors[cur.anchors.length - 1]];
     if (body && last) for (const q of between(last, pr.start, body)) ed.drawPoint(q);
-    ed.drawPoint(pr.start, { anchor: pr.anchor });
+    ed.drawPoint(pr.start, { anchor: pr.anchor, fork: pr.fork });
   }
   else if (pr.kind === 'stroke') {
     view.setStroke(null);
@@ -291,7 +291,7 @@ function onUp(e) {
     // anchor fitted on the jump lands inside (seen on Spec's shoulder); then the fitted curve itself
     const body = bodyNow();
     const kept = body ? outsidePath(pr.stroke, body) : pr.stroke;
-    ed.addStroke(outsideCurve(strokeAnchors(kept, 0.025, resample), body), { start: pr.anchor });
+    ed.addStroke(outsideCurve(strokeAnchors(kept, 0.025, resample), body), { start: pr.anchor, fork: pr.fork });
   }
   else if (pr.kind === 'drag') { if (pr.moved) ed.commitMove(pr.ids.length, pr.weights.length); emit('moving', false); }
   else if (pr.kind === 'lockBrush') ed.commitBrush(pr.st.kind);

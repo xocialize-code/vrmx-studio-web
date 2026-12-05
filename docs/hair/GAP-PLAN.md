@@ -491,12 +491,12 @@ moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Ro
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
 - P1 (run 2): B19 (done), B20 (done), B12 (done).
 - Then B5 (done), B10 (done), B6 (done), B13 (done), and B21 (done), B22 (done), B23 (done), B24 (done) and B25 (done).
-- Then the rows run 2 didn't exercise: B2, B8, B9, B14, B11, B18.
+- Then the rows run 2 didn't exercise: B2 (done), B8, B9, B14, B11, B18.
 
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
 | B1 | Drawing onto the body, kept outside it: points pushed out of the body, as well as strokes landing on it | **done 2026-12-04**: Keep curves outside the body (below) | H2-2 | P1 |
-| B2 | Extend a curve from its end: drawing from an end anchor continues the same curve | starts a new curve from that anchor (a fork) | H2-3 | P2 |
+| B2 | Extend a curve from its end: drawing from an end anchor continues the same curve | **done 2026-12-05**: drawing from a lock's tip, by clicks or a stroke, carries it on, one undo step; Shift forks from the tip as before; a root still forks (below) | H2-3 | P2 |
 | B3 | Curtain tool | **done 2026-12-04**: Make Curtain (below) | H2-4 | P1 (run 1) |
 | B4 | Under-layer surface over the scalp | **done 2026-12-04**: the scalp cover (below) | H2-5 | P1 (run 1) |
 | B5 | Sculpt brushes on locks (move, smooth, inflate) | **done 2026-12-04**: in the Locks workspace the three brushes shape the locks' anchors, many locks a stroke, roots held, kept off the head (below) | H2-24 | P2* (run 2: first of the P2 rows) |
@@ -1527,6 +1527,45 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
   ambient and sky (the park's differ from the stage's); a strength of its own; a choice of the engine's other scenes;
   dragging the light round in the view.
 
+### B2: Carrying a curve on from its tip (done 2026-12-05)
+
+- **The gap:** drawing from an existing anchor always started a new curve there (a fork), so a lock drawn too short
+  could only be lengthened by moving its anchors or drawing a second lock from its tip.
+- **How:** in the Draw tool, a click or a stroke that starts on a curve's tip (its last anchor) adds to that curve
+  (`curveEndingAt` in document.js; the editor's drawPoint and addStroke). Clicks go on until Enter, Esc or a double
+  click, one undo step named "Extend Curve N"; a stroke is one step by itself. Its wall, flat lock or profile lock goes
+  on with it: no second flat lock is made, even when drawing flat locks. Shift at the press forks from the tip as before.
+  Not a tip, so still a fork: a root, a middle anchor, an anchor where two curves end, a closed curve's, and any anchor
+  of a crown, a lock run into one included (the draw tool roots locks on the crown's green anchors).
+- **What stays put on a longer curve:** a guide's crossings (stored as shares of the curve's length) are moved back to
+  where they crossed, and a profile lock's painted twist is spread over the longer lock by length, the new part
+  unpainted. Shapes along the lock (along graphs, curl, wave, tip length) stretch with it, as when a lock is made
+  longer by moving its anchors.
+- **While carrying on:** the lock stays listed in the outliner (a new curve shows only once drawn), the ghost line runs
+  from its tip, and Delete or ⌫ takes back the last anchor added, never below the lock's own (without this guard, Delete
+  would take the whole selected lock). Finishing with nothing added makes no undo step.
+- **Measured in the app** (the spare store, the sample, pointer events on the viewport):
+  - Clicks from the Fringe's Curve 1 tip: 6 → 8 anchors, no new curve, "Extend Curve 1"; a drag from the new tip:
+    8 → 10; Shift + click and Shift + drag from it: a new curve rooted on the tip each time, the old one unchanged, the
+    view not panned.
+  - From Curve 2's tip, seen from the front, Curve 3's middle anchor lay nearer under the pointer and was picked: a fork
+    from that anchor, as before. Which anchor a click takes is unchanged; only a tip carries on.
+  - Delete three times after two clicks: the two anchors back, the lock untouched, the anchor count as before; Esc then
+    made no step. The outliner's Fringe count stayed 9 throughout. The ghost line was drawn from the tip.
+  - Curve 1 runs a wall with Curve 2: carried on, the wall converts and shows in Mesh mode, a longer strand on that side.
+  - The sample's and run 2's items hash as before; every item check passes.
+- **Checked:** 11 unit tests (`tests/extend.test.js`): which anchors carry on (a tip; not a root, a shared tip, a closed
+  curve, a crown curve, or a crown anchor a lock runs into); clicks as one undo step and nothing without clicks; a
+  stroke; Shift and a root fork as before; a guide crossing kept within 0.5 mm; a flat lock and a profile lock carried
+  on with no second one, both still valid and exporting, the flat lock's new anchors as wide as its old tip (no pinch:
+  its taper is worked out at the new end) and the profile lock lying on the head (B20); a wall's curve in the sample
+  carried on, which validates, converts, exports and saves; one of run 2's strands carried on and exported (where its
+  file is, `work/challenge-2/run2-doc.json`, git-ignored); Delete taking back added anchors only, and the lock listed
+  while it grows; painted twist kept where it was painted. 284 tests in all.
+- **Other stored shares:** a zip's trunk and a wall cut keep no share of a curve's length, so neither needs moving.
+- **Not done:** carrying a curve on from its root (backwards, a new root); a tip shared by two curves can't be carried on
+  (which one?); a mirrored group's copy isn't drawn on (as before: the source is).
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -1549,7 +1588,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 |---|---|---|
 | H2-1 | Partial | Front, back, left and right planes, each with opacity, size and height. Kept for the session only; no Gaea `image.edit` step |
 | H2-2 | Done | Draw lands on the whole body in the Clay look; Keep curves outside the body (B1, 2026-12-04) puts points on the surface where a drawn curve would cut through the body, on the side the view looks from. Not for dragged anchors, lock widths or a curtain |
-| H2-3 | Partial | Drawing from an anchor forks a new curve; it doesn't continue the old one |
+| H2-3 | Done (tip) | Drawing from a curve's tip carries it on, by clicks or a stroke (B2); Shift, a root, a middle anchor or a crown's still start a new curve there. Carrying on from the root is not done |
 | H2-4 | Done | Make Curtain (B3, 2026-12-04): from a run of anchors or a hairline curve, a curve from each and from points between, walled in a chain, with a pointed, round or alternating hem, moving in clumps (H2-13) |
 | H2-5 | Done | Met by our own scalp cover (B4, 2026-12-04), not a port of V1's "skin" fill: a cap under the locks, from the measured head, with its own hairline and gap. Strands made from a generated hair lie flat on it (B20) |
 | H2-6 | Missing | The sample builds one by hand |
