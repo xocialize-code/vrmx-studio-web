@@ -1,0 +1,110 @@
+{
+ "picture": "ringlets-wig-s1.png",
+ "gaea": "http://127.0.0.1:17630",
+ "body": "spec.vrm",
+ "made": "2026-12-05T21:57:47.282Z",
+ "requests": [
+  {
+   "label": "ringlets-wig-s1-s42",
+   "request": {
+    "operation": "mesh.generate_part",
+    "model": "hairdeck",
+    "params": {
+     "quality": "standard",
+     "subject_box": {
+      "x": 0.04,
+      "y": 0,
+      "width": 0.92,
+      "height": 1
+     },
+     "texture": "atlas",
+     "physics": true,
+     "seed": 42
+    }
+   },
+   "job": "job_yq107awjc2ft9p4f529n",
+   "state": "holding",
+   "seconds": 3.017,
+   "warnings": [],
+   "error": null
+  },
+  {
+   "label": "ringlets-wig-s1-s7",
+   "request": {
+    "operation": "mesh.generate_part",
+    "model": "hairdeck",
+    "params": {
+     "quality": "standard",
+     "subject_box": {
+      "x": 0.04,
+      "y": 0,
+      "width": 0.92,
+      "height": 1
+     },
+     "texture": "atlas",
+     "physics": true,
+     "seed": 7
+    }
+   },
+   "job": "job_gfxdd93pgshzafjmy46e",
+   "state": "holding",
+   "seconds": 2.012,
+   "warnings": [],
+   "error": null
+  },
+  {
+   "label": "ringlets-wig-s1-s3",
+   "request": {
+    "operation": "mesh.generate_part",
+    "model": "hairdeck",
+    "params": {
+     "quality": "standard",
+     "subject_box": {
+      "x": 0.04,
+      "y": 0,
+      "width": 0.92,
+      "height": 1
+     },
+     "texture": "atlas",
+     "physics": true,
+     "seed": 3
+    }
+   },
+   "job": "job_mjk4he3vjznf0v0vvf8r",
+   "state": "holding",
+   "seconds": 2.013,
+   "warnings": [],
+   "error": null
+  },
+  {
+   "label": "ringlets-wig-s1-s11",
+   "request": {
+    "operation": "mesh.generate_part",
+    "model": "hairdeck",
+    "params": {
+     "quality": "standard",
+     "subject_box": {
+      "x": 0.04,
+      "y": 0,
+      "width": 0.92,
+      "height": 1
+     },
+     "texture": "atlas",
+     "physics": true,
+     "seed": 11
+    }
+   },
+   "job": "job_yec4kftt4wkxb0y0w9rn",
+   "state": "holding",
+   "seconds": 2.012,
+   "warnings": [],
+   "error": null
+  }
+ ],
+ "subject_box": {
+  "x": 0.04,
+  "y": 0,
+  "width": 0.92,
+  "height": 1
+ }
+}

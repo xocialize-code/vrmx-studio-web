@@ -38,8 +38,9 @@ function inFaceWindow(P) {
 
 const items = readdirSync(corpus, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(corpus, d.name, 'item.json')))
   .map((d) => ({ name: d.name, item: JSON.parse(readFileSync(join(corpus, d.name, 'item.json'), 'utf8')) })).filter((x) => x.item.sculpt);
+for (const { name, item } of items.filter((x) => !x.item.sculpt.expect)) console.log(`${name}: sculpt not checked (${item.sculpt.notChecked ?? 'no expect in item.json'})`);
 const checks = { someSculpt: items.length > 0 };
-for (const { name, item } of items) {
+for (const { name, item } of items.filter((x) => x.item.sculpt.expect)) {
   const s = item.sculpt, P = glbPoints(new Uint8Array(readFileSync(join(corpus, name, s.points))));
   const was = sitsOnSpec(P), place = placeOnSpec(P);
   const Q = place ? apply(place.matrix, P) : P, now = sitsOnSpec(Q);

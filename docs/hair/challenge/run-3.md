@@ -114,7 +114,8 @@ Doesn't, yet:
    (Since done: gap plan, "Fit to Head for a hair made off the body". It is moved and sized to where HairDeck puts a
    hair first, by its top and the band below it.)
 5. **The fit started deep**: 54 % of the wig hair's scalp inside the head, up to 54 mm, against 28 % for run 2's bob. Fit
-   to Head and to Scalp coped, but the start is worse for a wig sheet; not looked into.
+   to Head and to Scalp coped, but the start is worse for a wig sheet; not looked into. (Since: four wig sheets of our
+   own started 6–50 % inside, deepest for a bob; long hair started 6–28 %. Gap plan, "Three more corpus items".)
 
 ## Not exercised
 

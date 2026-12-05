@@ -1,0 +1,197 @@
+{
+ "item": "ringlets-wig",
+ "gaea": "http://127.0.0.1:17630",
+ "requests": [
+  {
+   "made": "2026-12-05T21:54:02.920Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 1,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head: very dark brown hair, long and straight on top with full blunt bangs, and on each side of the face one thick drill ringlet, a tight corkscrew spiral curl hanging from the temple down to the chest, both ringlets clearly coiled. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_v32bvj9ew1pepkhsd3fn",
+   "seconds": 17.072,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "ringlets-wig-s1.png",
+     "bytes": 678174,
+     "sha256": "fd6e59ea06b43b483877b1bff1d18ef8b7fc2806530a75b596955b2aab1db1ba"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:54:14.969Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 2,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head: very dark brown hair, long and straight on top with full blunt bangs, and on each side of the face one thick drill ringlet, a tight corkscrew spiral curl hanging from the temple down to the chest, both ringlets clearly coiled. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_jtrpj0srfbhzzxx8tamk",
+   "seconds": 12.043,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "ringlets-wig-s2.png",
+     "bytes": 744540,
+     "sha256": "74995871d5713c8aabf87badf0e3ad44b92ecc9d3eb29044419e18d6bef96359"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:54:27.014Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 3,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head: very dark brown hair, long and straight on top with full blunt bangs, and on each side of the face one thick drill ringlet, a tight corkscrew spiral curl hanging from the temple down to the chest, both ringlets clearly coiled. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_v9g4s5hjbjhjr1h9e7ef",
+   "seconds": 12.04,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "ringlets-wig-s3.png",
+     "bytes": 659602,
+     "sha256": "351b1d9a62a01290a2de0f9775fe1c305d6e728eb545d8c5bab6e901bca938e0"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:54:39.057Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 4,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head: very dark brown hair, long and straight on top with full blunt bangs, and on each side of the face one thick drill ringlet, a tight corkscrew spiral curl hanging from the temple down to the chest, both ringlets clearly coiled. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_b69rpmdqhf65x1yyajba",
+   "seconds": 12.037,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "ringlets-wig-s4.png",
+     "bytes": 753435,
+     "sha256": "4e9244b94590bba7909e2c9807839081f41b56ce75f86684e6642659abdbbb7c"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:59:31.351Z",
+   "step": "sculpt",
+   "request": {
+    "operation": "mesh.generate",
+    "model": "trellis2-512",
+    "params": {
+     "seed": 42
+    },
+    "inputs": {
+     "image": "ringlets-wig-s1.png",
+     "sha256": "fd6e59ea06b43b483877b1bff1d18ef8b7fc2806530a75b596955b2aab1db1ba"
+    }
+   },
+   "job": "job_a6nd530jrrrwmt9yymxb",
+   "seconds": 78.254,
+   "warnings": [],
+   "files": [
+    {
+     "name": "ringlets-wig-s1-trellis2-512-s42.glb",
+     "bytes": 12322920,
+     "sha256": "4e979bec7a49870bedc167b23dff0c54cbf3f1cc627a3047c497e5cd26fec5c2"
+    },
+    {
+     "name": "ringlets-wig-s1-trellis2-512-s42-preview.png",
+     "bytes": 244826,
+     "sha256": "6624a3d19f325bf6698d7826002c331131ff9d79999b996e358b1bddbc66fb9f"
+    },
+    {
+     "name": "ringlets-wig-s1-trellis2-512-s42-hair.glb",
+     "bytes": 9631972,
+     "sha256": "73309b70bf9858e9f37dad6c1a8dd359f2ce7f5458935521ab2489049a7f68f6"
+    },
+    {
+     "name": "ringlets-wig-s1-trellis2-512-s42-hair-points.glb",
+     "bytes": 421968,
+     "sha256": "9b70f828d39136b793fc11878a4bee391774e409d84add565cd4ee60a2bc8519"
+    }
+   ],
+   "hairOnly": {
+    "light": 0.5,
+    "triangles": [
+     200710,
+     280272
+    ],
+    "vertices": [
+     175437,
+     229695
+    ]
+   }
+  }
+ ]
+}

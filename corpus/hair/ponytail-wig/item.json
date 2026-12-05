@@ -1,0 +1,122 @@
+{
+ "item": "ponytail-wig",
+ "made": "2026-12-05",
+ "need": "A thick high ponytail, which HairDeck makes from a few thin cards: a picture of one, what HairDeck gives, and a sculpt.",
+ "what": "Black hair pulled into one high, very thick ponytail at the crown falling to the waist, short side bangs, as a wig alone in three-quarter front view.",
+ "picture": {
+  "file": "ponytail-wig-s1.png",
+  "model": "z-image-turbo",
+  "seed": 1,
+  "size": [
+   768,
+   1024
+  ],
+  "record": "steps.json (seeds 2-4 not kept: a mannequin, or shoulders drawn)"
+ },
+ "sculpt": {
+  "model": "trellis2-512",
+  "seed": 42,
+  "mesh": "ponytail-wig-s1-trellis2-512-s42.glb (Git LFS; the sculpt as it came, a mannequin inside)",
+  "hair": "ponytail-wig-s1-trellis2-512-s42-hair.glb (Git LFS; the mannequin taken out by scripts/hair-only.mjs, 183,562 of 264,326 triangles kept)",
+  "points": "ponytail-wig-s1-trellis2-512-s42-hair-points.glb",
+  "preview": "ponytail-wig-s1-trellis2-512-s42-preview.png (of the whole sculpt)",
+  "measured": {
+   "hair": {
+    "scale": 0.516,
+    "scalpInside": [
+     0.97,
+     0.34
+    ],
+    "fitSize": [
+     1.8,
+     1.26,
+     0.9
+    ],
+    "faceWindowCm2": 52.2
+   },
+   "mesh": {
+    "faceWindowCm2": 306.3
+   }
+  },
+  "notChecked": "made from a three-quarter view, the sculpt is turned and carries a bust; placeOnSpec doesn't turn a mesh, so the fit hits its width limit (180 %) and leaves 34 % inside",
+  "seen": "A high ponytail as one solid mass, turned with the picture, on a mannequin bust; hair-only leaves some of the bust (52 cm2 in the face window)."
+ },
+ "hairdeck": {
+  "box": [
+   0.04,
+   0,
+   0.92,
+   1
+  ],
+  "record": "hairdeck/steps.json",
+  "hairs": [
+   {
+    "file": "ponytail-wig-s1-s11.glb",
+    "job": "job_ae7776g6qe3zn6pqff7h",
+    "bytes": 446608,
+    "sha256": "27d99bd8616eedf6eb856432bfed66ab8ea8ce11fdc89fd029d5b62b78369f6e",
+    "faces": 12302,
+    "joints": 38
+   },
+   {
+    "file": "ponytail-wig-s1-s3.glb",
+    "job": "job_em9n37hfkwdh543609sh",
+    "bytes": 474036,
+    "sha256": "4ea17efc0aa4806dc60ed2b2da1706dc3f26f86011987b5f83a365fc79bd2a7a",
+    "faces": 13094,
+    "joints": 38
+   },
+   {
+    "file": "ponytail-wig-s1-s42.glb",
+    "job": "job_cnk6tzm6emqrn4f26ng8",
+    "bytes": 468756,
+    "sha256": "34169c2825699941d51bed737a4af323aaf75bbb29bebfde9671370ededa62e4",
+    "faces": 12936,
+    "joints": 38
+   },
+   {
+    "file": "ponytail-wig-s1-s7.glb",
+    "job": "job_spd596rj34m035j00whn",
+    "bytes": 486428,
+    "sha256": "a4b1098067c47110a0d0ff172435b1ff1c9d4d43a9e5b68211c960b913277171",
+    "faces": 13424,
+    "joints": 38
+   }
+  ],
+  "kept": "Git LFS (hairdeck/*.glb), with seed 42's preview",
+  "seen": "The high ponytail is there, made of thin cards that fan out at the ends; the sides differ by 30-65 mm from the three-quarter view.",
+  "seedsApartMm": [
+   6,
+   9
+  ],
+  "sidesLowestBelowHeadBoneMm": {
+   "characterLeft": [
+    283,
+    318
+   ],
+   "characterRight": [
+    220,
+    267
+   ]
+  },
+  "scalpInside": {
+   "s11": [
+    0.17,
+    0.11
+   ],
+   "s3": [
+    0.06,
+    0.1
+   ],
+   "s42": [
+    0.27,
+    0.15
+   ],
+   "s7": [
+    0.11,
+    0.09
+   ]
+  }
+ },
+ "licence": "Ours. Z-Image is Apache-2.0. TRELLIS.2 is MIT and HairDeck Apache-2.0; their meshes carry \"Built with DINOv3\" (Meta's DINOv3 License) in their asset record, which the hair-only mesh and the points copy keep."
+}

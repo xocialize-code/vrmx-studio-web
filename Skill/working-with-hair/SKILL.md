@@ -62,7 +62,9 @@ finding goes into BEST-PRACTICES, not into this file:
    came, gaps found, not exercised. Add the findings to BEST-PRACTICES.
 
 What HairDeck can't give, so expect to make it by hand: flat ringlets, ornaments that come out as cards, a thick tail
-that comes out as a few thin cards, and asymmetry and sweep. HairDeck can give plaits, but Make Locks from Its Spring
+that comes out as a few thin cards, and asymmetry and sweep (it drops drill ringlets and evens a lopsided cut). A
+front-view TRELLIS.2 sculpt with its head taken out keeps ringlets and asymmetry: trace those from it. The corpus has
+one of each (`corpus/hair/ringlets-wig`, `sweep-wig`, `ponytail-wig`). HairDeck can give plaits, but Make Locks from Its Spring
 Chains cuts each into short strands. Delete them, draw one curve down the plait's middle, and **Make braid** on it
 (H2-20, `core/braid.js`): three strands over and under, Width, Tightness, Depth, and a Tuft after the tie. A crown
 plait's curve goes above the hair by half the plait's depth.

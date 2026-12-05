@@ -1,0 +1,197 @@
+{
+ "item": "ponytail-wig",
+ "gaea": "http://127.0.0.1:17630",
+ "requests": [
+  {
+   "made": "2026-12-05T21:54:51.208Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 1,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, three-quarter front view, on an invisible head: black hair pulled back into one high, very thick, full ponytail at the crown that falls in a heavy mass down the back to the waist, short side bangs framing where the face would be. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig, ponytail included, is in view with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_cp8nwnk19kkx7m1rennz",
+   "seconds": 12.067,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "ponytail-wig-s1.png",
+     "bytes": 609487,
+     "sha256": "09933d691463151aab60a414e8d0ce73555ce9ead123a497e1f695ac18506823"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:55:03.259Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 2,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, three-quarter front view, on an invisible head: black hair pulled back into one high, very thick, full ponytail at the crown that falls in a heavy mass down the back to the waist, short side bangs framing where the face would be. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig, ponytail included, is in view with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_fcvacd90m8etzhn1sbbc",
+   "seconds": 12.045,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "ponytail-wig-s2.png",
+     "bytes": 690854,
+     "sha256": "8f0030f72edab0c355c4f94503775798123ebc6ad8d47688b2b7abc5f3fd2986"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:55:15.307Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 3,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, three-quarter front view, on an invisible head: black hair pulled back into one high, very thick, full ponytail at the crown that falls in a heavy mass down the back to the waist, short side bangs framing where the face would be. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig, ponytail included, is in view with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_qpn47nafsxaday940jgg",
+   "seconds": 12.045,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "ponytail-wig-s3.png",
+     "bytes": 552504,
+     "sha256": "5d85cee2885bfe315502445f6047c9958ce0936932a9095b225d85efbdebd886"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:55:27.356Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 4,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, three-quarter front view, on an invisible head: black hair pulled back into one high, very thick, full ponytail at the crown that falls in a heavy mass down the back to the waist, short side bangs framing where the face would be. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig, ponytail included, is in view with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_01eb4p7rebtzs90xnpmt",
+   "seconds": 12.044,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "ponytail-wig-s4.png",
+     "bytes": 612171,
+     "sha256": "b71f58e52bdb7767d1d73e3e9cdfed2aaaaf461abbc6b0bf5faf43046e44d61d"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T22:00:35.779Z",
+   "step": "sculpt",
+   "request": {
+    "operation": "mesh.generate",
+    "model": "trellis2-512",
+    "params": {
+     "seed": 42
+    },
+    "inputs": {
+     "image": "ponytail-wig-s1.png",
+     "sha256": "09933d691463151aab60a414e8d0ce73555ce9ead123a497e1f695ac18506823"
+    }
+   },
+   "job": "job_zyh57nq1f80z4vcwqgav",
+   "seconds": 64.227,
+   "warnings": [],
+   "files": [
+    {
+     "name": "ponytail-wig-s1-trellis2-512-s42.glb",
+     "bytes": 13476148,
+     "sha256": "e3907163685dcba7c14575698c34994ded827e6a94219192be2521c9fa1dec17"
+    },
+    {
+     "name": "ponytail-wig-s1-trellis2-512-s42-preview.png",
+     "bytes": 199954,
+     "sha256": "e5cb3351419fde0253796adbe1be2e676a27d65073de56c1e8714a8c449f6bb0"
+    },
+    {
+     "name": "ponytail-wig-s1-trellis2-512-s42-hair.glb",
+     "bytes": 10370456,
+     "sha256": "375fee8c6ef10fd835c16c4b41a4277e619a22090d3c08a109a73940926cd9b5"
+    },
+    {
+     "name": "ponytail-wig-s1-trellis2-512-s42-hair-points.glb",
+     "bytes": 404772,
+     "sha256": "6f5abc5bfd2cb55288f04cd73450f30c4c2bbc3f1f3eec85d0ca015035b88f1b"
+    }
+   ],
+   "hairOnly": {
+    "light": 0.5,
+    "triangles": [
+     183562,
+     264326
+    ],
+    "vertices": [
+     168277,
+     235045
+    ]
+   }
+  }
+ ]
+}

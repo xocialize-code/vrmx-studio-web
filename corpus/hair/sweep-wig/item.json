@@ -1,0 +1,151 @@
+{
+ "item": "sweep-wig",
+ "made": "2026-12-05",
+ "need": "Asymmetry and sweep, which HairDeck evens out: a lopsided cut with a swept fringe, what HairDeck gives, and a sculpt that keeps it.",
+ "what": "Dark auburn hair in a lopsided cut, short above the jaw on the character's right and long past the shoulder on the left, a heavy fringe swept across from a deep parting, as a wig alone from the front. The long side runs off the bottom edge.",
+ "picture": {
+  "file": "sweep-wig-s7.png",
+  "model": "z-image-turbo",
+  "seed": 7,
+  "size": [
+   768,
+   1024
+  ],
+  "record": "steps.json (seeds 1-4 with a first wording came out even on both sides; seeds 5, 6, 8 not kept)"
+ },
+ "sculpt": {
+  "model": "trellis2-512",
+  "seed": 42,
+  "mesh": "sweep-wig-s7-trellis2-512-s42.glb (Git LFS; the sculpt as it came, a mannequin inside)",
+  "hair": "sweep-wig-s7-trellis2-512-s42-hair.glb (Git LFS; the mannequin taken out by scripts/hair-only.mjs, 214,543 of 297,808 triangles kept)",
+  "points": "sweep-wig-s7-trellis2-512-s42-hair-points.glb",
+  "preview": "sweep-wig-s7-trellis2-512-s42-preview.png (of the whole sculpt)",
+  "measured": {
+   "hair": {
+    "scale": 0.497,
+    "scalpInside": [
+     0.73,
+     0.08
+    ],
+    "fitSize": [
+     1.05,
+     1.02,
+     1.07
+    ],
+    "faceWindowCm2": 0.6
+   },
+   "mesh": {
+    "faceWindowCm2": 162.0,
+    "faceWindowPoints40k": 219
+   },
+   "hairPoints": {
+    "vertices": 34493,
+    "scale": 0.4988,
+    "scalpInside": [
+     0.698,
+     0.096
+    ],
+    "faceWindowPoints": 0
+   }
+  },
+  "seen": "The lopsided cut is kept: in front of the head, the character's right ends 4 mm below the head bone, the left 254 mm. The mannequin has a bust.",
+  "expect": {
+   "scale": [
+    0.48,
+    0.515
+   ],
+   "insideAfter": 0.2,
+   "belowChinZ": [
+    -0.2,
+    -0.05
+   ],
+   "faceWindow": 5
+  }
+ },
+ "hairdeck": {
+  "box": [
+   0.04,
+   0,
+   0.92,
+   1
+  ],
+  "record": "hairdeck/steps.json",
+  "hairs": [
+   {
+    "file": "sweep-wig-s7-s11.glb",
+    "job": "job_c8860hsv2ymyn7ynb0hm",
+    "bytes": 836388,
+    "sha256": "2e1ed1f76ee74f66a6ed413360193e8f1ddd349017672f76cc9ccbb32d7a90c4",
+    "faces": 23418,
+    "joints": 60
+   },
+   {
+    "file": "sweep-wig-s7-s3.glb",
+    "job": "job_w4qzv55b5jytx8a9m7vk",
+    "bytes": 739692,
+    "sha256": "229642f7892daf0449b15a4fc143efc2681309bc57b89e66ada1f5ce09b39961",
+    "faces": 20684,
+    "joints": 60
+   },
+   {
+    "file": "sweep-wig-s7-s42.glb",
+    "job": "job_3xpm5kvrp0b0vbx5ngnm",
+    "bytes": 840032,
+    "sha256": "fdbb3daab18a4205faf561b971b506f1fb1cf4ac1955f91f81ba8127eeffcf25",
+    "faces": 23630,
+    "joints": 50
+   },
+   {
+    "file": "sweep-wig-s7-s7.glb",
+    "job": "job_73avj70t1hdpvvwss4ak",
+    "bytes": 909688,
+    "sha256": "465184a3792c2012b8637b0c6861eeb104720010436430aeae1a3329c7a24615",
+    "faces": 25508,
+    "joints": 65
+   }
+  ],
+  "kept": "Git LFS (hairdeck/*.glb), with seed 42's preview",
+  "seen": "Long, even hair on both sides; the short side and the sweep are gone.",
+  "seedsApartMm": [
+   6,
+   8
+  ],
+  "frontLowestBelowHeadBoneMm": {
+   "s42": [
+    325,
+    325
+   ],
+   "s7": [
+    340,
+    344
+   ],
+   "s3": [
+    330,
+    329
+   ],
+   "s11": [
+    347,
+    349
+   ]
+  },
+  "scalpInside": {
+   "s11": [
+    0.07,
+    0.07
+   ],
+   "s3": [
+    0.08,
+    0.12
+   ],
+   "s42": [
+    0.13,
+    0.1
+   ],
+   "s7": [
+    0.28,
+    0.16
+   ]
+  }
+ },
+ "licence": "Ours. Z-Image is Apache-2.0. TRELLIS.2 is MIT and HairDeck Apache-2.0; their meshes carry \"Built with DINOv3\" (Meta's DINOv3 License) in their asset record, which the hair-only mesh and the points copy keep."
+}

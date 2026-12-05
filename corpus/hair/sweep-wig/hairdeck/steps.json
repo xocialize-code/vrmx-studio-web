@@ -1,0 +1,110 @@
+{
+ "picture": "sweep-wig-s7.png",
+ "gaea": "http://127.0.0.1:17630",
+ "body": "spec.vrm",
+ "made": "2026-12-05T21:58:04.798Z",
+ "requests": [
+  {
+   "label": "sweep-wig-s7-s42",
+   "request": {
+    "operation": "mesh.generate_part",
+    "model": "hairdeck",
+    "params": {
+     "quality": "standard",
+     "subject_box": {
+      "x": 0.04,
+      "y": 0,
+      "width": 0.92,
+      "height": 1
+     },
+     "texture": "atlas",
+     "physics": true,
+     "seed": 42
+    }
+   },
+   "job": "job_3xpm5kvrp0b0vbx5ngnm",
+   "state": "holding",
+   "seconds": 2.013,
+   "warnings": [],
+   "error": null
+  },
+  {
+   "label": "sweep-wig-s7-s7",
+   "request": {
+    "operation": "mesh.generate_part",
+    "model": "hairdeck",
+    "params": {
+     "quality": "standard",
+     "subject_box": {
+      "x": 0.04,
+      "y": 0,
+      "width": 0.92,
+      "height": 1
+     },
+     "texture": "atlas",
+     "physics": true,
+     "seed": 7
+    }
+   },
+   "job": "job_73avj70t1hdpvvwss4ak",
+   "state": "holding",
+   "seconds": 2.012,
+   "warnings": [],
+   "error": null
+  },
+  {
+   "label": "sweep-wig-s7-s3",
+   "request": {
+    "operation": "mesh.generate_part",
+    "model": "hairdeck",
+    "params": {
+     "quality": "standard",
+     "subject_box": {
+      "x": 0.04,
+      "y": 0,
+      "width": 0.92,
+      "height": 1
+     },
+     "texture": "atlas",
+     "physics": true,
+     "seed": 3
+    }
+   },
+   "job": "job_w4qzv55b5jytx8a9m7vk",
+   "state": "holding",
+   "seconds": 2.013,
+   "warnings": [],
+   "error": null
+  },
+  {
+   "label": "sweep-wig-s7-s11",
+   "request": {
+    "operation": "mesh.generate_part",
+    "model": "hairdeck",
+    "params": {
+     "quality": "standard",
+     "subject_box": {
+      "x": 0.04,
+      "y": 0,
+      "width": 0.92,
+      "height": 1
+     },
+     "texture": "atlas",
+     "physics": true,
+     "seed": 11
+    }
+   },
+   "job": "job_c8860hsv2ymyn7ynb0hm",
+   "state": "holding",
+   "seconds": 2.012,
+   "warnings": [],
+   "error": null
+  }
+ ],
+ "subject_box": {
+  "x": 0.04,
+  "y": 0,
+  "width": 0.92,
+  "height": 1
+ }
+}

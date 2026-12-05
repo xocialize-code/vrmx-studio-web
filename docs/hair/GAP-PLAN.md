@@ -2249,6 +2249,45 @@ way (the head's shape, or a picture with a coloured stand-in head). Gap 5 isn't 
 76 % inside only because `placeOnSpec` sizes it by its band, so it says nothing about HairDeck's start on a wig
 sheet.
 
+### Three more corpus items: ringlets, a thick ponytail, a lopsided sweep (2026-12-05)
+
+**What.** The corpus's next needs (above): what HairDeck doesn't give. Each item is a Z-Image Turbo wig sheet, four
+HairDeck seeds and a TRELLIS.2 sculpt with its head taken out, all in `corpus/hair/` (meshes in Git LFS, about 80 MB).
+`check-sculpt.mjs` checks the ringlets' and the sweep's sculpts as it does the bob's (placed, facing front, no head,
+fitted to at most 20 % inside); a sculpt whose item gives no expectations is listed as not checked, with its reason.
+
+**What HairDeck and TRELLIS.2 gave**, against the picture:
+
+| Need | HairDeck (four seeds, 6–9 mm apart) | TRELLIS.2, hair-only |
+|---|---|---|
+| Drill ringlets | Long straight hair to Spec's waist; no coils in any seed | Both ringlets coiled |
+| Thick high ponytail (three-quarter sheet) | The high tail, as thin cards fanning out at the ends; the sides differ by 30–65 mm | One solid tail, but the sculpt is turned with the picture and sits on a bust |
+| Lopsided cut, swept fringe | Even: in front of the head the two sides end within 4 mm of each other (325–349 mm below the head bone) | Kept: in front, the character's right ends 4 mm below the head bone, the left 254 mm |
+
+So for ringlets and asymmetry, TRELLIS.2's hair-only sculpt is the shape to trace, and HairDeck's hair the item to
+clean up; for a tail, HairDeck's cards need thickening.
+
+**Fits.** The hair-only sculpts, placed and fitted on Spec: ringlets ×0.518, 60 % → 12 % inside; sweep ×0.497,
+73 % → 8 %. The ponytail's (three-quarter) hits the fit's width limit (180 %) and leaves 34 %: placing doesn't turn a
+mesh. HairDeck's hairs on these sheets start 6–28 % inside and end 7–16 %.
+
+**For gap 5** (a wig sheet's hair starting deep): these three wig sheets started 6–28 % inside, against 37–50 % for the
+bob sheet and run 3's 54 %. A wig sheet doesn't start deep as such; a short hair over the crown does (the bob, run 3's
+hair). Twice the fit made a hair that started nearly clear a little worse: ponytail seed 3, 6 % → 10 %; sweep seed 3,
+8 % → 12 %.
+
+**Pictures.** Z-Image Turbo drew the ringlets and the ponytail at the first try. A lopsided cut needed the sides named
+by the picture: "chin length on the left and long to the collarbone on the right" gave four even bobs; "on the left of
+the picture … above the jaw; on the right of the picture … well past the shoulder" gave one clearly lopsided sheet of
+four (seed 7, whose long side runs off the bottom edge).
+
+**Checks.** vitest 367 pass; vue-tsc 13; `npm run check` no false. No source file changed.
+
+**Not done.** Turning a sculpt made from a three-quarter view to face front, so the ponytail's can be placed and
+checked (and a bust under the hair is only partly dark enough to be dropped). The ringlets' coils aren't measured,
+only seen (an outline measure missed them: they hang inside the straight hair's outline). Light hair still can't be
+told from the mannequin.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or

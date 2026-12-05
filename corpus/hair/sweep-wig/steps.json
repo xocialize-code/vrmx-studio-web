@@ -1,0 +1,337 @@
+{
+ "item": "sweep-wig",
+ "gaea": "http://127.0.0.1:17630",
+ "requests": [
+  {
+   "made": "2026-12-05T21:55:39.503Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 1,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark, symmetric"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head: an asymmetric dark auburn bob, chin length on the left and long to the collarbone on the right, with a deep side parting and long bangs swept across to one side covering where one eye would be. Clearly asymmetric. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_ahm9r4k3v3rjr41ktd1c",
+   "seconds": 12.064,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "sweep-wig-s1.png",
+     "bytes": 671637,
+     "sha256": "54cd742b9312f5950d1cf4e89e496d2a18ae5e83f631e85e08344fee131d8243"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:55:51.552Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 2,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark, symmetric"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head: an asymmetric dark auburn bob, chin length on the left and long to the collarbone on the right, with a deep side parting and long bangs swept across to one side covering where one eye would be. Clearly asymmetric. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_gek5bw07pfnd7feyn576",
+   "seconds": 12.043,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "sweep-wig-s2.png",
+     "bytes": 833443,
+     "sha256": "651179128ccec93190f83a58aaa3a2f2b56d0e84d13ce91ade4bb46eb4b80c50"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:56:03.604Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 3,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark, symmetric"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head: an asymmetric dark auburn bob, chin length on the left and long to the collarbone on the right, with a deep side parting and long bangs swept across to one side covering where one eye would be. Clearly asymmetric. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_02txxx7233xmf0xsw0fz",
+   "seconds": 12.046,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "sweep-wig-s3.png",
+     "bytes": 642503,
+     "sha256": "4b566ff8e4179c9a290f1d1bff3b77ac903a8ea3a5a813f9172dac446c814b45"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:56:15.656Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 4,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark, symmetric"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head: an asymmetric dark auburn bob, chin length on the left and long to the collarbone on the right, with a deep side parting and long bangs swept across to one side covering where one eye would be. Clearly asymmetric. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_ytkxf7kz68byz2q19ayv",
+   "seconds": 12.048,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "sweep-wig-s4.png",
+     "bytes": 780581,
+     "sha256": "57a8392d23ca36ce8fda558c47a93fa0ccacbbe6e0299a716f5bfac8ac0455ae"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:56:59.806Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 5,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark, symmetric hair, even lengths"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head. Dark auburn hair in a strongly lopsided cut: on the left of the picture the hair is cropped short, ending above the jaw; on the right of the picture it is long and straight, falling well past the shoulder. A heavy fringe sweeps diagonally from a deep parting on the left across to the right, covering where the right eye would be. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_p4jmpnj6sk3837yazn8t",
+   "seconds": 12.063,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "sweep-wig-s5.png",
+     "bytes": 626330,
+     "sha256": "a69293a03d7da196b5ca3f2709c1201ac812cb9e6d86d8cd3ac3301ba5824555"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:57:11.857Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 6,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark, symmetric hair, even lengths"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head. Dark auburn hair in a strongly lopsided cut: on the left of the picture the hair is cropped short, ending above the jaw; on the right of the picture it is long and straight, falling well past the shoulder. A heavy fringe sweeps diagonally from a deep parting on the left across to the right, covering where the right eye would be. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_gn7xqsmn6vx34p84kr0x",
+   "seconds": 12.046,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "sweep-wig-s6.png",
+     "bytes": 696115,
+     "sha256": "a4c7caa18553ea73d1c03062033fc49ae1ca5f7a9f6af4a831e6ecf11d847b8a"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:57:23.901Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 7,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark, symmetric hair, even lengths"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head. Dark auburn hair in a strongly lopsided cut: on the left of the picture the hair is cropped short, ending above the jaw; on the right of the picture it is long and straight, falling well past the shoulder. A heavy fringe sweeps diagonally from a deep parting on the left across to the right, covering where the right eye would be. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_5apv8zjzyt0s0r0wrghs",
+   "seconds": 12.04,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "sweep-wig-s7.png",
+     "bytes": 588861,
+     "sha256": "00cef39e43420fdd5b463205da597fb2f8c01ac19edbc4d820fe7ab9f4447830"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:57:35.952Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 8,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, hat, text, watermark, symmetric hair, even lengths"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head. Dark auburn hair in a strongly lopsided cut: on the left of the picture the hair is cropped short, ending above the jaw; on the right of the picture it is long and straight, falling well past the shoulder. A heavy fringe sweeps diagonally from a deep parting on the left across to the right, covering where the right eye would be. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_ceesp4y7tr6fedeteb1g",
+   "seconds": 12.046,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "sweep-wig-s8.png",
+     "bytes": 745076,
+     "sha256": "6c44d8d519c3d83dbfec0fde188e1cdcb8f6043e0608aaf496c367a6cc3a0703"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T22:02:00.268Z",
+   "step": "sculpt",
+   "request": {
+    "operation": "mesh.generate",
+    "model": "trellis2-512",
+    "params": {
+     "seed": 42
+    },
+    "inputs": {
+     "image": "sweep-wig-s7.png",
+     "sha256": "00cef39e43420fdd5b463205da597fb2f8c01ac19edbc4d820fe7ab9f4447830"
+    }
+   },
+   "job": "job_7q8z4xk8w4rcsksas9j6",
+   "seconds": 84.28,
+   "warnings": [],
+   "files": [
+    {
+     "name": "sweep-wig-s7-trellis2-512-s42.glb",
+     "bytes": 14620840,
+     "sha256": "cad5e09c2db355069456d92bdcb33b77922f16a08ec252d5f3ff9405afe7950e"
+    },
+    {
+     "name": "sweep-wig-s7-trellis2-512-s42-preview.png",
+     "bytes": 283405,
+     "sha256": "26138eab70c64e4d3857302268ba7d8bc36c421fc1d860bf190650fb49514757"
+    },
+    {
+     "name": "sweep-wig-s7-trellis2-512-s42-hair.glb",
+     "bytes": 11334512,
+     "sha256": "c8b3e5aeb6dcfdd4aa53f79489e1ff80c1aa792dc5cd53b1842ae6d2fc401566"
+    },
+    {
+     "name": "sweep-wig-s7-trellis2-512-s42-hair-points.glb",
+     "bytes": 414824,
+     "sha256": "a017a082477b410ce0909a4742953f39298432d8607bbddb6ad86ee9cdf43da9"
+    }
+   ],
+   "hairOnly": {
+    "light": 0.5,
+    "triangles": [
+     214543,
+     297808
+    ],
+    "vertices": [
+     206956,
+     278431
+    ]
+   }
+  }
+ ]
+}

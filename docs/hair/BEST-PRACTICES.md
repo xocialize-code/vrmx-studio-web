@@ -66,6 +66,20 @@ How to add a note:
   mannequin head). HairDeck on it gave four seeds 5–6 mm apart, each starting with 37–50 % of its scalp inside the head
   and fitting to 8–14 %. The prompt is in `corpus/hair/bob-bangs-wig/steps.json`. *Measured (one hairstyle,
   2026-12-05).*
+- **Expect HairDeck to even out a lopsided cut.** On our wig sheet with one side cut above the jaw and the other past
+  the shoulder, all four seeds came out even: in front of the head the two sides end within 4 mm of each other.
+  TRELLIS.2 kept it (4 mm against 254 mm). Trace the asymmetry from a hair-only TRELLIS.2 sculpt. *Measured (one
+  picture, four seeds, 2026-12-05).*
+- **Expect HairDeck to drop drill ringlets.** On our wig sheet with a drill ringlet each side, all four seeds gave long
+  straight hair; TRELLIS.2 coiled both. Make the ringlets with Drill ringlet, tracing a TRELLIS.2 sculpt. *Seen (one
+  picture, four seeds).*
+- **HairDeck makes a high ponytail from a three-quarter wig sheet, as thin cards.** All four seeds had the tail; it
+  fans out into thin cards at the ends, and the sides differ by 30–65 mm. *Seen (one picture).*
+- **Give TRELLIS.2 a front view.** From a three-quarter wig sheet the sculpt comes out turned, on a mannequin bust, and
+  Fit to Head can't place it (it doesn't turn a mesh). *Seen (one sculpt).*
+- **To get a lopsided picture from Z-Image, name the sides by the picture.** "Chin length on the left, long on the
+  right" gave four even bobs; "on the left of the picture … above the jaw; on the right of the picture … past the
+  shoulder" gave one lopsided sheet of four. *Seen (eight seeds).*
 - **An ornament on black hair comes out as a grey streak.** A skull clip on long black hair became one pale card down
   the fringe in two seeds of four. *Seen (one picture).*
 
@@ -192,6 +206,11 @@ How to add a note:
 - **TRELLIS.2 gives the same mesh for the same picture and seed.** Seed 42 run again, 114 s and not from a cache, gave
   the same file, sha256 equal; so did a HairDeck seed. Keep the record, and a mesh can be made again. *Measured (one
   each).*
+
+- **A wig sheet doesn't start deep as such.** Three wig sheets of long hair (ringlets, a ponytail, a lopsided cut)
+  started 6–28 % inside the head, against 37–50 % for a bob sheet and 54 % in challenge run 3. Short hair over the
+  crown starts deep. And a hair that starts nearly clear can come out a little worse: 6 % → 10 % and 8 % → 12 % in two
+  seeds of twelve. *Measured (four wig sheets, sixteen seeds, 2026-12-05).*
 
 ## Drawing
 

@@ -1,0 +1,137 @@
+{
+ "item": "ringlets-wig",
+ "made": "2026-12-05",
+ "need": "Drill ringlets, which HairDeck doesn't make (it makes no spirals): a picture of them, what HairDeck gives, and a sculpt that has them to trace.",
+ "what": "Very dark brown long straight hair with blunt bangs and one thick drill ringlet on each side of the face, temple to chest, as a wig alone from the front.",
+ "picture": {
+  "file": "ringlets-wig-s1.png",
+  "model": "z-image-turbo",
+  "seed": 1,
+  "size": [
+   768,
+   1024
+  ],
+  "record": "steps.json (seeds 2-4 not kept; seed 4 had the clearest coils but ran off the bottom edge)"
+ },
+ "sculpt": {
+  "model": "trellis2-512",
+  "seed": 42,
+  "mesh": "ringlets-wig-s1-trellis2-512-s42.glb (Git LFS; the sculpt as it came, a mannequin inside)",
+  "hair": "ringlets-wig-s1-trellis2-512-s42-hair.glb (Git LFS; the mannequin taken out by scripts/hair-only.mjs, 200,710 of 280,272 triangles kept)",
+  "points": "ringlets-wig-s1-trellis2-512-s42-hair-points.glb",
+  "preview": "ringlets-wig-s1-trellis2-512-s42-preview.png (of the whole sculpt)",
+  "measured": {
+   "hair": {
+    "scale": 0.518,
+    "scalpInside": [
+     0.6,
+     0.12
+    ],
+    "fitSize": [
+     1.07,
+     1.0,
+     1.1
+    ],
+    "faceWindowCm2": 0.0
+   },
+   "mesh": {
+    "faceWindowCm2": 153.0,
+    "faceWindowPoints40k": 249
+   },
+   "hairPoints": {
+    "vertices": 35088,
+    "scale": 0.5178,
+    "scalpInside": [
+     0.587,
+     0.142
+    ],
+    "faceWindowPoints": 1
+   }
+  },
+  "seen": "The ringlets come out coiled, both sides.",
+  "expect": {
+   "scale": [
+    0.5,
+    0.535
+   ],
+   "insideAfter": 0.2,
+   "belowChinZ": [
+    -0.2,
+    -0.05
+   ],
+   "faceWindow": 5
+  }
+ },
+ "hairdeck": {
+  "box": [
+   0.04,
+   0,
+   0.92,
+   1
+  ],
+  "record": "hairdeck/steps.json",
+  "hairs": [
+   {
+    "file": "ringlets-wig-s1-s11.glb",
+    "job": "job_yec4kftt4wkxb0y0w9rn",
+    "bytes": 805512,
+    "sha256": "359e7155e1f8294aa10db9ea3ccf758fb9f51bdb427e84c8b6b44f527e998ef5",
+    "faces": 22348,
+    "joints": 66
+   },
+   {
+    "file": "ringlets-wig-s1-s3.glb",
+    "job": "job_mjk4he3vjznf0v0vvf8r",
+    "bytes": 812732,
+    "sha256": "2d672afe4df3d1847ea29dfa17dcc0b2ac75aea3fe49bada61c2adeadafce57f",
+    "faces": 22508,
+    "joints": 72
+   },
+   {
+    "file": "ringlets-wig-s1-s42.glb",
+    "job": "job_yq107awjc2ft9p4f529n",
+    "bytes": 1108416,
+    "sha256": "3df0ff2b3684fe67f13c466616ffd4d8749df7633e9ad924340d6813bf160ff7",
+    "faces": 30902,
+    "joints": 72
+   },
+   {
+    "file": "ringlets-wig-s1-s7.glb",
+    "job": "job_gfxdd93pgshzafjmy46e",
+    "bytes": 782404,
+    "sha256": "438d5dc632b34b509987f30a2c421175e40cbbdc33f25792183716483fc7db9f",
+    "faces": 21700,
+    "joints": 66
+   }
+  ],
+  "kept": "Git LFS (hairdeck/*.glb), with seed 42's preview",
+  "seen": "Long straight hair to Spec's waist; the ringlets are gone (no coils in any seed, previewed seed 42).",
+  "seedsApartMm": [
+   6,
+   8
+  ],
+  "lowestBelowHeadBoneMm": [
+   355,
+   385
+  ],
+  "scalpInside": {
+   "s11": [
+    0.07,
+    0.07
+   ],
+   "s3": [
+    0.12,
+    0.1
+   ],
+   "s42": [
+    0.13,
+    0.1
+   ],
+   "s7": [
+    0.21,
+    0.08
+   ]
+  }
+ },
+ "licence": "Ours. Z-Image is Apache-2.0. TRELLIS.2 is MIT and HairDeck Apache-2.0; their meshes carry \"Built with DINOv3\" (Meta's DINOv3 License) in their asset record, which the hair-only mesh and the points copy keep."
+}
