@@ -12,7 +12,8 @@
     "typecheck": "vue-tsc --noEmit",
     "check": "node scripts/check-generated.mjs && node scripts/check-fit.mjs && node scripts/check-bake.mjs && node scripts/check-project.mjs && node --import ./scripts/alias.mjs scripts/check-item.mjs",
     "fit-report": "node scripts/fit-report.mjs",
-    "compare-hair": "node scripts/compare-hair.mjs"
+    "compare-hair": "node scripts/compare-hair.mjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "@pixiv/three-vrm": "3.5.5",
@@ -25,6 +26,15 @@
     "@vitejs/plugin-vue": "^6.0.11",
     "typescript": "^5.6.0",
     "vite": "^8.3.8",
-    "vue-tsc": "^3.0.0"
-  }
+    "vue-tsc": "^3.0.0",
+    "@vue/test-utils": "2.6.0",
+    "happy-dom": "21.0.4",
+    "vitest": "5.1.0"
+  },
+  "overrides": {
+    "@vue/shared": "3.5.46",
+    "@vue/compiler-core": "3.5.46",
+    "@vue/compiler-dom": "3.5.46"
+  },
+  "//overrides": "All of Vue at the app's 3.5.46 (as 1.0 pinned its own): @vue/test-utils otherwise nests other copies of @vue/shared, which oneCopy refuses."
 }

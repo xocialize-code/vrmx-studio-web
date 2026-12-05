@@ -32,7 +32,7 @@ These come first, because the reference challenge needs them too.
 | A2 | **A hair project in the Library.** Done 2026-12-04 (Progress, below). Proposed layout below (§3). The saved project keeps everything this session holds and Save now drops: the hairstyle document, the generated hair as it came from Gaea (with its licence record), the edited generated hair, the reference pictures, and the exported item | work in progress must survive a reload | H2-1 Q1 |
 | A3 | ~~**References kept with the project** (by file in the project, never inside the item). Settles Q1~~ Done with A2 (2026-12-04) | today they are lost on reload | H2-1 |
 | A4 | **Export ready for VRMX-A**. Done 2026-12-04 (Progress, below): a thumbnail, the item written into the project's `Output/`, and a check that vrmx-core's merge puts it on a character with its springs and colliders | the hand-off to the VRMX-A editor | H2-12 |
-| A5 | **Tests back.** 1.0 had a vitest suite (`vrmxa-hair-editor/tests`, 15 files); 2.0 kept only `check-generated.mjs`. Bring the suite over for the code 2.0 kept unchanged, and add tests for fit, the project and export. Fix the README, which says colliders are still to come | so later changes don't break 1.0's tools | |
+| A5 | ~~**Tests back.** 1.0 had a vitest suite (`vrmxa-hair-editor/tests`, 15 files); 2.0 kept only `check-generated.mjs`. Bring the suite over for the code 2.0 kept unchanged, and add tests for fit, the project and export. Fix the README, which says colliders are still to come~~ Done 2026-12-04: `npm test` runs 1.0's suite, 145 tests (Progress, below) | so later changes don't break 1.0's tools | |
 | A6 | **The Gaea step, by hand.** Write down the exact steps: the picture, `subject_box`, Spec as `body`, seed, `texture`; and where the GLB goes in the project. Nothing here calls Gaea yet; the app will | so the challenge can be repeated | |
 
 ### Progress
@@ -229,6 +229,19 @@ Not done:
 Not done:
 - The thumbnail is from the front only, on the stage's own lighting; no choice of angle yet.
 - The check-item test needs vrmx-core and Spec beside the repository, and is skipped without them.
+
+**A5 (2026-12-04): tests back.** `npm test` runs 1.0's vitest suite (`tests/`, 14 files) on 2.0:
+- 145 tests pass. 2.0 kept 14 of 1.0's 16 core files, `overlay.js` and `credit.js` byte for byte, and its additions to `document.js`,
+  `editor.js` and `export.js` (layers, colliders, a thumbnail) leave 1.0's behaviour as it was.
+- **Two tests changed with the app.** 2.0 shows the credit in About; 1.0 also had it at the foot of the display panel.
+  2.0 has no `V1-INVENTORY.md`. 1.0's embedded mode (the avatar studio's Hair › Locks) isn't in 2.0, so its test
+  is left out; the storage and revision tests next to it stay.
+- **The merge onto Spec** (`rig.test.js`) uses vrmx-core's closet beside the repository, as `check-item.mjs` does, and
+  is skipped without it.
+- Fit, the project and export were already tested by `npm run check` (`check-fit`, `check-bake`, `check-project`,
+  `check-item`), so A5 adds no new tests for them.
+- The README's "spring colliders are still to come" is corrected.
+- Not part of A5: `npm run typecheck` reports 14 errors in `App.vue`, all from before this change.
 
 **A1b, first findings.**
 - The HairDeck port places hair exactly as HairDeck does: its README checks it against HairDeck's own Blender fit to

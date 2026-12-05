@@ -17,8 +17,14 @@ npx serve dist       # or any static web server pointed at dist/
 Open the address the server prints. Opening `dist/index.html` straight from the disk won't work: the page loads its
 models and modules from the site's root.
 
-`node scripts/check-generated.mjs` checks, without a browser, that the example generated hair is read correctly, that
-an edited copy keeps its bones, spring chains, material and licence record, and that its 30 chains become valid locks.
+Two sets of checks run without a browser:
+- `npm test` runs 1.0's vitest suite (`tests/`, 145 tests) on the code 2.0 kept from it: the document, conversion,
+  crowns, curls, joins, ribbons, tubes, volume, the rig, export and the credit. The two merges onto Spec in
+  `tests/rig.test.js` run where Spec and vrmx-core sit beside this repository (`VRMX/vrmx-specification`,
+  `VRMX/vrmx-core`), or `$VRMXA_SPEC_VRM` names Spec; otherwise they are skipped.
+- `npm run check` runs 2.0's own checks: the example generated hair read and edited (bones, spring chains, material and
+  licence record kept, its 30 chains made into valid locks), Fit to head, the bake, the hair project and the exported
+  item merged onto Spec with its springs and colliders.
 
 ## The engine
 
@@ -60,10 +66,13 @@ own MToon materials). Without Spec the editor starts on a clay head whose head b
 - **Try on** is back (Preview › Try On, the shirt button, or Y), in the viewport itself rather than 1.0's dialog: the hair
   rigged exactly as it is exported, worn on the head (its head node follows the head bone), its spring chains stepped
   each frame while the head sways or the body plays vrmxa-core's idle or dance clip. 1.0 merged the item into Spec's VRM
-  with vrmxa-core's mergeWorn; that code isn't in this build. Spring colliders (H2-12) are still to come.
+  with vrmxa-core's mergeWorn; that code isn't in this build. It collides with the spring colliders fitted to Spec
+  (H2-12).
 - **Opening a `.vrmxw`** uses a light check (a ZIP with a manifest) instead of vrmxa-core's full checker, which would
   bring in the character database. Only the item-writing files of vrmxa-core are in `src/vendor/vrmxa-core`.
-- The editor's model and maths (`src/editor.js`, `src/core`, `src/hair-locks`) are 1.0's, unchanged.
+- The editor's model and maths (`src/editor.js`, `src/core`, `src/hair-locks`) are 1.0's. 2.0 adds to them without
+  changing 1.0's behaviour (layers in the document, colliders and a thumbnail in the export, and new files for the fit,
+  the project and generated hair), which 1.0's tests confirm.
 
 ## Links to a state
 
