@@ -42,7 +42,7 @@ import { curlWay, createEditor } from './editor.js';
 import { loadGenerated, fitToScalp, warpGuide, unwarpGuide, peelWarp } from './viewport/generated.js';
 import { SIDES } from './viewport/references.js';
 import { SPEC_HEAD_BONE } from './viewport/stage.js';
-import { fitAroundHead, placeOnSpec, SPEC_HAIR } from './core/fitAround.js';
+import { fitAroundHead, placeOnSpec, betterPlacing, SPEC_HAIR } from './core/fitAround.js';
 import { writeProject, readProject, projectFiles, projectFromFiles, licenceOf, withLicence, newId, stamp, folderName } from './core/project.js';
 import { createProjectStore } from './projectStore.js';
 import { createPresetStore } from './presetStore.js';
@@ -277,7 +277,8 @@ const SPEC_HEAD = { t: [0, 1.3715633, -0.0247110], q: [0.0054043, 0, 0, 0.999985
 // Fit to head, in two steps (three for a hair made off the body):
 // 0. a hair that isn't where HairDeck puts one on Spec (a TRELLIS.2 mesh, centred on the origin and a metre tall) is
 //    first moved and sized, one size, to where HairDeck puts one, by its top and the band below it (core/fitAround.js
-//    placeOnSpec; run 3's gap 4);
+//    placeOnSpec; run 3's gap 4), lined up by its crown, or by the front of its fringe where the crown's fit fails (a
+//    high ponytail, whose top is the tie: betterPlacing);
 // 1. moved from Spec's head bone to this head's, its box's middle onto this head's, and sized per axis by how this head's
 //    box compares with Spec's (a no-op on Spec itself, the body HairDeck is given);
 // 2. fitted around the head (gap plan A1): the hair's own inner shell over the scalp is measured and a move and a size
@@ -304,27 +305,47 @@ async function fitToHead() {
     rel.multiplyMatrices(toOwn, m.matrixWorld);
     for (let i = 0; i < pos.count; i += step) { ov.fromBufferAttribute(pos, i).applyMatrix4(rel); own.push(ov.x, ov.y, ov.z); }
   }
-  const onSpec = placeOnSpec(own);
-  if (onSpec) base.multiply(new THREE.Matrix4().fromArray(onSpec.matrix));
+  let onSpec = placeOnSpec(own);
+  const unplaced = base.clone();
+  const placeBy = (p: any) => {
+    base.copy(unplaced);
+    if (p) base.multiply(new THREE.Matrix4().fromArray(p.matrix));
+    place3.fit = base.toArray();
+    applyPlace();
+  };
   place3.t = [0, 0, 0]; place3.r = [0, 0, 0]; place3.s = [1, 1, 1]; place3.u = 1;
-  place3.fit = base.toArray();
-  applyPlace();
+  placeBy(onSpec);
   const pc = (v: number) => `${Math.round(v * 100)} %`;
-  const off = onSpec ? onSpec.was.top - SPEC_HAIR.top : 0;
-  const placed = onSpec ? `It wasn't on the head (its top ${Math.abs(Math.round(off * 1000))} mm ${off < 0 ? 'below' : 'above'} where a generated hair's is), so it was first moved there and sized to ${pc(onSpec.scale)}. ` : '';
+  const placedBy = () => {
+    if (!onSpec) return '';
+    const off = onSpec.was.top - SPEC_HAIR.top;
+    const by = onSpec.anchor === 'front' ? ' by the front of its fringe (lined up by its crown, the fit stopped at a limit: the top of a high ponytail or bun is the tie)' : '';
+    return `It wasn't on the head (its top ${Math.abs(Math.round(off * 1000))} mm ${off < 0 ? 'below' : 'above'} where a generated hair's is), so it was first moved there${by} and sized to ${pc(onSpec.scale)}. `;
+  };
+  let placed = placedBy();
   busy.value = true;
   await new Promise((r) => setTimeout(r, 30)); // let "Working…" show: measuring the head takes a moment
   try {
     const field = view.value?.headField();
     if (!field) throw new Error('no head on the stage');
-    g.object.updateMatrixWorld(true);
-    const pts: number[] = [], v = new THREE.Vector3();
-    for (const m of g.meshes) {
-      const pos = m.geometry.attributes.position;
-      const step = pos.count > 60000 ? 2 : 1;
-      for (let i = 0; i < pos.count; i += step) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); pts.push(v.x, v.y, v.z); }
+    const fitHere = () => {
+      g.object.updateMatrixWorld(true);
+      const pts: number[] = [], v = new THREE.Vector3();
+      for (const m of g.meshes) {
+        const pos = m.geometry.attributes.position;
+        const step = pos.count > 60000 ? 2 : 1;
+        for (let i = 0; i < pos.count; i += step) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); pts.push(v.x, v.y, v.z); }
+      }
+      return fitAroundHead(pts, field, { axes: fitOpts.axes, gap: fitOpts.gap });
+    };
+    let f = fitHere();
+    // placed off the body: also try lining it up by the front of its fringe, and keep that only if the crown's fit failed
+    const front = onSpec && placeOnSpec(own, { anchor: 'front' });
+    if (front) {
+      placeBy(front);
+      const ff = fitHere();
+      if (betterPlacing(f, ff) === 'front') { onSpec = front; f = ff; placed = placedBy(); } else placeBy(onSpec);
     }
-    const f = fitAroundHead(pts, field, { axes: fitOpts.axes, gap: fitOpts.gap });
     if (!f) {
       place3.fitted = `${placed}Moved onto this head (width ${pc(k[0])}, height ${pc(k[1])}, depth ${pc(k[2])} of Spec's). It covers too little of the scalp to fit around it.`;
     } else if (f.kept) {

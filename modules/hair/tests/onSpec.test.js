@@ -2,7 +2,7 @@
 // moved and sized there first, so Fit to Head can find its scalp. Challenge run 3's TRELLIS.2 mesh landed on the origin,
 // a metre tall, and Fit to Head said it "covers too little of the scalp" (run 3, gap 4).
 import { describe, it, expect } from 'vitest';
-import { sitsOnSpec, placeOnSpec, fitAroundHead, SPEC_HAIR } from '../src/core/fitAround.js';
+import { sitsOnSpec, placeOnSpec, placeAndFit, betterPlacing, fitAtLimit, fitAroundHead, SPEC_HAIR } from '../src/core/fitAround.js';
 
 const B = SPEC_HAIR.bone;
 const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -59,5 +59,51 @@ describe('a hair made off the body', () => {
   it('has nothing to say about too few points', () => {
     expect(placeOnSpec(new Float32Array(0))).toBe(null);
     expect(placeOnSpec(null)).toBe(null);
+  });
+
+  it('can line it up by the front of its fringe instead of its crown', () => {
+    const Q = elsewhere(hair()), crown = placeOnSpec(Q), front = placeOnSpec(Q, { anchor: 'front' });
+    expect(front.anchor).toBe('front');
+    expect(crown.anchor).toBe('crown');
+    expect(front.scale).toBeCloseTo(crown.scale, 6); // the same size, only moved
+    const back = apply(front.matrix, Q), s = sitsOnSpec(back);
+    expect(s.top).toBeCloseTo(SPEC_HAIR.top, 3);
+    expect(s.front).toBeCloseTo(SPEC_HAIR.frontZ, 3);
+    expect(s.on).toBe(true); // on Spec by its fringe, so not placed again
+    expect(placeOnSpec(back)).toBe(null);
+  });
+});
+
+// Fit to Head keeps the crown's placing unless its fit failed (core/fitAround.js betterPlacing): corpus ponytail-wig,
+// whose top is its tie, is the case (scripts/check-sculpt.mjs checks it on the real sculpt)
+describe('choosing how to place a hair made off the body', () => {
+  const fit = (size, move, inside) => ({ size, move, after: { inside }, kept: false });
+  it('knows a fit that stopped at a limit', () => {
+    expect(fitAtLimit(fit([1.8, 1.05, 1.77], [-0.004, 0.024, 0.03], 0.32))).toBe(true);
+    expect(fitAtLimit(fit([1.1, 1, 1.08], [0.002, 0.03, -0.023], 0.17))).toBe(true); // a move of 30 mm
+    expect(fitAtLimit(fit([1.11, 1, 1.08], [0.002, 0.014, -0.023], 0.17))).toBe(false);
+    expect(fitAtLimit({ ...fit([1, 1, 1], [0, 0, 0], 0.1), kept: true })).toBe(false);
+    expect(fitAtLimit(null)).toBe(false);
+  });
+
+  it('takes the fringe only when the crown\'s fit failed and the fringe\'s is clearly better', () => {
+    const pinned = fit([1.8, 1.05, 1.77], [-0.004, 0.024, 0.03], 0.32);
+    expect(betterPlacing(pinned, fit([1.24, 1.06, 0.9], [-0.005, 0.03, 0.009], 0.22))).toBe('front');
+    expect(betterPlacing(pinned, fit([1.2, 1, 1], [0, 0.01, 0], 0.29))).toBe('crown'); // not clearly better
+    // a crown fit free of its limits stays, though the fringe leaves less inside (near ties flip with sampling)
+    expect(betterPlacing(fit([1.07, 1, 1.1], [0.003, 0.008, -0.003], 0.15), fit([1.08, 1, 1.05], [0, 0.009, 0.01], 0.07))).toBe('crown');
+    expect(betterPlacing(null, pinned)).toBe('front');
+    expect(betterPlacing(pinned, null)).toBe('crown');
+  });
+
+  it('places and fits by the crown when that fits', () => {
+    const r = placeAndFit(elsewhere(hair()), field);
+    expect(r.place.anchor).toBe('crown');
+    expect(r.fit.after.inside).toBeLessThan(0.2);
+    expect(sitsOnSpec(r.points).on).toBe(true);
+    // without a head there is nothing to choose by: the crown, and no fit
+    const n = placeAndFit(elsewhere(hair()), null);
+    expect(n.place.anchor).toBe('crown');
+    expect(n.fit).toBe(null);
   });
 });

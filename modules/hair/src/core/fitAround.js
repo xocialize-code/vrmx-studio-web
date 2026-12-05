@@ -204,18 +204,26 @@ export function fitAroundHead(points, field, { gap = 0.003, axes = true, inside 
 // - 5–8 cm below its top, 186–258 mm wide (200 in the middle) and 213–297 mm deep (235).
 // Sized by that band rather than the whole box, so long hair, a cape or plaits don't count. The fit above then does the
 // real work: a band a little narrow (a thick sculpted shell) puts it inside the head, which the fit grows out of.
+//
+// The crown is the wrong anchor for a hair whose top isn't over the head: on a high ponytail (corpus ponytail-wig) the
+// top 5 cm are the tie, so lining it up puts the hair about 110 mm too far forward, and the fit, pinned at its width
+// limit, leaves a third of the scalp inside. So it can also be anchored by the front of its fringe: the furthest-forward
+// point (99th percentile) in the middle 10 cm, 8–12 cm below the top, which is 117–128 mm in front of the bone on 16
+// HairDeck hairs (122 in the middle). Fit to Head anchors by the crown, and by the fringe only when that fit is pinned
+// at a limit and the fringe's leaves clearly less inside (betterPlacing): the crown is the better anchor for the rest.
 
 /** Where HairDeck puts a hair on Spec: its head bone (world), and the hair's top, crown and the band below the top. */
-export const SPEC_HAIR = { bone: [0, 1.3715633, -0.024711], top: 0.22, crownZ: 0.012, band: [0.05, 0.08], width: 0.2, depth: 0.235 };
-// a hair counts as on Spec's head when its top, crown and band are within these of where HairDeck puts them
-const ON_SPEC = { top: [0.15, 0.35], crownX: 0.06, crownZ: 0.08, width: [0.12, 0.4] };
+export const SPEC_HAIR = { bone: [0, 1.3715633, -0.024711], top: 0.22, crownZ: 0.012, band: [0.05, 0.08], width: 0.2, depth: 0.235, frontZ: 0.122 };
+// a hair counts as on Spec's head when its top, band and crown (or the front of its fringe) are within these of where
+// HairDeck puts them
+const ON_SPEC = { top: [0.15, 0.35], crownX: 0.06, crownZ: 0.08, frontZ: 0.03, width: [0.12, 0.4] };
 
 const quantile = (a, t) => { const s = Float64Array.from(a).sort(); return s[Math.min(s.length - 1, Math.max(0, Math.floor(t * s.length)))]; };
 
 /**
  * How a hair's points (flat [x, y, z, …], in its own coordinates, which for a HairDeck hair are Spec's) sit, scaled by s:
- * its top, its crown's middle (x, z), and the width and depth of the band 5–8 cm (after scaling) below its top.
- * Measured on up to 60,000 points.
+ * its top, its crown's middle (x, z), the width, depth and middle (x) of the band 5–8 cm (after scaling) below its top,
+ * and the front of its fringe (z; NaN when there is none). Measured on up to 60,000 points.
  */
 function hairShape(points, s = 1) {
   const n = points.length / 3, step = Math.max(1, Math.ceil(n / 60000)), ys = [];
@@ -230,25 +238,35 @@ function hairShape(points, s = 1) {
   }
   const width = xs.length > 2 ? quantile(xs, 0.99) - quantile(xs, 0.01) : 0;
   const depth = zs.length > 2 ? quantile(zs, 0.99) - quantile(zs, 0.01) : 0;
-  return { top, crown: cn ? [cx / cn, cz / cn] : [0, 0], width, depth };
+  const mid = xs.length > 2 ? (quantile(xs, 0.99) + quantile(xs, 0.01)) / 2 : 0;
+  // the front of the fringe: the middle 10 cm, 8–12 cm below the top
+  const fz = [];
+  for (let i = 0; i < n; i += step) {
+    const y = points[i * 3 + 1];
+    if (Math.abs(points[i * 3] - mid) < 0.05 / s && y <= top - 0.08 / s && y >= top - 0.12 / s) fz.push(points[i * 3 + 2]);
+  }
+  return { top, crown: cn ? [cx / cn, cz / cn] : [0, 0], width, depth, mid, front: fz.length > 2 ? quantile(fz, 0.99) : NaN };
 }
 
 /** Whether a hair's points (its own coordinates) sit where HairDeck puts a hair on Spec, with what was measured. */
 export function sitsOnSpec(points) {
   const h = hairShape(points), B = SPEC_HAIR.bone;
-  const top = h.top - B[1], x = h.crown[0] - B[0], z = h.crown[1] - B[2];
+  const top = h.top - B[1], x = h.crown[0] - B[0], z = h.crown[1] - B[2], front = h.front - B[2];
   const on = top >= ON_SPEC.top[0] && top <= ON_SPEC.top[1] && Math.abs(x) <= ON_SPEC.crownX
-    && Math.abs(z - SPEC_HAIR.crownZ) <= ON_SPEC.crownZ && h.width >= ON_SPEC.width[0] && h.width <= ON_SPEC.width[1];
-  return { on, top, crown: [x, z], width: h.width, depth: h.depth };
+    && (Math.abs(z - SPEC_HAIR.crownZ) <= ON_SPEC.crownZ || Math.abs(front - SPEC_HAIR.frontZ) <= ON_SPEC.frontZ)
+    && h.width >= ON_SPEC.width[0] && h.width <= ON_SPEC.width[1];
+  return { on, top, crown: [x, z], front, width: h.width, depth: h.depth };
 }
 
 /**
  * A hair made off Spec's head moved and sized (one size) to where HairDeck puts one: its top 220 mm above the head bone,
  * its crown in the middle, and the band 5–8 cm below its top 200 mm wide and 235 mm deep (the mean of the two sizes).
- * points: flat, its own coordinates. → null when it already sits on Spec's head (or there is nothing to measure), else
- * { matrix (column-major 4×4, applied before the hair's placement), scale, move [x, y, z] (metres), was (sitsOnSpec) }
+ * anchor 'front': the band's middle in the middle and the front of its fringe 122 mm in front of the bone instead of
+ * the crown. points: flat, its own coordinates. → null when it already sits on Spec's head (or there is nothing to
+ * measure), else { matrix (column-major 4×4, applied before the hair's placement), scale, move [x, y, z] (metres), anchor,
+ * was (sitsOnSpec) }
  */
-export function placeOnSpec(points) {
+export function placeOnSpec(points, { anchor = 'crown' } = {}) {
   if (!points || points.length < 9) return null;
   const was = sitsOnSpec(points);
   if (was.on) return null;
@@ -263,9 +281,45 @@ export function placeOnSpec(points) {
   }
   if (!(s > 0) || !Number.isFinite(s)) return null;
   const h = hairShape(points, s), B = SPEC_HAIR.bone;
-  const move = [B[0] - s * h.crown[0], B[1] + SPEC_HAIR.top - s * h.top, B[2] + SPEC_HAIR.crownZ - s * h.crown[1]];
+  if (anchor === 'front' && !Number.isFinite(h.front)) return null;
+  const move = anchor === 'front'
+    ? [B[0] - s * h.mid, B[1] + SPEC_HAIR.top - s * h.top, B[2] + SPEC_HAIR.frontZ - s * h.front]
+    : [B[0] - s * h.crown[0], B[1] + SPEC_HAIR.top - s * h.top, B[2] + SPEC_HAIR.crownZ - s * h.crown[1]];
   const matrix = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, move[0], move[1], move[2], 1];
-  return { matrix, scale: s, move, was };
+  return { matrix, scale: s, move, anchor, was };
+}
+
+/** Whether a fit (fitAroundHead's) stopped at one of its limits: a size at 90 % or 180 %, or a move of 30 mm. */
+export function fitAtLimit(fit, { limits = [0.9, 1.8], reach = 0.03 } = {}) {
+  return !!fit && !fit.kept && (fit.size.some((v) => v <= limits[0] + 1e-3 || v >= limits[1] - 1e-3) || fit.move.some((v) => Math.abs(v) >= reach - 1e-4));
+}
+
+/**
+ * Which placing of a hair made off the body to keep, from the fits after each: 'front' (the front of the fringe) only
+ * when the crown's found no scalp, or stopped at a limit and the front's leaves clearly less of the scalp inside
+ * (margin, a share of it); else 'crown'. Fits picked on the share inside alone can be gamed (a fit pushed to its limits
+ * can score less inside), and near ties flip with sampling, so the crown, better for most, is kept unless it failed.
+ */
+export function betterPlacing(crown, front, { margin = 0.05 } = {}) {
+  if (!front) return 'crown';
+  if (!crown) return 'front';
+  return fitAtLimit(crown) && front.after.inside < crown.after.inside - margin ? 'front' : 'crown';
+}
+
+/**
+ * A hair made off the body, in Spec's coordinates (no other head), placed by its crown or the front of its fringe,
+ * whichever betterPlacing keeps, and fitted around the head in `field`. → { place (placeOnSpec, null when it was on
+ * Spec already), fit (fitAroundHead or null), points (placed) }
+ */
+export function placeAndFit(points, field, fitOptions = {}) {
+  const apply = (m) => { const P = new Float64Array(points.length); for (let i = 0; i < points.length; i += 3) for (let c = 0; c < 3; c++) P[i + c] = m[c] * points[i] + m[4 + c] * points[i + 1] + m[8 + c] * points[i + 2] + m[12 + c]; return P; };
+  const crown = placeOnSpec(points);
+  if (!crown) return { place: null, fit: field ? fitAroundHead(points, field, fitOptions) : null, points };
+  const Pc = apply(crown.matrix), fc = field ? fitAroundHead(Pc, field, fitOptions) : null;
+  const front = field ? placeOnSpec(points, { anchor: 'front' }) : null;
+  if (!front) return { place: crown, fit: fc, points: Pc };
+  const Pf = apply(front.matrix), ff = fitAroundHead(Pf, field, fitOptions);
+  return betterPlacing(fc, ff) === 'front' ? { place: front, fit: ff, points: Pf } : { place: crown, fit: fc, points: Pc };
 }
 
 /**

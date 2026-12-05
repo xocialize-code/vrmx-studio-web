@@ -23,23 +23,52 @@
   "measured": {
    "hair": {
     "scale": 0.516,
+    "anchor": "front",
     "scalpInside": [
-     0.97,
-     0.34
+     0.85,
+     0.22
     ],
     "fitSize": [
-     1.8,
-     1.26,
+     1.24,
+     1.06,
      0.9
     ],
+    "deepestMm": 15,
+    "byCrown": {
+     "scalpInside": [
+      0.96,
+      0.32
+     ],
+     "fitSize": [
+      1.8,
+      1.05,
+      1.77
+     ],
+     "deepestMm": 67,
+     "note": "the top 5 cm are the tie, so lining the crown up put the hair about 110 mm too far forward; the fit stopped at its width limit"
+    },
+    "belowChinZmm": -195,
+    "faceWindow": 57,
     "faceWindowCm2": 52.2
    },
    "mesh": {
     "faceWindowCm2": 306.3
    }
   },
-  "notChecked": "made from a three-quarter view, the sculpt is turned and carries a bust; placeOnSpec doesn't turn a mesh, so the fit hits its width limit (180 %) and leaves 34 % inside",
-  "seen": "A high ponytail as one solid mass, turned with the picture, on a mannequin bust; hair-only leaves some of the bust (52 cm2 in the face window)."
+  "seen": "A high ponytail as one solid mass, facing front (its middle 195 mm behind the head bone below the chin once placed), on a mannequin bust; hair-only leaves some of the bust (52 cm2, 57 of the points, in the face window). The previews are always rendered from three-quarter.",
+  "expect": {
+   "scale": [
+    0.5,
+    0.535
+   ],
+   "anchor": "front",
+   "insideAfter": 0.25,
+   "belowChinZ": [
+    -0.25,
+    -0.12
+   ],
+   "faceWindow": 70
+  }
  },
  "hairdeck": {
   "box": [

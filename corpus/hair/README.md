@@ -8,7 +8,7 @@ VRMX-A module after it. Each item answers a development need, named in its `item
 |---|---|---|---|
 | [bob-bangs-wig](bob-bangs-wig/item.json) | Fit to Head on a mesh made off the body (run 3, gap 4); a wig sheet for gap 5 | The wig sheet (Z-Image Turbo); TRELLIS.2's sculpt, whole and with its mannequin head taken out, and the hair as 38,001 points; four HairDeck hairs; the records for all of them | `npm run check` (`scripts/check-sculpt.mjs`) |
 | [ringlets-wig](ringlets-wig/item.json) | Drill ringlets (HairDeck makes no spirals) | The wig sheet; TRELLIS.2's sculpt whole and hair-only, with the ringlets coiled, and its points; four HairDeck hairs, all straight | `npm run check` |
-| [ponytail-wig](ponytail-wig/item.json) | A thick high ponytail (HairDeck: thin cards) | The wig sheet in three-quarter view; four HairDeck hairs, with the tail; TRELLIS.2's sculpt, turned and on a bust | Not checked: the sculpt is turned, and placing doesn't turn |
+| [ponytail-wig](ponytail-wig/item.json) | A thick high ponytail (HairDeck: thin cards) | The wig sheet in three-quarter view; four HairDeck hairs, with the tail; TRELLIS.2's sculpt whole and hair-only (some of the bust left), facing front, and its points | `npm run check`, placed by the front of its fringe (its top is the tie) |
 | [sweep-wig](sweep-wig/item.json) | Asymmetry and sweep (HairDeck evens them out) | The wig sheet; TRELLIS.2's sculpt whole and hair-only, keeping the lopsided cut, and its points; four HairDeck hairs, even | `npm run check` |
 
 ## The rules

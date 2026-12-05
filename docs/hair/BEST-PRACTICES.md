@@ -75,8 +75,22 @@ How to add a note:
   picture, four seeds).*
 - **HairDeck makes a high ponytail from a three-quarter wig sheet, as thin cards.** All four seeds had the tail; it
   fans out into thin cards at the ends, and the sides differ by 30–65 mm. *Seen (one picture).*
-- **Give TRELLIS.2 a front view.** From a three-quarter wig sheet the sculpt comes out turned, on a mannequin bust, and
-  Fit to Head can't place it (it doesn't turn a mesh). *Seen (one sculpt).*
+- ~~**Give TRELLIS.2 a front view.** From a three-quarter wig sheet the sculpt comes out turned, on a mannequin bust, and
+  Fit to Head can't place it (it doesn't turn a mesh). *Seen (one sculpt).*~~ Wrong: judged from TRELLIS.2's preview,
+  which is always drawn from three-quarter. Measured, the three-quarter sheet's sculpt faces front (below the chin its
+  middle is behind the head, as a front view's is); it was placed wrongly, not turned (next note).
+- **Don't judge a sculpt's facing from TRELLIS.2's `preview.png`.** It is always rendered from three-quarter, whatever
+  view the picture had. Measure it placed: below the chin a hair's middle is behind the head bone (−100 to −195 mm on
+  the corpus's four). *Measured (four sculpts).*
+- **A high ponytail's top is its tie, so don't line it up by the crown.** Placed by its top 5 cm, the ponytail sculpt
+  went about 110 mm too far forward, and the fit stopped at its width limit (180 %) with 32 % of the scalp inside, up to
+  67 mm deep. Lined up by the front of its fringe (122 mm in front of the head bone, as on 16 HairDeck hairs,
+  117–128), it ends 22 % inside, up to 15 mm. Fit to Head does this by itself, only when the crown's fit stops at a
+  limit: the crown is the better anchor for the bob, the ringlets, the sweep and run 3's two meshes (8–14 % against
+  12–22 %). *Measured (four corpus sculpts, run 3's TRELLIS.2 and Pixal3D meshes).*
+- **A wider reach doesn't rescue a fit that stopped at its move limit.** Given 60 or 100 mm instead of 30, the
+  ponytail placed by its crown stayed at 30 % inside; the whole sculpt found a lower share inside only by moving
+  100 mm sideways and shrinking to 90 %, which is no fit. *Measured (one sculpt, two reaches).*
 - **To get a lopsided picture from Z-Image, name the sides by the picture.** "Chin length on the left, long on the
   right" gave four even bobs; "on the left of the picture … above the jaw; on the right of the picture … past the
   shoulder" gave one lopsided sheet of four. *Seen (eight seeds).*

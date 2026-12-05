@@ -63,7 +63,8 @@ finding goes into BEST-PRACTICES, not into this file:
 
 What HairDeck can't give, so expect to make it by hand: flat ringlets, ornaments that come out as cards, a thick tail
 that comes out as a few thin cards, and asymmetry and sweep (it drops drill ringlets and evens a lopsided cut). A
-front-view TRELLIS.2 sculpt with its head taken out keeps ringlets and asymmetry: trace those from it. The corpus has
+TRELLIS.2 sculpt with its head taken out keeps ringlets and asymmetry: trace those from it. Its `preview.png` is
+always drawn from three-quarter, so don't judge which way the sculpt faces from it. The corpus has
 one of each (`corpus/hair/ringlets-wig`, `sweep-wig`, `ponytail-wig`). HairDeck can give plaits, but Make Locks from Its Spring
 Chains cuts each into short strands. Delete them, draw one curve down the plait's middle, and **Make braid** on it
 (H2-20, `core/braid.js`): three strands over and under, Width, Tightness, Depth, and a Tuft after the tie. A crown
@@ -72,7 +73,9 @@ plait's curve goes above the hair by half the plait's depth.
 TRELLIS.2 (`mesh.generate`, `trellis2-512`) on a wig sheet gives a good sculpted shape to trace, once its mannequin
 head is taken out (`scripts/hair-only.mjs`). It is a shape, not an item: it has no bones, and it lands at the origin
 about 1 m tall. Open it as a generated hair and Fit to Head: a hair
-that isn't where HairDeck puts one is moved and sized there first (`placeOnSpec`), then fitted.
+that isn't where HairDeck puts one is moved and sized there first (`placeOnSpec`), then fitted. It is lined up by its
+crown, or by the front of its fringe when that fit stops at a limit (a high ponytail's top is the tie: `betterPlacing`);
+the message says which.
 
 **Our own corpus** (`VRMX/vrmx-studio-web/corpus/hair/`; its rules and the commands are in its README). Gaea's image
 models (`image.generate`: `z-image-turbo`, `z-image`, the Klein 4B models; `image.edit`: Klein, Z-Image) can make

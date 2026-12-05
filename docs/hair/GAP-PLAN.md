@@ -2261,15 +2261,15 @@ fitted to at most 20 % inside); a sculpt whose item gives no expectations is lis
 | Need | HairDeck (four seeds, 6–9 mm apart) | TRELLIS.2, hair-only |
 |---|---|---|
 | Drill ringlets | Long straight hair to Spec's waist; no coils in any seed | Both ringlets coiled |
-| Thick high ponytail (three-quarter sheet) | The high tail, as thin cards fanning out at the ends; the sides differ by 30–65 mm | One solid tail, but the sculpt is turned with the picture and sits on a bust |
+| Thick high ponytail (three-quarter sheet) | The high tail, as thin cards fanning out at the ends; the sides differ by 30–65 mm | One solid tail, facing front, on a mannequin bust (~~turned with the picture~~: the preview misled, below) |
 | Lopsided cut, swept fringe | Even: in front of the head the two sides end within 4 mm of each other (325–349 mm below the head bone) | Kept: in front, the character's right ends 4 mm below the head bone, the left 254 mm |
 
 So for ringlets and asymmetry, TRELLIS.2's hair-only sculpt is the shape to trace, and HairDeck's hair the item to
 clean up; for a tail, HairDeck's cards need thickening.
 
 **Fits.** The hair-only sculpts, placed and fitted on Spec: ringlets ×0.518, 60 % → 12 % inside; sweep ×0.497,
-73 % → 8 %. The ponytail's (three-quarter) hits the fit's width limit (180 %) and leaves 34 %: placing doesn't turn a
-mesh. HairDeck's hairs on these sheets start 6–28 % inside and end 7–16 %.
+73 % → 8 %. The ponytail's (three-quarter) hits the fit's width limit (180 %) and leaves 34 %: ~~placing doesn't turn a
+mesh~~ placing by the crown put it about 110 mm too far forward (corrected below, "Placing a high ponytail"). HairDeck's hairs on these sheets start 6–28 % inside and end 7–16 %.
 
 **For gap 5** (a wig sheet's hair starting deep): these three wig sheets started 6–28 % inside, against 37–50 % for the
 bob sheet and run 3's 54 %. A wig sheet doesn't start deep as such; a short hair over the crown does (the bob, run 3's
@@ -2283,10 +2283,66 @@ four (seed 7, whose long side runs off the bottom edge).
 
 **Checks.** vitest 367 pass; vue-tsc 13; `npm run check` no false. No source file changed.
 
-**Not done.** Turning a sculpt made from a three-quarter view to face front, so the ponytail's can be placed and
-checked (and a bust under the hair is only partly dark enough to be dropped). The ringlets' coils aren't measured,
+**Not done.** ~~Turning a sculpt made from a three-quarter view to face front, so the ponytail's can be placed and
+checked~~ (done the same day: it wasn't turned, below), and a bust under the hair is only partly dark enough to be
+dropped. The ringlets' coils aren't measured,
 only seen (an outline measure missed them: they hang inside the straight hair's outline). Light hair still can't be
 told from the mannequin.
+
+### Placing a high ponytail: by the front of its fringe when the crown fails (2026-12-05)
+
+**What.** The ponytail sculpt (corpus `ponytail-wig`) was written up above as turned with its three-quarter picture,
+which placing can't correct. That was wrong: it was judged from TRELLIS.2's preview, which is always drawn from
+three-quarter. Measured placed, it faces front (below the chin its middle is 82 mm behind the head bone); it was
+placed about 110 mm too far forward, because `placeOnSpec` lines a hair up by its crown (the mean of its top 5 cm), and
+a high ponytail's top 5 cm are the tie.
+
+**The finding.** The front of the fringe (the furthest-forward point, 99th percentile, of the middle 10 cm, 8–12 cm
+below the top) sits 117–128 mm in front of the head bone on 16 HairDeck hairs. TRELLIS.2's sculpts, placed by the
+crown, had it 15–35 mm too far forward and the ponytail 111 mm. Lined up by it instead (same size), on the points
+the check reads:
+
+| Sculpt | By the crown: fit, inside after | By the fringe |
+|---|---|---|
+| Bob | 111/100/108 %, 16.5 % | 18.9 % |
+| Ponytail | 180/105/177 %, at the width limit; 32 %, up to 67 mm deep | 124/106/90 %, 22 %, up to 15 mm |
+| Ringlets | 13 % | 16 % |
+| Sweep | 9 % | 12 % |
+
+Run 3's TRELLIS.2 and Pixal3D meshes: 12 % and 14 % by the crown, 13 % and 22 % by the fringe. So neither anchor wins
+everywhere. A wider move limit (60 or 100 mm instead of 30) left the ponytail by the crown at 30 %, and on the whole
+sculpt found a lower share only by moving 100 mm sideways and shrinking to 90 %, no fit. Picking by the share
+inside alone could be gamed that way, and near ties flip between the full mesh and its points copy.
+
+**The change** (`core/fitAround.js`):
+- `placeOnSpec(points, { anchor: 'front' })` lines the band's middle and the front of the fringe up (122 mm, `SPEC_HAIR.frontZ`)
+  instead of the crown. With no options it is unchanged.
+- `sitsOnSpec` also reports the fringe's front, and counts a hair as on Spec when its crown or its fringe is where
+  HairDeck's are, so a hair placed by its fringe isn't placed again.
+- `fitAtLimit(fit)` and `betterPlacing(crownFit, frontFit)`: the fringe only when the crown's fit found no scalp, or
+  stopped at a limit and the fringe's leaves at least 5 points less inside; otherwise the crown.
+- `placeAndFit(points, field)` does both in Spec's coordinates (the check uses it). Fit to Head (`App.vue`) fits by the
+  crown, and when it was placed off the body, by the fringe too, and keeps one by `betterPlacing`. Its message says
+  "by the front of its fringe" when it took it.
+
+**Checked.**
+- `check-sculpt.mjs` checks the ponytail now: placed by the front (`expect.anchor`), ×0.517, 85 % → 22 % inside,
+  facing front (−195 mm below the chin), 57 points in the face window (what is left of the bust, at most 70). The
+  other three keep the crown and their numbers.
+- In the built page (5185): the ponytail's hair-only sculpt was placed by its fringe, 87 % → 18 % inside (up to
+  15 mm), the tail behind the head seen from the side. The sweep was placed by its crown, 70 % → 9 %.
+- HairDeck's hairs still count as on Spec and aren't moved.
+- 4 more tests (`tests/onSpec.test.js`: the fringe anchor and not placed again; a fit at a limit; the choice; the
+  crown kept when it fits, and with no head). A synthetic tie took over the sizing band, so the real ponytail is
+  covered by `npm run check`, not a unit test.
+- 371 tests; `npm run check` no false; vue-tsc 13; the sample's and run 2's items unchanged (`85afd55a6e9973e9`,
+  `faae8408c96325a1`).
+
+**Not done.**
+- The ponytail's depth ends at the fit's 90 % limit by the fringe too, probably because the tie raises the top and
+  so moves the band the size is measured on.
+- A bun or tie that isn't at the back (on top, or to one side) hasn't been tried.
+- A mesh that really is turned is still not turned.
 
 ### Running the challenge
 

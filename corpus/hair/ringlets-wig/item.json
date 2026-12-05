@@ -59,7 +59,8 @@
     -0.2,
     -0.05
    ],
-   "faceWindow": 5
+   "faceWindow": 5,
+   "anchor": "crown"
   }
  },
  "hairdeck": {
