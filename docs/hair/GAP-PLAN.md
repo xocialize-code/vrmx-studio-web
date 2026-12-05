@@ -297,7 +297,9 @@ What it showed:
   - ribbons and bows become hair cards: on 1 they turn into furry tufts that look like ears;
   - a thick tail becomes three or four thin strands;
   - two-colour hair (1's pink with blue streaks) comes out in one colour;
-  - its `preview.png` shows blonde as olive with dark patches, while the texture is right on the stage.
+  - its `preview.png` shows blonde as olive with dark patches, while the texture is right on the stage. Fixed in Gaea 1.14.0 (AB-A-0378):
+    re-run on 1.14.0, the six previews keep the texture's hue (within 1–10°) at 85–102 % of its brightness, with no
+    dark patches; the GLBs are the same bytes as 1.13.0's.
 - **The wig instruction is ours to improve.** It could, for example, ask Klein to keep asymmetry ("exactly as on
   the character, including which side…").
 - **Every hair has spring chains (4–26 of them) and no colliders.** That is by design: the merge carries an item's
@@ -344,6 +346,11 @@ What this means for A6 and the app:
 
   This is AB-A-0266 again. BiRefNet loaded its weights lazily, which mlx-birefnet-swift 0.4.3 fixed, but
   gaea-plugin-forge 0.2.2 still uses 0.4.0, and gaea-plugin-trellis2 0.2.1 uses 0.4.2. HairDeck already has 0.4.3.
+
+  Answered the same day (AB-A-0376): gaea-plugin-forge 0.2.3 and gaea-plugin-trellis2 0.2.2 are on 0.4.3, and both are
+  installed on this Mac. Gaea 1.14.0 adds the warning `worker_restarted` to a job that ran again on a new worker. Gaea
+  declined to keep a worker alive after a GPU failure: its device state isn't known to be sound, so a new process is
+  the safe recovery. RealPLKSR (forge's `realplksr-upscale`) still loads lazily (AB-T-0492, mlx-image's).
 
 ## 3. The Library layout (built in A2, 2026-12-04)
 

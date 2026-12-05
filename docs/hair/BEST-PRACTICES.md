@@ -39,8 +39,15 @@ How to add a note:
   and large for long tails and ringlets (44–53 mm), with lengths as different as 388 and 657 mm. A single seed doesn't
   represent the picture. *Measured.*
 - **One seed is enough for short hair.** *Measured, on one picture.*
-- **Don't choose between seeds from `preview.png`.** It renders the colours wrongly (blonde as olive), so look at the
-  hair on the stage. *Seen on all hairs; filed as AB-A-0378.*
+- ~~**Don't choose between seeds from `preview.png`.** It renders the colours wrongly (blonde as olive), so look at the
+  hair on the stage. *Seen on all hairs; filed as AB-A-0378.*~~ Fixed in Gaea 1.14.0.
+- **On Gaea 1.14.0 or later, `preview.png` can be used to choose between seeds.**
+  - Its colours now match the hair's texture: the same hue within 1–10°, at 85–102 % of the texture's brightness.
+    On 1.13.0 it was 55–64 %, and 36–52 % of the hair's pixels were darker than half the texture.
+  - The shadows are MToon's shade colour, a deeper tone of the same hue.
+  - Still look at the shape on the stage: a preview is one view.
+
+  *Measured: the six pictures, seed 42, the same GLBs re-run on 1.14.0.*
 
 ## Klein edits before HairDeck (`image.edit`, klein-4b)
 
@@ -126,8 +133,11 @@ How to add a note:
   - Several first conclusions here were reversed or narrowed once a control ran: the box, the matte, Klein's own seed.
 
   *Rule, learned.*
-- **The first model run after Gaea starts a worker can crash it** (a GPU timeout). Gaea retries it once; check the
-  job's `requeued` flag. The cause is filed as AB-A-0376. *Seen once.*
+- ~~**The first model run after Gaea starts a worker can crash it** (a GPU timeout). Gaea retries it once; check the
+  job's `requeued` flag. The cause is filed as AB-A-0376. *Seen once.*~~ Fixed: gaea-plugin-forge 0.2.3 and
+  gaea-plugin-trellis2 0.2.2 load BiRefNet's weights up front (AB-A-0376).
+- **Read a job's `warnings` for `worker_restarted`** (Gaea 1.14.0 and later). It means the worker died during the job
+  and Gaea ran it again on a new one; the result is still good. *Rule (Gaea 1.14.0).*
 
 ## Rights
 
