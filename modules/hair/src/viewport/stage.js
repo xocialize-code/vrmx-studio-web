@@ -89,7 +89,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
   guides.name = 'guides';
   stage.add(guides);
 
-  const state = { root: null, vrm: null, headBone: null, framing: 'hair', handles: null, proxy: null, disposed: false, clay: false, look: 'clay' };
+  const state = { root: null, vrm: null, headBone: null, framing: 'hair', handles: null, proxy: null, disposed: false, clay: false, look: 'clay', itemLook: null, lookHidden: false };
   // the head's look: 'clay' (one matte grey, as a sculpting bust is shown) or 'textured' (its own materials)
   const clayMats = new WeakMap();
   const CLAY = new THREE.MeshStandardMaterial({ color: 0x9a999f, roughness: 0.9, metalness: 0 });
@@ -223,6 +223,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     stepMotion(dt);
     state.vrm?.update?.(dt);
     stepTryOn(dt);
+    placeLook();
     rh.render(1, false);
     frames++;
     fpsT += dt; fpsN++;
@@ -300,6 +301,52 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     }
     w.manager?.update(dt);
   }
+  // A hair item (GLB bytes) on the stage, its MToon as the engine loads it, with its springs or without; the head node
+  // and where it sits against the head bone (they coincide for hair made on this head). → { root, manager, headNode, offset }
+  async function loadItem(bytes, { springs = true, name = 'hair-item' } = {}) {
+    const loader = new GLTFLoader();
+    const mt = rh.mtoonMaterial;
+    loader.register((parser) => new MToonMaterialLoaderPlugin(parser, mt ? { materialType: mt } : undefined));
+    if (springs) loader.register((parser) => new VRMSpringBoneLoaderPlugin(parser));
+    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const gltf = await loader.parseAsync(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength), '');
+    const root = gltf.scene;
+    root.name = name;
+    root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+    stage.add(root);
+    root.updateMatrixWorld(true);
+    const manager = gltf.userData.vrmSpringBoneManager || null;
+    // the hair's head node: the top of its chains (the file's root node that isn't the mesh)
+    const joint = manager ? [...manager.joints][0]?.bone : null;
+    let headNode = joint || root.children.find((o) => !o.isMesh);
+    while (headNode && headNode.parent && headNode.parent !== root) headNode = headNode.parent;
+    if (!headNode || !state.headBone) { root.removeFromParent(); VRMUtils.deepDispose(root); throw new Error('the hair item has no head node'); }
+    // where it sits against the head bone at rest
+    state.headBone.updateWorldMatrix(true, false);
+    const offset = new THREE.Matrix4().copy(state.headBone.matrixWorld).invert().multiply(headNode.matrixWorld);
+    return { root, manager, headNode, offset };
+  }
+  // The item's look in Mesh mode (gap plan B21): the item itself, still, riding the head bone; hidden while something is
+  // tried on or the item's picture is taken. Marked overlay, so nothing that looks for the head finds it.
+  function placeLook() {
+    const w = state.itemLook;
+    if (!w) return;
+    w.root.visible = !state.tryOn && !state.lookHidden;
+    if (!w.root.visible || !state.headBone) return;
+    state.headBone.updateWorldMatrix(true, false);
+    w.root.updateWorldMatrix(true, false);
+    _m.multiplyMatrices(state.headBone.matrixWorld, w.offset);
+    _m.premultiply(new THREE.Matrix4().copy(w.headNode.parent.matrixWorld).invert());
+    _m.decompose(w.headNode.position, w.headNode.quaternion, w.headNode.scale);
+    w.headNode.updateMatrixWorld(true);
+  }
+  function endLook() {
+    const w = state.itemLook;
+    if (!w) return;
+    state.itemLook = null;
+    w.root.removeFromParent();
+    VRMUtils.deepDispose(w.root);
+  }
   function endTryOn() {
     const w = state.tryOn;
     if (!w) return;
@@ -323,6 +370,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
 
   function clearModel() {
     endTryOn();
+    endLook(); // placed against the head going away
     stopMotion();
     if (!state.root) return;
     state.root.traverse((o) => {
@@ -397,26 +445,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     // follow: [{ name, role }]: the hair's collider bones (by node name) and the body's bones they ride on
     async tryOn(bytes, { follow = [] } = {}) {
       endTryOn();
-      const loader = new GLTFLoader();
-      const mt = rh.mtoonMaterial;
-      loader.register((parser) => new MToonMaterialLoaderPlugin(parser, mt ? { materialType: mt } : undefined));
-      loader.register((parser) => new VRMSpringBoneLoaderPlugin(parser));
-      const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-      const gltf = await loader.parseAsync(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength), '');
-      const root = gltf.scene;
-      root.name = 'try-on-hair';
-      root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
-      stage.add(root);
-      root.updateMatrixWorld(true);
-      const manager = gltf.userData.vrmSpringBoneManager || null;
-      // the hair's head node: the top of its chains (the file's root node that isn't the mesh)
-      const joint = manager ? [...manager.joints][0]?.bone : null;
-      let headNode = joint || root.children.find((o) => !o.isMesh);
-      while (headNode && headNode.parent && headNode.parent !== root) headNode = headNode.parent;
-      if (!headNode) { VRMUtils.deepDispose(root); throw new Error('the hair item has no head node'); }
-      // where it sits against the head bone at rest (they coincide for hair made on this head)
-      state.headBone.updateWorldMatrix(true, false);
-      const offset = new THREE.Matrix4().copy(state.headBone.matrixWorld).invert().multiply(headNode.matrixWorld);
+      const { root, manager, headNode, offset } = await loadItem(bytes, { springs: true, name: 'try-on-hair' });
       const ride = [{ node: headNode, bone: state.headBone, offset }];
       for (const f of follow) {
         if (f.role === 'head') continue;
@@ -434,6 +463,25 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       return { joints: manager ? manager.joints.size : 0, springs: manager?.springs?.length ?? null, colliders: manager ? [...manager.colliders].length : 0 };
     },
     endTryOn() { endTryOn(); stopMotion(); },
+
+    /**
+     * Show the item's look (GLB bytes) in place of the last one, which stays until this one is ready (B21). `keep()` is
+     * asked once it has loaded: false drops it (a newer one was asked for, or the look turned off). → true when shown
+     */
+    async showLook(bytes, { keep = () => true } = {}) {
+      const it = await loadItem(bytes, { springs: false, name: 'item-look' });
+      if (!keep() || state.disposed) { it.root.removeFromParent(); VRMUtils.deepDispose(it.root); return false; }
+      it.root.traverse((o) => { o.userData.overlay = true; });
+      const old = state.itemLook;
+      state.itemLook = { root: it.root, headNode: it.headNode, offset: it.offset };
+      placeLook();
+      if (old) { old.root.removeFromParent(); VRMUtils.deepDispose(old.root); }
+      return true;
+    },
+    endLook() { endLook(); },
+    get hasLook() { return !!state.itemLook; },
+    /** The item's look's meshes, for measuring (B21). */
+    get lookRoot() { return state.itemLook?.root || null; },
     get tryingOn() { return !!state.tryOn; },
     /** Motion for Try on: 'still', 'sway', or a clip: 'idle' | 'dance'. The springs start again from the pose. */
     async playMotion(kind) {
@@ -632,6 +680,8 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       if (keep) { state.tryOn = null; keep.root.visible = false; for (const x of keep.helpers || []) x.visible = false; }
       const gizmo = state.handles?.getHelper(), gizmoWas = gizmo?.visible;
       if (gizmo) gizmo.visible = false;
+      state.lookHidden = true; // the item's own picture: not two hairs in one place
+      if (state.itemLook) state.itemLook.root.visible = false;
       try {
         await api.tryOn(bytes);
         const root = state.tryOn.root;
@@ -659,6 +709,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         endTryOn();
         if (keep) { keep.root.visible = true; for (const x of keep.helpers || []) x.visible = true; state.tryOn = keep; }
         if (gizmo) gizmo.visible = gizmoWas;
+        state.lookHidden = false;
         shift = was.shift; resize();
         camera.position.copy(was.pos); controls.target.copy(was.target); camera.near = was.near; camera.far = was.far;
         camera.lookAt(was.target); camera.updateProjectionMatrix(); controls.update();

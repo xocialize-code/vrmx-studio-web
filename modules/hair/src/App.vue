@@ -28,6 +28,7 @@ import { PROPORTIONAL_DEFAULTS, PROPORTIONAL_LIMITS, FALLOFF_NAMES } from './cor
 import { generateSample } from './samples/generate.js';
 import { convertDocument } from './core/convert.js';
 import { hairItem, hairGlb, documentFromItem, LICENCES } from './core/export.js';
+import { createLiveBuild } from './core/liveBuild.js';
 import { serializeDocument, getCurve, getWall, getGroup, getGuide, GROUP_COLORS, tubeOfCurve, ribbonOfCurve, curveTaken, newDocument, addGroup, fillDefaults, addCurve, addTube, parseDocument, LAYERS, layerOf } from './core/document.js';
 import { chainsFromGlb, strandsFromGlb, addChainsToDocument } from './core/fromGenerated.js';
 import * as THREE from 'three';
@@ -611,6 +612,29 @@ function endTryOn() {
   if (tryOn.look) headLook.value = tryOn.look;
   ed.ui.message = '';
 }
+// the item's look in Mesh mode (B21): the item itself, as Try On and the export make it (no colliders: they don't show),
+// rebuilt as the document changes and shown on the head in place of the flat colours; the last one stays until the next
+// is ready. Off, or with nothing to build, Mesh mode draws each group in its one colour as before.
+const itemLook = ref(localStorage.getItem('vrmxa-hair-editor:item-look') !== 'off');
+function setItemLook(v: boolean) { itemLook.value = v; try { localStorage.setItem('vrmxa-hair-editor:item-look', v ? 'on' : 'off'); } catch { /* private mode */ } }
+const lookState = reactive({ shown: false, ms: 0, error: '' });
+const liveLook = createLiveBuild({
+  build: async () => {
+    // a curve still being drawn may have one anchor: left out, as the autosave does
+    const d = ed.ui.drawing ? { ...ed.document, curves: ed.document.curves.filter((c: any) => c.anchors.length >= 2) } : ed.document;
+    const body = await bodyForTryOn(), t0 = performance.now();
+    try {
+      const opts: any = { body, colliders: false, headBox: view.value?.head?.box || undefined };
+      const { glb } = hairGlb(d, opts);
+      lookState.ms = Math.round(performance.now() - t0);
+      return glb;
+    } catch (e: any) { if (/no hair to export/.test(String(e?.message))) return null; throw e; }
+  },
+  show: async (glb: Uint8Array, current: () => boolean) => { if (await view.value?.showLook(glb, { keep: current })) { lookState.shown = true; lookState.error = ''; } },
+  clear: (e?: any) => { view.value?.endLook(); lookState.shown = false; lookState.error = e ? String(e?.message || e) : ''; },
+});
+const lookWanted = computed(() => itemLook.value && mode.value === 'mesh' && !tryOn.on && !!info.head);
+watch([() => ed.ui.revision, lookWanted, () => info.head], () => { if (lookWanted.value) liveLook.poke(); else liveLook.stop(); }, { immediate: true });
 async function setMotion(m: string) { tryOn.motion = m; try { tryOn.motion = (await view.value?.playMotion(m)) || m; } catch (e: any) { ed.ui.message = String(e?.message || e); } }
 function toggleTryOn() { if (tryOn.on) endTryOn(); else startTryOn(); }
 
@@ -1569,6 +1593,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
               <h2>3D View</h2>
               <div class="hs-setting"><span>Walls</span><Toggle id="show-walls" v-model="showWalls" label="Show walls" /></div>
               <div class="hs-setting"><span>Converted mesh</span><Toggle :model-value="mode === 'mesh'" label="Converted mesh" @update:model-value="(v: boolean) => (mode = v ? 'mesh' : 'walls')" /></div>
+              <div class="hs-setting"><span>Item's look</span><Toggle id="item-look" :model-value="itemLook" label="The item's look in Mesh mode" @update:model-value="setItemLook" /></div>
+              <p class="caption">{{ lookState.error ? `The item's look couldn't be made: ${lookState.error}` : "Mesh mode drawn in the item's own material, as Try On and the game show it: colours, root and shade, highlight and rim, kept up as you change them. Off, each group in one flat colour." }}</p>
               <h3 style="margin-top: 16px">Head</h3>
               <dl class="hs-kv">
                 <dt>Head</dt><dd>{{ info.clay ? 'Clay head' : info.title ? `${info.title}${info.version ? ` (VRM ${info.version})` : ''}` : '—' }}</dd>

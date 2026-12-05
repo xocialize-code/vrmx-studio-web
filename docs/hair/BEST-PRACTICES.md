@@ -264,9 +264,11 @@ How to add a note:
   do it. *Measured (the sample recoloured, each apart); which setting reads best not yet judged.*
 - **Switch it on for a hairstyle saved before it existed.** Such a document has none, and its item is written as it
   was. *Rule (how the export works).*
-- **Judge the look in Try On, not Mesh mode.** Mesh mode draws each group in one flat colour; Try On wears the item
-  itself, as the game will. It builds the item once when started, so run it again after changing the look. *Rule
-  (how Try On works; B21 is the gap).*
+- ~~**Judge the look in Try On, not Mesh mode.**~~ Overturned by B21: with Display › Item's look on, Mesh mode shows
+  the item itself and keeps it up as you change it, matching Try On pixel for pixel at rest.
+- **Judge colours, highlight and rim in Mesh mode; judge movement in Try On.** Mesh mode shows the item still, rebuilt
+  a fifth of a second after each change, so a slider can be tuned by eye. Try On adds the springs and the body's
+  motion. *Measured (run 2's bob, B21).*
 
 ## Testing and measuring
 

@@ -26,9 +26,11 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
   let guideLines = [];
   let lit = null;
   let hairObjects = [];
+  // Mesh mode with the item's look shown over it (B21): the flat meshes kept for picking but not drawn, their edges left out
+  let lookOn = false, flatParts = [], edgeParts = [];
   const sel = { accent };
 
-  function clear() { for (const p of parts) p.dispose(); parts = []; hairObjects = []; if (lit) { lit.forEach((p) => p.dispose()); lit = null; } }
+  function clear() { for (const p of parts) p.dispose(); parts = []; hairObjects = []; flatParts = []; edgeParts = []; if (lit) { lit.forEach((p) => p.dispose()); lit = null; } }
 
   return {
     get samples() { return samples; },
@@ -41,6 +43,13 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
     get meshes() { return meshes; },
     /** Mesh mode: the three.js objects of the converted hair, for picking (userData: { meshIndex, triFace }). */
     get hairObjects() { return hairObjects; },
+
+    /** The item's look shown (B21): the flat meshes not drawn (still picked), their edges hidden; false brings them back. */
+    setLook(on) {
+      lookOn = !!on;
+      for (const m of flatParts) m.object.material.visible = !lookOn;
+      for (const e of edgeParts) e.object.visible = !lookOn;
+    },
 
     /**
      * Light what `targets` made ([{ kind: 'curve' | 'wall' | 'group', id }]): in Mesh mode the edges of its converted
@@ -86,11 +95,16 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
           const m = overlay.mesh(g.pos, g.faces, { color: color.get(g.group) || '#6b4a3a' });
           m.object.userData.meshIndex = mi;
           m.object.userData.triFace = triangleFaces(g.faces);
+          m.object.material.visible = !lookOn;
           hairObjects.push(m.object);
+          flatParts.push(m);
           parts.push(m);
           const edges = new Map();
           for (const f of g.faces) f.forEach((a, k) => { const b = f[(k + 1) % f.length]; const key = a < b ? `${a}_${b}` : `${b}_${a}`; if (!edges.has(key)) edges.set(key, [g.pos[a], g.pos[b]]); });
-          parts.push(overlay.segments([...edges.values()], { color: '#ffffff', opacity: 0.35 }));
+          const e = overlay.segments([...edges.values()], { color: '#ffffff', opacity: 0.35 });
+          e.object.visible = !lookOn;
+          edgeParts.push(e);
+          parts.push(e);
         });
         walls = [];
         anchorPts = []; // not drawn here, so not picked, dragged or snapped to

@@ -490,7 +490,7 @@ generated hair and taken all the way to an exported item, which vrmx-core's chec
 moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Rows it didn't exercise keep their place.
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
 - P1 (run 2): B19 (done), B20 (done), B12 (done).
-- Then B5 (done), B10 (done), B6 (done), B13 (done), and B21, B22 and B23 (found in B12 and B6).
+- Then B5 (done), B10 (done), B6 (done), B13 (done), and B21 (done), B22 and B23 (found in B12 and B6).
 - Then the rows run 2 didn't exercise: B2, B8, B9, B14, B11, B18.
 
 | # | What | State now | PRD | Priority |
@@ -515,7 +515,7 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B19 | One tip setting for many locks: the group's tip shape reaching its profile locks (strands), and a setting changed across selected locks | **done 2026-12-04**: the group's Tips set its profile locks too, several selected locks share Tips, Tip length and Tip width, and an open tip is closed (below) | H2-17, H2-23 | P1 (run 2) |
 | B20 | Strands that start on the scalp: roots narrowing into it or starting on the cover, and the cover reaching down the sides and behind the ears | **done 2026-12-04**: strands lie flat on the head, Root width, closed roots (below) | H2-5, H2-29 | P1 (run 2) |
 | B18 | A long curtain kept outside the shoulders | the curtain hangs its curves from the head's field, which leaves the body out, so a back curtain past the shoulders goes through them; B1 keeps drawn curves out only (B3's note) | H2-2 | P2 |
-| B21 | The hair's look while editing: Mesh mode drawn with the item's own MToon (highlight, rim, shade), live | Mesh mode draws each group in one flat colour on a standard material; only Try On shows the item's look, and it has to be run again after each change (B12) | H2-27 | P2 (B12) |
+| B21 | The hair's look while editing: Mesh mode drawn with the item's own MToon (highlight, rim, shade), live | **done 2026-12-05**: Mesh mode shows the item itself, kept up as the document changes, matching Try On pixel for pixel (below) | H2-27 | P2 (B12) |
 | B22 | Outlines in the item: MToon's outline, its width and colour, kept to what reads on a character | none written; the item's MToon has no outline (B12) | H2-27 | P2 (B12) |
 | B23 | The shadow line: where the shade starts and how hard its edge is (MToon's shading shift and toony), set for the hairstyle | not written, so MToon's defaults (shift 0, toony 0.9: a fairly hard edge at the light's terminator) (B6) | H2-27 | P2 (B6) |
 
@@ -1020,7 +1020,8 @@ hair's own pixels picked out by a magenta copy of it: their linear luminance ran
     from a new document) and wear it on the character exactly as written, both images reaching real image data; the
     sample (saved before) wears neither.
 - **Not done:**
-  - The look while editing (**B21**, new): Mesh mode still draws each group in one flat colour. Try On is the matching
+  - ~~The look while editing (**B21**, new): Mesh mode still draws each group in one flat colour.~~ Done: Mesh mode
+    shows the item itself, kept up (B21). Before it: Try On is the matching
     preview, since it wears the item itself, but it builds the item once when started, so it has to be run again
     after a change. A live MToon in Mesh mode needs
     the rig's mesh and texture coordinates rebuilt on each change (`rigDocument`: 38 ms for the sample, 92 ms for
@@ -1143,8 +1144,8 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
   so it takes the hair's root), and a curtain's group.
 - **The panel:** Materials › Root and shade colours (shown on asking, or when a group has either): under each group's
   colour, its Root and Shade, each showing the worked-out colour until one is picked; Reset takes it back. Live, kept
-  with Keep colours; a reset is one step ("Root colour from the colour", "Shade from the colour"). Mesh mode still draws
-  a group in its one colour (B21); Try On and the item show them.
+  with Keep colours; a reset is one step ("Root colour from the colour", "Shade from the colour"). Try On and the item
+  show them, and Mesh mode since B21 (with Item's look on).
 - **The studio's hair colour still reaches it:** vrmx-core's bake repaints the base and the shade texture each
   (`edit/bake.js` `repaint`), and the live view paints a shade texture that isn't the base on its own
   (`edit/three/live.js`).
@@ -1185,7 +1186,7 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
   blue-grey shade, passes and wears a shade texture of its own (factor 1) with the root and shade as chosen, to within
   3/255 (`[26, 20, 16]` at the root, `[58, 68, 96]` at the shade's tip), while the plain strands keep the shared one.
 - **Not done:** the shadow line (B23); a root-to-tip blend of more than two colours, streaks or recolouring chosen locks
-  (§2.5); root and shade in Mesh mode (B21); `fromGenerated` reads one colour from a generated hair, not its roots.
+  (§2.5); ~~root and shade in Mesh mode (B21)~~ (done in B21); `fromGenerated` reads one colour from a generated hair, not its roots.
 
 ### B13: Proportional editing of anchors (done 2026-12-04)
 
@@ -1243,6 +1244,61 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
   anchors highlighted before moving; groups that aren't mirrored get no paired edit (as B5 noted); the anchors moved
   fully aren't kept off the head (as before).
 
+### B21: The item's look while editing (done 2026-12-05)
+
+- **The gap:** Mesh mode drew each group in one flat colour on a standard material. Only Try On showed the item's look
+  (its colours, root and shade, highlight and rim), and it builds the item once when started, so it had to be run again
+  after every change. B12 and B6 left this open.
+- **What it does:** Display › Item's look (on to start, kept between visits). In Mesh mode the item itself is built as
+  Try On and the export build it (`hairGlb`, the same body and head box, without the colliders, which don't show), loaded
+  with the stage's MToon loader, the one Try On uses (`stage.js loadItem`, shared now), and shown still on the head bone
+  in place of the flat colours.
+  - **Kept up:** built again 120 ms after a change, gathering the changes in between, one build at a time
+    (`core/liveBuild.js`). The last look stays on screen until the next is ready, so a slider dragged shows a look every
+    build or so.
+  - **The flat meshes** stay for picking and the light (B16), not drawn; their white edges are left out while the look
+    shows. The curves still show faint on top.
+  - **Off** in Walls mode and while trying on; hidden for the item's picture (A4); dropped with the head when another is
+    loaded, and built again for the new one. With nothing to build (no locks yet), Mesh mode draws the flat colours; a
+    failed build does too, with the reason under the switch.
+  - Marked as overlay, so nothing that looks for the head (drawing on it, keep-out, the head field) finds it.
+- **Measured** (run 2's project on the spare store, port 5185, WebGPU unless said; changes made and pictures taken from a
+  script, not by hand):
+  - Switching to Mesh mode, the look showed 219 ms later: one mesh in the engine's MToon node material.
+  - **In place:** every vertex of the look within 0.045 mm of the flat mesh's, and every flat vertex within 0.045 mm of
+    the look's (6,400 each way, median 0.008 mm), the mirrored groups (Side Fringe, Sides) included. The same after a
+    Try On with Sway, ended: the look is placed against the head bone when it loads, and it still lined up.
+  - **The same as Try On:** pictured with the key light pinned, the head textured and the editor's lines hidden, the
+    look and Try On's item (with its colliders, at its first frame) matched in every one of 407,512 hair pixels. As a
+    control, Try On's hair moved 5 mm down changed 245,156 of them.
+  - **Live:** Shine changed, the new look showed 190 ms later (30 changes: median 180 ms, longest 187). Over those 30
+    the renderer's geometries, textures and programs stayed as they were (60, 23, 34). Shine dragged (60 changes 16 ms
+    apart) showed 5 looks along the way. That drag took 3.0 s with the look and 2.9 s without, against 1.0 s for the same
+    60 waits with nothing changed: each change costs Mesh mode about 32 ms of its own redraw, as before, and the look
+    about 2 ms more. Which part of the redraw costs most wasn't measured.
+  - The look taken away (Materials): the material lost its matcap and rim textures and kept its shade texture. To Walls
+    mode: the look went and the flat colours came back; to Mesh mode again: the look came back.
+  - A click on the hair with the look showing picked its lock, and the selection's light drew over the look.
+  - **On the clay head** (Display › Clay head): the look was dropped with Spec and built again for the clay head
+    160 ms later. There it sits up to 1.4 mm (median 0.25 mm) from the flat mesh. The look is the item: `hairGlb` builds
+    against Spec's head (`rigDocument`'s `SPEC_HEAD`) whichever head is shown, while the flat mesh is converted against
+    the head measured on the stage. So on another head the look shows what the export writes, and the flat preview was
+    what differed (as before B21; picking, on the flat meshes, is out by as much).
+  - **WebGL** (`?renderer=webgl`): three-vrm's MToon material, the flat meshes hidden, 10 rebuilds with the renderer's
+    memory flat.
+  - The sample's and run 2's items hash as before (the export is untouched).
+- **Checked:** 5 unit tests (`tests/liveLook.test.js`): changes gathered into one build, and one more for changes made
+  while it runs; a build in flight dropped once stopped, and what was shown cleared once; a slow load told it's out of
+  date; nothing shown with nothing to build or a failed build; the item built without colliders the same as with them
+  in its meshes, materials, textures, samplers and images, with the look and without (and differing in its nodes, so the
+  colliders were fitted). 250 tests in all.
+- **Shared code:** item-scene-tools has no MToon preview or build scheduling. Nothing taken.
+- **Not done:** the look while drawing in Walls mode (the walls and profile locks still draw flat); a drag that keeps up
+  frame by frame (a build of run 2's bob takes about 60 ms, plus loading); the faint curves on top could fade with the
+  look. Outlines are B22, the shadow line B23.
+  - Not run in the browser: an empty document (flat colours by the unit test of a build with nothing to show), and the
+    item's picture taken while the look shows (hidden by the same flag as Try On's hair, in `stage.thumbnail`).
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -1289,7 +1345,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-24 | Done | Move, smooth and inflate on the locks' anchors, many locks a stroke (B5), as well as on the generated hair |
 | H2-25 | Partial | Try on with motions and colliders; no physics settings, shake or head handle |
 | H2-26 | Missing | |
-| H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12). Not yet: the look while editing (B21), outlines (B22), the shadow line (B23); a shade colour per group is B6's (done) |
+| H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21). Not yet: outlines (B22), the shadow line (B23); a shade colour per group is B6's (done) |
 | H2-28 | Partial | Import Head (VRM); no scalp outline or root painting |
 | H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line, lying flat on the head (B20). No lock turned into an editable mesh |
 | H2-30 | Missing | Keys dialog and status-bar hints only |

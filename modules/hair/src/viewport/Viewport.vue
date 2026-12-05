@@ -582,6 +582,10 @@ defineExpose({
       render();
     }
   },
+  /** Mesh mode with the item's look (B21): the item shown still on the head in place of the flat meshes, which stay for
+   *  picking; the last look stays until this one is ready. → true when shown */
+  showLook: async (bytes, o = {}) => { const shown = await stage.value?.showLook(bytes, o); if (shown) view?.setLook(true); return !!shown; },
+  endLook: () => { stage.value?.endLook(); view?.setLook(false); },
   playMotion: (kind) => stage.value?.playMotion(kind),
   resetSprings: () => stage.value?.resetSprings(),
   showColliders: (on) => stage.value?.showColliders(on),
