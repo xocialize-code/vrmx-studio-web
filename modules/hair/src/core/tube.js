@@ -8,13 +8,15 @@
 // (spineRows), not 96 or 200 even rings; one twist per tube, stored on it, instead of a list of extras.
 //
 // A tube: { id, group, name, curve, profs: [start, middle, end], r: [start, middle, end] (m), rot: [start, middle,
-// end] (degrees), collapse, tipLen, twist: { deg, mask: [MASK_N numbers −1…1] } }
+// end] (degrees), collapse, tipLen, twist: { deg, mask: [MASK_N numbers −1…1] }, along: { width, depth, twist } (B10,
+// along.js: graphs root to tip on top of the rest) }
 // A profile is [[x, y], …] in −1…1: x across the lock, y outward (away from the head's vertical axis); the three
 // profiles have the same number of points, and each point goes from one to the next along the lock.
 import { resample, polylineLength } from './curve.js';
 import { spineRows, atF, CONV_DEFAULTS } from './rows.js';
 import { sub, add, scale, dot, cross, normalize, lengthSq, dist, clamp } from './vec.js';
 import { lifted } from './volume.js';
+import { graphAt } from './along.js';
 
 export const PROFILES = Object.freeze({
   Quad: [[-1, -0.35], [1, -0.35], [1, 0.35], [-1, 0.35]],
@@ -168,6 +170,7 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
   for (let i = 1; i < n; i++) L.push(L[i - 1] + dist(P[i], P[i - 1]));
   const rows = spineRows(P, { ...CONV_DEFAULTS, ...conv });
   const tw = tube.twist;
+  const gW = tube.along?.width, gD = tube.along?.depth, gT = tube.along?.twist; // B10's graphs, when it has them
   const rings = [], cent = [], along = [];
   for (const r of rows) {
     const i = clamp(Math.floor(r.f), 0, n - 2), s = r.f - i;
@@ -182,10 +185,12 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
     const B = normalize(cross(N, T));
     const ang = (tri(tube.rot[0], tube.rot[1], tube.rot[2], t) * Math.PI) / 180
       + (tw ? ((tw.deg ?? 180) * Math.PI / 180) * TWIST_CW * maskAt(tw.mask, t) : 0)
-      + (turn ? turn[i] + (turn[i + 1] - turn[i]) * s : 0);
+      + (turn ? turn[i] + (turn[i + 1] - turn[i]) * s : 0)
+      + (gT ? (graphAt(gT, t) * Math.PI) / 180 : 0);
     const nn = add(scale(N, Math.cos(ang)), scale(B, Math.sin(ang))), b = sub(scale(B, Math.cos(ang)), scale(N, Math.sin(ang)));
     const rad = tubeRadius(tube, t);
-    rings.push(profAt(tube, t).map(([x, y]) => add(add(p, scale(b, x * rad)), scale(nn, y * rad))));
+    const rw = gW ? rad * graphAt(gW, t) : rad, rd = gD ? rad * graphAt(gD, t) : rad;
+    rings.push(profAt(tube, t).map(([x, y]) => add(add(p, scale(b, x * rw)), scale(nn, y * rd))));
     cent.push(p);
     along.push(a0);
   }

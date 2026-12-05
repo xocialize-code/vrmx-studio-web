@@ -490,7 +490,7 @@ generated hair and taken all the way to an exported item, which vrmx-core's chec
 moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Rows it didn't exercise keep their place.
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
 - P1 (run 2): B19 (done), B20 (done), B12 (done).
-- Then B5 (done), B10, B6, B13, and B21 and B22 (found in B12).
+- Then B5 (done), B10 (done), B6, B13, and B21 and B22 (found in B12).
 - Then the rows run 2 didn't exercise: B2, B8, B9, B14, B11, B18.
 
 | # | What | State now | PRD | Priority |
@@ -504,7 +504,7 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B7 | Several chains across a wide lock | **done 2026-12-04**: Curves per spring chain (below), for locks drawn as one line of walls | H2-13 | P1 (run 1) |
 | B8 | Physics preview controls: gravity, stiffness, damping, shake, drag the head | Try on with Still, Sway, Idle, Dance; fixed spring settings | H2-25 | P2 |
 | B9 | Split tips | missing | H2-19 | P2 |
-| B10 | Curves along the lock (width, depth, twist as graphs) | start, middle and end values only; a blunt end or a narrowing root is a per-lock setting (run 2) | H2-17 | P2 |
+| B10 | Curves along the lock (width, depth, twist as graphs) | **done 2026-12-04**: a profile lock's width, depth and twist as graphs root to tip, from named shapes, on one lock or several (below) | H2-17 | P2 |
 | B11 | Ringlet preset; curls set per place along the lock | made by hand; one radius and turns for all four places | H2-6, H2-7 | P2, P3 |
 | B12 | The anime look in the preview, matching MToon in the item; dark hair that still reads (a highlight band, a shade or rim colour of its own) | **done 2026-12-04**: a highlight and a rim light in the item, worn in Try On (below); the look while editing is B21, outlines B22 | H2-27, H2-11 | P1 (run 2) |
 | B13 | Proportional editing of anchors | mirrored groups stay linked; no falloff | H2-23 | P2 |
@@ -1084,6 +1084,46 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
     aren't mirrored, as run 2's are not.
   - Run 2's bob wasn't exported again after brushing, and nothing was judged by eye in Try On.
 
+### B10: Curves along the lock (done 2026-12-04)
+
+- **The gap:** a profile lock's size came from three values (root, middle, tip radius) eased between, so a narrowed
+  root took half the lock to widen: set to 40 %, it was still 46 % wide 10 % of the way down, 61 % at 20 % and 79 % at
+  30 % (`tubeRadius`). Nothing could pinch or swell between the middle and an end, flatten one end, or twist a lock.
+- **What it does:** a tube's `along: { width?, depth?, twist? }` (`core/along.js`), each a graph `[[t, v]…]` from the
+  root (t 0) to the tip (t 1). Width and depth are factors on the profile's across and outward sides (0.05–2, 1
+  leaves it; both at 0 in the middle of a lock made a vertex with no normal, so they stop at 5 %); twist is degrees added to its rotation (−720–720). Between points the value follows a monotone cubic
+  (Fritsch–Carlson), so it never overshoots its points: a graph at or under 1 never widens the lock. They multiply the
+  three values and the tip settings, not replace them. A tube without `along` builds exactly as before: the sample's
+  and run 2's GLBs hash the same as before the change.
+- **The panel:** Along the lock, in a profile lock's panel just above Curls, and on the many-locks panel for several selected
+  (B19's), "set on all N locks (shown: the first)". Width, Depth and Twist tabs (a dot on the ones set), a shape menu
+  (17 shapes, Even and None among them; "Your own shape" once a point is moved), and a 240 × 110 graph: drag a point (the ends stay at the root
+  and tip; Shift snaps to 5 %, 15° for twist), click the line to add a point (up to 16), double-click to take one away.
+  Even takes the channel away. A drag is live, its release one undo step (a press without a move adds none); a shape
+  pick is one step named for it. The graph being dragged is kept in the panel, so a point dragged to the neutral value
+  (which takes the channel out of the document) carries on.
+- **Mirroring:** a baked mirror keeps width and depth and turns twist the other way, which builds the same mesh as
+  the live mirror (its vertices within 1e-9 m; left the same way round, 11 mm off).
+- **Measured** (run 2's project on the spare store, port 5185, Locks workspace): the 22 back strands selected, Pinch
+  set all 22 in one step "Width: Pinch", kept through a reload; dragging the middle point with the pointer set all 22
+  to `[[0, 1], [0.629, 0.231], [1, 1]]`, "Width along the lock", and undo put Pinch back. Converted, Pinch took the
+  back strands from 6400 vertices to 6399. Traced in `check-item`'s case: near a closed tip a thinner ring brings a pair
+  of vertices within the weld's 4 % of a step (0.38 mm), and the conversion makes them one, as it does at every closed
+  tip; the run's 94 strands came to 11,251 vertices shaped against 11,249 plain.
+- **Checked:** 10 unit tests (`tests/along.test.js`): no overshoot; Thin root against the three values; graphs checked
+  and a drawn one made valid; neutral graphs build identical rings, and Taper, depth and twist each change only their
+  own; one shape on several locks, Even taking it away; saving, mirroring and validation; a live mirror against its
+  baked one; a normal at every vertex at the narrowest; the sample has none; live and one undo step in the editor. 231
+  tests in all. `check-item.mjs`'s new case, the run's strands with Thin root, Soft depth and Half turn, makes a
+  passing item with every vertex of the conversion, every root ring at 35 % of the plain strand's, and 11,085 of its
+  11,251 vertices off every plain one.
+- **Found on the way:** the guide panel (shown in the Generated hair workspace) hid the many-locks panel whenever
+  several locks were selected over a guide; it now gives way to it.
+- **Shared code:** item-scene-tools has no graph editor (its modifiers' falloff is one fixed smooth curve), so nothing
+  was taken.
+- **Not done:** wall locks and flat locks (their size comes from their walls and their own width); saving a drawn
+  shape of your own; a graph along the group (each lock's is its own); nothing judged by eye in Try On.
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -1120,7 +1160,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-14 | Missing | |
 | H2-15 | Done | Bottom, Mid, Top and Accent layers |
 | H2-16 | Partial | Block out, the sample, Empty, from the example generated hair; no elements, thumbnails or Custom |
-| H2-17 | Missing | Start, middle and end only |
+| H2-17 | Partly | Width, depth and twist graphs on profile locks, from named shapes (B10); not on wall or flat locks, no saved shapes of your own |
 | H2-18 | Partial | Five fixed profiles; no editing, offset or hair cards |
 | H2-19 | Missing | |
 | H2-20 | Missing | |

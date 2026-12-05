@@ -193,6 +193,10 @@ How to add a note:
   the head lies flat either way. *Measured (example hair, run 1's s42 and s7, run 2's bob).*
 - **Narrow strands' roots where they part at the crown:** Select its locks, then Root width (45 % on run 2's bob). The
   roots then go into the scalp rather than standing on it in blocks. *Seen (run 2's bob, B20).*
+- **For a root narrow only at the scalp, use Along the lock › Width › Thin root, not Root width.** Root width eases
+  over half the lock (at 40 % it is still 79 % wide 30 % of the way down); Thin root is full width by 12 %. Put Root
+  width back to 100 % first: the graph multiplies it (45 % × 35 % on run 2's bob would leave 16 %). Pinch and Clump end
+  gather a strand in the middle or near its end. *Measured (`tubeRadius`, `graphAt`; B10).*
 - **Turn strand ends in with Inflate and Ctrl/⌘, in the Locks workspace.** A stroke along the hem from behind pulls
   the ends under it in towards the head, level and with the roots held; on run 2's bob one stroke moved 13 of its 22
   back ends, 17 mm in the middle. Start the stroke on a lock (off them it turns the view), go over the hem more than

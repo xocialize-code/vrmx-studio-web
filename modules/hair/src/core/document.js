@@ -18,7 +18,8 @@
 //                                                       one curve (a profile modifier, tube.js); twist: { deg, mask },
 //                                                       curl: { r, d, phase, follow }, wave: { amp, freq, rot, pure, seed }, or null;
 //                                                       face: "head" lies flat on the head with its root closed (B20),
-//                                                       absent keeps V1's frames and open root
+//                                                       absent keeps V1's frames and open root; along: { width, depth,
+//                                                       twist } graphs root to tip (B10, along.js), absent as before
 //     ribbons: [{ id, group, name, curve, k: { [anchor]: { w, r } }, smooth, tip, view, ends }],   a flat lock along one
 //                                                       curve (V1's Lock mode, ribbon.js); ends: null or the two anchors
 //                                                       a branch starts between
@@ -39,6 +40,7 @@ import { SCALP_DEFAULTS, scalpProblem } from './scalp.js';
 import { TUBE_DEFAULTS, TWIST_DEFAULTS, MASK_N, profilesOf, autoRadius, CURL_DEFAULTS, WAVE_DEFAULTS } from './tube.js';
 import { RIBBON_DEFAULTS, ribbonEdges } from './ribbon.js';
 import { LOOK_DEFAULTS, LOOK_LIMITS } from './look.js';
+import { graphProblem } from './along.js';
 
 export const FORMAT = 'vrmxa-hair-editor';
 export const VERSION = 1;
@@ -319,6 +321,7 @@ export function bakeMirror(doc, groupId) {
       ...structuredClone(u), id: newId(doc, 't'), group: m.id, name: `${u.name} mirror`, curve: cmap.get(u.curve),
       profs: u.profs.map((P) => P.map(([x, y]) => [-x, y]).reverse()), rot: u.rot.map((d) => -d),
       twist: u.twist ? { ...u.twist, deg: -u.twist.deg, mask: [...u.twist.mask] } : null,
+      ...(u.along ? { along: Object.fromEntries(Object.entries(u.along).map(([k, g]) => [k, g.map(([t, v]) => [t, k === 'twist' ? -v : v])])) } : {}),
       // a mirror image coils and waves the other way round
       curl: u.curl ? { ...u.curl, r: [...u.curl.r], d: u.curl.d.map((v) => -v), phase: -u.curl.phase } : null,
       wave: u.wave ? { ...u.wave, rot: -u.wave.rot } : null,
@@ -645,6 +648,10 @@ export function validateDocument(doc) {
     if (u.collapse !== undefined && typeof u.collapse !== 'boolean') err(`${p}.collapse`, 'is not true or false');
     if (u.tipLen !== undefined && (!isNum(u.tipLen) || u.tipLen < 0.01 || u.tipLen > 1)) err(`${p}.tipLen`, 'is not 0.01–1');
     if (u.face != null && u.face !== 'head') err(`${p}.face`, 'is not "head"'); // B20: absent is V1's frames
+    if (u.along != null) { // B10: graphs along the lock
+      if (typeof u.along !== 'object' || Array.isArray(u.along)) err(`${p}.along`, 'is not { width, depth, twist }');
+      else for (const [k, g] of Object.entries(u.along)) { const why = graphProblem(k, g); if (why) err(`${p}.along.${k}`, why); }
+    }
     if (u.twist != null) {
       const tw = u.twist;
       if (!isNum(tw.deg) || Math.abs(tw.deg) > 1440) err(`${p}.twist.deg`, 'is not −1440–1440°');

@@ -1,5 +1,5 @@
 // Checks the hair item for the VRMX-A editor (gap plan A4) without a browser: the sample hairstyle, locks made from the
-// example generated hair, as strands and as strands cut blunt (B19), the same locks with a scalp cover (B4), and a crown with a curtain (B3), each exported on Spec as
+// example generated hair, as strands, as strands cut blunt (B19) and as strands shaped along their length (B10), the same locks with a scalp cover (B4), and a crown with a curtain (B3), each exported on Spec as
 // a .vrmxw with a thumbnail, passed by vrmx-core's item checker, then put on a character with vrmx-core's closet
 // (addItem, changeHair, drawAvatar), on Spec and on a taller body: the springs and colliders come along, the colliders
 // land on the character's own humanoid bones, the chains hang under its head, and the hair follows the head (vrmx-core
@@ -15,6 +15,9 @@ import { placeCrown } from '../src/core/crown.js';
 import { convertDocument } from '../src/core/convert.js';
 import { chainsFromGlb, strandsFromGlb, addChainsToDocument } from '../src/core/fromGenerated.js';
 import { setGroupTips, setTips } from '../src/core/tips.js';
+import { setAlong, ALONG_SHAPES } from '../src/core/along.js';
+import { tubeRings } from '../src/core/tube.js';
+import { sampleCurves } from '../src/core/wall.js';
 import { lookOf, lookMtoon } from '../src/core/look.js';
 const lookMtoonOf = (doc) => { const l = lookOf(doc); return l && lookMtoon(l); };
 import * as THREE from 'three';
@@ -56,6 +59,14 @@ const blunt = (() => {
   const d = structuredClone(strands);
   for (const g of d.groups) setGroupTips(d, g.id, 'open');
   setTips(d.tubes, { tipWidth: 1 });
+  return d;
+})();
+// the same strands shaped along their length (B10): a thin root, a soft depth and a half turn on every lock
+const shaped = (() => {
+  const d = structuredClone(strands);
+  setAlong(d.tubes, 'width', ALONG_SHAPES.width['Thin root']);
+  setAlong(d.tubes, 'depth', ALONG_SHAPES.depth['Soft depth']);
+  setAlong(d.tubes, 'twist', ALONG_SHAPES.twist['Half turn']);
   return d;
 })();
 // the same locks with a scalp cover (B4) under them; the cover's head is a sphere about Spec's head (the stage measures
@@ -136,7 +147,7 @@ function itemVertices(glb) {
   return { all, onHead };
 }
 const verts = {};
-for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['covered', covered], ['curtain', curtained]]) {
+for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['covered', covered], ['curtain', curtained]]) {
   const { bytes } = await hairItem(doc, { body: spec, name: `Check ${label}`, meta: { authors: ['check'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, colliders: true, thumbnail: png });
   const item = await readItem(bytes);
   const isb = parseGlb(item.entries.get('model.glb')).json.extensions.VRMC_springBone;
@@ -189,5 +200,23 @@ const tris = (conv) => conv.reduce((s, g) => s + g.faces.reduce((t, f) => t + f.
 checks.bluntInItem = verts.blunt.all === bluntConv.reduce((s, g) => s + g.pos.length, 0);
 checks.bluntCapped = blunt.tubes.every((u) => !u.collapse) && tris(bluntConv) > tris(strandsConv);
 console.log('blunt:', JSON.stringify({ locks: blunt.tubes.length, item: verts.blunt, tris: { pointed: tris(strandsConv), blunt: tris(bluntConv) } }));
+// the shaped strands reach the item whole (as many vertices as the conversion makes), and every lock is shaped: its
+// root ring about 35 % as wide as the plain strand's ("Thin root")
+const shapedConv = convertDocument(shaped);
+checks.shapedInItem = verts.shaped.all === shapedConv.reduce((s, g) => s + g.pos.length, 0);
+const rootWidths = (() => {
+  const a = sampleCurves(shaped), b = sampleCurves(strands), w = (R) => Math.hypot(...R.rings[0][1].map((v, k) => v - R.rings[0][0][k]));
+  return shaped.tubes.map((u, i) => w(tubeRings(u, a.get(u.curve))) / w(tubeRings(strands.tubes[i], b.get(u.curve))));
+})();
+checks.shapedChanged = rootWidths.every((k) => Math.abs(k - 0.35) < 0.02);
+// …and the shape reaches the mesh: most converted vertices lie off every plain one (the half turn moves them), and the
+// counts stay within a few (near a closed tip a thinner ring brings a pair within the weld's 4 % of a step)
+const meshMoved = (() => {
+  const all = (conv) => conv.flatMap((g) => g.pos), q = 1e-4, key = (p) => p.map((v) => Math.round(v / q)).join(',');
+  const plain = new Set(all(strandsConv).map(key)), moved = all(shapedConv).filter((p) => !plain.has(key(p))).length;
+  return { moved, of: all(shapedConv).length, plain: all(strandsConv).length };
+})();
+checks.shapedInMesh = meshMoved.moved > 0.8 * meshMoved.of && Math.abs(meshMoved.of - meshMoved.plain) < 0.002 * meshMoved.plain;
+console.log('shaped:', JSON.stringify({ locks: shaped.tubes.length, item: verts.shaped, rootWidth: [Math.min(...rootWidths), Math.max(...rootWidths)].map((k) => +k.toFixed(3)), mesh: meshMoved }));
 console.log('checks:', JSON.stringify(checks));
 if (!Object.values(checks).every(Boolean)) process.exit(1);

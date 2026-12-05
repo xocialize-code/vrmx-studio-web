@@ -17,6 +17,7 @@ import MenuBar from './components/MenuBar.vue';
 import type { Menu } from './components/MenuBar.vue';
 import ViewCube from './components/ViewCube.vue';
 import CurtainPanel from './components/CurtainPanel.vue';
+import AlongPanel from './components/AlongPanel.vue';
 import Viewport from './viewport/Viewport.vue';
 import ProfileEditor from './ProfileEditor.vue';
 import { PROFILES } from './core/tube.js';
@@ -698,7 +699,7 @@ const many = computed<any>(() => {
   const d = live(), ids = ed.sel.curves;
   if (ids.length < 2) return null;
   const tubes = tubesOn(d, ids), flat = ids.filter((id: string) => ribbonOfCurve(d, id)).length;
-  return { ids: [...ids], count: ids.length, tips: tipsOf(tubes), flat, other: ids.length - tubes.length - flat };
+  return { ids: [...ids], count: ids.length, tips: tipsOf(tubes), firstTube: tubes[0] || null, flat, other: ids.length - tubes.length - flat };
 });
 const manyTip = computed(() => { const t = many.value?.tips; return !t?.count ? '' : t.pointed === t.count ? 'point' : t.pointed === 0 ? 'open' : ''; });
 const spread = (s: any) => (s && s.max - s.min > 0.005 ? ' (mixed)' : '');
@@ -743,7 +744,7 @@ async function remeasureScalp(id: string) {
   try { ed.remeasureScalp(id, view.value?.scalpField()); } finally { busy.value = false; }
 }
 const selCount = computed(() => ed.sel.curves.length + ed.sel.walls.length + ed.sel.anchors.length + ed.sel.guides.length + (ed.sel.group ? 1 : 0) + (guideSelected.value ? 1 : 0));
-const showGuidePanel = computed(() => guideSelected.value && !!guide.value && !curve.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length);
+const showGuidePanel = computed(() => guideSelected.value && !!guide.value && !curve.value && !many.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length); // selected locks come first (B10)
 const nothingSelected = computed(() => !curve.value && !many.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length && !showGuidePanel.value);
 function toggleGroup(id: string) { openGroups[id] = !openGroups[id]; hover.value = null; } // its rows go: nothing stays lit
 // the outliner row under the pointer, lit in the viewport (B16)
@@ -1375,6 +1376,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <Slider id="many-tip-width" class="mt-2" :name="`Tip width${spread(many.tips.tipWidth)}`" :value="Math.min(1, many.tips.tipWidth.mean)" :min="0.05" :max="1" :step="0.01" :reset-to="1" :display="pct(many.tips.tipWidth.mean)" title="Each lock's width at the tip, as a share of its width in the middle: 100 % for a blunt cut" @update:value="(v: number) => ed.setLockTips(many.ids, { tipWidth: v })" @release="ed.commitProps('Tip width')" />
                 <p class="caption">The widths are shares of each lock's own width in the middle, so wide and narrow locks keep their sizes. For a blunt cut: Open, and the tip width at 100 %.</p>
                 <div class="hs-setting" style="margin-top: 8px" title="Each lock's profile faces out from the head's centre, its wide side along the head, all the way down, and its root is closed; off, it starts as V1's do, which stands it up on top of the head"><span>Lie flat on the head{{ many.tips.flat && many.tips.flat < many.tips.count ? ` (${many.tips.flat} of ${many.tips.count})` : '' }}</span><Toggle id="many-flat" :model-value="many.tips.flat === many.tips.count" label="Lie flat on the head" @update:model-value="(v: boolean) => ed.setLockTips(many.ids, { flat: v }, v ? 'Lie flat on the head' : 'Frames as drawn')" /></div>
+                <AlongPanel :editor="ed" :ids="many.ids" :tube="many.firstTube" :count="many.tips.count" />
               </template>
               <p v-else class="caption" style="margin-top: 8px">None of them is a profile lock; wall locks take their tips from their group.</p>
               <label class="hs-flabel" for="many-group">Group</label>
@@ -1417,6 +1419,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <div class="hs-setting" title="The profile faces out from the head's centre, its wide side along the head, all the way down, and its root is closed; off, it starts as V1's do, which stands it up on top of the head"><span>Lie flat on the head</span><Toggle id="tube-flat" :model-value="tube.face === 'head'" label="Lie flat on the head" @update:model-value="(v: boolean) => ed.setLockTips([tube.curve], { flat: v }, v ? 'Lie flat on the head' : 'Frames as drawn')" /></div>
                 <div class="hs-setting"><span>Narrow the tip to a point</span><Toggle id="tube-collapse" :model-value="tube.collapse" label="Narrow the tip" @update:model-value="(v: boolean) => ed.setProps('tube', tube.id, { collapse: v }, v ? 'Tip to a point' : 'Open tip')" /></div>
                 <Slider v-if="tube.collapse" id="tube-tip" name="Tip length" :value="tube.tipLen" :min="0.02" :max="0.8" :step="0.01" :display="pct(tube.tipLen)" :reset-to="0.25" @update:value="(v: number) => ed.setProps('tube', tube.id, { tipLen: v })" @release="ed.commitProps('Tip length')" />
+                <AlongPanel :editor="ed" :ids="[tube.curve]" :tube="tube" />
                 <h3 style="margin-top: 18px">Curls</h3>
                 <template v-if="tube.curl">
                   <Slider id="curl-radius" name="Coil radius" :value="tube.curl.r[0]" :min="0.001" :max="0.06" :step="0.0005" :display="mm(tube.curl.r[0])" @update:value="(v: number) => ed.setCurl(tube.id, { radius: v })" @release="ed.commitProps('Coil radius')" />

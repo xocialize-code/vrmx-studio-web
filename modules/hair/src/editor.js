@@ -11,6 +11,7 @@ import { insertProfilePoint, removeProfilePoint, paintMask, profilesOf } from '.
 import { wallMiddle } from './core/convert.js';
 import { createHistory } from './core/history.js';
 import { tubesOn, setTips, setGroupTips } from './core/tips.js';
+import { setAlong } from './core/along.js';
 import { LOOK_DEFAULTS } from './core/look.js';
 
 export const AUTOSAVE_KEY = 'vrmxa-hair-editor:document';
@@ -437,6 +438,15 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
      */
     setLockTips(curveIds, props, name = null) {
       const n = setTips(tubesOn(doc.value, curveIds), props);
+      if (name) commit(name); else changed();
+      return n;
+    },
+    /**
+     * A graph along the locks on `curveIds` (B10, core/along.js): `channel` width, depth or twist, `points` [[t, v]…] or
+     * null to take it away; live, or one undo step with `name`. → how many locks changed
+     */
+    setLockAlong(curveIds, channel, points, name = null) {
+      const n = setAlong(tubesOn(doc.value, curveIds), channel, points);
       if (name) commit(name); else changed();
       return n;
     },
