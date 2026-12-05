@@ -192,6 +192,82 @@ export function fitAroundHead(points, field, { gap = 0.003, axes = true, inside 
   return { matrix, size: s, move: t, before, after, shell: shell.length, kept };
 }
 
+// ---- A hair made off the body (run 3, gap 4) ----
+//
+// HairDeck makes a hair on Spec, in Spec's coordinates. A mesh made some other way (TRELLIS.2 on a wig sheet, any GLB
+// modelled on its own) lands wherever it was made, often centred on the origin and a metre tall, and the fit above can't
+// find the scalp in it. So it is first moved and sized to where HairDeck puts a hair, measured over 37 of its hairs
+// (challenge runs 1–3, the example hair, run 2's bob):
+// - its top (the 99.5th percentile of heights, so a stray point doesn't count) 212–240 mm above Spec's head bone, 220
+//   in the middle;
+// - its crown (the top 5 cm) in the middle side to side, about 12 mm in front of the bone;
+// - 5–8 cm below its top, 186–258 mm wide (200 in the middle) and 213–297 mm deep (235).
+// Sized by that band rather than the whole box, so long hair, a cape or plaits don't count. The fit above then does the
+// real work: a band a little narrow (a thick sculpted shell) puts it inside the head, which the fit grows out of.
+
+/** Where HairDeck puts a hair on Spec: its head bone (world), and the hair's top, crown and the band below the top. */
+export const SPEC_HAIR = { bone: [0, 1.3715633, -0.024711], top: 0.22, crownZ: 0.012, band: [0.05, 0.08], width: 0.2, depth: 0.235 };
+// a hair counts as on Spec's head when its top, crown and band are within these of where HairDeck puts them
+const ON_SPEC = { top: [0.15, 0.35], crownX: 0.06, crownZ: 0.08, width: [0.12, 0.4] };
+
+const quantile = (a, t) => { const s = Float64Array.from(a).sort(); return s[Math.min(s.length - 1, Math.max(0, Math.floor(t * s.length)))]; };
+
+/**
+ * How a hair's points (flat [x, y, z, …], in its own coordinates, which for a HairDeck hair are Spec's) sit, scaled by s:
+ * its top, its crown's middle (x, z), and the width and depth of the band 5–8 cm (after scaling) below its top.
+ * Measured on up to 60,000 points.
+ */
+function hairShape(points, s = 1) {
+  const n = points.length / 3, step = Math.max(1, Math.ceil(n / 60000)), ys = [];
+  for (let i = 0; i < n; i += step) ys.push(points[i * 3 + 1]);
+  const top = quantile(ys, 0.995);
+  const xs = [], zs = [];
+  let cx = 0, cz = 0, cn = 0;
+  for (let i = 0; i < n; i += step) {
+    const y = points[i * 3 + 1];
+    if (y >= top - 0.05 / s && y <= top) { cx += points[i * 3]; cz += points[i * 3 + 2]; cn++; }
+    if (y <= top - SPEC_HAIR.band[0] / s && y >= top - SPEC_HAIR.band[1] / s) { xs.push(points[i * 3]); zs.push(points[i * 3 + 2]); }
+  }
+  const width = xs.length > 2 ? quantile(xs, 0.99) - quantile(xs, 0.01) : 0;
+  const depth = zs.length > 2 ? quantile(zs, 0.99) - quantile(zs, 0.01) : 0;
+  return { top, crown: cn ? [cx / cn, cz / cn] : [0, 0], width, depth };
+}
+
+/** Whether a hair's points (its own coordinates) sit where HairDeck puts a hair on Spec, with what was measured. */
+export function sitsOnSpec(points) {
+  const h = hairShape(points), B = SPEC_HAIR.bone;
+  const top = h.top - B[1], x = h.crown[0] - B[0], z = h.crown[1] - B[2];
+  const on = top >= ON_SPEC.top[0] && top <= ON_SPEC.top[1] && Math.abs(x) <= ON_SPEC.crownX
+    && Math.abs(z - SPEC_HAIR.crownZ) <= ON_SPEC.crownZ && h.width >= ON_SPEC.width[0] && h.width <= ON_SPEC.width[1];
+  return { on, top, crown: [x, z], width: h.width, depth: h.depth };
+}
+
+/**
+ * A hair made off Spec's head moved and sized (one size) to where HairDeck puts one: its top 220 mm above the head bone,
+ * its crown in the middle, and the band 5–8 cm below its top 200 mm wide and 235 mm deep (the mean of the two sizes).
+ * points: flat, its own coordinates. → null when it already sits on Spec's head (or there is nothing to measure), else
+ * { matrix (column-major 4×4, applied before the hair's placement), scale, move [x, y, z] (metres), was (sitsOnSpec) }
+ */
+export function placeOnSpec(points) {
+  if (!points || points.length < 9) return null;
+  const was = sitsOnSpec(points);
+  if (was.on) return null;
+  // the band is measured at its height after scaling, so the size is found by going round a few times
+  let s = 1;
+  for (let k = 0; k < 8; k++) {
+    const h = hairShape(points, s);
+    if (!(h.width > 0 && h.depth > 0)) break;
+    const next = (SPEC_HAIR.width / h.width + SPEC_HAIR.depth / h.depth) / 2;
+    if (Math.abs(next - s) < 1e-4 * s) { s = next; break; }
+    s = next;
+  }
+  if (!(s > 0) || !Number.isFinite(s)) return null;
+  const h = hairShape(points, s), B = SPEC_HAIR.bone;
+  const move = [B[0] - s * h.crown[0], B[1] + SPEC_HAIR.top - s * h.top, B[2] + SPEC_HAIR.crownZ - s * h.crown[1]];
+  const matrix = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, move[0], move[1], move[2], 1];
+  return { matrix, scale: s, move, was };
+}
+
 /**
  * The cards of a hair mesh: its connected pieces, joined by shared indices and by shared positions (UV seams).
  * points: flat positions; index: triangle indices or null (unindexed). → Int32Array, a card number per vertex.

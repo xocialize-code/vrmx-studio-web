@@ -2108,6 +2108,60 @@ Waves (`src/core/length.js`, the editor's `lengthenLocks`):
   - **A wall lock lengthened on one curve only** leaves its wall uneven: select both its curves.
   - **Locks whose tips are shared** (two curves ending on one anchor) keep that tip.
 
+### Fit to Head for a hair made off the body (done 2026-12-05)
+
+Challenge run 3's TRELLIS.2 mesh (a sculpted shape from the princess wig sheet) opened centred on the origin and a metre
+tall, and Fit to Head said it "covers too little of the scalp to fit around it" (run 3's gap 4). A script moved and
+sized it by its bounding box before it could be fitted. Now Fit to Head does that first, for any hair that isn't where
+HairDeck puts one (`src/core/fitAround.js` `sitsOnSpec`, `placeOnSpec`, `SPEC_HAIR`):
+
+- **Where HairDeck puts a hair on Spec, measured over 37 of its hairs** (every seed of challenge runs 1–3, the example
+  hair, run 2's bob): its top (99.5th percentile of heights) 212–240 mm above the head bone; its crown (the top 5 cm)
+  within 4 mm of the middle and 34 mm behind to 37 mm in front of the bone; 5–8 cm below the top, 144–258 mm wide and
+  154–297 mm deep (200 and 235 in the middle).
+- **A hair counts as on the head** when its top is 150–350 mm above the bone, its crown within 60 mm of the middle and
+  80 mm of where HairDeck's is front to back, and that band 120–400 mm wide. All 37 count, so none of HairDeck's hairs is
+  moved; their fits are exactly as before.
+- **One that isn't** is moved and sized, one size, so its top is 220 mm above the bone, its crown in the middle 12 mm in
+  front, and the band (measured at its height after sizing, so found by going round a few times) as wide and deep as
+  HairDeck's in the middle. The band, not the box, so long hair, a cape or plaits don't count. Then the fit does the real
+  work, as for any hair; the message says it was moved first and to what size.
+- **The TRELLIS.2 mesh:** sized to 51 % and moved up 1,107 mm, then fitted at 110 % wide, 105 % high and 104 % deep,
+  70 % of its scalp inside the head before the fit and 13 % after, about as HairDeck's own hairs end (6–26 %). The
+  script's placement (73 %) was too big: its fit stopped at the smallest size the fit allows (90 %). Pixal3D's mesh of
+  the same sheet: 57 %, then 83 % → 13 %.
+- **Checked in the browser** (5185, `?guide=` the TRELLIS mesh): Fit to Head gave the numbers above, the lengths kept
+  (117,315 of 228,899 vertices only moved with their roots), and the mesh sits on the head. Run 2's bob: fitted as
+  before (28 % → 11 %), with no word of moving it.
+- **Checked:** 4 tests (a hair where HairDeck puts one left alone, with a 50 cm cape down its back; the same 4.2 times
+  the size near the origin moved back to within 5 % of its size and 3 mm of its crown, and not moved again; Fit to
+  Head finding no scalp before and fitting after; nothing to measure). 367 tests in all; `npm run check` and
+  `check-fit` pass; vue-tsc at the baseline of 13; the sample's and run 2's items unchanged (`85afd55a6e9973e9`,
+  `faae8408c96325a1`).
+- **Not done:**
+  - **A mesh lying down or facing the wrong way:** it is moved and sized, not turned. TRELLIS.2 and Pixal3D stand up
+    and face front.
+  - **A hair that is only partly off** (sunk 15 cm, or twice the size, but still around the head) counts as on it when
+    its top is within 150–350 mm; the fit's limits (90–180 %, 30 mm) then decide.
+  - **A test on a mesh of our own:** the check here uses a third-party sheet's mesh, which stays in `work/`. An original
+    sculpt for `npm run check` is the first job for the corpus, below.
+
+### Our own corpus (planned, 2026-12-05)
+
+The operator has authorized using any of our image models to make pictures for Gaea aimed at a particular development
+need, and keeping those of good enough quality for testing and developing the VRMX-A module. Gaea here offers
+`image.generate` with `z-image-turbo`, `z-image` and the Klein 4B models, `image.edit` with Klein and Z-Image, and
+`mesh.generate` with TRELLIS.2 and Pixal3D. Being our own, the pictures and what is made from them can go into the
+repository, unlike the challenge runs' third-party pictures. First needs:
+
+- an original wig sheet and its TRELLIS.2 sculpt, to check Fit to Head on a mesh made off the body in `npm run check`;
+- a wig sheet for run 3's gap 5 (the fit starting deep on a wig sheet's hair);
+- pictures aimed at what HairDeck doesn't give (flat ringlets, a thick tail, sweep and asymmetry), and the hairstyles
+  the editor is weakest at.
+
+Where it lives, how each item records where it came from (model, prompt, seed, the Gaea job), and how big files are
+kept are still to be settled.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or

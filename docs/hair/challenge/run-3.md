@@ -111,6 +111,8 @@ Doesn't, yet:
    direction.)
 4. **Fit to Head can't find a mesh that isn't on the head.** A TRELLIS.2 mesh (or any GLB made off the body) lands at
    the origin, 1 m tall; Fit to Head should first move and size it by its bounding box, as the script did.
+   (Since done: gap plan, "Fit to Head for a hair made off the body". It is moved and sized to where HairDeck puts a
+   hair first, by its top and the band below it.)
 5. **The fit started deep**: 54 % of the wig hair's scalp inside the head, up to 54 mm, against 28 % for run 2's bob. Fit
    to Head and to Scalp coped, but the start is worse for a wig sheet; not looked into.
 

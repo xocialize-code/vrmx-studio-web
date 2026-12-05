@@ -136,6 +136,13 @@ How to add a note:
 - **Run Fit to head on every generated hair.** The size HairDeck gives varies from hair to hair, with no common lean
   (12 under 100 %, 15 over), so there is no fixed correction to build in. Fit to head brings the scalp shell from
   1–84 % inside to 6–26 %. *Measured.*
+- **A mesh made off the body (TRELLIS.2, Pixal3D) goes straight to Fit to head.** It is moved and sized to where
+  HairDeck puts a hair first, then fitted: run 3's TRELLIS.2 sculpt went to 51 %, then 70 % → 13 % of its scalp inside,
+  as HairDeck's hairs end. Don't size it by its bounding box first: the box counts the long hair, and the script that
+  did (73 %) left it too big for the fit to shrink. *Measured (run 3's TRELLIS.2 and Pixal3D meshes).*
+- **HairDeck puts every hair on Spec in the same place:** its top 212–240 mm above the head bone, 5–8 cm below it
+  about 200 mm wide and 235 mm deep, its crown centred. What varies is the cap's size against the head, which is
+  what Fit to head corrects. *Measured (37 hairs).*
 - **Look before keeping a fit on a hair that already cleared the head.** The fit can make it worse (1 % → 9 % inside).
   *Measured, one case.*
 - **Fit to head before Fit to scalp.** Fit to scalp pushes single vertices out and leaves anything deeper than 30 mm

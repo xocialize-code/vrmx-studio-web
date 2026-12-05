@@ -68,8 +68,13 @@ Chains cuts each into short strands. Delete them, draw one curve down the plait'
 plait's curve goes above the hair by half the plait's depth.
 
 TRELLIS.2 (`mesh.generate`, `trellis2-512`) on a wig sheet gives a good sculpted shape to trace. It is a shape, not an
-item: it has no bones, and it lands at the origin about 1 m tall, so Fit to Head can't find it until it is moved and
-sized by its bounding box.
+item: it has no bones, and it lands at the origin about 1 m tall. Open it as a generated hair and Fit to Head: a hair
+that isn't where HairDeck puts one is moved and sized there first (`placeOnSpec`), then fitted.
+
+**Our own corpus.** Gaea's image models (`image.generate`: `z-image-turbo`, `z-image`, the Klein 4B models;
+`image.edit`: Klein, Z-Image) can make original pictures aimed at a development need, and the operator has authorized
+it. Keep those of good enough quality for the VRMX-A module's testing and development; being ours, they and what is
+made from them may go into the repository. The plan and its first needs are in GAP-PLAN, "Our own corpus".
 
 ## Driving the editor from a session
 

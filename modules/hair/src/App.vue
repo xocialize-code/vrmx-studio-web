@@ -42,7 +42,7 @@ import { curlWay, createEditor } from './editor.js';
 import { loadGenerated, fitToScalp, warpGuide, unwarpGuide, peelWarp } from './viewport/generated.js';
 import { SIDES } from './viewport/references.js';
 import { SPEC_HEAD_BONE } from './viewport/stage.js';
-import { fitAroundHead } from './core/fitAround.js';
+import { fitAroundHead, placeOnSpec, SPEC_HAIR } from './core/fitAround.js';
 import { writeProject, readProject, projectFiles, projectFromFiles, licenceOf, withLicence, newId, stamp, folderName } from './core/project.js';
 import { createProjectStore } from './projectStore.js';
 import { createPresetStore } from './presetStore.js';
@@ -274,7 +274,10 @@ function resetPlace() { dropWarp(); place3.t = [0, 0, 0]; place3.r = [0, 0, 0]; 
 // measures any head in (above the neck, within 20 cm of the bone's axis), from spec.vrm: its box, and its head bone
 const SPEC_HEAD_BOX = { min: [-0.1088, -0.0199, -0.1097], max: [0.1088, 0.2064, 0.1137] };
 const SPEC_HEAD = { t: [0, 1.3715633, -0.0247110], q: [0.0054043, 0, 0, 0.9999855] };
-// Fit to head, in two steps:
+// Fit to head, in two steps (three for a hair made off the body):
+// 0. a hair that isn't where HairDeck puts one on Spec (a TRELLIS.2 mesh, centred on the origin and a metre tall) is
+//    first moved and sized, one size, to where HairDeck puts one, by its top and the band below it (core/fitAround.js
+//    placeOnSpec; run 3's gap 4);
 // 1. moved from Spec's head bone to this head's, its box's middle onto this head's, and sized per axis by how this head's
 //    box compares with Spec's (a no-op on Spec itself, the body HairDeck is given);
 // 2. fitted around the head (gap plan A1): the hair's own inner shell over the scalp is measured and a move and a size
@@ -293,10 +296,22 @@ async function fitToHead() {
     .multiply(new THREE.Matrix4().makeTranslation(-mid(SPEC_HEAD_BOX, 0), -mid(SPEC_HEAD_BOX, 1), -mid(SPEC_HEAD_BOX, 2)))
     .multiply(Hspec.invert());
   dropWarp();
+  // the hair's own points, under no placement: is it where HairDeck puts a hair on Spec?
+  g.object.updateMatrixWorld(true);
+  const own: number[] = [], ov = new THREE.Vector3(), toOwn = g.object.matrixWorld.clone().invert(), rel = new THREE.Matrix4();
+  for (const m of g.meshes) {
+    const pos = m.geometry.attributes.position, step = pos.count > 60000 ? 2 : 1;
+    rel.multiplyMatrices(toOwn, m.matrixWorld);
+    for (let i = 0; i < pos.count; i += step) { ov.fromBufferAttribute(pos, i).applyMatrix4(rel); own.push(ov.x, ov.y, ov.z); }
+  }
+  const onSpec = placeOnSpec(own);
+  if (onSpec) base.multiply(new THREE.Matrix4().fromArray(onSpec.matrix));
   place3.t = [0, 0, 0]; place3.r = [0, 0, 0]; place3.s = [1, 1, 1]; place3.u = 1;
   place3.fit = base.toArray();
   applyPlace();
   const pc = (v: number) => `${Math.round(v * 100)} %`;
+  const off = onSpec ? onSpec.was.top - SPEC_HAIR.top : 0;
+  const placed = onSpec ? `It wasn't on the head (its top ${Math.abs(Math.round(off * 1000))} mm ${off < 0 ? 'below' : 'above'} where a generated hair's is), so it was first moved there and sized to ${pc(onSpec.scale)}. ` : '';
   busy.value = true;
   await new Promise((r) => setTimeout(r, 30)); // let "Working…" show: measuring the head takes a moment
   try {
@@ -311,9 +326,9 @@ async function fitToHead() {
     }
     const f = fitAroundHead(pts, field, { axes: fitOpts.axes, gap: fitOpts.gap });
     if (!f) {
-      place3.fitted = `Moved onto this head (width ${pc(k[0])}, height ${pc(k[1])}, depth ${pc(k[2])} of Spec's). It covers too little of the scalp to fit around it.`;
+      place3.fitted = `${placed}Moved onto this head (width ${pc(k[0])}, height ${pc(k[1])}, depth ${pc(k[2])} of Spec's). It covers too little of the scalp to fit around it.`;
     } else if (f.kept) {
-      place3.fitted = `Moved onto this head. It already sat around it better than a fit would (${pc(f.before.inside)} of the scalp inside, up to ${Math.round(f.before.deepest * 1000)} mm), so it was left at its size. Fit to scalp tidies the rest.`;
+      place3.fitted = `${placed}Moved onto this head. It already sat around it better than a fit would (${pc(f.before.inside)} of the scalp inside, up to ${Math.round(f.before.deepest * 1000)} mm), so it was left at its size. Fit to scalp tidies the rest.`;
     } else {
       const fit = new THREE.Matrix4().fromArray(f.matrix).multiply(base).toArray();
       const put = () => { place3.fit = fit; applyPlace(); };
@@ -327,7 +342,7 @@ async function fitToHead() {
       } else put();
       const mm = (x: number) => `${Math.round(x * 1000)} mm`;
       const size = fitOpts.axes ? `width ${pc(f.size[0])}, height ${pc(f.size[1])}, depth ${pc(f.size[2])}` : `size ${pc(f.size[0])}`;
-      place3.fitted = `Fitted around the head: ${size}, moved ${f.move.map(mm).join(' / ')} (x / y / z). Inside the head before: ${pc(f.before.inside)} of the scalp (up to ${mm(f.before.deepest)}); after: ${pc(f.after.inside)} (up to ${mm(f.after.deepest)}).${kept} Fit to scalp tidies the rest.`;
+      place3.fitted = `${placed}Fitted around the head: ${size}, moved ${f.move.map(mm).join(' / ')} (x / y / z). Inside the head before: ${pc(f.before.inside)} of the scalp (up to ${mm(f.before.deepest)}); after: ${pc(f.after.inside)} (up to ${mm(f.after.deepest)}).${kept} Fit to scalp tidies the rest.`;
     }
   } catch (e: any) { place3.fitted = `Fit to head: ${e?.message || e}`; } finally { busy.value = false; }
   ed.ui.message = place3.fitted;
