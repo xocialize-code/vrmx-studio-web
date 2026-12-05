@@ -19,6 +19,8 @@ import type { Menu } from './components/MenuBar.vue';
 import ViewCube from './components/ViewCube.vue';
 import CurtainPanel from './components/CurtainPanel.vue';
 import AlongPanel from './components/AlongPanel.vue';
+import Fold from './components/Fold.vue';
+import { layout, DOCK_LIMITS, dragSize, clampTo } from './folds.js';
 import Viewport from './viewport/Viewport.vue';
 import ProfileEditor from './ProfileEditor.vue';
 import { PROFILES } from './core/tube.js';
@@ -830,6 +832,39 @@ const tools = [
   { value: 'place', icon: 'move-3d', key: 'P', name: 'Place', title: 'Move, turn and resize the generated hair with handles to fit the head (P)' },
 ];
 const toolNames: Record<string, string> = Object.fromEntries(tools.map((t) => [t.value, t.name]));
+const toolIcon = computed(() => tools.find((t) => t.value === tool.value)?.icon || 'mouse-pointer-2');
+// The tool rail (the design pass, 2026-12-05), as VRMX Studio's: a slot per group of tools showing the one in use or
+// last used, with a corner mark when it has more; a click takes up the tool shown, a hold or a right-click opens the
+// group's flyout. Every tool keeps its key, and stays a plain button too (tool-*, out of sight).
+type RailTool = (typeof tools)[number];
+type RailGroup = { id: string; name: string; members: RailTool[] };
+const railGroups: RailGroup[] = [
+  { id: 'select', name: 'Select and move', members: ['select', 'move'] },
+  { id: 'draw', name: 'Draw', members: ['draw'] },
+  { id: 'line', name: 'Loop guide and scissors', members: ['guide', 'scissors'] },
+  { id: 'brush', name: 'Brushes', members: ['sculpt', 'twist'] },
+  { id: 'place', name: 'Place', members: ['place'] },
+].map((g) => ({ ...g, members: g.members.map((v) => tools.find((t) => t.value === v)!) }));
+const railLast = reactive<Record<string, string>>({});
+watch(tool, (t) => { const g = railGroups.find((x) => x.members.some((m) => m.value === t)); if (g) railLast[g.id] = t; });
+const shownOf = (g: RailGroup) => g.members.find((m) => m.value === tool.value) || g.members.find((m) => m.value === railLast[g.id]) || g.members[0];
+const flyout = ref<string | null>(null);
+let holdTimer = 0, held = false;
+function holdStart(g: RailGroup) { held = false; clearTimeout(holdTimer); if (g.members.length > 1) holdTimer = window.setTimeout(() => { held = true; flyout.value = g.id; }, 350); }
+function holdEnd() { clearTimeout(holdTimer); }
+function slotClick(g: RailGroup) { if (held) { held = false; return; } flyout.value = null; pickTool(shownOf(g).value); }
+const closeFlyout = (e: PointerEvent) => { if (!(e.target as Element)?.closest?.('.hs-slot-wrap')) { flyout.value = null; held = false; } };
+const placeModes = [{ value: 'move', label: 'Move' }, { value: 'turn', label: 'Turn' }, { value: 'size', label: 'Size' }];
+// the contextual task bar at the foot of the viewport, as VRMX Studio's: what is selected and what can be done with it
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const taskBar = computed(() => {
+  const c = ed.sel.curves.length, w = ed.sel.walls.length, a = ed.sel.anchors.length;
+  if (c || w || a) return [c && plural(c, 'curve'), w && plural(w, 'wall'), a && plural(a, 'anchor')].filter(Boolean).join(' · ');
+  return ed.sel.group ? getGroup(doc.value, ed.sel.group)?.name || '' : '';
+});
+// the dock's width and the outliner's height, dragged at their edges and remembered (folds.js)
+function dockDrag(e: PointerEvent) { dragSize(e, 'x', layout.dock, (v: number) => (layout.dock = clampTo(v, DOCK_LIMITS.width, 300))); }
+function outlinerDrag(e: PointerEvent) { dragSize(e, 'y', layout.outliner, (v: number) => (layout.outliner = clampTo(v, DOCK_LIMITS.outliner, 240))); }
 const hints: Record<string, string> = {
   select: 'Click to select · Shift adds · Drag an anchor to move it over the head · J welds anchors · C shows the mesh',
   draw: 'Click on the head to place anchors · Start on a green crown anchor to root a lock at the parting · Start on a lock\'s tip to carry it on (Shift: a new lock from it) · Enter or double-click finishes · Drag to draw freehand',
@@ -1295,17 +1330,18 @@ function onFailed(m: string) { info.failed = m; }
 
 onMounted(() => {
   window.addEventListener('keydown', onKey);
+  document.addEventListener('pointerdown', closeFlyout, true);
   watch(() => [ed.ui.revision, guideRev.value, refsRev.value, refOwnView.value, exportForm.name, lastItem.value, JSON.stringify(place3)], autosaveSoon);
   window.addEventListener('pagehide', flushAutosave);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAutosave(); });
   watchCamera();
   (window as any).__hairEditor = { info, editor: ed, tool, view: () => view.value, guide: () => guide.value, commands };
 });
-onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnimationFrame(raf); });
+onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', closeFlyout, true); cancelAnimationFrame(raf); });
 </script>
 
 <template>
-  <div class="app hs" @dragover.prevent @drop.prevent="onDropAnywhere">
+  <div class="app hs" :style="{ '--dock': `${layout.dock}px` }" @dragover.prevent @drop.prevent="onDropAnywhere">
     <main class="hs-main">
     <header class="hs-top">
       <MenuBar :menus="menus" />
@@ -1320,11 +1356,113 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
       <input ref="refInput" type="file" aria-label="Load a reference picture" accept="image/*" hidden @change="onRefFile" />
     </header>
 
-      <aside class="hs-panel hs-left" aria-label="Outliner">
-        <div class="hs-tabs" role="tablist">
-          <button v-for="t in leftTabs" :id="`outliner-${t[0]}`" :key="t[0]" type="button" role="tab" :aria-selected="leftTab === t[0]" :class="{ on: leftTab === t[0] }" @click="leftTab = t[0]">{{ t[1] }}</button>
+    <div class="hs-options" role="toolbar" aria-label="Tool options">
+      <span class="hs-opt-title"><Icon :name="toolIcon" />{{ toolNames[tool] }}</span>
+      <template v-if="tool === 'select' || tool === 'move'">
+        <label id="proportional" class="hs-check" title="Moving anchors drags the anchors near them, less the farther they are (O)"><input id="proportional-on" type="checkbox" :checked="proportional.on" @change="proportional.on = ($event.target as HTMLInputElement).checked" />Proportional editing <span class="key">O</span></label>
+        <template v-if="proportional.on">
+          <Slider id="proportional-radius" class="bar" name="Reach" :value="proportional.radius * 1000" :min="PROPORTIONAL_LIMITS.radius[0] * 1000" :max="PROPORTIONAL_LIMITS.radius[1] * 1000" :step="1" :reset-to="PROPORTIONAL_DEFAULTS.radius * 1000" :display="`${Math.round(proportional.radius * 1000)} mm`" title="How far from the moving anchors others are dragged" @update:value="(v: number) => (proportional.radius = v / 1000)" />
+          <span class="hs-select" style="width: 104px"><select id="proportional-falloff" :value="proportional.falloff" aria-label="Falloff" title="How the pull fades towards the reach's edge" @change="proportional.falloff = ($event.target as HTMLSelectElement).value"><option v-for="f in falloffs" :key="f.value" :value="f.value">{{ f.label }}</option></select><Icon name="chevron-down" class="chev" /></span>
+          <label class="hs-check" title="Measured along the locks, so only the anchors on the same lock (and locks joined to it) follow; off, straight through space, so nearby locks follow too"><input id="proportional-along" type="checkbox" :checked="proportional.along" @change="proportional.along = ($event.target as HTMLInputElement).checked" />Along the locks</label>
+          <label class="hs-check" title="Each lock's first anchor stays where it is, unless it's one of those moved"><input id="proportional-roots" type="checkbox" :checked="proportional.holdRoots" @change="proportional.holdRoots = ($event.target as HTMLInputElement).checked" />Hold the roots</label>
+        </template>
+      </template>
+      <template v-else-if="tool === 'draw'">
+        <span class="hs-label">Draw on</span>
+        <span class="hs-select" style="width: 168px"><select id="drawSurface" v-model="surface" aria-label="Draw on"><option value="head">Head</option><option value="guide" :disabled="!guide">Head + generated hair</option><option value="plane">2D plane facing the view</option></select><Icon name="chevron-down" class="chev" /></span>
+        <span class="hs-label">Layer</span>
+        <span class="hs-select hs-layer-select" style="width: 100px" :style="{ '--lc': layerColor(activeLayer) }"><select id="viewportDrawLayer" v-model="activeLayer" aria-label="Layer new curves are drawn into"><option v-for="l in LAYERS" :key="l.id" :value="l.id">{{ l.name }}</option></select><Icon name="chevron-down" class="chev" /></span>
+        <label class="hs-check" title="Keep curves outside the body: where the way between two drawn points cuts through it, the curve goes over it on the side you look from; a curtain's curves go over the shoulders"><input id="keepOut" type="checkbox" :checked="keepOut" aria-label="Keep curves outside the body" @change="keepOut = ($event.target as HTMLInputElement).checked" />Keep outside the body</label>
+      </template>
+      <template v-else-if="tool === 'sculpt'">
+        <div class="hs-seg2" role="group" aria-label="Brushes">
+          <button v-for="b in brushes.filter((x) => sculptTarget === 'guide' || x.kind !== 'cards')" :id="`brush-${b.kind}`" :key="b.kind" type="button" :class="{ on: sculpt.kind === b.kind }" :title="b.kind === 'cards' ? 'Select Cards: pick cards of the generated hair to delete or shorten' : `${b.label}: shape the ${sculptTarget === 'guide' ? 'generated hair' : 'locks'}`" :aria-label="b.label" @click="useBrush(b.kind)"><Icon :name="b.icon" />{{ b.label.replace(' Brush', '') }}</button>
         </div>
-        <div class="hs-panel-body">
+        <template v-if="sculpt.kind !== 'cards'">
+          <Slider :id="sculptTarget === 'locks' ? 'lock-brush-size' : 'brush-size'" class="bar" name="Size" :value="sculpt.radius" :min="0.003" :max="0.08" :step="0.001" :display="mm(sculpt.radius)" @update:value="(v: number) => (sculpt.radius = v)" />
+          <Slider :id="sculptTarget === 'locks' ? 'lock-brush-strength' : 'brush-strength-mesh'" class="bar" name="Strength" :value="sculpt.strength" :min="0.05" :max="1" :step="0.05" :display="pct(sculpt.strength)" @update:value="(v: number) => (sculpt.strength = v)" />
+          <label v-if="sculptTarget === 'locks'" class="hs-check" title="Each lock's first anchor stays where it is, so its root stays on the scalp"><input id="lock-brush-roots" type="checkbox" :checked="sculpt.holdRoots" @change="sculpt.holdRoots = ($event.target as HTMLInputElement).checked" />Hold the roots</label>
+        </template>
+        <span class="hs-opt-note">{{ sculptTarget === 'guide' ? 'On the generated hair' : ed.sel.curves.length ? `On the ${ed.sel.curves.length} selected lock${ed.sel.curves.length === 1 ? '' : 's'}` : 'On every lock under the brush' }}</span>
+      </template>
+      <template v-else-if="tool === 'twist'">
+        <Slider id="brush-strength" class="bar" name="Weight" :value="brush.strength" :min="0.05" :max="1" :step="0.05" :display="pct(brush.strength)" @update:value="(v: number) => (brush.strength = v)" />
+        <Slider id="brush-radius" class="bar" name="Size" :value="brush.radius" :min="10" :max="300" :step="5" :display="`${brush.radius} px`" @update:value="(v: number) => (brush.radius = v)" />
+        <span class="hs-opt-note">{{ tube?.twist ? `Painting ${tube.name}'s twist` : 'Select a profile lock and Add twist' }}</span>
+      </template>
+      <template v-else-if="tool === 'place'">
+        <div id="place-handles" class="hs-seg2" role="group" aria-label="Handles">
+          <button v-for="(m, i) in placeModes" :key="m.value" type="button" :class="{ on: placeMode === m.value }" :title="`${m.label} handles (${i + 1})`" @click="placeMode = m.value">{{ m.label }}</button>
+        </div>
+        <button type="button" class="hs-btn" title="Move it onto this head and size it to its width, height and depth" @click="fitToHead"><Icon name="scan-face" />Fit to head</button>
+        <button type="button" class="hs-btn" @click="resetPlace"><Icon name="rotate-ccw" />As it was made</button>
+      </template>
+      <span class="grow"></span>
+      <span class="hs-opt-view">
+      <span class="hs-select" style="width: 150px"><select id="viewportWorkspace" :value="workspace" aria-label="Workspace" title="Workspace" @change="onWorkspace"><option v-for="w in workspaces" :key="w.value" :value="w.value">{{ w.label }}</option></select><Icon name="chevron-down" class="chev" /></span>
+      <div class="hs-seg2" role="group" aria-label="Display">
+        <button type="button" :class="{ on: mode === 'walls' }" title="Curves, anchors and walls, for editing" @click="mode = 'walls'">Walls</button>
+        <button type="button" :class="{ on: mode === 'mesh' }" title="The converted hair (C)" @click="mode = 'mesh'">Mesh</button>
+      </div>
+      <button id="show-walls" type="button" :class="['hs-square', { on: showWalls }]" title="Show walls" aria-label="Show walls" :aria-pressed="showWalls" @click="showWalls = !showWalls"><Icon name="layers" /></button>
+      <button id="try-on" type="button" :class="['hs-btn', { on: tryOn.on }]" :disabled="tryOn.busy" title="Try on: the hair worn, its spring bones swinging (Y)" @click="toggleTryOn"><Icon name="shirt" />Try on</button>
+      </span>
+    </div>
+
+    <nav class="hs-rail" aria-label="Tools">
+      <div v-for="g in railGroups" :key="g.id" class="hs-slot-wrap">
+        <button :id="`slot-${g.id}`" type="button" :class="['hs-slot', { on: g.members.some((m: any) => m.value === tool), more: g.members.length > 1 }]"
+          :title="`${shownOf(g).title}${g.members.length > 1 ? ' · hold or right-click for ' + g.members.filter((m: any) => m !== shownOf(g)).map((m: any) => m.name).join(', ') : ''}`" :aria-label="shownOf(g).name"
+          @click="slotClick(g)" @contextmenu.prevent="flyout = g.members.length > 1 ? g.id : null" @pointerdown="holdStart(g)" @pointerup="holdEnd" @pointerleave="holdEnd"><Icon :name="shownOf(g).icon" /></button>
+        <div v-if="flyout === g.id" class="hs-flyout" role="menu" :aria-label="g.name">
+          <button v-for="m in g.members" :key="m.value" type="button" role="menuitemradio" :aria-checked="tool === m.value" @click="pickTool(m.value); flyout = null"><Icon :name="m.icon" /><span>{{ m.name }}</span><span class="key">{{ m.key }}</span></button>
+        </div>
+      </div>
+      <!-- every tool as a plain button too, as VRMX Studio's rail keeps them: a hold isn't an accessibility action -->
+      <div class="sr-only" role="toolbar" aria-label="Tools, one by one">
+        <button v-for="t in tools" :id="`tool-${t.value}`" :key="t.value" type="button" tabindex="-1" :aria-pressed="tool === t.value" :aria-label="t.name" @click="pickTool(t.value)">{{ t.name }}</button>
+      </div>
+    </nav>
+
+        <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :keep-out="keepOut" :accent="accent" :brush="brush" :sculpt="sculptProps" :surface="surface" :guide="guide" :head-look="headLook" :preview-light="previewLight" :head-handle="tryOn.on && tryOn.head" :placement="guide ? placement : null" :place-mode="placeMode" :proportional="proportional"
+          :hover="hover || undefined" @picked="onPicked"
+          @converted="(c: any) => (converted = c)" @ready="onReady" @failed="onFailed" @stroke="onStroke" @cursor="onCursor" @place="onPlace" @cards="(n: number) => (cardsPicked = n)" @moving="(v: boolean) => (moving = v)">
+          <div class="hs-cube-dock">
+            <ViewCube :yaw="cam.yaw" :pitch="cam.pitch" :active="cam.side" @view="viewFrom" />
+          </div>
+          <div class="hs-taskbar-dock">
+            <div v-if="tryOn.on" class="hs-brushes hs-tryon" role="group" aria-label="Try on">
+              <span class="hs-tryon-label"><Icon name="shirt" />Try on</span>
+              <button v-for="m in motions" :id="`motion-${m.value}`" :key="m.value" type="button" :class="['hs-btn', { on: tryOn.motion === m.value }]" @click="setMotion(m.value)">{{ m.label }}</button>
+              <button type="button" class="hs-btn" title="Start the springs again from the pose" aria-label="Reset springs" @click="view?.resetSprings()"><Icon name="rotate-ccw" /></button>
+              <button id="try-on-shake" type="button" class="hs-btn" title="Shake the head once, side to side, to see the hair swing and settle" @click="view?.shake()"><Icon name="waves" />Shake</button>
+              <button id="try-on-head" type="button" :class="['hs-btn', { on: tryOn.head }]" :aria-pressed="tryOn.head" title="Drag in the view to turn the head; let go and it turns back (Alt + drag still turns the view)" @click="tryOn.head = !tryOn.head"><Icon name="hand" />Turn head</button>
+              <button id="try-on-springs" type="button" class="hs-btn" title="The hair's spring settings: stiffness, gravity and drag, written into the item" @click="openSprings"><Icon name="sliders-horizontal" />Springs</button>
+              <button id="try-on-colliders" type="button" :class="['hs-btn', { on: useColliders }]" title="Spring colliders on the head, neck, shoulders and arms" @click="setColliders(!useColliders)"><Icon name="shield-check" />Colliders</button>
+              <button type="button" :class="['hs-btn', { on: tryOn.show }]" :disabled="!useColliders" title="Show the colliders as wire shapes" @click="tryOn.show = !tryOn.show; view?.showColliders(tryOn.show)"><Icon name="eye" /></button>
+              <button id="try-on-stop" type="button" class="hs-btn primary" @click="endTryOn"><Icon name="x" />Stop</button>
+            </div>
+            <div v-else-if="taskBar" class="hs-brushes hs-taskbar" role="group" aria-label="Selection">
+              <span class="hs-task-count">{{ taskBar }}</span>
+              <button v-if="ed.sel.curves.length >= 2" id="task-wall" type="button" class="hs-btn" title="Wall between the selected curves (W)" @click="ed.wallSelected()"><Icon name="layers" />Wall</button>
+              <button v-if="ed.sel.anchors.length >= 2" id="task-weld" type="button" class="hs-btn" title="Weld the selected anchors into one (J)" @click="ed.weldSelected()"><Icon name="merge" />Weld</button>
+              <button v-if="group" id="task-mirror" type="button" :class="['hs-btn', { on: group.sym }]" :aria-pressed="!!group.sym" :title="group.sym ? 'Mirrored across the head: click to stop' : 'Mirror the group across the head'" @click="toggleSym(group)"><Icon name="flip-horizontal-2" />Mirror</button>
+              <button v-if="ed.sel.curves.length || ed.sel.walls.length || ed.sel.anchors.length" id="task-delete" type="button" class="hs-btn" title="Delete the selection (⌫)" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>
+              <button id="task-deselect" type="button" class="hs-btn" title="Select none (Esc)" aria-label="Select none" @click="ed.select('curve', null)"><Icon name="x" /></button>
+            </div>
+          </div>
+        </Viewport>
+
+      <div class="hs-edge" role="separator" aria-orientation="vertical" aria-label="Drag to resize the panels" @pointerdown="dockDrag"></div>
+      <div class="hs-dock">
+        <aside :class="['hs-panel', 'hs-left', { folded: layout.outlinerFolded }]" :style="layout.outlinerFolded ? undefined : { height: `${layout.outliner}px` }" aria-label="Outliner">
+        <div class="hs-tabhead">
+          <div class="hs-tabs" role="tablist">
+            <button v-for="t in leftTabs" :id="`outliner-${t[0]}`" :key="t[0]" type="button" role="tab" :aria-selected="leftTab === t[0]" :class="{ on: leftTab === t[0] }" @click="leftTab = t[0]; layout.outlinerFolded = false">{{ t[1] }}</button>
+          </div>
+          <button id="outliner-fold" type="button" :class="['hs-fold-btn', { folded: layout.outlinerFolded }]" :aria-expanded="!layout.outlinerFolded" :title="layout.outlinerFolded ? 'Show the outliner' : 'Fold the outliner away, to give the properties its room'" :aria-label="layout.outlinerFolded ? 'Show the outliner' : 'Fold the outliner away'" @click="layout.outlinerFolded = !layout.outlinerFolded"><Icon name="chevron-down" /></button>
+        </div>
+        <div v-show="!layout.outlinerFolded" class="hs-panel-body">
           <div v-show="leftTab === 'locks'" role="tabpanel" aria-labelledby="outliner-locks">
             <div id="outliner" class="hs-groups" @mouseleave="hover = null">
               <div v-for="(g, gi) in groups" :key="g.id" :class="['hs-group', { on: ed.sel.group === g.id }]" :style="{ '--g': labelOf(gi) }">
@@ -1422,128 +1560,14 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
         </div>
       </aside>
 
-        <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :keep-out="keepOut" :accent="accent" :brush="brush" :sculpt="sculptProps" :surface="surface" :guide="guide" :head-look="headLook" :preview-light="previewLight" :head-handle="tryOn.on && tryOn.head" :placement="guide ? placement : null" :place-mode="placeMode" :proportional="proportional"
-          :hover="hover || undefined" @picked="onPicked"
-          @converted="(c: any) => (converted = c)" @ready="onReady" @failed="onFailed" @stroke="onStroke" @cursor="onCursor" @place="onPlace" @cards="(n: number) => (cardsPicked = n)" @moving="(v: boolean) => (moving = v)">
-          <div class="hs-dock hs-d-workspace">
-            <div class="hs-box">
-              <div class="hs-box-row">
-                <span class="hs-label">Workspace</span>
-                <span class="hs-select" style="width: 146px"><select id="viewportWorkspace" :value="workspace" aria-label="Workspace" @change="onWorkspace"><option v-for="w in workspaces" :key="w.value" :value="w.value">{{ w.label }}</option></select><Icon name="chevron-down" class="chev" /></span>
-              </div>
-              <div class="hs-box-row">
-                <span class="hs-label">Edit mode</span>
-                <div class="hs-seg2" role="group" aria-label="Display">
-                  <button type="button" :class="{ on: mode === 'walls' }" title="Curves, anchors and walls, for editing" @click="mode = 'walls'">Walls</button>
-                  <button type="button" :class="{ on: mode === 'mesh' }" title="The converted hair (C)" @click="mode = 'mesh'">Mesh</button>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="hs-dock hs-d-surface">
-            <div class="hs-box inline"><div class="hs-box-row">
-              <span class="hs-label">Draw on</span>
-              <span class="hs-select" style="width: 148px"><select id="drawSurface" v-model="surface" aria-label="Draw on"><option value="head">Head</option><option value="guide" :disabled="!guide">Head + generated hair</option><option value="plane">2D plane facing the view</option></select><Icon name="chevron-down" class="chev" /></span>
-              <button type="button" :class="['hs-square', { on: showWalls }]" title="Show walls" aria-label="Show walls" @click="showWalls = !showWalls"><Icon name="layers" /></button>
-              <button id="keepOut" type="button" :class="['hs-square', { on: keepOut }]" title="Keep curves outside the body: where the way between two drawn points cuts through it, the curve goes over it on the side you look from; a curtain's curves go over the shoulders" aria-label="Keep curves outside the body" :aria-pressed="keepOut" @click="keepOut = !keepOut"><Icon name="person-standing" /></button>
-            </div></div>
-          </div>
-          <div class="hs-dock hs-d-layer">
-            <div class="hs-box inline"><div class="hs-box-row">
-              <span class="hs-label">Layer</span>
-              <span class="hs-select hs-layer-select" style="width: 104px" :style="{ '--lc': layerColor(activeLayer) }"><select id="viewportDrawLayer" v-model="activeLayer" aria-label="Layer new curves are drawn into"><option v-for="l in LAYERS" :key="l.id" :value="l.id">{{ l.name }}</option></select><Icon name="chevron-down" class="chev" /></span>
-            </div></div>
-          </div>
-          <div class="hs-dock hs-d-icons">
-            <div class="hs-iconrow">
-              <button type="button" class="hs-iconbtn" title="Preset library: block out, the sample or empty" aria-label="Preset library" @click="dialog = 'new'"><Icon name="layout-grid" /></button>
-              <button type="button" class="hs-iconbtn" title="Back to the front view (F)" aria-label="Front view" @click="viewFrom('front')"><Icon name="focus" /></button>
-              <button type="button" :class="['hs-iconbtn', { on: mode === 'mesh' }]" title="Converted mesh (C)" aria-label="Converted mesh" @click="mode = mode === 'mesh' ? 'walls' : 'mesh'"><Icon name="cuboid" /></button>
-              <button type="button" :class="['hs-iconbtn', { on: !!guide?.look.visible }]" :disabled="!guide" title="Show the generated hair" aria-label="Show the generated hair" @click="guideLook({ visible: !guide.look.visible })"><Icon name="ghost" /></button>
-              <button type="button" class="hs-iconbtn" title="Add the crown around the parting" aria-label="Add the crown" @click="ed.addCrown(view?.fitCrown())"><Icon name="crown" /></button>
-              <button type="button" :class="['hs-iconbtn', { on: !!group?.sym }]" :disabled="!group" title="Mirror the selected group across the head" aria-label="Mirror group" @click="toggleSym(group)"><Icon name="flip-horizontal-2" /></button>
-              <button type="button" class="hs-iconbtn" :disabled="ed.sel.curves.length < 2" title="Wall between the selected curves (W)" aria-label="Wall" @click="ed.wallSelected()"><Icon name="layers" /></button>
-              <button type="button" class="hs-iconbtn" :disabled="ed.sel.anchors.length < 2" title="Weld the selected anchors (J)" aria-label="Weld" @click="ed.weldSelected()"><Icon name="merge" /></button>
-              <button type="button" :class="['hs-iconbtn', { on: hasRefs }]" title="Reference pictures" aria-label="Reference pictures" @click="setWorkspace('references')"><Icon name="image" /></button>
-              <button id="try-on" type="button" :class="['hs-iconbtn', { on: tryOn.on }]" :disabled="tryOn.busy" title="Try on: the hair worn, its spring bones swinging (Y)" aria-label="Try on" @click="toggleTryOn"><Icon name="shirt" /></button>
-            </div>
-          </div>
-          <div class="hs-dock hs-d-cube">
-            <ViewCube :yaw="cam.yaw" :pitch="cam.pitch" :active="cam.side" @view="viewFrom" />
-          </div>
-
-          <div class="hs-dock hs-d-tools">
-            <div class="hs-tools" role="toolbar" aria-label="Tools">
-              <button v-for="t in tools" :id="`tool-${t.value}`" :key="t.value" type="button" :class="['hs-tool', { on: tool === t.value }]" :title="t.title" :aria-label="t.name" :aria-pressed="tool === t.value" @click="pickTool(t.value)"><Icon :name="t.icon" /><span class="hs-key">{{ t.key }}</span></button>
-              <button type="button" class="hs-tool" :disabled="ed.sel.curves.length < 2" title="Wall between the selected curves (W)" aria-label="Wall" @click="ed.wallSelected()"><Icon name="layers" /><span class="hs-key">W</span></button>
-              <button type="button" class="hs-tool" :disabled="ed.sel.anchors.length < 2" title="Weld the selected anchors into one (J)" aria-label="Weld" @click="ed.weldSelected()"><Icon name="merge" /><span class="hs-key">J</span></button>
-              <button type="button" class="hs-tool" title="Add the crown around the parting" aria-label="Crown" @click="ed.addCrown(view?.fitCrown())"><Icon name="crown" /></button>
-            </div>
-          </div>
-
-          <div v-show="!tryOn.on" class="hs-dock hs-d-bottom-hints">
-            <div class="hs-hints">
-              <kbd>Alt + Left Mouse</kbd><span>Orbit</span>
-              <kbd>Right Mouse</kbd><span>Pan</span>
-              <kbd>Scrollwheel</kbd><span>Zoom</span>
-              <kbd>F</kbd><span>Front view</span>
-            </div>
-          </div>
-          <div class="hs-dock hs-d-brushbar">
-            <div v-if="tryOn.on" class="hs-brushes hs-tryon" role="group" aria-label="Try on">
-              <span class="hs-tryon-label"><Icon name="shirt" />Try on</span>
-              <button v-for="m in motions" :id="`motion-${m.value}`" :key="m.value" type="button" :class="['hs-btn', { on: tryOn.motion === m.value }]" @click="setMotion(m.value)">{{ m.label }}</button>
-              <button type="button" class="hs-btn" title="Start the springs again from the pose" aria-label="Reset springs" @click="view?.resetSprings()"><Icon name="rotate-ccw" /></button>
-              <button id="try-on-shake" type="button" class="hs-btn" title="Shake the head once, side to side, to see the hair swing and settle" @click="view?.shake()"><Icon name="waves" />Shake</button>
-              <button id="try-on-head" type="button" :class="['hs-btn', { on: tryOn.head }]" :aria-pressed="tryOn.head" title="Drag in the view to turn the head; let go and it turns back (Alt + drag still turns the view)" @click="tryOn.head = !tryOn.head"><Icon name="hand" />Turn head</button>
-              <button id="try-on-springs" type="button" class="hs-btn" title="The hair's spring settings: stiffness, gravity and drag, written into the item" @click="openSprings"><Icon name="sliders-horizontal" />Springs</button>
-              <button id="try-on-colliders" type="button" :class="['hs-btn', { on: useColliders }]" title="Spring colliders on the head, neck, shoulders and arms" @click="setColliders(!useColliders)"><Icon name="shield-check" />Colliders</button>
-              <button type="button" :class="['hs-btn', { on: tryOn.show }]" :disabled="!useColliders" title="Show the colliders as wire shapes" @click="tryOn.show = !tryOn.show; view?.showColliders(tryOn.show)"><Icon name="eye" /></button>
-              <button id="try-on-stop" type="button" class="hs-btn primary" @click="endTryOn"><Icon name="x" />Stop</button>
-            </div>
-            <div v-else class="hs-brushes" role="group" aria-label="Brushes">
-              <button v-for="b in brushes.filter((x) => sculptTarget === 'guide' || x.kind !== 'cards')" :id="`brush-${b.kind}`" :key="b.kind" type="button" :class="['hs-btn', { on: tool === 'sculpt' && sculpt.kind === b.kind }]" :title="b.kind === 'cards' ? 'Select Cards: pick cards of the generated hair to delete or shorten' : `${b.label}: shape the ${sculptTarget === 'guide' ? 'generated hair' : 'locks'}`" :aria-label="b.label" @click="useBrush(b.kind)"><Icon :name="b.icon" /><span>{{ b.label }}</span></button>
-            </div>
-          </div>
-          <div v-show="!tryOn.on" class="hs-dock hs-d-readout">
-            <dl class="hs-readout" aria-label="Mesh budget">
-              <dt>Selected</dt><dd>{{ selectedBudget ? `${fmt(selectedBudget.verts)} verts / ${fmt(selectedBudget.tris)} tris` : '-- verts / -- tris' }}</dd>
-              <dt>Total</dt><dd>{{ fmt(totals.verts) }} verts / {{ fmt(totals.tris) }} tris</dd>
-              <dt>Performance</dt><dd>{{ fps }} FPS</dd>
-            </dl>
-          </div>
-        </Viewport>
-
-
-      <aside class="hs-panel hs-right" aria-label="Attributes">
+        <div v-show="!layout.outlinerFolded" class="hs-split" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the outliner" @pointerdown="outlinerDrag"></div>
+        <aside class="hs-panel hs-right" aria-label="Attributes">
         <div class="hs-tabs" role="tablist">
           <button v-for="t in rightTabs" :id="`attribute-${t[0]}`" :key="t[0]" type="button" role="tab" :aria-selected="rightTab === t[0]" :class="{ on: rightTab === t[0] }" @click="rightTab = t[0]">{{ t[1] }}</button>
         </div>
         <div class="hs-panel-body" style="padding: 0 6px">
           <div v-show="rightTab === 'main'" role="tabpanel" aria-labelledby="attribute-main">
-            <section v-if="tool === 'select' || tool === 'move'" id="proportional" class="hs-section">
-              <div class="hs-setting" title="Moving anchors drags the anchors near them, less the farther they are (O)"><span><b>Proportional editing</b> <span class="caption">O</span></span><Toggle id="proportional-on" :model-value="proportional.on" label="Proportional editing" @update:model-value="(v: boolean) => (proportional.on = v)" /></div>
-              <template v-if="proportional.on">
-                <Slider id="proportional-radius" class="mt-2" name="Reach" :value="proportional.radius * 1000" :min="PROPORTIONAL_LIMITS.radius[0] * 1000" :max="PROPORTIONAL_LIMITS.radius[1] * 1000" :step="1" :reset-to="PROPORTIONAL_DEFAULTS.radius * 1000" :display="`${Math.round(proportional.radius * 1000)} mm`" title="How far from the moving anchors others are dragged" @update:value="(v: number) => (proportional.radius = v / 1000)" />
-                <Segmented id="proportional-falloff" class="mt-2" :model-value="proportional.falloff" :options="falloffs" block label="Falloff" @update:model-value="(v?: string) => (proportional.falloff = v || 'smooth')" />
-                <div class="hs-setting" title="Measured along the locks, so only the anchors on the same lock (and locks joined to it) follow; off, straight through space, so nearby locks follow too"><span>Along the locks</span><Toggle id="proportional-along" :model-value="proportional.along" label="Along the locks" @update:model-value="(v: boolean) => (proportional.along = v)" /></div>
-                <div class="hs-setting" title="Each lock's first anchor stays where it is, unless it's one of those moved"><span>Hold the roots</span><Toggle id="proportional-roots" :model-value="proportional.holdRoots" label="Hold the roots" @update:model-value="(v: boolean) => (proportional.holdRoots = v)" /></div>
-                <p class="caption">Drag an anchor with Select, or move the selection with the Move tool's handles: anchors within the reach follow, fully next to it and not at all at the reach's edge. The circle shows the reach while you move.</p>
-              </template>
-            </section>
-            <section v-if="tool === 'sculpt' && sculptTarget === 'locks'" id="lock-brushes" class="hs-section">
-              <h2>Brushes on locks</h2>
-              <p class="caption">Brush over the locks to shape many at once: their anchors move, and walls and profiles follow. {{ ed.sel.curves.length ? `Only the ${ed.sel.curves.length} selected ${ed.sel.curves.length === 1 ? 'lock' : 'locks'}.` : 'Every lock under the brush; select some to brush only those.' }} Each stroke is one undo step.</p>
-              <div class="hs-row" style="margin-top: 6px">
-                <button v-for="b in brushes.filter((x) => x.kind !== 'cards')" :id="`lock-brush-${b.kind}`" :key="b.kind" type="button" :class="['hs-btn', 'grow', { on: sculpt.kind === b.kind }]" @click="useBrush(b.kind)">{{ b.label.replace(' Brush', '') }}</button>
-              </div>
-              <Slider id="lock-brush-size" class="mt-2" name="Size" :value="sculpt.radius" :min="0.003" :max="0.08" :step="0.001" :display="mm(sculpt.radius)" @update:value="(v: number) => (sculpt.radius = v)" />
-              <Slider id="lock-brush-strength" name="Strength" :value="sculpt.strength" :min="0.05" :max="1" :step="0.05" :display="pct(sculpt.strength)" @update:value="(v: number) => (sculpt.strength = v)" />
-              <div class="hs-setting" title="Each lock's first anchor stays where it is, so its root stays on the scalp"><span>Hold the roots</span><Toggle id="lock-brush-roots" :model-value="sculpt.holdRoots" label="Hold the roots" @update:model-value="(v: boolean) => (sculpt.holdRoots = v)" /></div>
-              <p class="caption" style="margin-top: 6px">Move takes what's under the brush when the stroke starts along with the pointer; Smooth evens out each lock's line, its ends staying put; Inflate pushes out from the head, and level below it so lengths stay (Ctrl/⌘ pulls in). Start a stroke on a lock.{{ keepOut ? ' Kept off the head, as drawing is.' : '' }}</p>
-            </section>
-
-            <section v-else-if="nothingSelected" class="hs-section">
+            <section v-if="nothingSelected" class="hs-section">
               <h2>No lock selected</h2>
               <p>Select a lock in the viewport or outliner to edit its properties.</p>
               <p>To begin a hairstyle, choose Draw from the toolbar, add one from the preset library, or open an example generated hair to trace over.</p>
@@ -1555,12 +1579,13 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
             <section v-else-if="showGuidePanel" class="hs-section">
               <h2>{{ guide.name }}</h2>
               <p>A generated hair, shown as a guide to draw over. It is never written into the hair item.</p>
-              <h3 style="margin-top: 16px">Look</h3>
+              <Fold k="guide-look" title="Look">
               <Segmented id="guide-look" :model-value="guide.look.mode" :options="looks" block label="Look" @update:model-value="(v: string) => guideLook({ mode: v })" />
               <Slider v-if="guide.look.mode !== 'solid'" id="guide-opacity" class="mt-2" name="Opacity" :value="guide.look.opacity" :min="0.05" :max="1" :step="0.05" :display="pct(guide.look.opacity)" @update:value="(v: number) => guideLook({ opacity: v })" />
               <div class="hs-setting"><span>Visible</span><Toggle :model-value="guide.look.visible" label="Visible" @update:model-value="(v: boolean) => guideLook({ visible: v })" /></div>
               <div class="hs-setting"><span>Draw onto it</span><Toggle :model-value="surface === 'guide'" label="Draw onto it" @update:model-value="(v: boolean) => (surface = v ? 'guide' : 'head')" /></div>
-              <h3 style="margin-top: 16px">Fit</h3>
+              </Fold>
+              <Fold k="guide-fit" title="Fit">
               <div class="hs-row" style="margin-top: 0">
                 <button type="button" class="hs-btn grow primary" @click="fitToHead"><Icon name="scan-face" />Fit to head</button>
                 <button type="button" :class="['hs-btn', 'grow', { on: tool === 'place' }]" @click="pickTool('place')"><Icon name="move-3d" />Move and resize (P)</button>
@@ -1576,26 +1601,26 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <button type="button" class="hs-btn grow" @click="resetPlace"><Icon name="rotate-ccw" />As it was made</button>
                 <span class="caption grow" style="align-self: center">Turning is in Display › Transform.</span>
               </div>
-              <h3 style="margin-top: 16px">Fit to scalp</h3>
+              </Fold>
+              <Fold k="guide-scalp" title="Fit to scalp">
               <p class="caption">Pushes the hair out where it sits inside the head (or touches it); Snug also draws in hair floating just above. Undo takes it back.</p>
               <Slider id="scalp-margin" class="mt-2" name="Gap" :value="scalp.margin" :min="0" :max="0.01" :step="0.0005" :reset-to="0.002" :display="mm(scalp.margin)" @update:value="(v: number) => (scalp.margin = v)" />
               <Slider id="scalp-snug" name="Snug" :value="scalp.snug" :min="0" :max="1" :step="0.05" :reset-to="0" :display="pct(scalp.snug)" @update:value="(v: number) => (scalp.snug = v)" />
               <button id="fit-scalp" type="button" class="hs-btn primary" style="width: 100%; margin-top: 6px" :disabled="busy" @click="fitScalp"><Icon name="scan-face" />Fit to scalp</button>
               <p v-if="scalp.result" class="caption" style="margin-top: 6px">{{ scalp.result }}</p>
-              <h3 style="margin-top: 16px">As locks</h3>
+              </Fold>
+              <Fold k="guide-locks" title="As locks">
               <p class="caption">Its {{ guideInfo.springs }} spring chains become profile locks you can edit. As strands, each chain's cards that lie close together make one lock, as wide as those cards, with its own spring chain; one per chain follows the chain's bones and is as wide as all the hair they move.</p>
               <div class="hs-row" style="margin-top: 6px">
                 <button id="locks-as-strands" type="button" :class="['hs-btn', 'grow', { on: asStrands }]" :aria-pressed="asStrands" @click="asStrands = true">Strands</button>
                 <button id="locks-per-chain" type="button" :class="['hs-btn', 'grow', { on: !asStrands }]" :aria-pressed="!asStrands" @click="asStrands = false">One per chain</button>
               </div>
               <button id="locks-from-chains" type="button" class="hs-btn primary" style="width: 100%; margin-top: 8px" :disabled="!guideInfo.springs" @click="locksFromGuide"><Icon name="spline" />Make locks from its spring chains</button>
-              <h3 style="margin-top: 16px">Brushes</h3>
-              <div class="hs-row" style="margin-top: 0">
-                <button v-for="b in brushes.filter((x) => x.kind !== 'cards')" :key="b.kind" type="button" :class="['hs-btn', 'grow', { on: tool === 'sculpt' && sculpt.kind === b.kind }]" @click="useBrush(b.kind)">{{ b.label.replace(' Brush', '') }}</button>
-              </div>
-              <Slider id="brush-size" class="mt-2" name="Size" :value="sculpt.radius" :min="0.003" :max="0.08" :step="0.001" :display="mm(sculpt.radius)" @update:value="(v: number) => (sculpt.radius = v)" />
-              <Slider id="brush-strength-mesh" name="Strength" :value="sculpt.strength" :min="0.05" :max="1" :step="0.05" :display="pct(sculpt.strength)" @update:value="(v: number) => (sculpt.strength = v)" />
-              <h3 style="margin-top: 16px">Cards</h3>
+              </Fold>
+              <Fold k="guide-brushes-fold" title="Brushes">
+              <button id="guide-brushes" type="button" :class="['hs-btn', { on: tool === 'sculpt' && sculpt.kind !== 'cards' }]" style="width: 100%" title="Move, Smooth and Inflate; their size and strength are in the options bar" @click="useBrush(sculpt.kind === 'cards' ? 'move' : sculpt.kind)"><Icon name="brush" />Shape it with the brushes (B)</button>
+              </Fold>
+              <Fold k="guide-cards" title="Cards">
               <p class="caption">Pick cards with Select Cards (click, Shift adds), then delete them or shorten them along their own line. {{ cardsPicked ? `${cardsPicked} of ${guide.cardCount} picked.` : `${guide.cardCount} cards.` }} Locks made from its chains leave out a chain whose cards are all deleted; a shortened card's lock keeps its length.</p>
               <button id="select-cards" type="button" :class="['hs-btn', { on: tool === 'sculpt' && sculpt.kind === 'cards' }]" style="width: 100%; margin-top: 6px" @click="useBrush('cards')"><Icon name="mouse-pointer-2" />Select Cards</button>
               <Slider id="card-keep" class="mt-2" name="Keep" :value="cardKeep" :min="0.1" :max="0.95" :step="0.05" :reset-to="0.7" :display="pct(cardKeep)" @update:value="(v: number) => (cardKeep = v)" />
@@ -1607,7 +1632,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <button type="button" class="hs-btn grow" :disabled="!meshUndoN" @click="undoStroke"><Icon name="undo-2" />Undo hair change</button>
                 <button id="export-guide" type="button" class="hs-btn grow primary" @click="exportGuide"><Icon name="download" />Export GLB</button>
               </div>
-              <h3 style="margin-top: 16px">What it holds</h3>
+              </Fold>
+              <Fold k="guide-holds" title="What it holds">
               <dl class="hs-kv">
                 <dt>Meshes</dt><dd>{{ guideInfo.meshes }}</dd>
                 <dt>Vertices</dt><dd>{{ fmt(guideInfo.verts) }}</dd>
@@ -1619,13 +1645,14 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <dt>Made by</dt><dd>{{ guideInfo.generator || '—' }}</dd>
               </dl>
               <div v-if="guideInfo.licence || guideInfo.copyright" class="hs-licence"><b>Licence record</b> · {{ guideInfo.attribution || guideInfo.copyright }}{{ guideInfo.licence ? ` · ${guideInfo.licence}` : '' }}<br />{{ guideInfo.notice }}<br /><span style="color: #a7a4ae">Kept unchanged in the exported GLB.</span></div>
+              </Fold>
             </section>
 
             <section v-else-if="many" class="hs-section">
               <h2>{{ many.count }} curves selected</h2>
               <div class="caption">{{ [many.tips.count && `${many.tips.count} profile lock${many.tips.count === 1 ? '' : 's'}`, many.flat && `${many.flat} flat`, many.other && `${many.other} other`].filter(Boolean).join(' · ') }}</div>
               <template v-if="many.tips.count">
-                <h3 style="margin-top: 16px">Tips</h3>
+                <Fold k="many-tips" title="Tips">
                 <Segmented id="many-tip" :model-value="manyTip" :options="[{ value: 'point', label: 'Point', title: 'Narrow each tip to a point' }, { value: 'open', label: 'Open', title: 'Cut each tip off, closed' }]" block label="Tips" @update:model-value="(v?: string) => ed.setLockTips(many.ids, { collapse: v === 'point' }, v === 'point' ? 'Tips to a point' : 'Open tips')" />
                 <p v-if="!manyTip" class="caption" style="margin-top: 4px">{{ many.tips.pointed }} of {{ many.tips.count }} narrow to a point.</p>
                 <Slider v-if="many.tips.pointed" id="many-tip-len" class="mt-2" :name="`Tip length${spread(many.tips.tipLen)}`" :value="many.tips.tipLen.mean" :min="0.02" :max="0.8" :step="0.01" :reset-to="0.25" :display="pct(many.tips.tipLen.mean)" @update:value="(v: number) => ed.setLockTips(many.ids, { tipLen: v })" @release="ed.commitProps('Tip length')" />
@@ -1633,15 +1660,15 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <Slider id="many-tip-width" class="mt-2" :name="`Tip width${spread(many.tips.tipWidth)}`" :value="Math.min(1, many.tips.tipWidth.mean)" :min="0.05" :max="1" :step="0.01" :reset-to="1" :display="pct(many.tips.tipWidth.mean)" title="Each lock's width at the tip, as a share of its width in the middle: 100 % for a blunt cut" @update:value="(v: number) => ed.setLockTips(many.ids, { tipWidth: v })" @release="ed.commitProps('Tip width')" />
                 <p class="caption">The widths are shares of each lock's own width in the middle, so wide and narrow locks keep their sizes. For a blunt cut: Open, and the tip width at 100 %.</p>
                 <div class="hs-setting" style="margin-top: 8px" title="Each lock's profile faces out from the head's centre, its wide side along the head, all the way down, and its root is closed; off, it starts as V1's do, which stands it up on top of the head"><span>Lie flat on the head{{ many.tips.flat && many.tips.flat < many.tips.count ? ` (${many.tips.flat} of ${many.tips.count})` : '' }}</span><Toggle id="many-flat" :model-value="many.tips.flat === many.tips.count" label="Lie flat on the head" @update:model-value="(v: boolean) => ed.setLockTips(many.ids, { flat: v }, v ? 'Lie flat on the head' : 'Frames as drawn')" /></div>
+                </Fold>
                 <AlongPanel :editor="ed" :ids="many.ids" :tube="many.firstTube" :count="many.tips.count + many.flat" />
                 <p v-if="many.flat" class="caption" style="margin-top: 0">The {{ many.flat }} flat lock{{ many.flat === 1 ? ' takes' : 's take' }} width and twist; a flat strip has no depth.</p>
-                <template v-if="many.segs.count">
-                  <h3 style="margin-top: 18px">Mesh</h3>
+                <Fold v-if="many.segs.count" k="many-mesh" title="Mesh">
                   <Slider v-if="many.segs.curved" id="many-split" :name="`Split curved edges${spread(many.segs.split)}`" :value="Math.round(many.segs.split.mean)" :min="SEG_LIMITS.split[0]" :max="SEG_LIMITS.split[1]" :step="1" :reset-to="1" :display="`×${Math.round(many.segs.split.mean)} · ${many.segs.around.min === many.segs.around.max ? many.segs.around.min : `${many.segs.around.min}–${many.segs.around.max}`} points round`" title="Each curved edge of each lock's profile cut into this many; edges between corners stay straight" @update:value="(v: number) => ed.setLockSegments(many.ids, { split: v })" @release="ed.commitProps('Split curved edges')" />
                   <Slider id="many-step" :name="`Loop length${many.segs.step.max - many.segs.step.min > 1e-5 ? ' (mixed)' : many.segs.own ? '' : ' (group\'s)'}`" :value="many.segs.step.mean" :min="SEG_LIMITS.step[0]" :max="SEG_LIMITS.step[1]" :step="0.0005" :reset-to="manyGroupStep" :display="mm(many.segs.step.mean)" title="How far apart each lock's loops are; Reset gives back their group's" @update:value="(v: number) => ed.setLockSegments(many.ids, { step: v })" @release="ed.commitProps('Loop length')" />
                   <p v-if="many.segs.count < many.tips.count" class="caption">Braids make their own strands and are left as they are.</p>
-                </template>
-                <h3 style="margin-top: 18px">Waves</h3>
+                </Fold>
+                <Fold k="many-waves" title="Waves">
                 <template v-if="many.waves.waved">
                   <p v-if="many.waves.waved < many.waves.count" class="caption" style="margin-top: 0">{{ many.waves.waved }} of {{ many.waves.count }} wave.</p>
                   <Slider id="many-wave-amp" :name="`Depth${spread(many.waves.amp)}`" :value="many.waves.amp.mean" :min="0" :max="0.06" :step="0.0005" :display="mm(many.waves.amp.mean)" @update:value="(v: number) => ed.setLockWaves(many.ids, { amp: v })" @release="ed.commitProps('Wave depth')" />
@@ -1653,15 +1680,15 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                   <button id="many-wave-remove" type="button" class="hs-btn" style="width: 100%; margin-top: 8px" @click="ed.removeLockWaves(many.ids)"><Icon name="trash-2" />Remove waves</button>
                 </template>
                 <button v-else id="many-wave-add" type="button" class="hs-btn" style="width: 100%" @click="ed.addLockWaves(many.ids)"><Icon name="wind" />Add waves to {{ many.waves.count }} locks</button>
+                </Fold>
               </template>
               <p v-else class="caption" style="margin-top: 8px">None of them is a profile lock; wall locks take their tips from their group.</p>
               <AlongPanel v-if="!many.tips.count && many.flat" :editor="ed" :ids="many.ids" :tube="many.firstRibbon" :count="many.flat" flat />
-              <template v-if="many.lengths">
-                <h3 style="margin-top: 18px">Length</h3>
+              <Fold v-if="many.lengths" k="many-length" title="Length">
                 <div class="caption">{{ many.lengths.max - many.lengths.min < 0.0005 ? cm(many.lengths.mean) : `${cm(many.lengths.min)} to ${cm(many.lengths.max)}` }}{{ many.lengths.count > 1 ? `, ${cm(many.lengths.mean)} on average` : '' }}</div>
                 <Slider id="many-length-by" class="mt-2" name="Longer by" :value="lengthBy" :min="LENGTH_LIMITS.by[0]" :max="LENGTH_LIMITS.by[1]" :step="0.005" centred :reset-to="0" :display="signedMm(lengthBy)" title="Every selected lock longer (right) or shorter (left) by the same amount: its root and the part before From stay put, the rest stretches along its own line and the tip carries on straight. Type a length in mm; one undo step" @update:value="(v: number) => lengthMany(v)" @release="(v: number) => lengthMany(v, true)" />
                 <Slider id="many-length-from" class="mt-2" name="From" :value="lengthFrom" :min="LENGTH_LIMITS.from[0]" :max="LENGTH_LIMITS.from[1]" :step="0.05" :reset-to="LENGTH_DEFAULTS.from" :display="pct(lengthFrom)" title="Where along each lock the change starts, as a share of its length: the part before it stays as it is" @update:value="(v: number) => (lengthFrom = v)" />
-              </template>
+              </Fold>
               <label class="hs-flabel" for="many-group">Group</label>
               <select id="many-group" class="hs-field" value="" @change="ed.moveToGroup(($event.target as HTMLSelectElement).value); ($event.target as HTMLSelectElement).value = ''">
                 <option value="" disabled>Move to a group…</option>
@@ -1684,7 +1711,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <option v-for="g in doc.groups" :key="g.id" :value="g.id">{{ g.name }}</option>
               </select>
               <template v-if="tube">
-                <h3 style="margin-top: 18px">Profile · {{ tube.name }}</h3>
+                <Fold k="profile" :title="`Profile · ${tube.name}`">
                 <select id="profile-preset" class="hs-field" value="" aria-label="Profile preset" @change="ed.setProfilePreset(tube.id, ($event.target as HTMLSelectElement).value, null); ($event.target as HTMLSelectElement).value = ''">
                   <option value="" disabled>Preset for all three…</option>
                   <option v-for="p in presets" :key="p.value" :value="p.value">{{ p.label }}</option>
@@ -1702,15 +1729,15 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <div class="hs-setting" title="The profile faces out from the head's centre, its wide side along the head, all the way down, and its root is closed; off, it starts as V1's do, which stands it up on top of the head"><span>Lie flat on the head</span><Toggle id="tube-flat" :model-value="tube.face === 'head'" label="Lie flat on the head" @update:model-value="(v: boolean) => ed.setLockTips([tube.curve], { flat: v }, v ? 'Lie flat on the head' : 'Frames as drawn')" /></div>
                 <div class="hs-setting"><span>Narrow the tip to a point</span><Toggle id="tube-collapse" :model-value="tube.collapse" label="Narrow the tip" @update:model-value="(v: boolean) => ed.setProps('tube', tube.id, { collapse: v }, v ? 'Tip to a point' : 'Open tip')" /></div>
                 <Slider v-if="tube.collapse" id="tube-tip" name="Tip length" :value="tube.tipLen" :min="0.02" :max="0.8" :step="0.01" :display="pct(tube.tipLen)" :reset-to="0.25" @update:value="(v: number) => ed.setProps('tube', tube.id, { tipLen: v })" @release="ed.commitProps('Tip length')" />
+                </Fold>
                 <AlongPanel :editor="ed" :ids="[tube.curve]" :tube="tube" />
-                <template v-if="tubeSeg">
-                  <h3 style="margin-top: 18px">Mesh</h3>
+                <Fold v-if="tubeSeg" k="mesh" title="Mesh">
                   <Slider v-if="tubeSeg.curved" id="tube-split" name="Split curved edges" :value="tubeSeg.split" :min="SEG_LIMITS.split[0]" :max="SEG_LIMITS.split[1]" :step="1" :reset-to="1" :display="`×${tubeSeg.split} · ${tubeSeg.around} points round`" title="Each curved edge of the profile cut into this many, along a curve through its points, so a round lock comes out rounder; edges between corners stay straight. Fewer points: remove them in the profile" @update:value="(v: number) => ed.setLockSegments([tube.curve], { split: v })" @release="ed.commitProps('Split curved edges')" />
                   <p v-else class="caption" style="margin-top: 0">{{ tubeSeg.around }} points round. The profile turns sharply at every point, so there are no curved edges to split.</p>
                   <Slider id="tube-step" :name="`Loop length${tubeSeg.own ? '' : ' (group\'s)'}`" :value="tubeSeg.step" :min="SEG_LIMITS.step[0]" :max="SEG_LIMITS.step[1]" :step="0.0005" :reset-to="tubeSeg.groupStep" :display="mm(tubeSeg.step)" title="How far apart this lock's loops are (closer on bends, as the group's): shorter is smoother along it and heavier. Reset gives back the group's" @update:value="(v: number) => ed.setLockSegments([tube.curve], { step: v })" @release="ed.commitProps('Loop length')" />
-                </template>
+                </Fold>
                 <button id="tube-drill" type="button" class="hs-btn" style="width: 100%; margin-top: 10px" :title="`${DRILL_TITLE}. Replaces this lock's profile, radius, rotation, twist, curls, waves and graphs along it`" @click="ed.makeDrill()"><Icon name="rotate-cw" />Make drill ringlet</button>
-                <h3 style="margin-top: 18px">Braid</h3>
+                <Fold k="braid" title="Braid">
                 <template v-if="tube.braid">
                   <p class="caption">Three strands plaited along the curve, which runs down its middle. The radius above is half its width and narrows it the same way; the profile is each strand's.</p>
                   <Slider id="braid-width" name="Width" :value="2 * tube.r[0]" :min="0.004" :max="0.1" :step="0.0005" :display="mm(2 * tube.r[0])" @update:value="(v: number) => setBraidWidth(v)" @release="ed.commitProps('Braid width')" />
@@ -1720,7 +1747,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                   <button id="braid-remove" type="button" class="hs-btn" style="width: 100%" @click="ed.removeBraid(tube.id)"><Icon name="trash-2" />Remove braid</button>
                 </template>
                 <button v-else id="tube-braid" type="button" class="hs-btn" style="width: 100%" :title="`${BRAID_TITLE}. Replaces this lock's profile, radius, rotation, twist, curls, waves and graphs along it`" @click="ed.makeBraid()"><Icon name="merge" />Make braid</button>
-                <h3 style="margin-top: 18px">Curls</h3>
+                </Fold>
+                <Fold k="curls" title="Curls">
                 <template v-if="tube.curl">
                   <Segmented id="curl-set" :model-value="curlSet" :options="curlSets" block label="Curl settings for" @update:model-value="(v?: string) => (curlSet = v || 'whole')" />
                   <template v-if="curlSet === 'whole'">
@@ -1740,7 +1768,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                   <button id="curl-remove" type="button" class="hs-btn" style="width: 100%; margin-top: 8px" @click="ed.removeCurl(tube.id)"><Icon name="trash-2" />Remove curls</button>
                 </template>
                 <button v-else id="curl-add" type="button" class="hs-btn" style="width: 100%" @click="ed.addCurlTo(tube.id)"><Icon name="rotate-cw" />Add curls</button>
-                <h3 style="margin-top: 18px">Waves</h3>
+                </Fold>
+                <Fold k="waves" title="Waves">
                 <template v-if="tube.wave">
                   <Slider id="wave-amp" name="Depth" :value="tube.wave.amp" :min="0" :max="0.06" :step="0.0005" :display="mm(tube.wave.amp)" @update:value="(v: number) => ed.setWave(tube.id, { amp: v })" @release="ed.commitProps('Wave depth')" />
                   <Slider id="wave-freq" name="Waves" :value="tube.wave.freq" :min="0.5" :max="12" :step="0.5" :reset-to="3" :display="`${tube.wave.freq}`" @update:value="(v: number) => ed.setWave(tube.id, { freq: v })" @release="ed.commitProps('Waves')" />
@@ -1749,19 +1778,19 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                   <button id="wave-remove" type="button" class="hs-btn" style="width: 100%; margin-top: 8px" @click="ed.removeWave(tube.id)"><Icon name="trash-2" />Remove waves</button>
                 </template>
                 <button v-else id="wave-add" type="button" class="hs-btn" style="width: 100%" @click="ed.addWaveTo(tube.id)"><Icon name="wind" />Add waves</button>
-                <h3 style="margin-top: 18px">Twist</h3>
+                </Fold>
+                <Fold k="twist" title="Twist">
                 <template v-if="tube.twist">
                   <Slider id="twist-deg" name="Angle at full weight" :value="tube.twist.deg" :min="0" :max="720" :step="5" :display="deg(tube.twist.deg)" :reset-to="180" @update:value="(v: number) => ed.setProps('tube', tube.id, { twist: { ...tube.twist, deg: v } })" @release="ed.commitProps('Twist angle')" />
                   <Slider id="twist-turns" name="Turns at full weight" :value="Math.abs(tube.twist.deg) / 360" :min="0" :max="12" :step="0.25" :display="`${+(Math.abs(tube.twist.deg) / 360).toFixed(2)}`" @update:value="(v: number) => ed.setTwistTurns(tube.id, v)" @release="ed.commitProps('Twist turns')" />
                   <div class="hs-setting" title="More loops where the twist turns fast, so no loop turns over 30° from the one before: smooth wraps on a drill, at the cost of more triangles"><span>Smooth wraps</span><Toggle id="twist-smooth" :model-value="!!tube.twist.smooth" label="Smooth wraps" @update:model-value="(v: boolean) => setTwistSmooth(v)" /></div>
-                  <Slider id="brush-strength" name="Brush weight" :value="brush.strength" :min="0.05" :max="1" :step="0.05" :display="pct(brush.strength)" @update:value="(v: number) => (brush.strength = v)" />
-                  <Slider id="brush-radius" name="Brush size" :value="brush.radius" :min="10" :max="300" :step="5" :display="`${brush.radius} px`" @update:value="(v: number) => (brush.radius = v)" />
                   <div class="hs-row">
                     <button id="twist-brush" type="button" :class="['hs-btn', 'grow', { on: tool === 'twist' }]" @click="tool = 'twist'"><Icon name="rotate-cw" />Paint twist (T)</button>
                     <button id="twist-remove" type="button" class="hs-btn grow" @click="ed.removeTwist(tube.id)"><Icon name="trash-2" />Remove</button>
                   </div>
                 </template>
                 <button v-else id="twist-add" type="button" class="hs-btn" style="width: 100%" @click="ed.addTwistTo(tube.id); tool = 'twist'"><Icon name="rotate-cw" />Add twist</button>
+                </Fold>
               </template>
               <template v-else-if="ribbon && ribAt">
                 <h3 style="margin-top: 18px">Flat lock · {{ ribbon.name }}</h3>
@@ -1770,7 +1799,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <Slider id="flat-rot" name="Rotation" :value="ribAt.rot" :min="-180" :max="180" :step="1" centred :reset-to="0" :display="deg(ribAt.rot)" @update:value="(v: number) => ed.setRibbonAt(ribbon.id, ribTargets(), { rot: v })" @release="ed.commitProps('Flat lock rotation')" />
                 <Slider id="flat-smooth" name="Smoothing" :value="ribbon.smooth" :display="pct(ribbon.smooth)" :reset-to="0.4" @update:value="(v: number) => ed.setProps('ribbon', ribbon.id, { smooth: v })" @release="ed.commitProps('Flat lock smoothing')" />
                 <Slider v-if="!ribbon.split" id="flat-tip" name="Tip" :value="ribbon.tip" :min="0" :max="0.8" :step="0.01" :display="pct(ribbon.tip)" :reset-to="0.25" @update:value="(v: number) => ed.setProps('ribbon', ribbon.id, { tip: v })" @release="ed.commitProps('Flat lock tip')" />
-                <Segmented id="flat-split" class="mt-2" :model-value="String(ribbon.split?.n || 0)" :options="splitCounts" block label="Split tip" @update:model-value="(v?: string) => setSplitCount(ribbon.id, Number(v || 0))" />
+                <div class="caption" style="margin-top: 12px">Split tip</div>
+                <Segmented id="flat-split" :model-value="String(ribbon.split?.n || 0)" :options="splitCounts" block label="Split tip" @update:model-value="(v?: string) => setSplitCount(ribbon.id, Number(v || 0))" />
                 <template v-if="ribbon.split">
                   <Slider id="flat-split-len" class="mt-2" name="Split depth" :value="ribbon.split.len" :min="0.05" :max="0.6" :step="0.01" :display="pct(ribbon.split.len)" :reset-to="SPLIT_DEFAULTS.len" title="How far up the lock the points start, as a share of its length" @update:value="(v: number) => ed.setSplit(ribbon.id, { len: v })" @release="ed.commitProps('Split depth')" />
                   <Slider id="flat-split-spread" name="Spread" :value="ribbon.split.spread" :min="0" :max="1" :step="0.01" :display="pct(ribbon.split.spread)" :reset-to="SPLIT_DEFAULTS.spread" title="How far the points fan out: 0 keeps them within the lock's width" @update:value="(v: number) => ed.setSplit(ribbon.id, { spread: v })" @release="ed.commitProps('Split spread')" />
@@ -1991,10 +2021,12 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
           </div>
         </div>
       </aside>
+      </div>
 
       <footer class="hs-status">
-      <span>{{ toolNames[tool] }} tool · {{ selCount }} object{{ selCount === 1 ? '' : 's' }} selected</span>
-      <span class="where">{{ workspaceLabel }} / {{ mode === 'mesh' ? 'Mesh' : 'Walls' }} · Head-bone axes</span>
+      <span>{{ toolNames[tool] }} · {{ selCount }} selected</span>
+      <span class="where">{{ workspaceLabel }} / {{ mode === 'mesh' ? 'Mesh' : 'Walls' }}</span>
+      <span class="budget" title="Mesh budget: the selection's, the whole hairstyle's, and the frame rate">{{ selectedBudget ? `${fmt(selectedBudget.verts)} / ${fmt(selectedBudget.tris)} selected · ` : '' }}{{ fmt(totals.verts) }} verts · {{ fmt(totals.tris) }} tris · {{ fps }} FPS</span>
       <span :class="['msg', { warn: !!ed.ui.message }]">{{ ed.ui.message || (busy ? 'Working…' : hints[tool === 'sculpt' && sculpt.kind === 'cards' ? 'cards' : tool === 'sculpt' && sculptTarget === 'locks' ? 'sculptLocks' : tool]) }}</span>
       </footer>
     </main>
@@ -2023,7 +2055,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
           <h3>Selection</h3>
           <kbd>Click</kbd><span>Select an anchor, curve or wall</span><kbd>Shift + click</kbd><span>Add to the selection</span><kbd>Esc</kbd><span>Select none</span>
           <h3>Curves</h3>
-          <kbd>W</kbd><span>Wall between the selected curves</span><kbd>Layer</kbd><span>New curves go into the layer chosen in the top bar (Bottom, Mid, Top, Accent)</span><kbd>J</kbd><span>Weld the selected anchors</span><kbd>Enter / Esc</kbd><span>Finish the curve being drawn</span><kbd>Draw from a tip</kbd><span>Carry that lock on (⌫ takes back the last point); Shift: a new lock from it</span>
+          <kbd>W</kbd><span>Wall between the selected curves</span><kbd>Layer</kbd><span>New curves go into the layer chosen in the options bar while drawing (Bottom, Mid, Top, Accent)</span><kbd>J</kbd><span>Weld the selected anchors</span><kbd>Enter / Esc</kbd><span>Finish the curve being drawn</span><kbd>Draw from a tip</kbd><span>Carry that lock on (⌫ takes back the last point); Shift: a new lock from it</span>
           <h3>Editing</h3>
           <kbd>⌘Z / ⇧⌘Z</kbd><span>Undo / redo</span><kbd>⌫</kbd><span>Delete</span><kbd>⌘S</kbd><span>Save</span>
           <h3>General and Viewport</h3>

@@ -2425,6 +2425,83 @@ as profile locks do.
 **Not done.** Graphs on wall locks (their width is the gap between two curves, so a graph would move the curves);
 saved shapes of your own.
 
+### The design pass: VRMX Studio's layout (2026-12-05)
+
+**What.** The hair editor moves into VRMX Studio, so it now has Studio's workspace instead of the floating glass
+panels it had taken from the example tool. The measurements come from `VRMXStudioKit` (`WorkspaceTheme`, `ContentView`,
+`ToolRail`), and the operator chose the layout ("Studio: rail left, panels right", as the Hair Designer note in
+VRMX Studio Notes says):
+
+- **Tool rail**, 44 px at the left edge, with 30 × 28 slots in Studio's selected blue-grey. Each slot is a group showing
+  the tool in use or last used: Select/Move, Draw, Loop guide/Scissors, Brush/Twist and Place. A slot with more than one
+  tool has a corner mark, and a hold or right-click opens its flyout, as in Studio. Keys are unchanged. Wall, Weld and
+  Crown were actions, not tools, and have left the rail.
+- **Options bar** across the top, with the active tool's settings:
+  - Draw: Draw on, Layer, Keep outside the body.
+  - Select and Move: Proportional editing, Reach, Falloff, Along the locks, Hold the roots.
+  - Brush: Move, Smooth, Inflate (and Select Cards on a generated hair), Size, Strength, Hold the roots.
+  - Twist: Weight and Size.
+  - Place: Move, Turn and Size handles, Fit to head, As it was made.
+
+  The view's controls sit at its end: Workspace, Walls/Mesh, Show walls, Try on. Below 860 px they come first instead.
+- **Viewport** in its own place between the rail and the dock, so the head no longer has to be shifted to sit between
+  two panels (`--hs-left`/`--hs-right` are now 0). The view cube is at its top right.
+- **Dock** on the right: the outliner over the properties.
+  - The left edge drags the dock's width (222–420 px), and the line between the two drags the outliner's height.
+  - The outliner folds away with its chevron, which gives the properties the whole height.
+  - All three are remembered on this computer.
+- **Task bar** at the viewport's foot (Studio's contextual task bar). It says what is selected and offers Wall, Weld,
+  Mirror, Delete and Select none; in Try on it is Try on's bar, as before.
+- **Status bar**, 24 px: the tool and selection, the workspace and display, the mesh budget (which was a floating
+  readout), and the hint or message on the right.
+- **Colours:** Studio's neutral greys and the system blue (`#0a84ff`) replace the purple greys and the cyan. Studio's
+  AccentColor asset sets no colour, so its accent is the system's. The system font replaces Inter.
+
+**Recommended changes, each from this module's sessions.**
+- **Fewer duplicate controls:**
+  - Wall, Weld and Crown were each in two or three places (rail, icon row, outliner).
+  - The Walls/Mesh switch was in two places (Edit mode and the icon row).
+  - Mirror was in three (outliner, icon row, group panel).
+
+  The floating icon row is gone. What it held is in the menus, the outliner and the task bar.
+- **The Brush tool no longer hides the selection.** Brushing locks used to replace the whole properties panel with
+  "Brushes on locks". Its settings are now in the options bar, so the lock being shaped stays in view.
+- **Parts of long panels fold away.** Choosing a width shape for a flat lock (H2-17) meant scrolling past the Profile,
+  Mesh, Braid, Curls and Waves controls. These now fold away under their headings:
+  - one lock: Profile, Along the lock, Mesh, Braid, Curls, Waves, Twist;
+  - many locks: Tips, Mesh, Waves, Length;
+  - the generated hair: Look, Fit, Fit to scalp, As locks, Brushes, Cards, What it holds.
+
+  A folded part stays folded on every lock. Its controls stay in the page, so their ids still answer.
+- **The split tip row has a name.** The row "Off 2 3 4 5 6" under a flat lock's Tip had none, and was misread as the
+  Tip itself in the H2-17 check. It is now headed "Split tip".
+
+**Checked.**
+- In the built page (5185), the layout looked at 1440 × 900, 1024 × 768, 800 × 900 and 375 × 812. The controls were
+  exercised at 1440 and at the pane's own size:
+  - the rail's flyout picks Move, and the slot then shows it;
+  - a hold of 450 ms opens a flyout too, and a click outside closes it;
+  - X picks Scissors, a tool behind a flyout;
+  - each tool's options appear in the bar, and Reach typed as 50 reads back as "50 mm";
+  - with Brush on the locks, the properties still showed the selected lock;
+  - folding Curls kept it folded on another lock;
+  - Along the lock folds away, with its shape list still in the page;
+  - one lock lists seven folds (Profile, Along, Mesh, Braid, Curls, Waves, Twist) and two locks list five (Tips, Along,
+    Mesh, Waves, Length);
+  - folding the outliner gave the properties 214 px more;
+  - opening an outliner tab unfolds it;
+  - the edge drag widened the dock 300 → 362 px and the split drag lengthened the outliner 240 → 320 px, both remembered;
+  - the task bar showed Wall, Delete and Select none for two curves, and Mirror for a group, which set "Mirror on";
+  - Try on's bar replaced the task bar;
+  - the generated hair showed its seven folds, its brushes with Cards, and the Place handles.
+- 390 tests; `npm run check` no false; vue-tsc 13; the sample's and run 2's items unchanged (`85afd55a6e9973e9`,
+  `faae8408c96325a1`). No change in `core/` or `editor.js`.
+
+**Not done.**
+- The Mac app's own SwiftUI rail and options bar: this is the web module following them.
+- Light mode, which Studio's workspace doesn't have either.
+- A flyout for the options bar's overflow on narrow screens: it scrolls instead.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or

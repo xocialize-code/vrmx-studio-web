@@ -4,6 +4,7 @@
 // snaps), click the line to add one, double-click a point to take it away. A drag is live, its release one undo step.
 // A flat lock (`flat`) has width and twist only: a flat strip has no depth.
 import { computed, ref } from 'vue';
+import Fold from './Fold.vue';
 import { ALONG_CHANNELS, ALONG_SHAPES, graphAt, alongOf, tidy } from '../core/along.js';
 
 const props = defineProps<{ editor: any; ids: string[]; tube: any; count?: number; flat?: boolean }>();
@@ -68,7 +69,7 @@ function pickShape(e: Event) {
 </script>
 
 <template>
-  <h3 style="margin-top: 14px">Along the lock</h3>
+  <Fold k="along" title="Along the lock">
   <div class="hs-row" role="tablist" style="margin-top: 0">
     <button v-for="k in channels" :id="`along-${k}`" :key="k" type="button" role="tab" :aria-selected="channel === k" :class="['hs-btn', 'grow', { on: channel === k }]" @click="channel = k">{{ (ALONG_CHANNELS as any)[k].label }}{{ setOn(k) ? ' •' : '' }}</button>
   </div>
@@ -89,6 +90,7 @@ function pickShape(e: Event) {
   <div class="hs-row">
     <button id="along-reset" type="button" class="hs-btn grow" :disabled="!setOn(channel)" @click="set(null, `${ch.label} along the lock: even`)">Even</button>
   </div>
+  </Fold>
 </template>
 
 <style scoped>

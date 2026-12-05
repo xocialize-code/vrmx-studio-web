@@ -135,6 +135,12 @@ page load, and anything you added to `window` is lost on a reload.
   The full list is in `App.vue`, above `openFromAddress`.
 - **Sliders** are a range input inside a component that also has a text box. Type into the text box (dispatch `input`,
   then `change`) to set an exact value.
+- **The layout (VRMX Studio's, since the design pass):**
+  - The rail shows one slot per group of tools (`slot-*`), and a hold or right-click opens its flyout. Each tool is also a plain hidden button, `tool-<name>`; clicking it picks the tool.
+  - The tool's settings are in the options bar across the top. That covers Draw on, Layer and Keep outside for Draw; Proportional editing and Reach for Select and Move; and the brushes with their Size and Strength for Brush.
+  - The properties show the selection even while you brush.
+  - Folded parts of the properties keep their controls in the page (`fold-<key>` toggles them), so ids such as `along-shape` still answer.
+  - The dock's width, the outliner's height and the folds are kept in localStorage (`vrmxa-hair-layout`, `vrmxa-hair-folds`), per origin.
 - **Dialogs:** the browser pane suppresses `confirm()`. Set `window.confirm = () => true` before an action that asks.
 - **Third-party pictures, and hairs made from them,** go to the browser from `work/`, copied into `dist/` for the run.
   They never go into the repository.
