@@ -310,6 +310,11 @@ How to add a note:
   before the tip follow less and less, so the lock bends smoothly instead of kinking at its last anchor, and the locks
   beside it stay (a wall lock's two curves move together). Set the reach to two or three anchor spans: run 2's strands have anchors about 38 mm apart, so 30 mm
   reached nothing and 120 mm bent the last four. *Measured (run 2's bob, B13).*
+- **To lengthen many strands, select them and use Longer by, not a drag of their tips.** Each grows by the same
+  amount along its own line, with its root and its first third kept, and the tip carries on along its own direction;
+  on run 2's bob, +50 mm on all 43 strands came within 0.23 mm of 50 mm (median; 0.93 mm at worst). Keep proportional
+  drag (above) for shaping one lock's end. Select both curves of a wall lock, or its wall goes uneven. *Measured (run
+  2's bob).*
 - **If the head shows between short strands at the sides, lower the cover before adding locks.** Hairline at the sides
   and Hairline behind take the cover down past the ears (on run 2's bob, 110° and 125° bring its lowest point from
   75 to 36 mm above the head bone at the sides). Lying flat, run 2's strands closed the gaps by themselves. *Measured
@@ -438,8 +443,9 @@ How to add a note:
 
 ## Rights
 
-- **Keep third-party pictures and the hair made from them out of every repository.** They stay in `work/`
-  (git-ignored). Notes describe them without naming the characters. *Rule.*
+- **Keep third-party pictures out of every repository.** They stay in `work/` (git-ignored). Notes describe them
+  without naming the characters. Hair generated with Gaea from such a picture may be kept, even when the picture has
+  restrictions of its own (the operator, 2026-12-05, G6). *Rule.*
 - **Look at other hair tools as a user would; never open their files, presets or output.** *Rule (vrmx-studio
   `CLAUDE.md`).*
 - **Keep HairDeck's licence record ("Built with DINOv3") in every hair it made**, through editing and export.

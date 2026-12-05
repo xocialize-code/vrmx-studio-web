@@ -24,6 +24,7 @@ import ProfileEditor from './ProfileEditor.vue';
 import { PROFILES } from './core/tube.js';
 import { tubesOn, tubesOfGroup, tipsOf } from './core/tips.js';
 import { wavesOf } from './core/waves.js';
+import { lengthsOf, LENGTH_DEFAULTS, LENGTH_LIMITS } from './core/length.js';
 import { LOOK_DEFAULTS, OUTLINE_DEFAULTS, SHADE_DEFAULTS } from './core/look.js';
 import { springValues } from './core/springs.js';
 import { SPLIT_DEFAULTS } from './core/ribbon.js';
@@ -880,8 +881,19 @@ const many = computed<any>(() => {
   const d = live(), ids = ed.sel.curves;
   if (ids.length < 2) return null;
   const tubes = tubesOn(d, ids), flat = ids.filter((id: string) => ribbonOfCurve(d, id)).length;
-  return { ids: [...ids], count: ids.length, tips: tipsOf(tubes), waves: wavesOf(tubes), firstTube: tubes[0] || null, flat, other: ids.length - tubes.length - flat };
+  return { ids: [...ids], count: ids.length, tips: tipsOf(tubes), waves: wavesOf(tubes), lengths: lengthsOf(d, ids), firstTube: tubes[0] || null, flat, other: ids.length - tubes.length - flat };
 });
+// Length on many locks: how much longer while the slider is held (back to 0 once let go), and where along each lock it starts
+const lengthBy = ref(0), lengthFrom = ref(LENGTH_DEFAULTS.from);
+const signedMm = (v: number) => `${v > 0 ? '+' : ''}${mm(v)}`;
+const cm = (v: number) => `${+(v * 100).toFixed(1)} cm`;
+function lengthMany(by: number, release = false) {
+  const m = many.value;
+  if (!m) return;
+  lengthBy.value = by;
+  if (release) nextTick(() => (lengthBy.value = 0)); // a tick later, so the slider sees it change even after a typed length
+  ed.lengthenLocks(m.ids, by, { from: lengthFrom.value }, release || null);
+}
 const manyTip = computed(() => { const t = many.value?.tips; return !t?.count ? '' : t.pointed === t.count ? 'point' : t.pointed === 0 ? 'open' : ''; });
 const spread = (s: any) => (s && s.max - s.min > 0.005 ? ' (mixed)' : '');
 const ribbon = computed<any>(() => { const d = live(); const r = curve.value ? ribbonOfCurve(d, curve.value.id) : null; return r && structuredClone(r); });
@@ -1595,6 +1607,12 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <button v-else id="many-wave-add" type="button" class="hs-btn" style="width: 100%" @click="ed.addLockWaves(many.ids)"><Icon name="wind" />Add waves to {{ many.waves.count }} locks</button>
               </template>
               <p v-else class="caption" style="margin-top: 8px">None of them is a profile lock; wall locks take their tips from their group.</p>
+              <template v-if="many.lengths">
+                <h3 style="margin-top: 18px">Length</h3>
+                <div class="caption">{{ many.lengths.max - many.lengths.min < 0.0005 ? cm(many.lengths.mean) : `${cm(many.lengths.min)} to ${cm(many.lengths.max)}` }}{{ many.lengths.count > 1 ? `, ${cm(many.lengths.mean)} on average` : '' }}</div>
+                <Slider id="many-length-by" class="mt-2" name="Longer by" :value="lengthBy" :min="LENGTH_LIMITS.by[0]" :max="LENGTH_LIMITS.by[1]" :step="0.005" centred :reset-to="0" :display="signedMm(lengthBy)" title="Every selected lock longer (right) or shorter (left) by the same amount: its root and the part before From stay put, the rest stretches along its own line and the tip carries on straight. Type a length in mm; one undo step" @update:value="(v: number) => lengthMany(v)" @release="(v: number) => lengthMany(v, true)" />
+                <Slider id="many-length-from" class="mt-2" name="From" :value="lengthFrom" :min="LENGTH_LIMITS.from[0]" :max="LENGTH_LIMITS.from[1]" :step="0.05" :reset-to="LENGTH_DEFAULTS.from" :display="pct(lengthFrom)" title="Where along each lock the change starts, as a share of its length: the part before it stays as it is" @update:value="(v: number) => (lengthFrom = v)" />
+              </template>
               <label class="hs-flabel" for="many-group">Group</label>
               <select id="many-group" class="hs-field" value="" @change="ed.moveToGroup(($event.target as HTMLSelectElement).value); ($event.target as HTMLSelectElement).value = ''">
                 <option value="" disabled>Move to a group…</option>

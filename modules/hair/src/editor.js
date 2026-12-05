@@ -14,6 +14,7 @@ import { wallMiddle, pointAt, shareAt } from './core/convert.js';
 import { createHistory } from './core/history.js';
 import { tubesOn, setTips, setGroupTips } from './core/tips.js';
 import { addWaves, setWaves, removeWaves } from './core/waves.js';
+import { lengthPlan, lengthenMoves, LENGTH_DEFAULTS } from './core/length.js';
 import { makeBraid, setBraid } from './core/braid.js';
 import { setAlong } from './core/along.js';
 import { LOOK_DEFAULTS } from './core/look.js';
@@ -71,6 +72,15 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     sel.curves = [c.id];
   }
   function stopExtending() { extending = null; ui.extending = null; }
+  // Length on many locks (core/length.js): the plan taken at the start of a change, so a slider's live calls all start
+  // from the same place; dropped on its undo step, or when its anchors were moved since by anything else
+  let lengthing = null;
+  function lengthingStill(key) {
+    const L = lengthing, d = doc.value;
+    if (!L || L.key !== key || L.doc !== d) return false;
+    for (const [id, p] of L.set) { const q = d.anchors[id]; if (!q || q[0] !== p[0] || q[1] !== p[1] || q[2] !== p[2]) return false; }
+    return true;
+  }
   // What marks a place on a curve by a share of its length stays at that place when the curve is made longer: a guide's
   // crossings, moved back to where they crossed, and a profile lock's painted twist, its weights re-spread over the
   // longer lock by length with the new part unpainted. Shapes along the lock (along graphs, curl, wave, tip length)
@@ -625,6 +635,27 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     setLockAlong(curveIds, channel, points, name = null) {
       const n = setAlong(tubesOn(doc.value, curveIds), channel, points);
       if (name) commit(name); else changed();
+      return n;
+    },
+    /**
+     * The curves on `curveIds` made `by` metres longer (shorter when negative) together (core/length.js): each one's
+     * part past `from` (a share, a third unless set) stretched along its own line, the tip carrying on straight. Live,
+     * from where they were when the change started, so calls don't add up; `name` makes it one undo step (`true` names
+     * it Lengthen or Shorten N locks). → how many locks changed
+     */
+    lengthenLocks(curveIds, by, { from = LENGTH_DEFAULTS.from } = {}, name = null) {
+      const d = doc.value, key = `${[...curveIds].join(',')}|${from}`;
+      if (!lengthingStill(key)) lengthing = { key, doc: d, plan: lengthPlan(d, curveIds, { from }), set: new Map() };
+      const moves = lengthenMoves(lengthing.plan, by);
+      for (const [id, p] of moves) moveAnchor(d, id, p);
+      followEnds(d); // a flat lock started between two anchors keeps its root between them
+      lengthing.set = moves;
+      const n = lengthing.plan.length;
+      if (name) {
+        lengthing = null;
+        if (!n) ui.message = 'None of those curves can change length (closed, or every anchor shared)';
+        commit(name === true ? `${by < 0 ? 'Shorten' : 'Lengthen'} ${n === 1 ? 'lock' : `${n} locks`}` : name);
+      } else changed();
       return n;
     },
     /** Select every curve of a group, so its locks can be set together. */

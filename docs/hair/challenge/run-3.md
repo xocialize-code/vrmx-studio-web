@@ -107,6 +107,8 @@ Doesn't, yet:
    sliders. (B19's pattern: `setLockTips` on many curve ids.) (Since done: gap plan, "Waves on many locks".)
 3. **No way to lengthen many locks.** Proportional drag of the tips works but takes a careful pick of every tip anchor;
    a Length control on selected locks (scale from the root, or carry on along the tip's direction) would be one step.
+   (Since done: gap plan, "Length on many locks". Longer by on the selected locks, the tip carried on along its own
+   direction.)
 4. **Fit to Head can't find a mesh that isn't on the head.** A TRELLIS.2 mesh (or any GLB made off the body) lands at
    the origin, 1 m tall; Fit to Head should first move and size it by its bounding box, as the script did.
 5. **The fit started deep**: 54 % of the wig hair's scalp inside the head, up to 54 mm, against 28 % for run 2's bob. Fit

@@ -24,7 +24,9 @@ finding goes into BEST-PRACTICES, not into this file:
 
 ## The pipeline (runs 2 and 3)
 
-1. **The picture.** Follow BEST-PRACTICES "Pictures for Gaea". Hair that blows sideways, or a small full-body standing
+1. **The picture.** Follow BEST-PRACTICES "Pictures for Gaea". The operator has authorized using any of our image
+   models to make pictures of our own for Gaea that aim at a particular development need (a plait, a ringlet, a
+   sweep): an original picture has none of a third-party picture's limits. Hair that blows sideways, or a small full-body standing
    picture, spreads into a wide cape. The Klein **wig sheet** (`--prep wig`, which needs `--box`) gives a tidy hair,
    but it comes out symmetric and loses plaits. `--prep clean` can recolour very dark hair, and the colour check can't
    see it (black has no hue).
@@ -45,7 +47,10 @@ finding goes into BEST-PRACTICES, not into this file:
    - Along (B10).
    - **Waves:** add to the rest, set Depth, Waves, Plane and Regular together. Each lock gets a seed of its own.
 
-   Lengthen with a proportional drag of the tip anchors (B13). Dead space between strands is not a gap; tufts and
+   - **Length:** Longer by adds (or takes off) the same length on each, from From (a third of each lock); the tip
+     carries on along its own direction.
+
+   Shape one lock's end with a proportional drag of its tip (B13). Dead space between strands is not a gap; tufts and
    strands standing off the head are.
 6. **Colour:** set the base and shade from the picture's hair, on every hair group, the cover and any extra lock. Then
    check it in Try On's light.
@@ -88,7 +93,9 @@ page load, and anything you added to `window` is lost on a reload.
   `editor.ui` (`undoName`, `message`, `revision`). Its methods are the same ones the panels call. Among them:
   - selection: `select`, `selectGroup`, `selectGroupLocks`, `clearSelection`;
   - anchors: `setAnchors` / `commitMove` (one undo step);
-  - many locks: `setGroupTips`, `setLockTips`, `addLockWaves`, `setLockWaves`, `removeLockWaves`, `setLockAlong`;
+  - many locks: `setGroupTips`, `setLockTips`, `addLockWaves`, `setLockWaves`, `removeLockWaves`, `setLockAlong`,
+    `lengthenLocks(ids, by, { from }, name)` (live from where they were when the change started; `name` `true` makes the
+    undo step "Lengthen N locks");
   - single locks: `addWaveTo`, `setWave`, `addCurlTo`, `addTwistTo`, `makeDrill`, `makeBraid` / `setBraid` /
     `removeBraid`, `setProfilePreset`;
   - groups and look: `setGroupColour`, `setLook`, `setSprings`, `newGroup`, `moveToGroup`;
@@ -139,9 +146,9 @@ From `modules/hair`:
 
 ## Rights (rules, not findings)
 
-- **Third-party pictures,** the hairs, meshes and pictures made from them, and items exported from them stay in the
-  git-ignored `work/`. Notes describe them in our words, without naming the characters and without any picture of
-  them.
+- **Third-party pictures** stay in the git-ignored `work/`. Notes describe them in our words, without naming the
+  characters and without any picture of them. Hair generated with Gaea from such a picture may be kept, even when the
+  picture has restrictions of its own (the operator, 2026-12-05, GAP-PLAN G6); the picture still stays out.
 - **Other hair tools are looked at as a user would** (menus, help, release notes). Their code, project files, presets
   and output are never opened, copied or imported. Anime Hair Studio material never goes into any repository.
 - **Hair editor lineage:** adapted from Stylized HairMesh Creator **V1** only, with its author's agreement. Never open

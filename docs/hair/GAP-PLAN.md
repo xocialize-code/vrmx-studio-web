@@ -1833,7 +1833,7 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
 - **Not done:** the sheet between curves that go over by different ways, 20–25 vertices on a 40–60 cm curtain (above);
   the sheet between the curves either side of the ear (the rungs there cross the body at the ear's height; not looked
   at closer); worn in Try On and held still, a 60 cm curtain sprawls in front of the chest, made with the body or
-  without it. **The cause (looked into 2026-12-05): the spring colliders, not the curtain. Fixed the same day: Colliders
+  without it. **The cause (looked into 2026-12-05): the spring colliders, not the curtain.** Fixed the same day: Colliders
   inside the skin, below.**
   - With every collider shrunk to nothing in Try On, no joint moves more than 17 mm held still. With them as they are,
     the two outer clumps' tips swing 309 and 358 mm forward over the shoulders and the next two 146 and 192 mm back.
@@ -2065,6 +2065,49 @@ anchors, 5 cm apart).
     continuity.
   - **A tuft that splays** rather than tapers.
 
+### Length on many locks (done 2026-12-05)
+
+Challenge run 3 lengthened its strands with a proportional drag of the tip anchors (B13), which takes a careful pick of
+every tip (run 3's gap 3). Now several selected curves change length together, in the "N curves selected" panel under
+Waves (`src/core/length.js`, the editor's `lengthenLocks`):
+
+- **Longer by** (centred, −400 to +400 mm, a typed number is millimetres) makes every selected lock that much longer, or
+  shorter to the left. It is live while held, from where the locks were when the drag started (so a drag's steps don't
+  add up), and one undo step on release ("Lengthen 22 locks", "Shorten 22 locks"); then it goes back to 0. A caption
+  gives the locks' lengths (shortest to longest, and the average).
+- **How a lock changes:** its root and the part before **From** (a share of its length, a third unless set) stay put.
+  Past it, the anchors slide along the lock's own line, spread so that part grows or shrinks by the amount; an anchor
+  that lands past the old tip carries on straight along the tip's direction (over its last centimetre). So a lock keeps
+  its path and its shape near the head and grows only at the end, as more hair would, rather than scaling from the root,
+  which would swing a curved lock away from the head.
+- Shortening stops when the part past From is down to a tenth of itself.
+- It works on any open curve: profile locks, flat locks, wall locks' curves and plain curves. Shapes along a profile
+  lock (along graphs, curls, waves, tip length) stretch with it, as for a lock lengthened by moving its anchors.
+- **Left alone:** closed curves, each curve's root, and any anchor another curve also uses (a branch's root on its host,
+  a shared tip), which moving would pull the other curve with it.
+
+- **How close it comes** (run 2's bob, all 43 strands, mean 292 mm): the curve through the moved anchors is within
+  0.23 mm of the length asked at +50 mm (median; 0.93 mm at worst), 0.47 mm at +150 mm (3.2 mm at worst), and 0.24 mm
+  at −30 mm. Working out the moves takes under 0.2 ms for the 43.
+- **Checked in the browser** (5185, run 2's bob): the back's 22 strands, 20.6–37.3 cm; "50" typed into Longer by gave
+  25.5–42.3 cm and "Lengthen 22 locks"; a drag to −30 mm gave 22.5–39.3 cm while held and "Shorten 22 locks" on
+  release; undo and redo moved the converted hair's back ends up and down behind the shoulders. That build left a typed
+  "50" in the box after the change (the value went to 0.05 and back to 0 in one tick, which the slider didn't see); it now
+  goes back to 0.0 mm.
+- **Checked:** 5 tests (straight locks longer and shorter by the amount, root and the part before From kept, the tip
+  straight on, back to exactly where they were at 0; a bent lock kept on its own path and its tip carried on along its
+  own direction; the share kept when shortening; closed curves, roots and shared anchors left alone; profile and flat
+  locks alike, the converted hair following; the editor's live calls not adding up, one undo step each, undo giving back
+  the text, a drag back to 0 leaving no step, a move made by other means starting a new change). 363 tests in all;
+  `npm run check` passes; vue-tsc at the baseline of 13; the sample's and run 2's items unchanged
+  (`85afd55a6e9973e9`, `faae8408c96325a1`).
+- **Not done:**
+  - **Lengths to a target** ("all to 35 cm") or a share ("10 % longer"), rather than the same amount on each.
+  - **Lengthening a guide's crossings with the lock:** a guide's crossings keep their share of the length, as when
+    anchors are moved; extending a curve from its tip (B2) is the way that keeps them in place.
+  - **A wall lock lengthened on one curve only** leaves its wall uneven: select both its curves.
+  - **Locks whose tips are shared** (two curves ending on one anchor) keep that tip.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -2125,8 +2168,8 @@ provisional). Nothing calls Gaea.
 |---|---|
 | G1 | Order: Phase A in full before the challenge, or A1 (the fit) and A2 (the project), then a first challenge run to rank Phase B? (The second is suggested.) |
 | G2 | ~~The web project: the File System Access API where the browser has it, plus a ZIP elsewhere? Or a ZIP everywhere, for now?~~ Decided 2026-12-04: kept in the browser between visits, saved and opened as one ZIP; folder access later |
-| G3 | ~~The project file names: `hair.json` and `Design/hairstyle.json`, to match `eyes.json`?~~ Decided 2026-12-04: yes. Still open: does the VRMX-A editor want a Library index above the per-hair folders? |
+| G3 | ~~The project file names: `hair.json` and `Design/hairstyle.json`, to match `eyes.json`?~~ Decided 2026-12-04: yes. ~~Does the VRMX-A editor want a Library index above the per-hair folders?~~ Answered 2026-12-05: worked out with the VRMX-A editor, the next module, along with how hair is chosen there; the operator sees a library of hairs to pick from, perhaps with their colours changeable |
 | G4 | The extension that carries the document inside the item is provisional (`x-xocialize.hair-editor`). Propose it to `vrmx-specification` (VRMX-W) now, or once the app writes it? |
-| G6 | The example hair (`public/samples/hair-mesh.glb`) was made from a third-party character picture. The picture is kept out, as the rules ask; should the hair made from it stay as the repository's sample, or be replaced by one made from an original picture before anything is published? |
-| G5 | PRD Q2 and Q3 (body collision and colliders: Spec only, or the character being dressed?) matter for B1 and A4. Partly answered by A4 (2026-12-04): the colliders are made on Spec but sit on humanoid bones, and vrmx-core's merge puts them on the character's own bones, so they follow a taller or wider character. Still open: their sizes are Spec's. B1 keeps curves outside whichever body is on the stage (Spec unless another is loaded) |
-| G7 | The scalp cover's default hairline behind is 105°. Run 1's back locks start lower and leave a band of bare head that 140° covers. Lower the default, or wait for more hairstyles (one isn't enough)? |
+| G6 | ~~The example hair (`public/samples/hair-mesh.glb`) was made from a third-party character picture. The picture is kept out, as the rules ask; should the hair made from it stay as the repository's sample, or be replaced by one made from an original picture before anything is published?~~ Decided 2026-12-05: it stays. Hair generated with Gaea may be kept even when the picture it came from has restrictions of its own; the picture itself still stays out |
+| G5 | PRD Q2 and Q3 (body collision and colliders: Spec only, or the character being dressed?) matter for B1 and A4. Partly answered by A4 (2026-12-04): the colliders are made on Spec but sit on humanoid bones, and vrmx-core's merge puts them on the character's own bones, so they follow a taller or wider character. B1 keeps curves outside whichever body is on the stage (Spec unless another is loaded). ~~Their sizes are Spec's.~~ Answered 2026-12-05: Spec can be changed to suit how we do hair, as long as it stays compatible with VRM export, which we will still support |
+| G7 | The scalp cover's default hairline behind is 105°. Run 1's back locks start lower and leave a band of bare head that 140° covers. Lower the default, or wait for more hairstyles (one isn't enough)? Answered 2026-12-05: wait until there is enough data to do it properly. The aim stands: no scalp should show through the hair |
