@@ -152,6 +152,14 @@ How to add a note:
   so its lock still comes: delete that lock in the outliner too. *Seen (the example hair, run 1's seed 42).*
 - **Shorten a card rather than brushing its tip up.** Shorten keeps the card on its own line and its tip tapered; the
   move brush bends it. *Rule (how the editor works).*
+- **Give a wide lock several spring chains: Curves per spring chain in its group's panel.** One chain across a wide lock
+  runs along the middle of the sheet, which on a curved forehead is inside the head: for a fringe 100° wide, 10.1 mm
+  inside, so in Try On the sheet is pulled into the head and moves as one plate. With a chain per three curves every
+  joint sits outside (the deepest 2.4 mm out) and the sheet moves in clumps. A curtain starts at 3. *Measured (a 10 cm
+  sphere head; 60° wide: 1.2 mm inside with one chain).*
+- **Use clumps with open tips, and draw the lock as one line of walls.** Pointed tips meet in one vertex, pinning the
+  clumps together at the tip. A ring of walls, a lock that branches, and a lock that a fork joins keep one chain whatever
+  the setting. *Rule (how the rig works).*
 
 ## Keeping the work
 

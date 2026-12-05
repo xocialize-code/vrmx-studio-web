@@ -137,6 +137,7 @@ export function makeCurtain(doc, input, settings, surface) {
   const color = hairColor(doc);
   const group = addGroup(doc, { name: nextName(doc.groups, 'Curtain'), ...(color ? { color } : {}) });
   group.conv.tip = 'open';
+  group.conv.clump = 3; // a chain per three curves, so it moves in clumps rather than as one sheet (B7)
   // the roots: anchors that are there, and new ones (put into the host curve between its two anchors, in order)
   const rootIds = plan.roots.map((r) => {
     if (r.id) return r.id;

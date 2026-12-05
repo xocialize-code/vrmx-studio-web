@@ -483,7 +483,7 @@ row moves up when it holds up the challenge.
 
 **Challenge run 1 (2026-12-04, [challenge/run-1.md](challenge/run-1.md))**, long straight hair from a generated hair,
 moved B3, B4 and B7 up to P1 and added B15 and B16. Rows it didn't exercise keep their place. Suggested order now:
-B4 (done), B3 (done), B16 (done), B15 (done), B7, then B1.
+B4 (done), B3 (done), B16 (done), B15 (done), B7 (done), then B1 and B17.
 
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
@@ -493,7 +493,7 @@ B4 (done), B3 (done), B16 (done), B15 (done), B7, then B1.
 | B4 | Under-layer surface over the scalp | **done 2026-12-04**: the scalp cover (below) | H2-5 | P1 (run 1) |
 | B5 | Sculpt brushes on locks (move, smooth, inflate) | on the generated hair only | H2-24 | P2* |
 | B6 | Root and tip colours chosen per group | root is worked out as a darker tip | H2-10 | P2 |
-| B7 | Several chains across a wide lock | one chain per lock; run 1: locks from chains come out as broad slabs; a curtain is one lock with one chain, which for a fringe 100° wide runs 10 mm inside the forehead (B3) | H2-13 | P1 (run 1) |
+| B7 | Several chains across a wide lock | **done 2026-12-04**: Curves per spring chain (below), for locks drawn as one line of walls | H2-13 | P1 (run 1) |
 | B8 | Physics preview controls: gravity, stiffness, damping, shake, drag the head | Try on with Still, Sway, Idle, Dance; fixed spring settings | H2-25 | P2 |
 | B9 | Split tips | missing | H2-19 | P2 |
 | B10 | Curves along the lock (width, depth, twist as graphs) | start, middle and end values only | H2-17 | P2 |
@@ -503,6 +503,7 @@ B4 (done), B3 (done), B16 (done), B15 (done), B7, then B1.
 | B14 | Preset library: single elements, thumbnails, your own saved | four whole presets | H2-16 | P2 |
 | B15 | Select, delete and shorten cards of the generated hair | **done 2026-12-04**: Select Cards, Delete cards, Shorten (below) | (new) | P1 (run 1) |
 | B16 | Pick a lock by clicking it in Mesh mode; the outliner's hovered lock lit in the viewport | **done 2026-12-04**: click to pick, hover to light (below) | (new) | P1 (run 1) |
+| B17 | Locks from a generated hair's chains as strands, not slabs | split from B7, which doesn't reach them: each chain becomes one profile lock as wide as the hair its bones move, so run 1's side and back locks are broad panels moving as one | H2-13, H2-29 | P1 (run 1) |
 
 \* B5 is P3 in the PRD. It moves up because it is the quickest way to fix a generated hair's locks after they're made.
 
@@ -574,8 +575,10 @@ anchors or the curve's: a hairline drawn across the forehead, or a crown's lower
     make one solid sheet from the hairline to the eyebrows, lying close to the forehead from the side. In Try On it
     stays on the forehead. Undo took it back in one step.
 - **Not done:**
-  - One chain for the whole curtain (B7). For a fringe 100° wide the chain runs 10 mm inside the forehead, measured
-    on a sphere (60° wide: within 1.2 mm; a back curtain's hangs clear below the head).
+  - ~~One chain for the whole curtain (B7). For a fringe 100° wide the chain runs 10 mm inside the forehead, measured
+    on a sphere (60° wide: within 1.2 mm; a back curtain's hangs clear below the head).~~ Done in B7: a curtain gets a
+    chain per three curves (a new curtain: one made before stays at one chain until its group's slider is moved), and
+    every joint of that fringe now sits outside the head.
   - A long back curtain passes through the shoulders (B1).
   - Moved into a group with pointed tips, a curtain's hem collapses to a point.
   - It's a one-off action: changing the length afterwards is Undo and make it again, or moving anchors.
@@ -656,6 +659,47 @@ panel under **Cards**) picks cards of the generated hair by clicking them; **Del
   - Undo history ends at a reload, as for the brushes: a card deleted before it comes back only by opening the hair
     again.
 
+**B7 (2026-12-04): several chains across a wide lock.** **Curves per spring chain** in a group's Conversion panel
+(One chain, or 1–8) gives each wide lock of the group a spring chain per that many curves, so it moves in clumps rather
+than as one sheet (`clumpsOf` and the rig in `src/core/rig.js`; the group's `conv.clump`, 0 by default). A new curtain
+starts at 3; a curtain made before (such as run 1's Curtain 1) keeps one chain until the slider is moved.
+
+It does not touch run 1's broad slabs, the reason B7 was moved up: those are profile locks made from a generated hair's
+chains, one chain each, not walled locks. They are now row B17.
+- **Which locks:** a lock whose walls run in one open line of curves (a curtain, a wide fringe). Its curves are split
+  into runs side by side, as even as can be: 9 curves at 3 make 3 runs of 3; 17 make 6. A ring of walls, a lock that
+  branches, too few curves (fewer than one and a half runs), and any lock a fork joins, as host or branch, keep one
+  chain: a fork's shared loops copy the host's skin by distance along it, which clumps would make differ across it.
+- **Each chain** runs along the mean of its run's loops, planned by hair-locks as before (the root stretch held, a joint
+  about every 4.5 cm), its hit radius covering half the gap to the next run. Named HairLock_03a, HairLock_03b…, mirrored
+  as HairLock_03am.
+- **Weights:** a vertex on a wall within a run follows that run's chain, by its own distance along it (a curtain's
+  curves differ in length); across a wall between two runs it blends from one chain to the other, so the sheet bends
+  between clumps rather than tearing. A lock's chains go into the skeleton together or not at all, so one clump is never
+  fixed to the head while its neighbours swing.
+- **What it fixes:** one chain across a wide lock runs along the middle of the sheet. On a curved forehead that is inside
+  the head: for a fringe 100° wide its deepest joint was 10.1 mm inside a 10 cm sphere; with a chain per three curves
+  every joint is outside (the deepest 2.4 mm out; at 2, 3.3 mm). 60° wide: 1.2 mm inside, now 3.4 mm out.
+- **Checked:**
+  - 6 unit tests: one chain by default; 9 curves at 3 give three chains in runs side by side, weights summing to one,
+    nothing cracking, the tip's left, middle and right on their own chains, a wall between runs blended and blending the
+    right way; a mirrored group's clumps, each side hanging only on its own side's joints; one chain for a ring, too few
+    curves, and both locks of a fork, the wide lock being the host (the test fails without the fork rule: four chains);
+    the setting kept through saving, a bad one refused, an older document reading as 0; a curtain hanging in three
+    clumps with every joint outside the head, where one chain has a joint over 5 mm inside. 181 tests in all; the
+    earlier 175 unchanged.
+  - `check-item.mjs`: the crown and back curtain (17 curves) now carries 6 chains; the item passes vrmx-core's checker
+    and its chains hang under the head.
+  - In the browser, on a spare store (port 5184) with that crown and curtain: Try On says 6 spring chains, 18 joints;
+    Curves per spring chain moved to One chain: 1 chain, 3 joints; Undo: 3 again, 6 chains. From behind, the hem swings
+    unevenly. The camera turned during the shots, so whether each clump swings on its own was not judged by eye; the
+    weights tests cover it.
+- **Not done:**
+  - Locks made from a generated hair's chains are still one chain each, so run 1's broad slabs still move as one (B17).
+  - The all-or-nothing rule at the bone budget (1024 joints) has no test: no test hair comes near the budget.
+  - A clumped lock with pointed tips pins its clumps together at the tip.
+  - Clumps are runs of neighbouring curves only: no picking which curves go together.
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -672,14 +716,14 @@ outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which
 
 ## 5. Where every PRD item stands (2026-12-04)
 
-Read from the code, not the README. **Done 10, partly done 12, missing 11.**
+Read from the code, not the README. **Done 11, partly done 12, missing 10.**
 
 | ID | State | What's there / what's missing |
 |---|---|---|
 | H2-1 | Partial | Front, back, left and right planes, each with opacity, size and height. Kept for the session only; no Gaea `image.edit` step |
 | H2-2 | Partial | Draw lands on the whole body in the Clay look. Nothing keeps points outside the body |
 | H2-3 | Partial | Drawing from an anchor forks a new curve; it doesn't continue the old one |
-| H2-4 | Done | Make Curtain (B3, 2026-12-04): from a run of anchors or a hairline curve, a curve from each and from points between, walled in a chain, with a pointed, round or alternating hem. Its one chain is H2-13's |
+| H2-4 | Done | Make Curtain (B3, 2026-12-04): from a run of anchors or a hairline curve, a curve from each and from points between, walled in a chain, with a pointed, round or alternating hem, moving in clumps (H2-13) |
 | H2-5 | Done | Met by our own scalp cover (B4, 2026-12-04), not a port of V1's "skin" fill: a cap under the locks, from the measured head, with its own hairline and gap |
 | H2-6 | Missing | The sample builds one by hand |
 | H2-7 | Partial | Four places in the model; one slider writes all four |
@@ -688,7 +732,7 @@ Read from the code, not the README. **Done 10, partly done 12, missing 11.**
 | H2-10 | Partial | One colour per group; the root is worked out from it |
 | H2-11 | Missing | One small colour texture, one UV set |
 | H2-12 | Done | Colliders fitted to the body, written into the item, used in Try on |
-| H2-13 | Missing | One chain per lock |
+| H2-13 | Done | Curves per spring chain (B7, 2026-12-04): a wide lock in one line of walls gets a chain per few curves, blended between them; a curtain starts at 3. Not for locks from a generated hair's chains |
 | H2-14 | Missing | |
 | H2-15 | Done | Bottom, Mid, Top and Accent layers |
 | H2-16 | Partial | Block out, the sample, Empty, from the example generated hair; no elements, thumbnails or Custom |

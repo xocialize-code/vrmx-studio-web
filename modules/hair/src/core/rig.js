@@ -12,15 +12,22 @@
 // nothing at its root. A lock with no chain of its own (too short, or over the bone budget) follows that parent joint.
 // Crowns follow the head. A mirrored group gets mirrored chains; vertices welded on the mirror plane share the weights
 // of both sides.
+//
+// A wide lock moves in clumps (gap plan B7, H2-13): with its group's conv.clump set to n, a lock whose walls run in one
+// open line of curves (a curtain, a wide fringe) gets a chain per run of about n curves, along the mean of that run's
+// loops. A vertex is weighted by the clump of the curve it sits on; across a wall between two clumps it blends from
+// one to the other, so the surface bends between clumps rather than tearing. A ring of walls, a branching lock, and any
+// lock a fork joins (host or branch) keep one chain: a fork's shared loops must carry one skin. A lock's clump chains
+// go into the skeleton together or not at all.
 import { planChain, chainWeights, LIMITS } from '@hair-locks';
-import { convertDocument } from './convert.js';
+import { convertDocument, lockTables } from './convert.js';
 import { sampleCurves, SPEC_HEAD } from './wall.js';
 import { getGroup } from './document.js';
 import { dist } from './vec.js';
 
 const HEAD = 'head';
-// a joint key's mirror image: c3:1 ↔ c3~m:1 (the head is its own)
-const mirrorKey = (k) => (k === HEAD ? HEAD : k.replace(/^([ctr]\d+)(~m)?(:\d+)?$/, (s, c, m, j) => `${c}${m ? '' : '~m'}${j || ''}`));
+// a joint key's mirror image: c3:1 ↔ c3~m:1, a clump's c3.1:2 ↔ c3.1~m:2 (the head is its own)
+const mirrorKey = (k) => (k === HEAD ? HEAD : k.replace(/^([ctr]\d+(?:\.\d+)?)(~m)?(:\d+)?$/, (s, c, m, j) => `${c}${m ? '' : '~m'}${j || ''}`));
 
 /** '#rrggbb' → the root and tip colours of the GLB writer's ramp (sRGB 0…1): the tip as picked, the root a shade darker. */
 export function colorRamp(hex) {
@@ -40,6 +47,38 @@ function normalizeTop(sum) {
   return top.map(([k, w]) => [k, w / total]);
 }
 
+/**
+ * The clumps of a lock whose walls run in one open line of curves: → { count, of: Map(curveId → clump) } with `count`
+ * runs of consecutive curves, about `per` each; null for one chain (per 0, too few curves, a ring, a branching lock).
+ */
+export function clumpsOf(lock, per) {
+  if (!(per >= 1)) return null;
+  const adj = new Map(lock.curves.map((id) => [id, []]));
+  for (const w of lock.walls) { adj.get(w.a)?.push(w.b); adj.get(w.b)?.push(w.a); }
+  if ([...adj.values()].some((l) => l.length > 2)) return null;
+  const ends = lock.curves.filter((id) => adj.get(id).length === 1);
+  if (ends.length !== 2) return null;
+  const order = [ends[0]];
+  while (order.length < lock.curves.length) {
+    const next = adj.get(order[order.length - 1]).find((id) => !order.includes(id));
+    if (!next) return null;
+    order.push(next);
+  }
+  const n = order.length, count = Math.round(n / per);
+  if (count < 2) return null;
+  return { count, order, of: new Map(order.map((id, i) => [id, Math.min(count - 1, Math.floor((i * count) / n))])) };
+}
+
+// the per-row mean of some curves' loop points
+const meanRows = (T, ids) => T.cent.map((_, r) => [0, 1, 2].map((d) => ids.reduce((s, id) => s + T.rows.get(id)[r][d], 0) / ids.length));
+// a blend of two weight lists, `s` of the way from the first to the second
+function blend(a, b, s) {
+  const sum = new Map();
+  for (const [k, w] of a) sum.set(k, (sum.get(k) || 0) + w * (1 - s));
+  for (const [k, w] of b) sum.set(k, (sum.get(k) || 0) + w * s);
+  return normalizeTop(sum);
+}
+
 function spineOf(points) {
   const along = [0];
   for (let r = 1; r < points.length; r++) along.push(along[r - 1] + dist(points[r], points[r - 1]));
@@ -56,16 +95,21 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
   const chains = []; // { key, name, joints: [{ position, along }], spring, parent (joint key), group, mirrorOf }
   const locks = []; // per lock table index: { along, weightAt(a), jointBefore(a) }
   const sym = (groupId) => !!getGroup(doc, groupId)?.sym;
+  // the locks a fork joins, as host or branch: they keep one chain (their shared loops carry one skin)
+  const forked = new Set();
+  lockTables(doc, { samples }).forEach((l, li) => (l.table.rowMeta || []).forEach((m) => { if (m && m.host != null) { forked.add(li); forked.add(m.host); } }));
 
-  const addChain = (lock, li, plan, parent, kind = 'c') => {
+  // `part`: a clump's number (its chain is one of a set, keyed c3.0, c3.1…, named HairLock_03a, HairLock_03b…)
+  const addChain = (lock, li, plan, parent, kind = 'c', part = null) => {
     if (!plan) return null;
-    const n = String(li + 1).padStart(2, '0');
+    const n = String(li + 1).padStart(2, '0') + (part == null ? '' : part < 26 ? String.fromCharCode(97 + part) : `z${part}`);
     const label = kind === 't' ? 'HairProfile' : kind === 'r' ? 'HairFlat' : 'HairLock';
-    const c = { key: `${kind}${li}`, name: `${label}_${n}`, joints: plan.joints, spring: plan.spring, parent, group: lock.group };
+    const key = part == null ? `${kind}${li}` : `${kind}${li}.${part}`, set = part == null ? null : `${kind}${li}`;
+    const c = { key, set, name: `${label}_${n}`, joints: plan.joints, spring: plan.spring, parent, group: lock.group };
     chains.push(c);
     if (sym(lock.group)) {
       chains.push({
-        key: `${kind}${li}~m`, name: `${label}_${n}m`, mirrorOf: c.key, group: lock.group, parent: mirrorKey(parent),
+        key: `${key}~m`, set, name: `${label}_${n}m`, mirrorOf: c.key, group: lock.group, parent: mirrorKey(parent),
         joints: plan.joints.map((j) => ({ ...j, position: [-j.position[0], j.position[1], j.position[2]] })),
         spring: { ...plan.spring, gravityDir: [-plan.spring.gravityDir[0], plan.spring.gravityDir[1], plan.spring.gravityDir[2]] },
       });
@@ -92,6 +136,9 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
     const meta = T.rowMeta || [];
     let fork = -1;
     meta.forEach((m, r) => { if (m && m.host != null && locks[m.host]) fork = r; });
+
+    const clumps = fork < 0 && !forked.has(li) ? clumpsOf(lock, lock.conv?.clump) : null;
+    if (clumps) return clumpAttr(lock, li, parts, clumps, spine);
 
     let info;
     if (fork < 0) {
@@ -135,6 +182,43 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
     return out;
   };
 
+  // a lock in clumps: a chain per clump along its curves' mean loops, each vertex weighted by the clump of its curve,
+  // blended across a wall between two clumps
+  function clumpAttr(lock, li, parts, { count, order, of }, spine) {
+    const T = lock.table, R = T.count, { along } = spine;
+    // the gap between neighbouring curves, so a clump's hit radius covers half of it either side
+    let gs = 0, gn = 0;
+    for (let i = 1; i < order.length; i++) for (let r = 0; r < R - 1; r++) { gs += dist(T.rows.get(order[i])[r], T.rows.get(order[i - 1])[r]); gn++; }
+    const gap = gn ? gs / gn : 0;
+    const rowW = [], plans = [], made = [], spines = [];
+    for (let k = 0; k < count; k++) {
+      const ids = order.filter((id) => of.get(id) === k);
+      const sp = spineOf(meanRows(T, ids));
+      let ws = 0, wn = 0;
+      for (let r = 0; r < R - 1; r++) for (const id of ids) { ws += dist(T.rows.get(id)[r], sp.points[r]); wn++; }
+      const plan = planChain(sp, (wn ? ws / wn : 0) + gap / 2, settings);
+      const chain = addChain(lock, li, plan, HEAD, 'c', k);
+      // each clump weighted by its own distance along: a curtain's curves differ in length
+      rowW.push(sp.along.map((a) => onChain(plan, chain, HEAD, a)));
+      plans.push(plan); made.push(chain); spines.push(sp);
+    }
+    // what a fork would hang from, were one to (none does: forked locks keep one chain): the middle clump
+    const mid = Math.floor(count / 2), L = along[R - 1] || 1, scale = (spines[mid].length || L) / L;
+    locks[li] = {
+      along, weightAt: (a) => onChain(plans[mid], made[mid], HEAD, a * scale),
+      jointBefore: (a) => lastJointBefore(plans[mid], made[mid], a * scale, HEAD),
+    };
+    const out = [];
+    parts.forEach((p, pi) => {
+      const w = lock.walls[pi], ka = of.get(w.a), kb = of.get(w.b);
+      for (let v = 0; v < p.pos.length; v++) {
+        const r = Math.floor(v / p.cols), j = v % p.cols, s = j / Math.max(p.cols - 1, 1);
+        out.push({ w: ka === kb ? rowW[ka][r] : blend(rowW[ka][r], rowW[kb][r], s), uv: [(pi + s) / parts.length, along[r] / L] });
+      }
+    });
+    return out;
+  }
+
   function alongChain(item, index, m, kind, uOf) {
     const spine = spineOf(m.cent);
     let rs = 0, rn = 0;
@@ -172,8 +256,12 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
     return dropped.has(ck) ? resolve(dropped.get(ck)) : 0;
   };
   let fixedForBudget = 0;
+  // a lock's clump chains go in together or not at all: one clump fixed to the head while its neighbours swing would tear
+  const setJoints = new Map(), setFits = new Map();
+  for (const c of chains) if (c.set) setJoints.set(c.set, (setJoints.get(c.set) || 0) + c.joints.length);
   for (const c of chains) {
-    if (joints.length + c.joints.length > LIMITS.maxJoints || (!index.has(c.parent) && c.parent !== HEAD && !dropped.has(c.parent.split(':')[0]))) {
+    if (c.set && !setFits.has(c.set)) setFits.set(c.set, joints.length + setJoints.get(c.set) <= LIMITS.maxJoints);
+    if ((c.set && !setFits.get(c.set)) || joints.length + c.joints.length > LIMITS.maxJoints || (!index.has(c.parent) && c.parent !== HEAD && !dropped.has(c.parent.split(':')[0]))) {
       dropped.set(c.key, c.parent);
       fixedForBudget++;
       continue;

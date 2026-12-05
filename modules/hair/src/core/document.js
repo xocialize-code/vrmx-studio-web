@@ -568,6 +568,7 @@ export function validateDocument(doc) {
         if (c.volume !== undefined && (!isNum(c.volume) || c.volume < 0 || c.volume > 0.05)) err(`${p}.conv.volume`, 'is not 0–0.05 m');
         for (const k of ['dev', 'loopOrient']) if (c[k] !== undefined && (!isNum(c[k]) || c[k] < 0 || c[k] > 1)) err(`${p}.conv.${k}`, 'is not 0–1');
         if (c.tip !== undefined && !['point', 'gradual', 'open'].includes(c.tip)) err(`${p}.conv.tip`, 'is not point, gradual or open');
+        if (c.clump !== undefined && (!Number.isInteger(c.clump) || c.clump < 0 || c.clump > 32)) err(`${p}.conv.clump`, 'is not a whole number 0–32');
       }
     }
   });
