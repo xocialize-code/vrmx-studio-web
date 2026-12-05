@@ -3,7 +3,8 @@
 // conversion (the hem kept, faces out), and the editor (one undo step).
 import { describe, it, expect } from 'vitest';
 import { newDocument, addCurve, addCrown, validateDocument, getGroup } from '../src/core/document.js';
-import { makeCurtain, planCurtain, curtainRun, curtainLengths, drape, CURTAIN_DEFAULTS } from '../src/core/curtain.js';
+import { makeCurtain, planCurtain, curtainRun, curtainLengths, curtainSide, drape, CURTAIN_DEFAULTS } from '../src/core/curtain.js';
+import { sphereBody } from '../src/core/body.js';
 import { scalpField, headSurface } from '../src/core/scalp.js';
 import { placeCrown, crownMesh } from '../src/core/crown.js';
 import { sampleCurves } from '../src/core/wall.js';
@@ -148,5 +149,83 @@ describe('the curtain', () => {
     expect(getGroup(ed.document, r.group.id).sel).toBeUndefined();
     ed.undo();
     expect(JSON.stringify(ed.document)).toBe(before);
+  });
+});
+
+// Kept outside the body (gap plan B18): the head (the sphere above) on two round shoulders, below it at either side, as
+// the stage's body is: the head as well as the shoulders. `calls` counts how often the body is asked.
+const SH = 0.07, shoulders = [[0.1, -0.05, 0], [-0.1, -0.05, 0]];
+function bodyOf(parts = [[C, R], ...shoulders.map((c) => [c, SH])]) {
+  const spheres = parts.map(([c, r]) => sphereBody(c, r));
+  const body = { calls: 0, hits(a, b) { body.calls++; return spheres.flatMap((x) => x.hits(a, b)).sort((x, y) => x.t - y.t); } };
+  return body;
+}
+const inSphere = (p, [c, r], gap = 0) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) < r + gap;
+const lengthOf = (line) => line.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - line[i][0], p[1] - line[i][1], p[2] - line[i][2]), 0);
+
+describe('the curtain kept outside the body', () => {
+  it('slides a falling curve off a shoulder, gap above it, and on behind it, its length kept', () => {
+    const s = surface(), gap = CURTAIN_DEFAULTS.gap, body = bodyOf(), report = {};
+    const root = on(95, 95), plain = drape(root, 0.3, s, { gap });
+    expect(plain.some((p) => inSphere(p, [shoulders[0], SH]))).toBe(true); // without the body: through the shoulder
+    const line = drape(root, 0.3, s, { gap, body, side: [0, 0, -1], report });
+    expect(report).toEqual({ slid: 1 });
+    expect(lengthOf(line)).toBeCloseTo(0.3, 4);
+    for (let i = 1; i < line.length; i++) expect(body.hits(line[i - 1], line[i])).toEqual([]); // no step goes in
+    // about `gap` off it all the way (3.9 mm here: measured below, behind and between, not square to the surface)
+    const clearance = Math.min(...line.map((p) => Math.hypot(p[0] - shoulders[0][0], p[1] - shoulders[0][1], p[2] - shoulders[0][2]) - SH));
+    expect(clearance).toBeGreaterThan(gap * 0.9);
+    expect(line.at(-1)[2]).toBeLessThan(-0.05); // over the shoulder to behind it
+    expect(line.at(-1)[1]).toBeLessThan(shoulders[0][1]); // and down past it
+    // a curtain facing forward goes over it to the front
+    const front = drape(root, 0.3, s, { gap, body, side: [0, 0, 1] });
+    expect(front.at(-1)[2]).toBeGreaterThan(0.05);
+  });
+
+  it('leaves a curve that falls clear as it was, asking the body once', () => {
+    const s = surface(), gap = CURTAIN_DEFAULTS.gap, body = bodyOf(), report = {};
+    const root = on(110, 180); // the back of the head: falls between the shoulders
+    const line = drape(root, 0.2, s, { gap, body, report });
+    expect(line).toEqual(drape(root, 0.2, s, { gap }));
+    expect(report).toEqual({});
+    expect(body.calls).toBe(1);
+  });
+
+  it('falls straight on, through it, when there is no way round, and says so', () => {
+    const s = surface(), gap = CURTAIN_DEFAULTS.gap, report = {};
+    const wall = { hits: () => [{ t: 0.5 }] }; // a body every way goes into
+    const line = drape(on(95, 95), 0.2, s, { gap, body: wall, report });
+    expect(report).toEqual({ stuck: 1 });
+    expect(lengthOf(line)).toBeCloseTo(0.2, 4);
+  });
+
+  it('goes behind for a curtain whose roots face back on the whole, in front for one facing forward', () => {
+    expect(curtainSide([on(70, 120), on(70, 180), on(70, -120), on(40, 90)], C)).toEqual([0, 0, -1]);
+    expect(curtainSide([-50, -25, 0, 25, 50].map((az) => on(40, az)), C)).toEqual([0, 0, 1]);
+  });
+
+  it('keeps a wide back curtain\'s curves, as the document draws them, out of the shoulders, as one step', () => {
+    const m = new Map(), storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
+    const ed = createEditor({ storage, key: 'curtain-body-test' });
+    const line = ed.addStroke([80, 120, 160, 200, 240, 280].map((az) => on(85, az)));
+    const id = (line && line.id) || ed.document.curves[0].id;
+    const before = JSON.stringify(ed.document);
+    ed.select('curve', id);
+    Object.assign(ed.ui.curtain, { length: 0.3 });
+    const body = bodyOf(), r = ed.makeCurtain(field(), body);
+    expect(r.slid).toBeGreaterThan(0);
+    expect(r.stuck).toBe(0);
+    expect(ed.ui.message).toMatch(/(curve goes|curves go) over the body/);
+    // the curves as drawn through their anchors (25 mm apart) stay out of the shoulders (the head is the head field's: the
+    // roots lie on its sphere)
+    const S = sampleCurves(ed.document), only = bodyOf(shoulders.map((c) => [c, SH]));
+    for (const c of r.curves) { const P = S.get(c.id); for (let i = 1; i < P.length; i++) expect(only.hits(P[i - 1], P[i])).toEqual([]); }
+    // without the body the same curtain went through them
+    ed.undo();
+    expect(JSON.stringify(ed.document)).toBe(before);
+    ed.select('curve', id);
+    const plain = ed.makeCurtain(field());
+    const P2 = sampleCurves(ed.document);
+    expect(plain.curves.some((c) => P2.get(c.id).some((p) => shoulders.some((sc) => inSphere(p, [sc, SH]))))).toBe(true);
   });
 });

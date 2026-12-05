@@ -325,19 +325,21 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     },
     /**
      * A curtain (gap plan B3, core/curtain.js) from the selected anchors, or the one selected curve's, with the settings
-     * in ui.curtain, hung off the head measured on the stage (`field`, as core/scalp.js scalpField makes it).
+     * in ui.curtain, hung off the head measured on the stage (`field`, as core/scalp.js scalpField makes it), and kept
+     * outside `body` ({ hits(a, b) }: the stage's posed body, B18) when one is given.
      */
-    makeCurtain(field) {
+    makeCurtain(field, body = null) {
       const d = doc.value;
       const input = sel.anchors.length >= 2 ? { anchors: sel.anchors.slice() } : sel.curves.length === 1 ? { curve: sel.curves[0] } : null;
       if (!input) { ui.message = 'Select two or more anchors, or one curve, to hang a curtain from'; return null; }
       if (!field) { ui.message = 'The head couldn’t be measured for a curtain'; return null; }
-      const r = makeCurtain(d, input, ui.curtain, headSurface(field));
+      const r = makeCurtain(d, input, ui.curtain, headSurface(field), body);
       if (!r) { ui.message = 'A curtain needs two to 64 roots'; return null; }
       clearSelection();
       sel.group = r.group.id;
       commit(`Make ${r.group.name}`);
-      ui.message = `${r.group.name}: ${r.curves.length} curves walled into one lock, tips open. Move its anchors to shape it, or Undo and make it again with other settings.`;
+      const over = r.slid ? ` ${r.slid === 1 ? 'One curve goes' : `${r.slid} curves go`} over the body${r.stuck ? `; ${r.stuck} found no way round it and go through` : ''}.` : r.stuck ? ` ${r.stuck === 1 ? 'One curve' : `${r.stuck} curves`} found no way round the body and go through it.` : '';
+      ui.message = `${r.group.name}: ${r.curves.length} curves walled into one lock, tips open.${over} Move its anchors to shape it, or Undo and make it again with other settings.`;
       return r;
     },
     /** Take a scalp cover away; its group stays, as an empty group does. */

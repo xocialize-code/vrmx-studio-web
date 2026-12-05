@@ -902,7 +902,7 @@ const scalpCover = computed<any>(() => { const g = group.value; const k = g && (
 async function makeCurtain() {
   busy.value = true;
   await new Promise((r) => setTimeout(r, 30)); // measuring the head takes a moment
-  try { ed.makeCurtain(view.value?.scalpField()); } finally { busy.value = false; }
+  try { ed.makeCurtain(view.value?.scalpField(), view.value?.curtainBody()); } finally { busy.value = false; }
 }
 async function addScalpCover() {
   busy.value = true;
@@ -1382,7 +1382,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
               <span class="hs-label">Draw on</span>
               <span class="hs-select" style="width: 148px"><select id="drawSurface" v-model="surface" aria-label="Draw on"><option value="head">Head</option><option value="guide" :disabled="!guide">Head + generated hair</option><option value="plane">2D plane facing the view</option></select><Icon name="chevron-down" class="chev" /></span>
               <button type="button" :class="['hs-square', { on: showWalls }]" title="Show walls" aria-label="Show walls" @click="showWalls = !showWalls"><Icon name="layers" /></button>
-              <button id="keepOut" type="button" :class="['hs-square', { on: keepOut }]" title="Keep curves outside the body: where the way between two drawn points cuts through it, the curve goes over it on the side you look from" aria-label="Keep curves outside the body" :aria-pressed="keepOut" @click="keepOut = !keepOut"><Icon name="person-standing" /></button>
+              <button id="keepOut" type="button" :class="['hs-square', { on: keepOut }]" title="Keep curves outside the body: where the way between two drawn points cuts through it, the curve goes over it on the side you look from; a curtain's curves go over the shoulders" aria-label="Keep curves outside the body" :aria-pressed="keepOut" @click="keepOut = !keepOut"><Icon name="person-standing" /></button>
             </div></div>
           </div>
           <div class="hs-dock hs-d-layer">

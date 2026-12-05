@@ -17,7 +17,7 @@ const set = (k: string, v: any) => { props.settings[k] = v; };
 
 <template>
   <h3>Curtain</h3>
-  <p class="caption">One wide lock from these {{ roots }} anchors: a curve hangs from each and from points between them, walled in a chain. Its own group, tips open.</p>
+  <p class="caption">One wide lock from these {{ roots }} anchors: a curve hangs from each and from points between them, walled in a chain. Its own group, tips open. With Keep curves outside the body on, long curves go over the shoulders, behind them for a curtain facing back.</p>
   <Slider id="curtain-length" class="mt-2" name="Length" :value="settings.length" :min="0.02" :max="0.6" :step="0.005" :reset-to="0.08" :display="mm(settings.length)" @update:value="(v: number) => set('length', v)" />
   <Slider id="curtain-hem" name="Hem" :value="settings.hem" :min="-0.15" :max="0.3" :step="0.005" centred :reset-to="0" :display="mm(settings.hem)" @update:value="(v: number) => set('hem', v)" />
   <Segmented id="curtain-shape" :model-value="settings.shape" :options="shapes" block label="Hem shape" @update:model-value="(v?: string) => set('shape', v || 'point')" />

@@ -617,6 +617,8 @@ defineExpose({
   headField: (o) => stage.value?.headField({ centre: head?.center, ...o }),
   /** The head's shape for a scalp cover (core/scalp.js): the head field, resampled small, its centre in head-bone space. */
   scalpField: () => { const c = head?.center; const f = c && stage.value?.headField({ centre: c }); return f ? scalpField(f, c) : null; },
+  /** The body a curtain is kept outside of (B18): the stage's posed body, as drawing's (B1); null when keeping out is off. */
+  curtainBody: () => (props.keepOut && stage.value?.bodyHits ? { hits: (a, b) => stage.value.bodyHits(a, b) } : null),
 });
 
 onMounted(async () => {

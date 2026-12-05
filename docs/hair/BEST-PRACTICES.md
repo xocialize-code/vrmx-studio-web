@@ -175,6 +175,13 @@ How to add a note:
   strands; the curtain is one solid sheet. *Seen (challenge run 1's project).*
 - **Hang a back curtain from the crown's lower connector, not from a separate curve.** Its roots then go into the
   connector and the crown meets the curtain loop to loop. *Rule (how the editor works).*
+- **Make a long curtain with Keep curves outside the body on, in the Clay look.** Its curves then go over the shoulders
+  and fall behind them; with it off, a curtain wide enough to reach the sides falls straight through them (on Spec a
+  40 cm curtain from the crown's connector: eight curves, 8–12 cm of each inside). A curtain only behind the ears needs
+  nothing: on Spec the head stands out farther behind than the shoulders. *Measured (B18).*
+- **After a long curtain goes over the shoulders, look at the shoulder tops in Mesh mode.** The curves stay out, but
+  between side curves that both went over the sheet can cut the shoulder's corner (on Spec 25 of 2,270 vertices on a
+  60 cm curtain, the median 13 mm in, the deepest 40). *Measured (B18).*
 - **Keep a curtain in its own group, or in one with open tips.** Pointed or gradual tips gather the whole hem into one
   point. *Rule (how the conversion works).*
 - **Draw the hairline in the group whose colour the curtain should take.** A new curtain takes the colour of the first

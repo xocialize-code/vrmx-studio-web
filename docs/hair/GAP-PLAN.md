@@ -491,7 +491,7 @@ moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Ro
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
 - P1 (run 2): B19 (done), B20 (done), B12 (done).
 - Then B5 (done), B10 (done), B6 (done), B13 (done), and B21 (done), B22 (done), B23 (done), B24 (done) and B25 (done).
-- Then the rows run 2 didn't exercise: B2 (done), B8 (done), B9 (done), B14 (done), B11 (done), B18.
+- Then the rows run 2 didn't exercise: B2 (done), B8 (done), B9 (done), B14 (done), B11 (done), B18 (done).
 
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
@@ -514,7 +514,7 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B17 | Locks from a generated hair's chains as strands, not slabs | **done 2026-12-04**: Strands (below) | H2-13, H2-29 | P1 (run 1) |
 | B19 | One tip setting for many locks: the group's tip shape reaching its profile locks (strands), and a setting changed across selected locks | **done 2026-12-04**: the group's Tips set its profile locks too, several selected locks share Tips, Tip length and Tip width, and an open tip is closed (below) | H2-17, H2-23 | P1 (run 2) |
 | B20 | Strands that start on the scalp: roots narrowing into it or starting on the cover, and the cover reaching down the sides and behind the ears | **done 2026-12-04**: strands lie flat on the head, Root width, closed roots (below) | H2-5, H2-29 | P1 (run 2) |
-| B18 | A long curtain kept outside the shoulders | the curtain hangs its curves from the head's field, which leaves the body out, so a back curtain past the shoulders goes through them; B1 keeps drawn curves out only (B3's note) | H2-2 | P2 |
+| B18 | A long curtain kept outside the shoulders | **done 2026-12-05**: with Keep curves outside the body on, a curtain's falling curves slide over the shoulders and fall behind them (in front for a curtain facing forward); the curves stay out, but 20–25 of the sheet's vertices still cut the shoulder's corner on a 40–60 cm curtain (below) | H2-2 | P2 |
 | B21 | The hair's look while editing: Mesh mode drawn with the item's own MToon (highlight, rim, shade), live | **done 2026-12-05**: Mesh mode shows the item itself, kept up as the document changes, matching Try On pixel for pixel (below) | H2-27 | P2 (B12) |
 | B22 | Outlines in the item: MToon's outline, its width and colour, kept to what reads on a character | **done 2026-12-05**: MToon's outline in new hairstyles, 0.8 mm as Spec's, a darker shade of each group's colour; all round profile locks and strands, only where open sheets curve away from the view (below) | H2-27 | P2 (B12) |
 | B23 | The shadow line: where the shade starts and how hard its edge is (MToon's shading shift and toony), set for the hairstyle | **done 2026-12-05**: Shade reach and Shadow edge under Materials › Toon look, written into the item only when set; MToon's own 0 and 0.9 otherwise, which sit with Spec's body to within a few percent of the hair in shade (below) | H2-27 | P2 (B6) |
@@ -595,8 +595,9 @@ anchors or the curve's: a hairline drawn across the forehead, or a crown's lower
     on a sphere (60° wide: within 1.2 mm; a back curtain's hangs clear below the head).~~ Done in B7: a curtain gets a
     chain per three curves (a new curtain: one made before stays at one chain until its group's slider is moved), and
     every joint of that fringe now sits outside the head.
-  - A long back curtain passes through the shoulders. B1 doesn't cover it: B1 keeps drawn curves out, and the curtain
-    hangs its curves from the head's field, which leaves the body out.
+  - ~~A long back curtain passes through the shoulders. B1 doesn't cover it: B1 keeps drawn curves out, and the curtain
+    hangs its curves from the head's field, which leaves the body out.~~ Done in B18: its curves slide over the
+    shoulders and fall behind them.
   - Moved into a group with pointed tips, a curtain's hem collapses to a point.
   - It's a one-off action: changing the length afterwards is Undo and make it again, or moving anchors.
 
@@ -764,7 +765,7 @@ the chest goes over the shoulder, not through it (`src/core/body.js`, adapted fr
     checked as a stroke's is.
   - Starting a curve from an anchor (a fork) and clicking on an existing anchor go through the same code but weren't
     tried in the browser.
-  - A long curtain passes through the shoulders (B3's note; B18).
+  - ~~A long curtain passes through the shoulders (B3's note; B18).~~ Done in B18.
   - While Try on plays, the copy follows the bones as they stand and the stage shows the last frame drawn, so the two
     can differ by a frame (2 of 57 points in the sway); after it stops they agree.
 
@@ -1779,6 +1780,61 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
   drill's width following its turns (changing Turns leaves the width; Radius sets it); a drill among the Preset
   Library's built-in elements.
 
+### B18: A long curtain kept outside the shoulders (done 2026-12-05)
+
+- **The gap, measured first:** on Spec, a 40 cm curtain hung from the sample's crown connector (17 curves): the four
+  curves at either side, in front of the ear round to just behind it, fell straight through the shoulders, 82 to
+  122 mm of each inside the body, and the hindmost of each four crossed the body again higher up, 18 mm of it, at the
+  height of the ear (probably the ear; not looked at). The nine behind
+  were clear: Spec's head stands out farther behind than its shoulders, so a curtain only behind the ears never meets
+  them. Converted, 173 of the curtain's vertices were inside; at 60 cm with a round 10 cm hem, 292 (the deepest 177 mm).
+- **Over the shoulders** (curtain.js drape, with the body): with Keep curves outside the body on (the button B1 added,
+  on by default), Make Curtain asks the stage's posed body as drawing does (the body includes the head and ears). A
+  curve leaving the head looks straight down once; where the body is below, it stops twice the gap (8 mm) above it and
+  slides: each 6 mm step the way nearest straight down, turning towards the curtain's side, that doesn't go in and has
+  the gap free below it, behind it and between the two. Once off, it looks down again, also from the gap towards the
+  body, so it doesn't fall grazing a bulge lower down. Each curve keeps its length (what it spends going over, it
+  doesn't hang below).
+- **Which side:** behind, for a curtain whose roots face back on the whole, in front for one facing forward, leaning out
+  a quarter of the curve's own way from the head. Five leans were tried on the 40 and 60 cm curtains, under an earlier
+  form of the slide (stopping the gap above the body, room checked below and behind only, one fall ray): none (0) left
+  one curve with no way out and 1–3 crossings; a quarter, no crossings and the fewest left inside (24 and 28 vertices,
+  the deepest 23 and 48 mm); a half, no crossings (27 and 29, the deepest 41 and 50 mm); one and two, crossings again.
+  The quarter was kept; the table below is the final form.
+- **What it came to on Spec** (vertices inside: up an odd number of crossings and back an odd number):
+
+  | Curtain | Without | With | Deepest | Curves crossing the body | No way round |
+  |---|---|---|---|---|---|
+  | 25 cm | — | 2 of 891 | 8 mm | 0 | 0 |
+  | 40 cm | 173 | 20 of 1386 | 12 mm | 0 | 0 |
+  | 60 cm, round hem | 292 of 2339 | 25 of 2270 | 40 mm | 0 (from 28) | 0 |
+
+  The curves the document draws through their anchors stay out: no segment of any of them crosses. What is left inside
+  is the sheet between neighbouring side curves that both went over (the vertices nearest curves 0–3 and 13–16 of the
+  17), the deepest 12 and 40 mm. Probably the rows: they are paired by length along each curve, so where one curve
+  has spent more of its length on the shoulder than its neighbour the rows meet at different heights and a quad cuts the
+  shoulder's corner (not tried apart from the rest). Trying more room above the body (10 mm, under the earlier form) left
+  four curves with no way out and 35 vertices inside, so the room stays at the gap.
+- **Seen in the app** (the spare store, Clay look, the 60 cm curtain): from behind one column down the back, the sides
+  going back over the shoulder tops; from the side the curve in front of the ear going down to the shoulder and back
+  over it; from the front nothing in front of the shoulders. The button: on, "8 curves go over the body" in the message,
+  one step "Make Curtain 1"; off, as before. A curtain takes about half a second more with the body (60 cm, once the
+  head is measured).
+- **Unchanged where the body isn't met:** an 11 cm fringe from the sample's fringe roots and a 50 cm curtain behind the
+  ears only come out with the same anchors, to the micrometre, with the body and without it (none slid). A 30 cm fringe
+  goes over: without the body two of its curves crossed it (2 vertices inside), with it three slid forward and none
+  crossed. With the button off, or with no stage (the item checks), the curtain is built exactly as before: the curtain
+  tests, check-item's curtain case and both items' hashes are as they were.
+- **Checked:** 5 unit tests on the sphere head on two sphere shoulders: a falling curve slides off a shoulder, no step
+  in, about the gap off it all the way (3.9 mm), its length kept, behind or in front by the curtain's side; a curve
+  that falls clear unchanged, the body asked once; no way round falls straight on and is counted; the side from the
+  roots; a wide back curtain from the editor, its drawn curves clear of the shoulders, the message, one undo step, and
+  through them without the body. 331 tests in all.
+- **Not done:** the sheet between curves that go over by different ways, 20–25 vertices on a 40–60 cm curtain (above);
+  the sheet between the curves either side of the ear (the rungs there cross the body at the ear's height; not looked
+  at closer); worn in Try On and held still, a 60 cm curtain sprawls in front of the chest, made with the body or
+  without it (seen, not looked into: probably the springs).
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -1800,7 +1856,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | ID | State | What's there / what's missing |
 |---|---|---|
 | H2-1 | Partial | Front, back, left and right planes, each with opacity, size and height. Kept for the session only; no Gaea `image.edit` step |
-| H2-2 | Done | Draw lands on the whole body in the Clay look; Keep curves outside the body (B1, 2026-12-04) puts points on the surface where a drawn curve would cut through the body, on the side the view looks from. Not for dragged anchors, lock widths or a curtain |
+| H2-2 | Done | Draw lands on the whole body in the Clay look; Keep curves outside the body (B1, 2026-12-04) puts points on the surface where a drawn curve would cut through the body, on the side the view looks from. A curtain's curves go over the shoulders (B18). Not for dragged anchors or lock widths |
 | H2-3 | Done (tip) | Drawing from a curve's tip carries it on, by clicks or a stroke (B2); Shift, a root, a middle anchor or a crown's still start a new curve there. Carrying on from the root is not done |
 | H2-4 | Done | Make Curtain (B3, 2026-12-04): from a run of anchors or a hairline curve, a curve from each and from points between, walled in a chain, with a pointed, round or alternating hem, moving in clumps (H2-13) |
 | H2-5 | Done | Met by our own scalp cover (B4, 2026-12-04), not a port of V1's "skin" fill: a cap under the locks, from the measured head, with its own hairline and gap. Strands made from a generated hair lie flat on it (B20) |
