@@ -192,6 +192,10 @@ checks.lookWorn = ['strands', 'blunt', 'covered', 'curtain'].every((k) => {
   const { doc, worn } = looks[k];
   return doc && worn.matcap && worn.rimMask && Object.entries(doc).every(([f, v]) => same(worn.mtoon[f], v));
 });
+// the outline (B22): a new hairstyle's item wears MToon's outline on the character, as wide as Spec's own line; the
+// sample (saved before) wears none
+checks.outlineWorn = ['strands', 'blunt', 'covered', 'curtain'].every((k) => looks[k].worn.mtoon.outlineWidthMode === 'worldCoordinates' && looks[k].worn.mtoon.outlineWidthFactor === 0.0008)
+  && looks.sample.worn.mtoon.outlineWidthMode === undefined;
 checks.noLookWithout = !looks.sample.doc && !looks.sample.worn.matcap && !looks.sample.worn.rimMask && looks.sample.worn.mtoon.parametricRimColorFactor === undefined;
 console.log('look:', JSON.stringify({ strands: { ...looks.strands.worn, colours: undefined, shades: undefined }, sample: { ...looks.sample.worn, colours: undefined, shades: undefined } }));
 // root and shade colours (B6): worn with a shade texture of its own, the chosen root at its root end and the chosen

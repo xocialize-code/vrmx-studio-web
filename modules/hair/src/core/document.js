@@ -27,7 +27,8 @@
 //                                                       a branch starts between
 //     scalps:  [{ id, group, name, gap, front, side, back, field }],   a cover over the scalp under the locks (scalp.js);
 //                                                       written only when there is one
-//     look:    { shine, rim },   the highlight and rim light the item's MToon carries (look.js, B12), 0…1 each;
+//     look:    { shine, rim, outline?, outlineTone? }, the highlight and rim light the item's MToon carries (look.js, B12),
+//              0…1 each; the outline's width in metres (0–3 mm) and its tone (0–0.5 of the hair's colour, B22);
 //                                                       absent in a document from before, whose item is written as it was
 //     nextId }
 //
@@ -41,7 +42,7 @@ import { CONV_DEFAULTS } from './rows.js';
 import { SCALP_DEFAULTS, scalpProblem } from './scalp.js';
 import { TUBE_DEFAULTS, TWIST_DEFAULTS, MASK_N, profilesOf, autoRadius, CURL_DEFAULTS, WAVE_DEFAULTS } from './tube.js';
 import { RIBBON_DEFAULTS, ribbonEdges } from './ribbon.js';
-import { LOOK_DEFAULTS, LOOK_LIMITS } from './look.js';
+import { LOOK_DEFAULTS, LOOK_LIMITS, OUTLINE_DEFAULTS } from './look.js';
 import { graphProblem } from './along.js';
 
 export const FORMAT = 'vrmxa-hair-editor';
@@ -85,7 +86,7 @@ export const LIMITS = Object.freeze({
 
 /** An empty document with one group. */
 export function newDocument({ head = 'spec' } = {}) {
-  const doc = { format: FORMAT, version: VERSION, editorVersion: EDITOR_VERSION, head, anchors: {}, groups: [], curves: [], walls: [], guides: [], crowns: [], tubes: [], ribbons: [], look: { ...LOOK_DEFAULTS }, nextId: 1 };
+  const doc = { format: FORMAT, version: VERSION, editorVersion: EDITOR_VERSION, head, anchors: {}, groups: [], curves: [], walls: [], guides: [], crowns: [], tubes: [], ribbons: [], look: { ...LOOK_DEFAULTS, ...OUTLINE_DEFAULTS }, nextId: 1 };
   addGroup(doc);
   return doc;
 }

@@ -490,7 +490,7 @@ generated hair and taken all the way to an exported item, which vrmx-core's chec
 moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Rows it didn't exercise keep their place.
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
 - P1 (run 2): B19 (done), B20 (done), B12 (done).
-- Then B5 (done), B10 (done), B6 (done), B13 (done), and B21 (done), B22 and B23 (found in B12 and B6).
+- Then B5 (done), B10 (done), B6 (done), B13 (done), and B21 (done), B22 (done), B23 and B24 (found in B12, B6 and B22).
 - Then the rows run 2 didn't exercise: B2, B8, B9, B14, B11, B18.
 
 | # | What | State now | PRD | Priority |
@@ -516,8 +516,9 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B20 | Strands that start on the scalp: roots narrowing into it or starting on the cover, and the cover reaching down the sides and behind the ears | **done 2026-12-04**: strands lie flat on the head, Root width, closed roots (below) | H2-5, H2-29 | P1 (run 2) |
 | B18 | A long curtain kept outside the shoulders | the curtain hangs its curves from the head's field, which leaves the body out, so a back curtain past the shoulders goes through them; B1 keeps drawn curves out only (B3's note) | H2-2 | P2 |
 | B21 | The hair's look while editing: Mesh mode drawn with the item's own MToon (highlight, rim, shade), live | **done 2026-12-05**: Mesh mode shows the item itself, kept up as the document changes, matching Try On pixel for pixel (below) | H2-27 | P2 (B12) |
-| B22 | Outlines in the item: MToon's outline, its width and colour, kept to what reads on a character | none written; the item's MToon has no outline (B12) | H2-27 | P2 (B12) |
+| B22 | Outlines in the item: MToon's outline, its width and colour, kept to what reads on a character | **done 2026-12-05**: MToon's outline in new hairstyles, 0.8 mm as Spec's, a darker shade of each group's colour; all round profile locks and strands, only where open sheets curve away from the view (below) | H2-27 | P2 (B12) |
 | B23 | The shadow line: where the shade starts and how hard its edge is (MToon's shading shift and toony), set for the hairstyle | not written, so MToon's defaults (shift 0, toony 0.9: a fairly hard edge at the light's terminator) (B6) | H2-27 | P2 (B6) |
+| B24 | Lines along the edges of walls, flat locks and the crown, which MToon's outline can't draw (an open sheet facing the view has no back to show) | only where they curve away from the view (B22); profile locks and strands get theirs all round | H2-27 | P2 (B22) |
 
 \* B5 is P3 in the PRD. It moves up because it is the quickest way to fix a generated hair's locks after they're made.
 
@@ -1026,7 +1027,7 @@ hair's own pixels picked out by a magenta copy of it: their linear luminance ran
     after a change. A live MToon in Mesh mode needs
     the rig's mesh and texture coordinates rebuilt on each change (`rigDocument`: 38 ms for the sample, 92 ms for
     run 2's bob).
-  - Outlines (**B22**, new): the item's MToon has none.
+  - ~~Outlines (**B22**, new): the item's MToon has none.~~ Done in B22.
   - ~~A shade colour of its own, and its shadow line: the shade is still 0.68 × the texture (B6).~~ The shade colour is
     B6's (done); the shadow line is **B23**. For near-black hair the lit and shaded sides both come out at 2–3/255;
     the highlight and rim are what show its shape (B6 measured why: below).
@@ -1295,9 +1296,72 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
 - **Shared code:** item-scene-tools has no MToon preview or build scheduling. Nothing taken.
 - **Not done:** the look while drawing in Walls mode (the walls and profile locks still draw flat); a drag that keeps up
   frame by frame (a build of run 2's bob takes about 60 ms, plus loading); the faint curves on top could fade with the
-  look. Outlines are B22, the shadow line B23.
+  look. Outlines are B22 (done), the shadow line B23.
   - Not run in the browser: an empty document (flat colours by the unit test of a build with nothing to show), and the
     item's picture taken while the look shows (hidden by the same flag as Try On's hair, in `stage.thumbnail`).
+
+### B22: Outlines in the item (done 2026-12-05)
+
+- **The gap:** the item's MToon had no outline, while Spec draws one round its face and body (0.8 mm, in world units).
+  Hair without one sat on a lined character as a different style. B12 left it open.
+- **What MToon's outline does** (measured first, on scratch items with the fields patched in, worn with Try On): the
+  hair is pushed out along its normals and drawn from behind, so a line shows wherever the hair turns away from the
+  view.
+  - **Profile locks and strands** (closed): a line all round each lock, over the face and over the hair behind. On run
+    2's bob from the front: round the fringe over the forehead, along the side locks, and between overlapping strands.
+  - **Walls, flat locks and the crown** (open sheets): a line only where the sheet curves away from the view: the outer
+    silhouette, and an edge seen side-on. A sheet seen flat has no back to show, so nothing along its edges: on the
+    sample's fringe (walls), its tips over the forehead got no line at all. That gap is now **B24**.
+  - **Where the lines fall, on the sample** with a flat lock added (the Fringe's profile lock made one, standing up
+    from the crown), line pixels by what they cover (hair / face and body / background), each view's outline turned
+    off and on with nothing else changed: front 1,304 / 781 / 2,427; left 4,406 / 1,775 / 4,041; behind 4,968 / 2,816 /
+    3,214; above 2,720 / 134 / 3,660. Painted as maps, every line over the hair is a profile lock's (the side curls, all
+    round) or a sheet's edge seen side-on (the side wall's front edge from the left); there are no dark patches where
+    layers lie close (Back over the side walls, walls over the crown): no line pixel over the hair has a 7 × 7 block of
+    line round it in any view, so the lines are at most a few pixels wide. The flat lock got a line along it seen
+    edge-on (from the left) and none along its sides seen flat (front, behind, above; from the front a short one across
+    its top end). From the front most of the line is over the
+    face and the background, not the hair.
+  - No stray line along the scalp cover's edge was seen, from the front or the side.
+  - **On WebGPU too:** with Spec's own materials shown (Head look: Textured), Spec carries two outline materials on
+    WebGPU as on WebGL, and the item's outline drew from the left and behind (10,808 and 11,353 pixels changed by
+    turning it off, on the sample).
+- **The colour:** the line is the hair's own lit colour times a tone (MToon's outlineLightingMixFactor 1), so each
+  group's line is a darker shade of it, follows the studio's recolour, and darkens in shade with it. A fixed colour (as
+  Spec's dark red) would be one colour for every group, and keep its hue after a recolour. MToon adds the rim and the
+  highlight into that colour first, so a light tone can lift the line above black hair. Measured over the line's pixels
+  on the character (over the hair or the face, not the background), the share darker than what it covers:
+  - Run 2's black bob, front: 99.9 % at a tone of 0.1, 88.9 % at 0.25; a fixed near-black 98.9 %, Spec's dark red
+    74.6 %. From the left: 93.6 % at 0.1, 86.8 % at 0.25. From behind: 100 % and 99.4 %.
+  - The sample's brown, from the left and behind: 98.7–99 % at 0.1, 97.7–98.7 % at 0.25.
+  - So the tone starts at 0.1.
+- **What it does:** a hairstyle-wide outline in the look (`look.outline`, its width in metres, and `look.outlineTone`),
+  written as MToon's outline in world units (`outlineWidthMode` worldCoordinates). A new hairstyle starts with Spec's
+  0.8 mm and a tone of 0.1. A look without `outline` (every document saved before) is written as it was, and changing
+  its highlight doesn't add one (the outline isn't in the look's defaults). Materials › Highlight, rim and outline:
+  Outline on or off, Line width (0.2–3 mm), Line colour (0–50 % of the hair's colour), each one undo step, live in Mesh
+  mode through B21.
+- **Measured in the app** (run 2's project on the spare store, changes from a script):
+  - Outline turned on: Mesh mode's look showed it 186 ms later, the mesh now drawn with MToon's outline material beside
+    its own; Try On wore it with its springs.
+  - Over 30 width changes the renderer's geometries, textures and programs stayed as they were (59, 23, 34). On WebGL
+    (`?renderer=webgl`) three-vrm's outline material, 10 rebuilds with memory flat.
+  - Line colour at 30 %: the material's outline colour 0.3.
+  - `check-item.mjs`: its new hairstyles (strands, blunt, covered, curtain) now carry the outline, and wear it on the
+    character through vrmx-core exactly as written, 0.8 mm (`outlineWorn`, new); the sample wears none. Every other check
+    passes.
+  - The sample's and run 2's items hash as before. Neither has a look, so the hashes show only that a document without
+    one is written as it was; a look without an outline written as before is the unit test's.
+- **Checked:** 5 unit tests (`tests/outline.test.js`): the outline only when the look has one, its tone filled in and
+  kept in range; MToon's fields in world units; a new hairstyle's item carrying it, the sample's and a pre-B22 look's
+  not, and the textures where they were; checked and saved; not added by changing an old look's highlight, and on, wider
+  and off as undo steps. 255 tests in all.
+- **Not done:** lines along open sheets' edges (B24); a thicker line at the silhouette than between locks (H2-27's
+  "silhouette and overlap thickness": MToon's outline is one width, though a width texture could thin it at the tips);
+  a line colour per group beyond the hair's own shade. Not looked at: breaks in the line at tips, caps and a profile's
+  corners (MToon pushes each vertex along its own normal, so a hard corner can open); Spec's line against the hair's in pixels (the
+  same 0.8 mm by construction), and the line in the studio's live recolour (vrmx-core's live view maps outline
+  materials to the file's, by name).
 
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
@@ -1345,7 +1409,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-24 | Done | Move, smooth and inflate on the locks' anchors, many locks a stroke (B5), as well as on the generated hair |
 | H2-25 | Partial | Try on with motions and colliders; no physics settings, shake or head handle |
 | H2-26 | Missing | |
-| H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21). Not yet: outlines (B22), the shadow line (B23); a shade colour per group is B6's (done) |
+| H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21); an outline as wide as Spec's (B22). Not yet: lines along open sheets' edges (B24), silhouette and overlap thickness, the shadow line (B23); a shade colour per group is B6's (done) |
 | H2-28 | Partial | Import Head (VRM); no scalp outline or root painting |
 | H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line, lying flat on the head (B20). No lock turned into an editable mesh |
 | H2-30 | Missing | Keys dialog and status-bar hints only |

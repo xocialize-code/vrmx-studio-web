@@ -266,6 +266,14 @@ How to add a note:
   was. *Rule (how the export works).*
 - ~~**Judge the look in Try On, not Mesh mode.**~~ Overturned by B21: with Display › Item's look on, Mesh mode shows
   the item itself and keeps it up as you change it, matching Try On pixel for pixel at rest.
+- **For a line round every lock, make the locks profile locks or strands.** MToon's outline shows where the hair turns
+  away from the view, so a closed lock gets it all round, over the face too; a wall, a flat lock or the crown, an open
+  sheet, gets it only where it curves away (the outer silhouette, an edge seen side-on), so a fringe of walls shows no
+  line along its tips and a flat lock seen flat none along its sides. *Measured (run 2's bob, and the sample with a flat lock,
+  B22).*
+- **Keep the line colour low on dark hair.** The line is made from the hair's lit colour, rim and highlight included: at
+  10 % nearly all of it stays darker than what it lies over on black hair (94 % from the side, all of it from behind), at 25 % up to an
+  eighth comes out lighter. *Measured (run 2's bob, B22).*
 - **Judge colours, highlight and rim in Mesh mode; judge movement in Try On.** Mesh mode shows the item still, rebuilt
   a fifth of a second after each change, so a slider can be tuned by eye. Try On adds the springs and the body's
   motion. *Measured (run 2's bob, B21).*

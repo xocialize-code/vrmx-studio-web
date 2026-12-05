@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { newDocument, parseDocument, serializeDocument, validateDocument } from '../src/core/document.js';
-import { LOOK_DEFAULTS, lookOf, highlightOf, matcapPixels, lookMtoon, lookForItem } from '../src/core/look.js';
+import { LOOK_DEFAULTS, OUTLINE_DEFAULTS, lookOf, highlightOf, matcapPixels, lookMtoon, lookForItem } from '../src/core/look.js';
 import { addScalp } from '../src/core/document.js';
 import { scalpField } from '../src/core/scalp.js';
 import { writeHairGlb, bandAtlas } from '../src/hair-locks/glb.js';
@@ -68,7 +68,7 @@ describe('the hair\'s look in the item', () => {
     expect(lookOf({ look: null })).toBeNull();
     expect(lookOf({ look: {} })).toEqual(LOOK_DEFAULTS);
     expect(lookOf({ look: { shine: 3, rim: -1 } })).toEqual({ shine: 1, rim: 0 });
-    expect(newDocument().look).toEqual(LOOK_DEFAULTS); // a new hairstyle starts with it
+    expect(newDocument().look).toEqual({ ...LOOK_DEFAULTS, ...OUTLINE_DEFAULTS }); // a new hairstyle starts with it, outline too (B22)
     expect(sampleDoc().look).toBeUndefined(); // the shipped sample was saved before
   });
 

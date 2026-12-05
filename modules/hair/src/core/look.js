@@ -14,9 +14,23 @@
 //     in the texture as the cover, keeps both).
 // A hairstyle-wide setting, `look: { shine, rim }` in the document; without it the item is written as before. Ours: the
 // band's shape and the numbers are our own, measured on Spec in Try On. Plain maths, no three.js.
+//
+// The outline (gap plan B22): MToon's own, a copy of the hair pushed out along its normals by `outline` metres and drawn
+// from behind, so a dark line shows wherever the hair turns away: its silhouette, and over the face or other hair
+// where a closed lock (a profile lock, a strand) lies in front. An open sheet (a wall between curves, a flat lock, the
+// crown) has no back to show, so it gets a line only where it curves away from the view (the outer silhouette, an edge
+// seen side-on), not along edges seen flat (B22 measured where). In world units, as wide as Spec's own line (0.8 mm, its face and body). Its colour is the hair's own
+// lit colour times `outlineTone` (outlineLightingMixFactor 1), so each group's line is a darker shade of it, follows the
+// studio's recolour, and darkens in shade with it. Present in a new document; a document whose look has no `outline`
+// (every one saved before B22) is written without it, and changing its highlight doesn't add one.
 
 export const LOOK_DEFAULTS = Object.freeze({ shine: 0.5, rim: 0.5 });
-export const LOOK_LIMITS = Object.freeze({ shine: [0, 1], rim: [0, 1] });
+export const LOOK_LIMITS = Object.freeze({ shine: [0, 1], rim: [0, 1], outline: [0, 0.003], outlineTone: [0, 0.5] });
+// the outline in a new hairstyle: Spec's width; a tone of 0.1 left the line darker than what it covers (hair or face)
+// in 94–100 % of its pixels on run 2's black bob and 99 % on the sample's brown, where 0.25 let the rim light lift it
+// above black hair in up to 13 % (MToon adds the rim and highlight into the colour the line is made from); measured
+// 2026-12-05
+export const OUTLINE_DEFAULTS = Object.freeze({ outline: 0.0008, outlineTone: 0.1 });
 
 // the matcap's band: centred where the surface faces this far up as seen (the view-space normal's up component), this
 // wide, with edges this soft and jagged, fading towards the sides of the view
@@ -43,11 +57,18 @@ export function highlightOf(hex) {
   return [v, v, v];
 }
 
-/** A document's look with every value present, or null when it has none (an item written as before B12). */
+/**
+ * A document's look with every value present, or null when it has none (an item written as before B12). The outline is
+ * there only when the document has one wider than nothing (B22); its tone filled in from OUTLINE_DEFAULTS.
+ */
 export function lookOf(doc) {
   if (!doc?.look) return null;
-  const k = (name) => { const [a, b] = LOOK_LIMITS[name]; const v = doc.look[name]; return typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : LOOK_DEFAULTS[name]; };
-  return { shine: k('shine'), rim: k('rim') };
+  const DEF = { ...LOOK_DEFAULTS, ...OUTLINE_DEFAULTS };
+  const k = (name) => { const [a, b] = LOOK_LIMITS[name]; const v = doc.look[name]; return typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : DEF[name]; };
+  const out = { shine: k('shine'), rim: k('rim') };
+  const w = doc.look.outline;
+  if (typeof w === 'number' && Number.isFinite(w) && w > 0) Object.assign(out, { outline: k('outline'), outlineTone: k('outlineTone') });
+  return out;
 }
 
 /**
@@ -84,6 +105,12 @@ export function lookMtoon(look) {
     parametricRimFresnelPowerFactor: RIM.power,
     parametricRimLiftFactor: RIM.lift,
     rimLightingMixFactor: RIM.lightMix,
+    ...(look.outline > 0 ? {
+      outlineWidthMode: 'worldCoordinates',
+      outlineWidthFactor: look.outline,
+      outlineColorFactor: [look.outlineTone, look.outlineTone, look.outlineTone],
+      outlineLightingMixFactor: 1,
+    } : {}),
   };
 }
 
