@@ -33,7 +33,7 @@ These come first, because the reference challenge needs them too.
 | A3 | ~~**References kept with the project** (by file in the project, never inside the item). Settles Q1~~ Done with A2 (2026-12-04) | today they are lost on reload | H2-1 |
 | A4 | **Export ready for VRMX-A**. Done 2026-12-04 (Progress, below): a thumbnail, the item written into the project's `Output/`, and a check that vrmx-core's merge puts it on a character with its springs and colliders | the hand-off to the VRMX-A editor | H2-12 |
 | A5 | ~~**Tests back.** 1.0 had a vitest suite (`vrmxa-hair-editor/tests`, 15 files); 2.0 kept only `check-generated.mjs`. Bring the suite over for the code 2.0 kept unchanged, and add tests for fit, the project and export. Fix the README, which says colliders are still to come~~ Done 2026-12-04: `npm test` runs 1.0's suite, 145 tests (Progress, below) | so later changes don't break 1.0's tools | |
-| A6 | **The Gaea step, by hand.** Write down the exact steps: the picture, `subject_box`, Spec as `body`, seed, `texture`; and where the GLB goes in the project. Nothing here calls Gaea yet; the app will | so the challenge can be repeated | |
+| A6 | **The Gaea step, by hand.** Done 2026-12-04: [GAEA-STEP.md](GAEA-STEP.md). Write down the exact steps: the picture, `subject_box`, Spec as `body`, seed, `texture`; and where the GLB goes in the project. Nothing here calls Gaea yet; the app will | so the challenge can be repeated | |
 
 ### Progress
 
@@ -229,6 +229,18 @@ Not done:
 Not done:
 - The thumbnail is from the front only, on the stage's own lighting; no choice of angle yet.
 - The check-item test needs vrmx-core and Spec beside the repository, and is skipped without them.
+
+**A6 (2026-12-04): the Gaea step, written down.** [GAEA-STEP.md](GAEA-STEP.md) gives the steps from picture to project:
+what Gaea and HairDeck must be, the picture and the two optional Klein pre-steps (ornaments out, wig sheet) with their
+instructions, the subject box in shares, the uploads (picture and Spec for every job), the job and its params, the
+seeds, and where the GLB goes in the project.
+- Checked against Gaea 1.14.0's own list of operations: HairDeck takes `subject_box` (required), `seed`, `quality`,
+  `physics`, `texture` and `part`, and nothing else. The plugin's README mentions `background`, but it isn't a param:
+  Gaea refuses it, and HairDeck decides from the picture (reported as `effective.background`).
+- Run once by the written steps with `curl` on test picture 2, seed 42: the same GLB, byte for byte, as the earlier
+  1.14.0 run. The step into the editor (Open Generated Hair, kept as `Design/generated.glb`) is A2's, already checked.
+- The ornament instruction now says to keep buns, as the tests asked; not tried yet.
+- `image.locate` still isn't installed here, so the box is drawn by hand.
 
 **A5 (2026-12-04): tests back.** `npm test` runs 1.0's vitest suite (`tests/`, 14 files) on 2.0:
 - 145 tests pass. 2.0 kept 14 of 1.0's 16 core files, `overlay.js` and `credit.js` byte for byte, and its additions to `document.js`,

@@ -39,6 +39,9 @@ How to add a note:
   ribbons and bows into hair cards, makes a thick tail from a few thin cards, and puts a second colour at the roots
   instead of in whole streaks. Remove ornaments before HairDeck; fix the rest by hand. *Measured with the original
   model too (AB-A-0377, boundary AB-B-0043).*
+- **Send HairDeck only the params it lists.** `subject_box`, `seed`, `quality`, `physics`, `texture`, `part`; Gaea
+  refuses any other, `background` included (HairDeck decides that from the picture). The steps are in
+  [GAEA-STEP.md](GAEA-STEP.md). *Measured (Gaea 1.14.0).*
 - **Send Spec again with every job.** MES uploads are single use. In the app, keep Spec's bytes in memory.
   *Rule (MES base).*
 
