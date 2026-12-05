@@ -490,7 +490,7 @@ generated hair and taken all the way to an exported item, which vrmx-core's chec
 moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Rows it didn't exercise keep their place.
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
 - P1 (run 2): B19 (done), B20 (done), B12 (done).
-- Then B5 (done), B10 (done), B6 (done), B13 (done), and B21 (done), B22 (done), B23 (done) and B24 (done), then B25.
+- Then B5 (done), B10 (done), B6 (done), B13 (done), and B21 (done), B22 (done), B23 (done), B24 (done) and B25 (done).
 - Then the rows run 2 didn't exercise: B2, B8, B9, B14, B11, B18.
 
 | # | What | State now | PRD | Priority |
@@ -519,7 +519,7 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B22 | Outlines in the item: MToon's outline, its width and colour, kept to what reads on a character | **done 2026-12-05**: MToon's outline in new hairstyles, 0.8 mm as Spec's, a darker shade of each group's colour; all round profile locks and strands, only where open sheets curve away from the view (below) | H2-27 | P2 (B12) |
 | B23 | The shadow line: where the shade starts and how hard its edge is (MToon's shading shift and toony), set for the hairstyle | **done 2026-12-05**: Shade reach and Shadow edge under Materials › Toon look, written into the item only when set; MToon's own 0 and 0.9 otherwise, which sit with Spec's body to within a few percent of the hair in shade (below) | H2-27 | P2 (B6) |
 | B24 | Lines along the edges of walls, flat locks and the crown, which MToon's outline can't draw (an open sheet facing the view has no back to show) | **done 2026-12-05** for walls and flat locks: Edge lines under Materials › Toon look › Outline, a hem too thin to see along each free edge, which the outline lines (below); off unless set. The crown's and a scalp cover's rims are all root, so they get none | H2-27 | P2 (B22) |
-| B25 | A preview light that stays put (turned round the head, or a scene's sun), so the shade is seen as a scene lights it: the stage's key light follows the camera | the shadow line can be judged under the stage's light (B23 measured), but from behind the hair is lit where a scene would shade it | H2-27 | P3 (B23) |
+| B25 | A preview light that stays put (turned round the head, or a scene's sun), so the shade is seen as a scene lights it: the stage's key light follows the camera | **done 2026-12-05**: Display › Light, Follows the view (as before, to start) or Stays put, turned and raised, the engine's scene sun by default (below); a view setting, never in the hairstyle | H2-27 | P3 (B23) |
 
 \* B5 is P3 in the PRD. It moves up because it is the quickest way to fix a generated hair's locks after they're made.
 
@@ -1418,7 +1418,7 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
   in range (0 a real shift, toony stopped at 0.98); MToon's fields written only then; not in a new hairstyle, and in
   one that sets it beside the outline with the textures where they were; checked and saved with a negative shift; not
   added by changing the highlight, and set and reset as undo steps. 260 tests in all.
-- **Not done:** a preview light that stays put (B25); MToon's shading shift texture (a shade that reaches further at
+- **Not done:** a preview light that stays put (B25, since done); MToon's shading shift texture (a shade that reaches further at
   the roots or under the top layers, from a texture); a shadow line per group.
 
 ### B24: Edge lines (done 2026-12-05)
@@ -1486,6 +1486,47 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
   more hairstyles have been looked at; the seam test compares every open edge with every other in a group (about 6 ms
   on the sample's 571), untimed on a large hairstyle of many walls.
 
+### B25: A preview light that stays put (done 2026-12-05)
+
+- **The gap:** the stage's key light follows the camera (up and to the right of the view), so whatever is looked at is
+  lit. From behind, the hair was lit where a scene's sun would leave it in shade, and the shadow line (B23) could be
+  judged only under a light no scene has.
+- **How:** Display › Light: **Follows the view** (as the stage always lit, and still the default) or **Stays put**,
+  with **Turn** (round the character from in front, towards its left; ±180°) and **Height** (0–90° up from level), and
+  **Scene sun**, which puts both back. The light is held in world space, not the head's: a scene's sun doesn't sway
+  with the hair, so in Try On it stays put through Sway too. Scene sun is the sun of the engine's café scenes, its
+  sample game level and both its scene templates: their DirectionalLight's quaternion turns +Z to (0.5, 0.707, 0.5),
+  45° up and 45° to the character's left, at 2.4, the stage's own strength. The park's (47° up, 36° round, 2.6) and
+  After Hours' moon are close but not offered. The setting is kept on this machine (`vrmxa-hair-editor:preview-light`),
+  like the head's look, never in the hairstyle or its item; `?light=view|sun|turn,height` sets it for one visit without
+  saving it. framing.js's `fixedLightDirection` and `previewLightOf`, the stage's `setPreviewLight`.
+- **The closet picture** (the item's thumbnail at export, A4) is now lit from its own front camera whatever the view's
+  light. Before, it took the light from wherever the view last pointed it. Measured: the picture is pixel for pixel
+  the same with the light held behind the head, viewed from behind, or following a side view.
+- **Measured in the app** (the spare store, the sample in Mesh mode with B23's green-and-magenta classifier, the light
+  set from the panel, not a script):
+  - Stays put at Scene sun, share of the hair in shade at shift 0 / −0.1 / −0.2: from the front 9.7 / 11.8 / 15.2 %, from
+    the left 19.4 / 23.2 / 27.5 %, from behind 76.4 / 82.7 / 87.5 %. That is B23's table, taken with the light pinned by
+    a script, to within 0.1 point, so the direction is right, its left included. On WebGPU, at 0: 9.8 / 19.3 / 76.4 %.
+  - Follows the view: from the front 7.7 / 9.2 / 10.5 %, as B23 measured under the stage's light; the light that follows
+    is as it was.
+  - Held, the light's direction stayed (0.5, 0.707, 0.5) from the front, behind, the left and above, and through Try On
+    with Sway while the view turned; following, it turned with the view.
+  - Turn typed as 180: the light behind, 79.7 % of the hair in shade from the front and 7.2 % from behind.
+  - The setting came back after a reload and a change of renderer. Link visits set it for that visit only, nothing
+    stored changed: `?light=180,30` held the light at (0, 0.5, −0.866), `?light=sun` at (0.5, 0.707, 0.5), and
+    `?light=view`, over a stored held light, made it follow the view again.
+  - Walls mode, and Mesh mode in flat colours, from behind under Scene sun: the walls, curves, anchors and flat locks
+    stay bright and readable (both are drawn nearly unshaded); only the item's look shows the shade.
+  - The sample's and run 2's items hash as before; every item check passes.
+- **Checked:** 5 unit tests (`tests/previewLight.test.js`): the default is the café's sun to 2 places and unit length,
+  on Spec's left; the café's, the game level's and the templates' suns as written in the engine's scenes; turned to the
+  front, either side, behind and overhead; the stored setting kept in range and following the view unless told; the
+  light that follows unchanged, and no light in a new hairstyle's look. 273 tests in all.
+- **Not done:** cast shadows (the hair's on the face and neck; the stage's light casts none, as before); a scene's
+  ambient and sky (the park's differ from the stage's); a strength of its own; a choice of the engine's other scenes;
+  dragging the light round in the view.
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -1532,7 +1573,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-24 | Done | Move, smooth and inflate on the locks' anchors, many locks a stroke (B5), as well as on the generated hair |
 | H2-25 | Partial | Try on with motions and colliders; no physics settings, shake or head handle |
 | H2-26 | Missing | |
-| H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21); an outline as wide as Spec's (B22); a shadow line set for the hairstyle (B23); lines along open sheets' free edges (B24). Not yet: silhouette and overlap thickness, a preview light that stays put (B25); a shade colour per group is B6's (done) |
+| H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21); an outline as wide as Spec's (B22); a shadow line set for the hairstyle (B23); lines along open sheets' free edges (B24); a preview light that stays put, as a scene's sun does (B25). Not yet: silhouette and overlap thickness; a shade colour per group is B6's (done) |
 | H2-28 | Partial | Import Head (VRM); no scalp outline or root painting |
 | H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line, lying flat on the head (B20). No lock turned into an editable mesh |
 | H2-30 | Missing | Keys dialog and status-bar hints only |

@@ -13,6 +13,7 @@ import Segmented from '@/components/Segmented.vue';
 import Toggle from '@/components/Toggle.vue';
 import ColourRow from '@/components/ColourRow.vue';
 import Icon from '@/components/Icon.vue';
+import { SCENE_SUN, previewLightOf } from '@/stage/framing.js';
 import MenuBar from './components/MenuBar.vue';
 import type { Menu } from './components/MenuBar.vue';
 import ViewCube from './components/ViewCube.vue';
@@ -145,6 +146,15 @@ function guideLook(o: any) { guide.value?.setLook(o); guideRev.value++; }
 // the head's look: clay (a matte grey bust, as sculpting tools show a head) or its own textures in the engine's MToon
 const headLook = ref(((v) => (v === 'textured' || v === 'clay' ? v : 'bust'))(localStorage.getItem('vrmxa-hair-editor:head-look')));
 function setHeadLook(v: string) { headLook.value = v; try { localStorage.setItem('vrmxa-hair-editor:head-look', v); } catch { /* private mode */ } }
+// the key light (B25): following the view as it always has, or staying put, turned round the character and raised, the
+// engine's scene sun by default; a view setting, kept on this machine, never in the hairstyle
+const LIGHT_KEY = 'vrmxa-hair-editor:preview-light';
+const previewLight = reactive(previewLightOf(((v) => { try { return JSON.parse(v || 'null'); } catch { return null; } })(localStorage.getItem(LIGHT_KEY))));
+let lightForVisit = false; // set by the address: not saved
+function setPreviewLight(o: any) {
+  Object.assign(previewLight, previewLightOf({ ...previewLight, ...o }));
+  if (!lightForVisit) try { localStorage.setItem(LIGHT_KEY, JSON.stringify(previewLight)); } catch { /* private mode */ }
+}
 // the average colour of the generated hair's texture: its locks are made in it
 function hairColourOf(g: any) {
   try {
@@ -1073,6 +1083,14 @@ async function openFromAddress() {
   if (q.get('locks') === '1') locksFromGuide();
   const look = q.get('look');
   if (look && ['bust', 'clay', 'textured'].includes(look)) headLook.value = look; // for this visit only
+  const light = q.get('light'); // 'view', 'sun', or 'turn,height' in degrees: for this visit only
+  if (light) {
+    const [turn, height] = light.split(',').map(Number);
+    lightForVisit = true;
+    if (light === 'view') previewLight.fixed = false;
+    else if (light === 'sun') Object.assign(previewLight, { fixed: true, ...SCENE_SUN });
+    else if (Number.isFinite(turn)) Object.assign(previewLight, previewLightOf({ fixed: true, turn, height: Number.isFinite(height) ? height : SCENE_SUN.height }));
+  }
   if (q.get('mode') === 'mesh') mode.value = 'mesh';
   const t = q.get('tool');
   if (t && tools.some((x) => x.value === t)) pickTool(t);
@@ -1219,7 +1237,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
         </div>
       </aside>
 
-        <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :keep-out="keepOut" :accent="accent" :brush="brush" :sculpt="sculptProps" :surface="surface" :guide="guide" :head-look="headLook" :placement="guide ? placement : null" :place-mode="placeMode" :proportional="proportional"
+        <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :keep-out="keepOut" :accent="accent" :brush="brush" :sculpt="sculptProps" :surface="surface" :guide="guide" :head-look="headLook" :preview-light="previewLight" :placement="guide ? placement : null" :place-mode="placeMode" :proportional="proportional"
           :hover="hover || undefined" @picked="onPicked"
           @converted="(c: any) => (converted = c)" @ready="onReady" @failed="onFailed" @stroke="onStroke" @cursor="onCursor" @place="onPlace" @cards="(n: number) => (cardsPicked = n)" @moving="(v: boolean) => (moving = v)">
           <div class="hs-dock hs-d-workspace">
@@ -1598,6 +1616,14 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
               <div class="hs-setting"><span>Converted mesh</span><Toggle :model-value="mode === 'mesh'" label="Converted mesh" @update:model-value="(v: boolean) => (mode = v ? 'mesh' : 'walls')" /></div>
               <div class="hs-setting"><span>Item's look</span><Toggle id="item-look" :model-value="itemLook" label="The item's look in Mesh mode" @update:model-value="setItemLook" /></div>
               <p class="caption">{{ lookState.error ? `The item's look couldn't be made: ${lookState.error}` : "Mesh mode drawn in the item's own material, as Try On and the game show it: colours, root and shade, highlight and rim, kept up as you change them. Off, each group in one flat colour." }}</p>
+              <h3 style="margin-top: 16px">Light</h3>
+              <Segmented id="preview-light" :model-value="previewLight.fixed ? 'fixed' : 'view'" :options="[{ value: 'view', label: 'Follows the view' }, { value: 'fixed', label: 'Stays put' }]" block label="Light" @update:model-value="(v?: string) => setPreviewLight({ fixed: v === 'fixed' })" />
+              <template v-if="previewLight.fixed">
+                <Slider id="light-turn" class="mt-2" name="Turn" :value="previewLight.turn" :min="-180" :max="180" :step="1" centred :reset-to="SCENE_SUN.turn" :display="deg(previewLight.turn)" title="Round the character from in front: towards its left, or past 90° behind it" @update:value="(v: number) => setPreviewLight({ turn: v })" />
+                <Slider id="light-height" name="Height" :value="previewLight.height" :min="0" :max="90" :step="1" :reset-to="SCENE_SUN.height" :display="deg(previewLight.height)" title="Up from level" @update:value="(v: number) => setPreviewLight({ height: v })" />
+                <div class="hs-row"><button id="light-sun" type="button" class="hs-btn grow" :disabled="previewLight.turn === SCENE_SUN.turn && previewLight.height === SCENE_SUN.height" @click="setPreviewLight({ ...SCENE_SUN })"><Icon name="sun" />Scene sun</button></div>
+              </template>
+              <p class="caption" style="margin-top: 6px">{{ previewLight.fixed ? "Held still as you turn the view, as a scene's sun is, so the shade and the shadow line fall where the game puts them: the side away from the light is in shade. Scene sun is the engine's sample scenes': 45° up, to the character's left." : 'Lit from up and to the right of the view, so whatever you look at is lit while you draw.' }}</p>
               <h3 style="margin-top: 16px">Head</h3>
               <dl class="hs-kv">
                 <dt>Head</dt><dd>{{ info.clay ? 'Clay head' : info.title ? `${info.title}${info.version ? ` (VRM ${info.version})` : ''}` : '—' }}</dd>

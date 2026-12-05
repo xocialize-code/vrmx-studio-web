@@ -287,6 +287,9 @@ How to add a note:
   and only widens or narrows the band between. *Measured (the sample under a scene's sun, B23).*
 - **For a shadow line like Spec's body, set a reach of +5 % and an edge of 95 %.** MToon's own line, which a hairstyle
   has until you move either, is within a few points of it. *Measured (the sample, B23).*
+- **Judge the shade with the light kept still: Display › Light › Stays put, at Scene sun.** The stage's light follows
+  the view, so from behind it lights what a scene leaves in shade: about 6 % of the sample's hair in shade from behind,
+  against 76 % under the engine's sun. Turn back to Follows the view to draw. *Measured (the sample, B25).*
 - **Near-black hair needs a shade colour of its own before its shadow line shows.** Both sides of black hair render
   under 1/255; a darker shade of a lighter colour, or a lighter shade on black, is what makes the line visible.
   *Measured (run 2's bob, B6).*

@@ -90,6 +90,27 @@ export function ringRadii(modelHeight, count = 7) {
   return Array.from({ length: count }, (_, i) => +(step * (i + 1)).toFixed(4));
 }
 
+// A preview light that stays put (gap plan B25): turned round the character and raised, in degrees. The default is the
+// sun of the engine's café scenes, its sample game level and its two scene templates (45° up, 45° to the character's
+// left: their DirectionalLight's quaternion [-0.354, 0.354, 0.146, 0.854] turns +Z to (0.5, 0.707, 0.5)).
+export const SCENE_SUN = Object.freeze({ turn: 45, height: 45 });
+
+/**
+ * The direction towards a light that stays put, in world space: `turn` degrees round from in front of the character
+ * (+Z, where Spec faces) towards its left (+X), 180 behind it; `height` degrees up from level. → [x, y, z], unit length
+ */
+export function fixedLightDirection({ turn = SCENE_SUN.turn, height = SCENE_SUN.height } = {}) {
+  const t = (turn * Math.PI) / 180, h = (Math.min(90, Math.max(-90, height)) * Math.PI) / 180;
+  return [Math.sin(t) * Math.cos(h), Math.sin(h), Math.cos(t) * Math.cos(h)];
+}
+
+/** A stored preview light ({ fixed, turn, height }), kept in range: following the view unless `fixed` is true. */
+export function previewLightOf(v) {
+  const o = v && typeof v === 'object' ? v : {};
+  const num = (x, lo, hi, d) => (Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d);
+  return { fixed: o.fixed === true, turn: num(o.turn, -180, 180, SCENE_SUN.turn), height: num(o.height, 0, 90, SCENE_SUN.height) };
+}
+
 /** The light's position relative to the camera, as in the design renders: up, right and in front. */
 export function keyLightOffset(dir, up = [0, 1, 0]) {
   const right = [up[1] * dir[2] - up[2] * dir[1], up[2] * dir[0] - up[0] * dir[2], up[0] * dir[1] - up[1] * dir[0]];

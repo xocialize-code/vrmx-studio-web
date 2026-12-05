@@ -29,6 +29,7 @@ import { scalpField, headSurface } from '../core/scalp.js';
 import { brushable, brushCentre, brushWeights, moveDab, smoothDab, inflateDab, neighbours, keepOff } from '../core/sculpt.js';
 import { proportionalWeights, proportionalMove, onMirrorPlane } from '../core/proportional.js';
 import { between, outsidePath, outsideCurve } from '../core/body.js';
+import { fixedLightDirection } from '../studio/stage/framing.js';
 
 const props = defineProps({
   editor: { type: Object, required: true },
@@ -41,6 +42,7 @@ const props = defineProps({
   surface: { type: String, default: 'head' }, // 'head' | 'guide': what drawing lands on
   guide: { type: Object, default: null }, // the generated hair (generated.js), or null
   headLook: { type: String, default: 'bust' }, // 'bust' | 'clay' | 'textured'
+  previewLight: { type: Object, default: null }, // the key light (B25): { fixed, turn, height } (framing.js's previewLightOf); null or not fixed, from the camera
   // the generated hair's placement, for the Place tool's handles: { t, r, s: [x, y, z], pivot } and the handles' mode
   placement: { type: Object, default: null },
   placeMode: { type: String, default: 'move' }, // 'move' | 'turn' | 'size'
@@ -495,6 +497,8 @@ watch(() => props.tool, (t, old) => {
 });
 watch(() => [ed.ui.revision, ed.sel.curves, ed.sel.walls, ed.sel.anchors, ed.sel.guides, props.showWalls, props.mode], render, { deep: true });
 watch(() => props.headLook, (v) => stage.value?.setHeadLook(v));
+const lightDir = (l) => (l?.fixed ? fixedLightDirection(l) : null);
+watch(() => props.previewLight, (l) => stage.value?.setPreviewLight(lightDir(l)), { deep: true });
 watch(() => [props.hover, ed.sel.group], lightNow, { deep: true });
 watch(() => props.guide, (g, old) => {
   if (old && old !== g) stage.value?.removeGuide(old.object);
@@ -601,6 +605,7 @@ onMounted(async () => {
     const s = await createStage(host.value, { onFrame: () => refs?.tick(), onLost: (m) => { failed.value = m; emit('failed', m); } });
     stage.value = s;
     s.setHeadLook(props.headLook);
+    s.setPreviewLight(lightDir(props.previewLight));
     brushTool = createBrush(s);
     if (props.guide) s.addGuide(props.guide.object);
     let bytes = null, note = '';

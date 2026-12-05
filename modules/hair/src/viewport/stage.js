@@ -2,12 +2,13 @@
 // light and materials of the apps it will be used in: WebGPU where the page has it, else WebGL (`?renderer=webgpu|webgl|
 // auto`); on WebGPU characters load with the engine's patched MToonNodeMaterial (host.mtoonMaterial). The world is a
 // SceneTree that never steps: an Environment (transparent background, the engine's room environment and ambient,
-// Neutral tone mapping) and a DirectionalLight, the key light, aimed from the camera each frame. The model, the guides
-// and the gizmo hang under the tree's `stage` node. It gives the viewport the calls it used:
+// Neutral tone mapping) and a DirectionalLight, the key light, aimed from the camera each frame, or held in one direction
+// as a scene's sun is (setPreviewLight, B25). The model, the guides and the gizmo hang under the tree's `stage` node. It
+// gives the viewport the calls it used:
 //   createStage(host) → { renderer, scene, camera, controls, model, backend, load(bytes), setFraming(name),
 //                         pointOnHead(x, y, { lift, plane }), setOrbit(on), setHandles(opts), picture(o), view(side),
 //                         addGuide(obj), removeGuide(obj), useClayHead(), setShift(px), bodyHits(a, b),
-//                         bodyFacing(p, dir, lift), dispose() }
+//                         bodyFacing(p, dir, lift), setPreviewLight(dir), dispose() }
 // Points from pointOnHead are in the head bone's space, in metres: the space the hair document is stored in.
 //
 // Without a VRM (Spec missing), useClayHead() puts a plain clay head on the stage with a head bone where Spec's is
@@ -198,11 +199,14 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
   ro.observe(host);
   resize();
 
-  // the key light stands at the target, its +Z towards the light's offset from the camera's direction (it shines along -Z)
+  // the key light stands at the target, its +Z towards the light (it shines along -Z): offset from the camera's direction,
+  // so what faces the view is lit, or held in one world direction (`fixedLight`, B25), so the shade falls where a scene's
+  // sun puts it whichever way the view turns. World, not the head's: a scene's sun doesn't sway with the hair.
   const Z = new THREE.Vector3(0, 0, 1), toCam = new THREE.Vector3();
-  function aimLight() {
-    toCam.copy(camera.position).sub(controls.target).normalize();
-    const off = keyLightOffset([toCam.x, toCam.y, toCam.z]);
+  let fixedLight = null;
+  function aimLight(follow = !fixedLight) {
+    let off = fixedLight;
+    if (follow) { toCam.copy(camera.position).sub(controls.target).normalize(); off = keyLightOffset([toCam.x, toCam.y, toCam.z]); }
     const o = keyNode.object3d;
     o.position.copy(controls.target);
     o.quaternion.setFromUnitVectors(Z, new THREE.Vector3(off[0], off[1], off[2]).normalize());
@@ -597,6 +601,15 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     /** 'clay' or 'textured'. */
     setHeadLook(look) { state.look = ['textured', 'clay'].includes(look) ? look : 'bust'; applyLook(); },
     get headLook() { return state.look; },
+    /**
+     * The key light (B25): `dir`, [x, y, z] towards the light in world space (framing.js's fixedLightDirection), holds it
+     * there whichever way the view turns; null aims it from the camera again, as the stage always did.
+     */
+    setPreviewLight(dir) {
+      fixedLight = Array.isArray(dir) && dir.length === 3 && dir.every(Number.isFinite) && Math.hypot(...dir) > 1e-9 ? [...dir] : null;
+      aimLight();
+    },
+    get previewLight() { return fixedLight ? [...fixedLight] : null; },
     setShift(px) { shift = Math.round(px) || 0; resize(); },
     /** Look at the head from one side: 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom'. */
     view(side) { frame(side); },
@@ -696,6 +709,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         camera.position.set(c.x, c.y, c.z + d);
         camera.near = Math.max(d / 200, 0.005); camera.far = d * 40;
         camera.up.set(0, 1, 0); camera.lookAt(c); camera.updateProjectionMatrix(); controls.update();
+        aimLight(true); // lit from its own camera, whatever the view's light: every item's picture alike
         rh.render(1, false);
         const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
         if (!blob) throw new Error('the stage could not be read as a picture');
@@ -713,6 +727,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         shift = was.shift; resize();
         camera.position.copy(was.pos); controls.target.copy(was.target); camera.near = was.near; camera.far = was.far;
         camera.lookAt(was.target); camera.updateProjectionMatrix(); controls.update();
+        aimLight();
       }
     },
 
