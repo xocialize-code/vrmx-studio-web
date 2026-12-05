@@ -483,11 +483,11 @@ row moves up when it holds up the challenge.
 
 **Challenge run 1 (2026-12-04, [challenge/run-1.md](challenge/run-1.md))**, long straight hair from a generated hair,
 moved B3, B4 and B7 up to P1 and added B15 and B16. Rows it didn't exercise keep their place. Suggested order now:
-B4 (done), B3 (done), B16 (done), B15 (done), B7 (done), then B1 and B17.
+B4 (done), B3 (done), B16 (done), B15 (done), B7 (done), B1 (done), then B17.
 
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
-| B1 | Drawing onto the body, kept outside it: points pushed out of the body, as well as strokes landing on it | lands on the body in the Clay look; no collision | H2-2 | P1 |
+| B1 | Drawing onto the body, kept outside it: points pushed out of the body, as well as strokes landing on it | **done 2026-12-04**: Keep curves outside the body (below) | H2-2 | P1 |
 | B2 | Extend a curve from its end: drawing from an end anchor continues the same curve | starts a new curve from that anchor (a fork) | H2-3 | P2 |
 | B3 | Curtain tool | **done 2026-12-04**: Make Curtain (below) | H2-4 | P1 (run 1) |
 | B4 | Under-layer surface over the scalp | **done 2026-12-04**: the scalp cover (below) | H2-5 | P1 (run 1) |
@@ -504,6 +504,7 @@ B4 (done), B3 (done), B16 (done), B15 (done), B7 (done), then B1 and B17.
 | B15 | Select, delete and shorten cards of the generated hair | **done 2026-12-04**: Select Cards, Delete cards, Shorten (below) | (new) | P1 (run 1) |
 | B16 | Pick a lock by clicking it in Mesh mode; the outliner's hovered lock lit in the viewport | **done 2026-12-04**: click to pick, hover to light (below) | (new) | P1 (run 1) |
 | B17 | Locks from a generated hair's chains as strands, not slabs | split from B7, which doesn't reach them: each chain becomes one profile lock as wide as the hair its bones move, so run 1's side and back locks are broad panels moving as one | H2-13, H2-29 | P1 (run 1) |
+| B18 | A long curtain kept outside the shoulders | the curtain hangs its curves from the head's field, which leaves the body out, so a back curtain past the shoulders goes through them; B1 keeps drawn curves out only (B3's note) | H2-2 | P2 |
 
 \* B5 is P3 in the PRD. It moves up because it is the quickest way to fix a generated hair's locks after they're made.
 
@@ -579,7 +580,8 @@ anchors or the curve's: a hairline drawn across the forehead, or a crown's lower
     on a sphere (60° wide: within 1.2 mm; a back curtain's hangs clear below the head).~~ Done in B7: a curtain gets a
     chain per three curves (a new curtain: one made before stays at one chain until its group's slider is moved), and
     every joint of that fringe now sits outside the head.
-  - A long back curtain passes through the shoulders (B1).
+  - A long back curtain passes through the shoulders. B1 doesn't cover it: B1 keeps drawn curves out, and the curtain
+    hangs its curves from the head's field, which leaves the body out.
   - Moved into a group with pointed tips, a curtain's hem collapses to a point.
   - It's a one-off action: changing the length afterwards is Undo and make it again, or moving anchors.
 
@@ -700,6 +702,56 @@ chains, one chain each, not walled locks. They are now row B17.
   - A clumped lock with pointed tips pins its clumps together at the tip.
   - Clumps are runs of neighbouring curves only: no picking which curves go together.
 
+**B1 (2026-12-04): keeping drawn curves outside the body.** **Keep curves outside the body** (the figure button beside
+Show walls under Draw on, and Settings; on by default): where the way between two drawn points cuts through the body,
+points are put between on the body's surface on the side the view looks from, so a lock drawn from beside the ear to
+the chest goes over the shoulder, not through it (`src/core/body.js`, adapted from V1's collideBetween; the stage's
+`bodyHits` and `bodyFacing`).
+- **The gap, measured first:** drawn points are outside already (a click or a stroke lands on the head or the body,
+  lifted off it, or on the plane facing the view where the ray misses everything). The ways between them were not. On
+  Spec, a click beside the ear then one on the chest made a curve inside the shoulder for nearly half the span (from
+  0.53 to 0.99 along it); ways down
+  the back stayed outside, because Spec's head sticks out farther back than its shoulders.
+- **The body asked:** a posed copy of the character on the stage, made once per pose, with the skinning baked in, so
+  rays see the arms where the stage shows them (relaxed; the head field's copies are in the bind pose). It matched the
+  live body to 0 mm at 28 points across it, and again at 39 after Try on stopped (the bones are brought up to date
+  before the copy is made: three.js skins with the last frame's bone matrices); a ray takes about 0.7 ms. The whole body counts in the Bust look too, as
+  V1's collision meshes count while hidden. See-through parts (lashes, eye highlights) are left out; Spec's skin is
+  cut-out and kept.
+- **A click** going on from the curve being drawn gets points between first, where the way to it goes in. **A stroke**
+  is kept out as drawn, then fitted with anchors, then the curve the document draws through them is checked too, as it
+  samples it, and a point is put where it swings in (on a sphere the curve went 1.9 mm in where every straight way
+  stayed out). A stroke along the body's outline flips between its front and its side: a point that is inside the body
+  (the way to it crosses the surface an odd number of times) is moved forward along the view onto the surface, so it
+  stays where it was drawn on screen; one the way to which still goes in where nothing can be put between is left out
+  (never the last).
+- **Checked:**
+  - 7 unit tests on a sphere seen from the front: points on the side seen until no span goes in; the document's curve
+    through them outside too (100.9 mm at the lowest on a 100 mm sphere; 29 mm from the centre without); a curve that
+    swings in where no straight way does (98.1 → 100.35 mm); a line that stays outside unchanged; a body that always
+    says "inside" still ending; a point inside moved forward along the view onto the surface, the last one too; a point
+    the way to which can't be kept out left out, never the last. 188 tests in all.
+  - In the browser on a spare store (port 5184), on Spec in the Clay look: from the front, a click beside the head then
+    one on the front of the shoulder: 4 anchors, no span and none of the curve's 48 segments inside, one undo step;
+    with the button off, 2 anchors and the curve going in and out. A freehand stroke the same way: 15 anchors, nothing
+    inside (first it wasn't: anchors fitted on the stroke's jumps landed inside, so the stroke is now kept out before
+    fitting). From the left side, a stroke from the back of the head over the shoulder to the chest: 20 anchors, nothing
+    inside; off, the curve goes in and out. In the Bust look, a stroke over the shoulder: nothing inside, though the
+    trimmed body isn't shown there. Keeping a stroke out took about 161 ms on letting go.
+- **Not done:**
+  - Dragging anchors (select or move) doesn't keep them out: the drag offset can push other selected anchors and their
+    spans into the body.
+  - Only the curve is kept out: a lock's width (walls between curves, a profile lock's tube) can still go in.
+  - A clicked point on the 2D plane inside the body stays there (the way to it gets points up to the surface); a
+    stroke's is moved forward onto the surface.
+  - For clicks only the straight ways are kept out: the curve the document smooths through clicked points isn't
+    checked as a stroke's is.
+  - Starting a curve from an anchor (a fork) and clicking on an existing anchor go through the same code but weren't
+    tried in the browser.
+  - A long curtain passes through the shoulders (B3's note; B18).
+  - While Try on plays, the copy follows the bones as they stand and the stage shows the last frame drawn, so the two
+    can differ by a frame (2 of 57 points in the sway); after it stops they agree.
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -716,12 +768,12 @@ outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which
 
 ## 5. Where every PRD item stands (2026-12-04)
 
-Read from the code, not the README. **Done 11, partly done 12, missing 10.**
+Read from the code, not the README. **Done 12, partly done 11, missing 10.**
 
 | ID | State | What's there / what's missing |
 |---|---|---|
 | H2-1 | Partial | Front, back, left and right planes, each with opacity, size and height. Kept for the session only; no Gaea `image.edit` step |
-| H2-2 | Partial | Draw lands on the whole body in the Clay look. Nothing keeps points outside the body |
+| H2-2 | Done | Draw lands on the whole body in the Clay look; Keep curves outside the body (B1, 2026-12-04) puts points on the surface where a drawn curve would cut through the body, on the side the view looks from. Not for dragged anchors, lock widths or a curtain |
 | H2-3 | Partial | Drawing from an anchor forks a new curve; it doesn't continue the old one |
 | H2-4 | Done | Make Curtain (B3, 2026-12-04): from a run of anchors or a hairline curve, a curve from each and from points between, walled in a chain, with a pointed, round or alternating hem, moving in clumps (H2-13) |
 | H2-5 | Done | Met by our own scalp cover (B4, 2026-12-04), not a port of V1's "skin" fill: a cap under the locks, from the measured head, with its own hairline and gap |
@@ -768,5 +820,5 @@ provisional). Nothing calls Gaea.
 | G3 | ~~The project file names: `hair.json` and `Design/hairstyle.json`, to match `eyes.json`?~~ Decided 2026-12-04: yes. Still open: does the VRMX-A editor want a Library index above the per-hair folders? |
 | G4 | The extension that carries the document inside the item is provisional (`x-xocialize.hair-editor`). Propose it to `vrmx-specification` (VRMX-W) now, or once the app writes it? |
 | G6 | The example hair (`public/samples/hair-mesh.glb`) was made from a third-party character picture. The picture is kept out, as the rules ask; should the hair made from it stay as the repository's sample, or be replaced by one made from an original picture before anything is published? |
-| G5 | PRD Q2 and Q3 (body collision and colliders: Spec only, or the character being dressed?) matter for B1 and A4. Partly answered by A4 (2026-12-04): the colliders are made on Spec but sit on humanoid bones, and vrmx-core's merge puts them on the character's own bones, so they follow a taller or wider character. Still open: their sizes are Spec's, and B1 (drawing onto the body) works on Spec only |
+| G5 | PRD Q2 and Q3 (body collision and colliders: Spec only, or the character being dressed?) matter for B1 and A4. Partly answered by A4 (2026-12-04): the colliders are made on Spec but sit on humanoid bones, and vrmx-core's merge puts them on the character's own bones, so they follow a taller or wider character. Still open: their sizes are Spec's. B1 keeps curves outside whichever body is on the stage (Spec unless another is loaded) |
 | G7 | The scalp cover's default hairline behind is 105°. Run 1's back locks start lower and leave a band of bare head that 140° covers. Lower the default, or wait for more hairstyles (one isn't enough)? |

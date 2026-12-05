@@ -6,7 +6,8 @@
 // and the gizmo hang under the tree's `stage` node. It gives the viewport the calls it used:
 //   createStage(host) → { renderer, scene, camera, controls, model, backend, load(bytes), setFraming(name),
 //                         pointOnHead(x, y, { lift, plane }), setOrbit(on), setHandles(opts), picture(o), view(side),
-//                         addGuide(obj), removeGuide(obj), useClayHead(), setShift(px), dispose() }
+//                         addGuide(obj), removeGuide(obj), useClayHead(), setShift(px), bodyHits(a, b),
+//                         bodyFacing(p, dir, lift), dispose() }
 // Points from pointOnHead are in the head bone's space, in metres: the space the hair document is stored in.
 //
 // Without a VRM (Spec missing), useClayHead() puts a plain clay head on the stage with a head bone where Spec's is
@@ -93,6 +94,46 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
   const clayMats = new WeakMap();
   const CLAY = new THREE.MeshStandardMaterial({ color: 0x9a999f, roughness: 0.9, metalness: 0 });
   const HIDDEN = new THREE.MeshBasicMaterial({ visible: false });
+  // The body as it stands, for bodyHits and bodyFacing (B1): a plain copy of each of its meshes with the skinning baked
+  // in, so rays see the arms where the stage shows them (relaxed, not the bind pose) and don't skin every vertex again per
+  // ray. Made again when the head or its pose changes. See-through parts (lashes, brows, eye highlights) are left out.
+  let bodyCache = null;
+  function bodySnapshot() {
+    if (!state.root || !state.headBone) return null;
+    state.root.updateWorldMatrix(true, true);
+    const meshes = [];
+    state.root.traverse((o) => { if (o.isMesh && !o.userData.overlay) meshes.push(o); });
+    // keyed on every bone's whole world matrix (a turn moves no bone's origin), each skeleton once
+    const skeletons = new Set(meshes.filter((o) => o.isSkinnedMesh).map((o) => o.skeleton));
+    const key = [state.root.uuid, ...[...skeletons].flatMap((sk) => sk.bones.flatMap((b) => b.matrixWorld.elements.map((e) => e.toFixed(4)))), ...meshes.filter((o) => !o.isSkinnedMesh).flatMap((o) => o.matrixWorld.elements.map((e) => e.toFixed(4)))].join(',');
+    if (bodyCache?.key === key) return bodyCache.list;
+    // getVertexPosition skins with the bone matrices of the last frame drawn: brought up to the bones as they stand, so a
+    // copy made just after Try on stops (before a frame) isn't of the sway
+    for (const sk of skeletons) sk.update();
+    bodyCache?.list.forEach((m) => m.geometry.dispose());
+    const side = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const list = [];
+    const v = new THREE.Vector3();
+    for (const o of meshes) {
+      const mats = Array.isArray(o.userData.lookOriginal || o.material) ? (o.userData.lookOriginal || o.material) : [o.userData.lookOriginal || o.material];
+      if (mats.every((m) => m && m.transparent)) continue; // see-through parts (Spec's skin is cut-out, alphaTest 0.5: kept)
+      const src = o.geometry, n = src.attributes.position.count;
+      const pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { o.getVertexPosition(i, v); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const index = 'fullIndex' in o.userData ? o.userData.fullIndex : src.index;
+      if (index) g.setIndex(index);
+      g.computeBoundingSphere(); g.computeBoundingBox();
+      const m = new THREE.Mesh(g, side);
+      m.matrixAutoUpdate = false;
+      m.matrixWorld.copy(o.matrixWorld);
+      list.push(m);
+    }
+    bodyCache = { key, list };
+    return list;
+  }
+
   function clayOf(m) {
     if (Array.isArray(m)) return m.map(clayOf);
     if (!m) return m;
@@ -464,6 +505,37 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       const field = { centre: C.toArray(), basis: basis.toArray(), rows, cols, r };
       state.fieldCache = { key, field };
       return field;
+    },
+    /**
+     * Where the straight way from a to b (head-bone space, metres) crosses the body as it stands on the stage (gap plan
+     * B1): → [{ t (0–1 along the way), point }] in order. Rays hit a posed copy of the body (bodySnapshot), the whole of
+     * it even when the Bust look trims it, as V1's collision meshes count while hidden.
+     */
+    bodyHits(a, b) {
+      const snap = bodySnapshot();
+      if (!snap) return [];
+      const A = new THREE.Vector3(...a).applyMatrix4(state.headBone.matrixWorld), B = new THREE.Vector3(...b).applyMatrix4(state.headBone.matrixWorld);
+      const d = B.clone().sub(A), L = d.length();
+      if (L < 1e-6) return [];
+      const ray = new THREE.Raycaster(A, d.divideScalar(L), 0, L);
+      return ray.intersectObjects(snap, false).map((h) => { const l = state.headBone.worldToLocal(h.point.clone()); return { t: h.distance / L, point: [l.x, l.y, l.z] }; });
+    },
+    /**
+     * The body's surface facing `dir`'s source at `p` (head-bone space): along the line through p in direction `dir`
+     * (unit, head-bone space), the first surface met coming from far back, lifted `lift` towards where the line came
+     * from. → [x, y, z], or null if the line misses the body. V1's collideBetween does this along the view.
+     */
+    bodyFacing(p, dir, lift = 0.002) {
+      const snap = bodySnapshot();
+      if (!snap) return null;
+      const m = state.headBone.matrixWorld;
+      const D = new THREE.Vector3(...dir).transformDirection(m), P = new THREE.Vector3(...p).applyMatrix4(m);
+      const ray = new THREE.Raycaster(P.clone().addScaledVector(D, -2), D, 0, 4);
+      const h = ray.intersectObjects(snap, false)[0];
+      if (!h) return null;
+      const w = h.point.clone().addScaledVector(D, -lift);
+      const l = state.headBone.worldToLocal(w);
+      return [l.x, l.y, l.z];
     },
     /** Show Try on's colliders as wire shapes (or hide them). */
     showColliders(on) {

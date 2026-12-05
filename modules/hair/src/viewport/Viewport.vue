@@ -9,6 +9,8 @@
 //   sculpt   (2.0) move, smooth or inflate brushes on the generated hair shown as a guide
 // Alt + left drag always turns the view, right drag pans, the wheel zooms. Points are lifted off the head by 1.2 % of
 // its size, as V1 does. The draw surface can include the generated hair (H2-32), so locks can be traced over it.
+// With keepOut (B1, core/body.js), where the way between two drawn points cuts through the body, points are put
+// between on the body's surface on the side the view looks from, so the curve goes over the shoulder, not through it.
 import { ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue';
 import * as THREE from 'three';
 import { createStage, hasWebGL } from './stage.js';
@@ -23,6 +25,7 @@ import { placeCrown, CROWN_TEMPLATE } from '../core/crown.js';
 import { resample } from '../core/curve.js';
 import { pointAt } from '../core/convert.js';
 import { scalpField } from '../core/scalp.js';
+import { between, outsidePath, outsideCurve } from '../core/body.js';
 
 const props = defineProps({
   editor: { type: Object, required: true },
@@ -39,6 +42,7 @@ const props = defineProps({
   placement: { type: Object, default: null },
   placeMode: { type: String, default: 'move' }, // 'move' | 'turn' | 'size'
   hover: { type: Object, default: null }, // the outliner row under the pointer: { kind: 'curve' | 'wall' | 'group', id }, lit
+  keepOut: { type: Boolean, default: true }, // keep drawn curves outside the body (B1)
 });
 const emit = defineEmits(['ready', 'failed', 'converted', 'stroke', 'cursor', 'place', 'picked', 'cards']);
 
@@ -62,6 +66,14 @@ const lift = () => head.scale * 0.012;
 // the draw surface: the head, the head and the generated hair, or a 2D plane facing the view (through the last anchor,
 // else the head's middle), for hair drawn out past the head
 const onHead = (e, plane = null) => stage.value.pointOnHead(e.clientX, e.clientY, { lift: lift(), plane, guides: props.surface === 'guide' && !!props.guide?.look.visible, planeOnly: props.surface === 'plane' });
+
+// the body drawn curves are kept outside of (B1): the stage's posed body, seen the way the view looked when the press
+// began (ed.ui.view points back towards the camera); null when keeping out is off
+function bodyNow() {
+  if (!props.keepOut || !stage.value?.bodyHits) return null;
+  const v = ed.ui.view, d = [-v[0], -v[1], -v[2]];
+  return { hits: (a, b) => stage.value.bodyHits(a, b), facing: (p) => stage.value.bodyFacing(p, d, lift()) };
+}
 
 function render() {
   if (!view) return;
@@ -194,8 +206,21 @@ function onUp(e) {
   press = null;
   stage.value?.setOrbit(true);
   if (pr.kind === 'sculpt') { const rec = brushTool.end(); if (rec) { props.guide.edited = true; emit('stroke', rec); } }
-  else if (pr.kind === 'draw') ed.drawPoint(pr.start, { anchor: pr.anchor });
-  else if (pr.kind === 'stroke') { view.setStroke(null); ed.addStroke(strokeAnchors(pr.stroke, 0.025, resample), { start: pr.anchor }); }
+  else if (pr.kind === 'draw') {
+    // a click going on from the curve being drawn: points between first where the way to it cuts through the body
+    const body = bodyNow(), cur = ed.ui.drawing && curveOf(ed.document, ed.ui.drawing);
+    const last = cur && ed.document.anchors[cur.anchors[cur.anchors.length - 1]];
+    if (body && last) for (const q of between(last, pr.start, body)) ed.drawPoint(q);
+    ed.drawPoint(pr.start, { anchor: pr.anchor });
+  }
+  else if (pr.kind === 'stroke') {
+    view.setStroke(null);
+    // the stroke as drawn kept outside first: its points are, but where it jumps from the body to the plane behind, an
+    // anchor fitted on the jump lands inside (seen on Spec's shoulder); then the fitted curve itself
+    const body = bodyNow();
+    const kept = body ? outsidePath(pr.stroke, body) : pr.stroke;
+    ed.addStroke(outsideCurve(strokeAnchors(kept, 0.025, resample), body), { start: pr.anchor });
+  }
   else if (pr.kind === 'drag') { if (pr.moved) ed.commitMove(); }
   else if (pr.kind === 'twist') ed.commitProps('Paint twist');
   else if (pr.kind === 'guide') { view.setStroke(null); ed.addGuide(guideHits(pr.from, pr.to)); }

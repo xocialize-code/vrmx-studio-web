@@ -157,6 +157,12 @@ How to add a note:
   inside, so in Try On the sheet is pulled into the head and moves as one plate. With a chain per three curves every
   joint sits outside (the deepest 2.4 mm out) and the sheet moves in clumps. A curtain starts at 3. *Measured (a 10 cm
   sphere head; 60° wide: 1.2 mm inside with one chain).*
+- **Draw a lock over the shoulder from the side it should lie on.** Where the way between two points would cut through
+  the body, Keep curves outside the body puts points on the surface facing the view: draw from the front for a lock
+  over the front of the shoulder, from behind for one over the back. *Rule (how the editor works).*
+- **Locks down Spec's back don't go into the body anyway.** Its head sticks out farther back than its shoulders, so the
+  way from the back of the head to the back stays outside; the shoulders, from beside the ear to the chest, are where
+  curves went in (nearly half the span, from 0.53 to 0.99 along it). *Measured (Spec).*
 - **Use clumps with open tips, and draw the lock as one line of walls.** Pointed tips meet in one vertex, pinning the
   clumps together at the tip. A ring of walls, a lock that branches, and a lock that a fork joins keep one chain whatever
   the setting. *Rule (how the rig works).*

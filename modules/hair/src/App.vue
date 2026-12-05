@@ -63,6 +63,7 @@ const LABELS = ['#c0475f', '#8e5cc9', '#c9a24a', '#4fae6e', '#3fa3a3', '#4f74c9'
 const labelOf = (i: number) => LABELS[i % LABELS.length];
 const tool = ref('select');
 const showWalls = ref(true);
+const keepOut = ref(true); // keep drawn curves outside the body (B1)
 const mode = ref('walls');
 const converted = ref<any[] | null>(null);
 const view = ref<any>(null);
@@ -907,6 +908,7 @@ const menus = computed<Menu[]>(() => {
       { label: 'Solid', checked: g?.look.mode === 'solid', disabled: !g, action: () => guideLook({ mode: 'solid' }) },
       { label: 'Wires', checked: g?.look.mode === 'wire', disabled: !g, action: () => guideLook({ mode: 'wire' }) },
       { label: 'Draw onto Generated Hair', checked: surface.value === 'guide', disabled: !g, action: onGuide },
+      { label: 'Keep Curves Outside the Body', checked: keepOut.value, action: () => (keepOut.value = !keepOut.value) },
       { label: 'Make Locks from Its Spring Chains', disabled: !g, action: locksFromGuide },
       { label: 'Fit Generated Hair to Head', disabled: !g, action: fitToHead },
       { label: 'Fit Generated Hair to Scalp', disabled: !g, action: fitScalp },
@@ -941,6 +943,7 @@ const menus = computed<Menu[]>(() => {
     { id: 'settings', label: 'Settings', items: [
       { label: 'Show Walls', checked: showWalls.value, action: () => (showWalls.value = !showWalls.value) },
       { label: 'Draw onto Generated Hair', checked: surface.value === 'guide', disabled: !g, action: onGuide },
+      { label: 'Keep Curves Outside the Body', checked: keepOut.value, action: () => (keepOut.value = !keepOut.value) },
       { label: 'Draw Flat Locks', checked: !!ed.ui.lock, action: () => (ed.ui.lock = !ed.ui.lock) },
       { label: 'Reference Pictures Only in Their Own View', checked: refOwnView.value, action: () => setOwnView(!refOwnView.value) },
     ] },
@@ -1146,7 +1149,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
         </div>
       </aside>
 
-        <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :accent="accent" :brush="brush" :sculpt="sculpt" :surface="surface" :guide="guide" :head-look="headLook" :placement="guide ? placement : null" :place-mode="placeMode"
+        <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :keep-out="keepOut" :accent="accent" :brush="brush" :sculpt="sculpt" :surface="surface" :guide="guide" :head-look="headLook" :placement="guide ? placement : null" :place-mode="placeMode"
           :hover="hover || undefined" @picked="onPicked"
           @converted="(c: any) => (converted = c)" @ready="onReady" @failed="onFailed" @stroke="onStroke" @cursor="onCursor" @place="onPlace" @cards="(n: number) => (cardsPicked = n)">
           <div class="hs-dock hs-d-workspace">
@@ -1169,6 +1172,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
               <span class="hs-label">Draw on</span>
               <span class="hs-select" style="width: 148px"><select id="drawSurface" v-model="surface" aria-label="Draw on"><option value="head">Head</option><option value="guide" :disabled="!guide">Head + generated hair</option><option value="plane">2D plane facing the view</option></select><Icon name="chevron-down" class="chev" /></span>
               <button type="button" :class="['hs-square', { on: showWalls }]" title="Show walls" aria-label="Show walls" @click="showWalls = !showWalls"><Icon name="layers" /></button>
+              <button id="keepOut" type="button" :class="['hs-square', { on: keepOut }]" title="Keep curves outside the body: where the way between two drawn points cuts through it, the curve goes over it on the side you look from" aria-label="Keep curves outside the body" :aria-pressed="keepOut" @click="keepOut = !keepOut"><Icon name="person-standing" /></button>
             </div></div>
           </div>
           <div class="hs-dock hs-d-layer">
