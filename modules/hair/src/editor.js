@@ -644,7 +644,9 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
      * null to take it away; live, or one undo step with `name`. → how many locks changed
      */
     setLockAlong(curveIds, channel, points, name = null) {
-      const n = setAlong(tubesOn(doc.value, curveIds), channel, points);
+      // profile locks, and flat locks for width and twist (H2-17: a flat strip has no depth)
+      const ids = new Set(curveIds), flat = channel === 'depth' ? [] : (doc.value.ribbons || []).filter((r) => ids.has(r.curve));
+      const n = setAlong([...tubesOn(doc.value, curveIds), ...flat], channel, points);
       if (name) commit(name); else changed();
       return n;
     },

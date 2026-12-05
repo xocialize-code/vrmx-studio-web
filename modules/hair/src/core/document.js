@@ -376,7 +376,9 @@ export function bakeMirror(doc, groupId) {
   for (const r of (doc.ribbons || []).filter((x) => x.group === g.id && cmap.has(x.curve))) {
     const k = {};
     for (const [a, v] of Object.entries(r.k)) k[copy(a)] = { w: v.w, r: -(v.r ?? 0) };
-    doc.ribbons.push({ ...structuredClone(r), id: newId(doc, 'r'), group: m.id, name: `${r.name} mirror`, curve: cmap.get(r.curve), k, view: [-r.view[0], r.view[1], r.view[2]], ends: r.ends ? [copy(r.ends[1]), copy(r.ends[0])] : null });
+    doc.ribbons.push({ ...structuredClone(r), id: newId(doc, 'r'), group: m.id, name: `${r.name} mirror`, curve: cmap.get(r.curve), k, view: [-r.view[0], r.view[1], r.view[2]], ends: r.ends ? [copy(r.ends[1]), copy(r.ends[0])] : null,
+      // its graphs along it (H2-17): the twist the other way round
+      ...(r.along ? { along: Object.fromEntries(Object.entries(r.along).map(([k2, g2]) => [k2, g2.map(([t, v]) => [t, k2 === 'twist' ? -v : v])])) } : {}) });
   }
   g.sym = false;
   return m;
@@ -756,6 +758,10 @@ export function validateDocument(doc) {
     if (r.tip !== undefined && (!isNum(r.tip) || r.tip < 0 || r.tip > 0.95)) err(`${p}.tip`, 'is not 0–0.95');
     if (!Array.isArray(r.view) || r.view.length !== 3 || !r.view.every(isNum)) err(`${p}.view`, 'is not a direction');
     if (r.ends != null && (!Array.isArray(r.ends) || r.ends.length !== 2 || !r.ends.every((a) => doc.anchors?.[a]))) err(`${p}.ends`, 'is not two anchors');
+    if (r.along != null) { // H2-17: graphs along a flat lock, width and twist (a flat strip has no depth)
+      if (typeof r.along !== 'object' || Array.isArray(r.along)) err(`${p}.along`, 'is not { width, twist }');
+      else for (const [k, g] of Object.entries(r.along)) { const why = k === 'depth' ? 'a flat lock has no depth' : graphProblem(k, g); if (why) err(`${p}.along.${k}`, why); }
+    }
     if (r.split !== undefined) {
       const sp = r.split;
       if (!sp || typeof sp !== 'object' || Array.isArray(sp)) err(`${p}.split`, 'is not an object');

@@ -9,6 +9,9 @@
 // Between points the value follows a monotone cubic (Fritsch–Carlson), so it never overshoots the points: a graph that
 // stays at or under 1 never widens the lock. A tube without `along`, or a channel left out, builds as before.
 //
+// Flat locks take width and twist too (H2-17, ribbon.js ribFrame: on top of the anchors' widths and rotations); a flat
+// strip has no depth.
+//
 // Ours: V1 has the three values only. Plain maths, no three.js.
 
 export const ALONG_CHANNELS = Object.freeze({

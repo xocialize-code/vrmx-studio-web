@@ -504,7 +504,7 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B7 | Several chains across a wide lock | **done 2026-12-04**: Curves per spring chain (below), for locks drawn as one line of walls | H2-13 | P1 (run 1) |
 | B8 | Physics preview controls: gravity, stiffness, damping, shake, drag the head | **done 2026-12-05**: Stiffness, Gravity and Drag for the hairstyle (Materials › Springs), written into every spring of the item and live in Try On; Shake and Turn head in the Try On bar (below) | H2-25 | P2 |
 | B9 | Split tips | **done 2026-12-05**: a flat lock's tip split into 2–6 points, with Split depth and Spread; Edge lines lines every notch (below) | H2-19 | P2 |
-| B10 | Curves along the lock (width, depth, twist as graphs) | **done 2026-12-04**: a profile lock's width, depth and twist as graphs root to tip, from named shapes, on one lock or several (below) | H2-17 | P2 |
+| B10 | Curves along the lock (width, depth, twist as graphs) | **done 2026-12-04**: a profile lock's width, depth and twist as graphs root to tip, from named shapes, on one lock or several (below); a flat lock's width and twist since 2026-12-05 | H2-17 | P2 |
 | B11 | Ringlet preset; curls set per place along the lock | **done 2026-12-05**: Drill ringlet (a flat ribbon twisted to eight turns, up to twelve, with smooth wraps); a curl's four places set one by one (below) | H2-6, H2-7 | P2, P3 |
 | B12 | The anime look in the preview, matching MToon in the item; dark hair that still reads (a highlight band, a shade or rim colour of its own) | **done 2026-12-04**: a highlight and a rim light in the item, worn in Try On (below); the look while editing is B21, outlines B22 | H2-27, H2-11 | P1 (run 2) |
 | B13 | Proportional editing of anchors | **done 2026-12-04**: a move drags the anchors near it with a falloff, along the locks or straight, roots held (below) | H2-23 | P2 |
@@ -2391,6 +2391,40 @@ welded as before, which already merges a few points near the tip of a thin lock 
 **Not done.** Fewer points than drawn as a setting (the profile does it by hand); a budget per lock for wall and flat
 locks; a mesh budget for the whole hairstyle that sets the locks to meet it.
 
+### Graphs along a flat lock: width and twist (H2-17, 2026-12-05)
+
+**What.** H2-17 asks for width, depth and twist as curves along a lock. Profile locks have had them since B10; a flat
+lock (a ribbon) had only its anchors' widths and rotations, eased between anchors, and its tip narrowing. Now a flat
+lock can carry `along: { width, twist }`, the same graphs and named shapes as a profile lock's (`core/along.js`):
+`ribFrame` (`core/ribbon.js`) multiplies the width at each point by the width graph and adds the twist graph's
+degrees to the rotation, after the anchors' values are eased and smoothed and before the tip narrows. A flat strip
+has no depth, so it takes no depth graph: the document check refuses one, and the panel shows Width and Twist only.
+Everything built from the strip follows, because it all goes through `ribFrame`: the mesh, split tips (B9), and
+**Curves and a wall** (the converted curves keep the taper). A mirrored group's flat locks twist the other way round,
+as profile locks do.
+
+- **One lock:** Along the lock in the flat lock's panel, above Curves and a wall.
+- **Several:** the many-locks panel's Along reaches the flat locks among the selected locks too (width and twist; depth
+  reaches the profile locks only, which its caption says), in one undo step; with only flat locks selected it shows
+  for them alone.
+
+**Checked.**
+- 8 tests (`tests/flatAlong.test.js`): no graph, the mesh unchanged; Taper, the root as it was and the end at 35 %,
+  the mesh's last row under 40 % of its first; Half turn, the root as it was, the end turned 180° and about 90°
+  halfway; split tips narrowed by Taper; Curves and a wall keep the taper; a baked mirror copies the width and
+  negates the twist; saved and opened, a depth graph and a one-point graph refused; in the editor, a width shape on a
+  flat and a profile lock together (2), depth on the profile lock only (1), each one undo step.
+- In the built page (5185), on the sample: a crown curve made a flat lock showed Along the lock with Width and Twist
+  tabs and no Depth; Width › Taper and Twist › Half turn set `along` ("Width: Taper", "Twist: Half turn"), and two undos
+  took them away and two redos back. With that flat lock and a profile lock selected, the many-locks panel showed
+  Width, Depth and Twist and "The 1 flat lock takes width and twist; a flat strip has no depth.", and Width › Swell
+  set both locks in one step.
+- 390 tests; `npm run check` no false; vue-tsc 13; the sample's and run 2's items unchanged (`85afd55a6e9973e9`,
+  `faae8408c96325a1`).
+
+**Not done.** Graphs on wall locks (their width is the gap between two curves, so a graph would move the curves);
+saved shapes of your own.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -2422,7 +2456,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-14 | Missing | |
 | H2-15 | Done | Bottom, Mid, Top and Accent layers |
 | H2-16 | Done (B14) | Whole hairstyles (Block out, the sample, Empty, from the example generated hair, your own) and seven built-in elements (fringe, side locks, back, ringlet, upturned strand, flat lock, bun) with pictures, added in one step; your own saved as hairstyles or elements in the browser. Not yet in the project's ZIP or shared between browsers |
-| H2-17 | Partly | Width, depth and twist graphs on profile locks, from named shapes (B10); not on wall or flat locks, no saved shapes of your own |
+| H2-17 | Partly | Width, depth and twist graphs on profile locks, from named shapes (B10), and width and twist on flat locks (2026-12-05); not on wall locks, no saved shapes of your own |
 | H2-18 | Partial | Five preset profiles, each editable point by point (the Profile editor: move, add on an edge, remove); no offset, saved profiles of your own or hair cards |
 | H2-19 | Done (B9) | Flat locks split into 2–6 points, with depth and spread. Not profile or walled locks |
 | H2-20 | Done | Braids (2026-12-05): three strands plaited along a curve, with tightness, width, depth and a tuft after the tie; mirrored; one spring chain. Not the tie itself, plaits of more strands or French plaits |

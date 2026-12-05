@@ -44,7 +44,7 @@ finding goes into BEST-PRACTICES, not into this file:
 5. **Refine many locks at once.** Select a group's locks (the outliner, or `selectGroupLocks`). Then use the
    many-locks panel:
    - Tips (B19): blunt, width, length.
-   - Along (B10).
+   - Along (B10): width, depth and twist; the flat locks among them take width and twist.
    - Mesh (H2-22): Split curved edges (rounder round locks) and a Loop length of their own. Split ×N multiplies a
      round lock's points by N, so keep it for locks seen up close.
    - **Waves:** add to the rest, set Depth, Waves, Plane and Regular together. Each lock gets a seed of its own.

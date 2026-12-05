@@ -9,7 +9,8 @@
 // A ribbon: { id, group, name, curve, k: { [anchorId]: { w, r } } (w: half width, m; r: rotation, degrees),
 //             smooth (0…1), tip (share of the length that narrows to a point), view: [x, y, z] (the direction the
 //             strip faced when drawn), ends: null | [anchorA, anchorB] (a branch: it starts between two anchors),
-//             split?: { n, len, spread } (gap plan B9: split tips, below) }
+//             split?: { n, len, spread } (gap plan B9: split tips, below), along?: { width?, twist? } (H2-17, along.js:
+//             graphs root to tip on top of the anchors' widths and rotations; a flat strip has no depth) }
 //
 // Split tips (B9, ours): the strip divides into `n` points over the last `len` of its length, each narrowing straight to
 // its own tip, so V-shaped notches open between them; `spread` fans the points out (0: they stay within the lock's
@@ -20,6 +21,7 @@ import { resample, polylineLength } from './curve.js';
 import { spineRows, atF, CONV_DEFAULTS } from './rows.js';
 import { sub, add, scale, dot, cross, normalize, lengthSq, dist, clamp } from './vec.js';
 import { lifted } from './volume.js';
+import { graphAt } from './along.js';
 
 export const RIBBON_DEFAULTS = Object.freeze({ smooth: 0.4, tip: 0.25 });
 export const SPLIT_DEFAULTS = Object.freeze({ n: 3, len: 0.2, spread: 0.2 });
@@ -132,6 +134,10 @@ export function ribFrame(rib, P, vals, anchorAt, { rootAxis = null, narrow = tru
   const w0 = w[0];
   w = gaussian(w, L, sigma); r = gaussian(r, L, sigma);
   if (rootAxis) { const bump = w0 - w[0], s2 = sigma * 1.5 || 1e-9; w = w.map((v, i) => v + bump * Math.exp(-((L[i] / s2) ** 2) / 2)); }
+  // the graphs along the lock (H2-17), when it has them: a share of the width, degrees on top of the rotation
+  const gW = rib.along?.width, gT = rib.along?.twist;
+  if (gW) w = w.map((v, i) => v * graphAt(gW, L[i] / total));
+  if (gT) r = r.map((v, i) => v + graphAt(gT, L[i] / total));
   const tip = narrow ? clamp(rib.tip ?? RIBBON_DEFAULTS.tip, 0, 0.95) : 0;
   if (tip > 0) w = w.map((v, i) => { const t = L[i] / total; if (t <= 1 - tip) return v; const u = (1 - t) / tip; return v * u * (2 - u); });
   const T = P.map((_, i) => { const t = sub(P[Math.min(i + 1, n - 1)], P[Math.max(i - 1, 0)]); return lengthSq(t) > 1e-20 ? normalize(t) : [0, -1, 0]; });

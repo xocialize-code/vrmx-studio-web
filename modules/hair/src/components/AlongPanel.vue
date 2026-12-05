@@ -2,10 +2,12 @@
 // Curves along the lock (gap plan B10, core/along.js): width, depth and twist as graphs from root (left) to tip (right),
 // for one profile lock or several selected together. Pick a named shape to start from, then drag its points (Shift
 // snaps), click the line to add one, double-click a point to take it away. A drag is live, its release one undo step.
+// A flat lock (`flat`) has width and twist only: a flat strip has no depth.
 import { computed, ref } from 'vue';
 import { ALONG_CHANNELS, ALONG_SHAPES, graphAt, alongOf, tidy } from '../core/along.js';
 
-const props = defineProps<{ editor: any; ids: string[]; tube: any; count?: number }>();
+const props = defineProps<{ editor: any; ids: string[]; tube: any; count?: number; flat?: boolean }>();
+const channels = computed(() => (props.flat ? (['width', 'twist'] as const) : (['width', 'depth', 'twist'] as const)));
 const channel = ref<'width' | 'depth' | 'twist'>('width');
 const ch = computed(() => (ALONG_CHANNELS as any)[channel.value]);
 // the view's value range: the channel's, but twist shown ±360° (its shapes stay inside; ±720° is allowed in the data)
@@ -68,7 +70,7 @@ function pickShape(e: Event) {
 <template>
   <h3 style="margin-top: 14px">Along the lock</h3>
   <div class="hs-row" role="tablist" style="margin-top: 0">
-    <button v-for="k in (['width', 'depth', 'twist'] as const)" :id="`along-${k}`" :key="k" type="button" role="tab" :aria-selected="channel === k" :class="['hs-btn', 'grow', { on: channel === k }]" @click="channel = k">{{ (ALONG_CHANNELS as any)[k].label }}{{ setOn(k) ? ' •' : '' }}</button>
+    <button v-for="k in channels" :id="`along-${k}`" :key="k" type="button" role="tab" :aria-selected="channel === k" :class="['hs-btn', 'grow', { on: channel === k }]" @click="channel = k">{{ (ALONG_CHANNELS as any)[k].label }}{{ setOn(k) ? ' •' : '' }}</button>
   </div>
   <select id="along-shape" class="hs-field" style="margin-top: 6px" :value="shapeName" :aria-label="`${ch.label} shape`" @change="pickShape">
     <option value="" disabled>{{ shapeName ? '' : 'Your own shape' }}</option>

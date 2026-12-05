@@ -369,6 +369,10 @@ How to add a note:
   over half the lock (at 40 % it is still 79 % wide 30 % of the way down); Thin root is full width by 12 %. Put Root
   width back to 100 % first: the graph multiplies it (45 % × 35 % on run 2's bob would leave 16 %). Pinch and Clump end
   gather a strand in the middle or near its end. *Measured (`tubeRadius`, `graphAt`; B10).*
+- **For a flat lock that ends narrower but blunt, set its Tip to 0 % and use Along the lock › Width › Taper.** The
+  graph narrows the strip before the tip does, and with Tip on the strip still comes to a point over its last quarter
+  (the default 25 %); at Tip 0 %, Taper ends it at 35 % of its width. Twist on a flat lock turns it on top of its
+  anchors' rotations: Half turn shows its back at the tip. *Rule (how the editor works, `ribFrame`; H2-17).*
 - **Turn strand ends in with Inflate and Ctrl/⌘, in the Locks workspace.** A stroke along the hem from behind pulls
   the ends under it in towards the head, level and with the roots held; on run 2's bob one stroke moved 13 of its 22
   back ends, 17 mm in the middle. Start the stroke on a lock (off them it turns the view), go over the hem more than

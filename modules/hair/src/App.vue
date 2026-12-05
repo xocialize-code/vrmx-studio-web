@@ -918,7 +918,8 @@ const many = computed<any>(() => {
   const d = live(), ids = ed.sel.curves;
   if (ids.length < 2) return null;
   const tubes = tubesOn(d, ids), flat = ids.filter((id: string) => ribbonOfCurve(d, id)).length;
-  return { ids: [...ids], count: ids.length, tips: tipsOf(tubes), segs: segmentsOf(d, tubes), waves: wavesOf(tubes), lengths: lengthsOf(d, ids), firstTube: tubes[0] || null, flat, other: ids.length - tubes.length - flat };
+  const firstRibbon = ids.map((id: string) => ribbonOfCurve(d, id)).find(Boolean) || null;
+  return { ids: [...ids], count: ids.length, tips: tipsOf(tubes), segs: segmentsOf(d, tubes), waves: wavesOf(tubes), lengths: lengthsOf(d, ids), firstTube: tubes[0] || null, firstRibbon, flat, other: ids.length - tubes.length - flat };
 });
 // Length on many locks: how much longer while the slider is held (back to 0 once let go), and where along each lock it starts
 const lengthBy = ref(0), lengthFrom = ref(LENGTH_DEFAULTS.from);
@@ -1632,7 +1633,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <Slider id="many-tip-width" class="mt-2" :name="`Tip width${spread(many.tips.tipWidth)}`" :value="Math.min(1, many.tips.tipWidth.mean)" :min="0.05" :max="1" :step="0.01" :reset-to="1" :display="pct(many.tips.tipWidth.mean)" title="Each lock's width at the tip, as a share of its width in the middle: 100 % for a blunt cut" @update:value="(v: number) => ed.setLockTips(many.ids, { tipWidth: v })" @release="ed.commitProps('Tip width')" />
                 <p class="caption">The widths are shares of each lock's own width in the middle, so wide and narrow locks keep their sizes. For a blunt cut: Open, and the tip width at 100 %.</p>
                 <div class="hs-setting" style="margin-top: 8px" title="Each lock's profile faces out from the head's centre, its wide side along the head, all the way down, and its root is closed; off, it starts as V1's do, which stands it up on top of the head"><span>Lie flat on the head{{ many.tips.flat && many.tips.flat < many.tips.count ? ` (${many.tips.flat} of ${many.tips.count})` : '' }}</span><Toggle id="many-flat" :model-value="many.tips.flat === many.tips.count" label="Lie flat on the head" @update:model-value="(v: boolean) => ed.setLockTips(many.ids, { flat: v }, v ? 'Lie flat on the head' : 'Frames as drawn')" /></div>
-                <AlongPanel :editor="ed" :ids="many.ids" :tube="many.firstTube" :count="many.tips.count" />
+                <AlongPanel :editor="ed" :ids="many.ids" :tube="many.firstTube" :count="many.tips.count + many.flat" />
+                <p v-if="many.flat" class="caption" style="margin-top: 0">The {{ many.flat }} flat lock{{ many.flat === 1 ? ' takes' : 's take' }} width and twist; a flat strip has no depth.</p>
                 <template v-if="many.segs.count">
                   <h3 style="margin-top: 18px">Mesh</h3>
                   <Slider v-if="many.segs.curved" id="many-split" :name="`Split curved edges${spread(many.segs.split)}`" :value="Math.round(many.segs.split.mean)" :min="SEG_LIMITS.split[0]" :max="SEG_LIMITS.split[1]" :step="1" :reset-to="1" :display="`×${Math.round(many.segs.split.mean)} · ${many.segs.around.min === many.segs.around.max ? many.segs.around.min : `${many.segs.around.min}–${many.segs.around.max}`} points round`" title="Each curved edge of each lock's profile cut into this many; edges between corners stay straight" @update:value="(v: number) => ed.setLockSegments(many.ids, { split: v })" @release="ed.commitProps('Split curved edges')" />
@@ -1653,6 +1655,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <button v-else id="many-wave-add" type="button" class="hs-btn" style="width: 100%" @click="ed.addLockWaves(many.ids)"><Icon name="wind" />Add waves to {{ many.waves.count }} locks</button>
               </template>
               <p v-else class="caption" style="margin-top: 8px">None of them is a profile lock; wall locks take their tips from their group.</p>
+              <AlongPanel v-if="!many.tips.count && many.flat" :editor="ed" :ids="many.ids" :tube="many.firstRibbon" :count="many.flat" flat />
               <template v-if="many.lengths">
                 <h3 style="margin-top: 18px">Length</h3>
                 <div class="caption">{{ many.lengths.max - many.lengths.min < 0.0005 ? cm(many.lengths.mean) : `${cm(many.lengths.min)} to ${cm(many.lengths.max)}` }}{{ many.lengths.count > 1 ? `, ${cm(many.lengths.mean)} on average` : '' }}</div>
@@ -1773,6 +1776,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                   <Slider id="flat-split-spread" name="Spread" :value="ribbon.split.spread" :min="0" :max="1" :step="0.01" :display="pct(ribbon.split.spread)" :reset-to="SPLIT_DEFAULTS.spread" title="How far the points fan out: 0 keeps them within the lock's width" @update:value="(v: number) => ed.setSplit(ribbon.id, { spread: v })" @release="ed.commitProps('Split spread')" />
                   <p class="caption">The lock divides into {{ ribbon.split.n }} points, each narrowing to its own tip; they take the place of the Tip setting. Curves and a wall gives one pointed tip again.</p>
                 </template>
+                <AlongPanel :editor="ed" :ids="[ribbon.curve]" :tube="ribbon" flat />
                 <div class="hs-row">
                   <button id="flat-convert" type="button" class="hs-btn grow primary" @click="ed.convertFlatLock(ribbon.id)"><Icon name="check" />Curves and a wall</button>
                   <button id="flat-plain" type="button" class="hs-btn" @click="ed.plainCurve(ribbon.id)"><Icon name="pencil" />Plain</button>
