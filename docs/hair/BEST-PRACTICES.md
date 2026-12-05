@@ -79,6 +79,13 @@ How to add a note:
   - Tell Klein to keep buns and other shapes made of hair.
 
   *Measured on four pictures.*
+- **Check the colour after every "remove ornaments", automatically.** On the HairDeck plugin's test picture, Klein
+  seeds 1–4 (with the buns sentence and the picture's own size) turned the hair grey twice and duller twice. None kept
+  it. `scripts/gaea-hair.mjs` measures it: the picture's main hue, its pixels, saturation and brightness, before and
+  after. The same Klein seed gives the same picture, so a bad seed stays bad. *Measured on one picture: four runs, and three more with an earlier wording, of which one kept it.*
+- **Send a transparent picture to Klein as it is, not flattened onto white.** Flattened, it lost the hair colour in
+  three seeds of three (grey-green). As it is, the background comes back black, which HairDeck removes. *Measured on
+  one picture.*
 - **Don't redraw the hair onto a picture of Spec.**
   - HairDeck takes its scale from the body you send, not from the picture, so this can't fix the size, and the fit came
     out worse.

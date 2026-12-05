@@ -41,7 +41,12 @@ refuse it:
   > in the picture.
 
   Size: the picture's own aspect, about a megapixel, both sides a multiple of 16. The sentence about buns is new, from
-  the tests where Klein took a bun away with its ornament, and hasn't been tried yet.
+  the tests where Klein took a bun away with its ornament.
+
+  The colour check matters. On the HairDeck plugin's test picture, Klein seeds 1–4 with this instruction and size
+  never kept the colour: two turned the teal hair grey, and two kept it but duller (gap plan, A6). Send a transparent
+  picture as it is: flattened onto white it lost the colour in three seeds of three. Klein's own result is opaque, with
+  a black background where the picture was transparent, which HairDeck removes.
 
 - **A wig sheet**, for a full-length or small standing figure whose hair falls past the waist, which otherwise comes
   out as a cape of wide sheets. It also steadies long hair between seeds, but it redraws every hairstyle as a
@@ -150,6 +155,25 @@ Name the files `<picture>-s<seed>.glb`: the name goes into the project and its l
 
 What to expect to fix by hand (HairDeck's model, not the steps; boundary AB-B-0043): ringlets come out flat, ornaments
 as hair cards, a thick tail as a few thin cards, and a second colour at the roots instead of in whole streaks.
+
+## The script
+
+`modules/hair/scripts/gaea-hair.mjs` takes these steps against the local Gaea. Run it from `modules/hair`:
+
+```bash
+node scripts/gaea-hair.mjs PICTURE --box 0.38,0.0,0.26,0.37 --seeds 42,7
+```
+
+- `--box x,y,width,height`: step 3, as shares. `--locate` asks `image.locate` instead, when it is installed.
+- `--prep clean` or `--prep wig`: the Klein step first, with `--prep-seed N`. After "clean" the script checks the hair
+  colour and says whether it was kept, made duller or recoloured. It finds the picture's main hue and compares that
+  hue's pixels, saturation and brightness; the thresholds were set by eye and aren't calibrated.
+- `--seeds`: one hair per seed, 1–4 by default.
+- **What it writes** goes to the git-ignored `work/gaea-hair/<picture>/`, unless `--out` names another folder:
+  - the picture as sent, and the Klein picture;
+  - for each seed, `<picture>-s<seed>.glb`, its preview and its job record;
+  - `steps.json`, every request as sent (without upload ids): the box, the instruction, the colour check, and each
+    job's time and warnings.
 
 ## What the app will do
 

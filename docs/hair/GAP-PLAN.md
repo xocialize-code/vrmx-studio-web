@@ -241,6 +241,20 @@ seeds, and where the GLB goes in the project.
   1.14.0 run. The step into the editor (Open Generated Hair, kept as `Design/generated.glb`) is A2's, already checked.
 - The ornament instruction now says to keep buns, as the tests asked; not tried yet.
 - `image.locate` still isn't installed here, so the box is drawn by hand.
+- **`scripts/gaea-hair.mjs` runs these steps** and writes `steps.json`, a record of every request as sent. Seed 1 made
+  twice gave the same bytes. After "remove ornaments" it checks the hair colour itself: it finds the picture's main
+  hue and compares that hue's pixels, saturation and brightness before and after.
+- **The ornament step with the buns sentence, now tried:** on the HairDeck plugin's own test picture (an original
+  character), Klein seeds 1–4 never kept the colour.
+  - Seeds 2 and 3 turned the teal hair grey (5 % and 1 % of the hue's pixels kept).
+  - Seeds 1 and 4 kept the teal but duller (saturation ×0.64 and ×0.69).
+  - With an earlier wording (buns in the keep list, not a sentence of their own) and no size, one seed of three kept
+    it (×0.88). So the wording or the size may matter; that isn't separated yet.
+  - Klein is deterministic: the same seed gives the same picture.
+  - Flattening the transparent picture onto white before Klein was worse: three seeds of three lost the colour. Send
+    it as it is.
+- So "remove ornaments" needs its colour check every time, and on this picture the original would be the better
+  input.
 
 **A5 (2026-12-04): tests back.** `npm test` runs 1.0's vitest suite (`tests/`, 14 files) on 2.0:
 - 145 tests pass. 2.0 kept 14 of 1.0's 16 core files, `overlay.js` and `credit.js` byte for byte, and its additions to `document.js`,
