@@ -377,6 +377,41 @@ What this means for A6 and the app:
   declined to keep a worker alive after a GPU failure: its device state isn't known to be sound, so a new process is
   the safe recovery. RealPLKSR (forge's `realplksr-upscale`) still loads lazily (AB-T-0492, mlx-image's).
 
+**mlx-3d's answer on what HairDeck can't do (AB-A-0377, 2026-12-04; boundary AB-B-0043).** All six problems are the
+model's, not the port's and not our Gaea step's. This was measured.
+- **The test.** mlx-3d ran the original PyTorch HairDeck, with its own SAM 3 hair and face masks, on pictures 1, 3,
+  4 and 6. It then put the original's crops through the port with seeds 42 and 7, on Spec, and compared the results
+  with our hairs using `compare-hair.mjs`.
+  - For the same seed, our hand-drawn box gives hair within 7–14 mm of the original's crop. That is less than the
+    seed drift.
+  - The one exception is 1 with seed 7. There, SAM 3 took pink-haired people in the background for hair, so our box
+    was the better one.
+  - Every failure shows up with the original's preprocessing too: 6 is still a cape (7.9–8.8 m²), 4 stops 97 or 488 mm
+    below the head bone depending on the seed, and long hair drifts 36–77 mm between seeds.
+- **Why.** HairDeck learned only from VRoid hair, which is made of flat cards, and VRoid ribbons are often made of
+  hair cards. So these are what the released model does, and the editor has to fix them:
+  - ringlets: no spirals, whatever the input;
+  - ornaments: emitted as cards, by design;
+  - thick tails: come out as a few thin cards.
+- **Two-colour hair is partly there.** In 1-s42, 69 of 149 cards carry blue (22 % of texels). But the blue sits at
+  the roots and fades by the tips, instead of forming whole streak cards, and the main colour turns violet instead
+  of pink. The texture carries the colour model's 16 colours per card unchanged, so this is the model's choice of
+  where to put the colour.
+- **Seed drift is inherent.** The original's own workflow makes one to four variations to choose from. A warm call
+  takes about 0.8 s, so four seeds take about 3 s. This confirms "show a few seeds side by side".
+- **Picture conventions that match its training:** a front or three-quarter view with the head upright; a box around
+  the hair and the face (hand-drawn or from `image.locate`); no minimum size beyond about 150 px for the box side
+  (upscaling buys nothing); no matte.
+- **Nothing changes in the port.** Retraining would need hair data with drills, real tails and separate ornaments.
+  It is not planned, and it would be the operator's decision.
+
+What this means for us:
+- **The wig sheet and "remove ornaments" stay as the fixes before HairDeck**, as above.
+- **These belong to Phase B, as tools the challenge will need on generated hair:**
+  - a ringlet or drill tool (B11);
+  - recolouring chosen cards or locks, and a streak tool (with B6);
+  - widening a tail, or adding cards around it (with B5 and B7).
+
 ## 3. The Library layout (built in A2, 2026-12-04)
 
 This follows the eye designer's folders (`Library/Eyes/<Name>/`, with `eyes.json` beside the pictures), so both
