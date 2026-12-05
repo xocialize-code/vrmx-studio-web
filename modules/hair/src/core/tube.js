@@ -182,7 +182,8 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
 }
 
 /**
- * The tube's surface: rings × profile points, closed around, open at the ends; faces turned outward.
+ * The tube's surface: rings × profile points, closed around, open at the root, the tip closed when it isn't narrowed
+ * to a point; faces turned outward.
  * → { pos, faces, rows, cols, cent, along } or null
  */
 export function tubeMesh(tube, line, opts = {}) {
@@ -200,6 +201,16 @@ export function tubeMesh(tube, line, opts = {}) {
     faces.push(q);
   }
   if (vote < 0) for (const q of faces) q.reverse();
+  // an open tip (not narrowed to a point) is closed with a fan of triangles over its last ring, facing on along the
+  // line, so a cut end reads solid rather than hollow (gap plan B19; the hair is double-sided, so a hole shows)
+  if (!tube.collapse && n >= 3) {
+    const o = (rows - 1) * n, cap = [];
+    for (let j = 1; j < n - 1; j++) cap.push([o, o + j, o + j + 1]);
+    const out = sub(R.cent[rows - 1], R.cent[rows - 2]);
+    const fn = cap.reduce((acc, [a, b, c]) => add(acc, cross(sub(pos[b], pos[a]), sub(pos[c], pos[a]))), [0, 0, 0]);
+    if (dot(fn, out) < 0) for (const t of cap) t.reverse();
+    faces.push(...cap);
+  }
   const vol = opts.conv?.volume;
   const out = vol > 0 ? pos.map((p, v) => lifted(p, R.along[Math.floor(v / n)], vol, opts.center || [0, 0, 0])) : pos;
   return { pos: out, faces, rows, cols: n, cent: R.cent, along: R.along };

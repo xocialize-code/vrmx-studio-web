@@ -363,7 +363,8 @@ export function blockOutDocument(placed, { step } = {}) {
 
 /**
  * A profile lock on one curve (V1's profile modifier): a preset profile at all three places, a radius from the walls
- * already drawn (autoRadius), V1's tip. A curve has at most one; one with walls has none. → the tube or null
+ * already drawn (autoRadius), V1's tip, or an open tip in a group whose Tips are Open (B19). A curve has at most one;
+ * one with walls has none. → the tube or null
  */
 export function addTube(doc, curveId, { profile = 'Quad', radius = null, samples = null } = {}) {
   const c = getCurve(doc, curveId);
@@ -372,7 +373,7 @@ export function addTube(doc, curveId, { profile = 'Quad', radius = null, samples
   const r = radius ?? autoRadius(doc, line, samples || new Map());
   const tube = {
     id: newId(doc, 't'), group: c.group, name: nextName(doc.tubes || [], 'Profile'), curve: c.id,
-    profs: profilesOf(profile), r: [r, r * 0.8, r * 0.6], rot: [...TUBE_DEFAULTS.rot], collapse: TUBE_DEFAULTS.collapse, tipLen: TUBE_DEFAULTS.tipLen, twist: null, curl: null, wave: null, // tapering root to tip (V1 starts them equal)
+    profs: profilesOf(profile), r: [r, r * 0.8, r * 0.6], rot: [...TUBE_DEFAULTS.rot], collapse: getGroup(doc, c.group)?.conv?.tip === 'open' ? false : TUBE_DEFAULTS.collapse, tipLen: TUBE_DEFAULTS.tipLen, twist: null, curl: null, wave: null, // tapering root to tip (V1 starts them equal)
   };
   (doc.tubes ||= []).push(tube);
   return tube;

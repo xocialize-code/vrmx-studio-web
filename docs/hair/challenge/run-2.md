@@ -90,7 +90,9 @@ For each: what was tried, what the editor did, and the Phase B row it belongs to
    - Turning the ends in, as the picture does a little, is a change of shape on every strand, and nothing does that
      across many locks.
    - New row **B19**: the group's tip setting reaching its profile locks, and one setting changed across selected locks.
-     The inward turn bears on **B5** (brushes on locks) and **B13** (proportional editing).
+     The inward turn bears on **B5** (brushes on locks) and **B13** (proportional editing). (B19 since does the first
+     part: the group's Tips set its profile locks, several selected locks share Tips, Tip length and Tip width, and
+     an open tip is closed; run 2's bob cut blunt in six actions.)
 2. **Strand roots at the crown end in square blocks.** Seen from the side, the strands' roots stand out of the scalp in
    stair-steps: the strands look to start at full width with a flat end, at their cards' roots. The scalp cover sits under them
    but doesn't hide them, and between strands the head shows through at the sides, below the cover's default hairline,

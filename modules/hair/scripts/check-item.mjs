@@ -1,5 +1,5 @@
 // Checks the hair item for the VRMX-A editor (gap plan A4) without a browser: the sample hairstyle, locks made from the
-// example generated hair, the same locks with a scalp cover (B4), and a crown with a curtain (B3), each exported on Spec as
+// example generated hair, as strands and as strands cut blunt (B19), the same locks with a scalp cover (B4), and a crown with a curtain (B3), each exported on Spec as
 // a .vrmxw with a thumbnail, passed by vrmx-core's item checker, then put on a character with vrmx-core's closet
 // (addItem, changeHair, drawAvatar), on Spec and on a taller body: the springs and colliders come along, the colliders
 // land on the character's own humanoid bones, the chains hang under its head, and the hair follows the head (vrmx-core
@@ -14,6 +14,7 @@ import { makeCurtain } from '../src/core/curtain.js';
 import { placeCrown } from '../src/core/crown.js';
 import { convertDocument } from '../src/core/convert.js';
 import { chainsFromGlb, strandsFromGlb, addChainsToDocument } from '../src/core/fromGenerated.js';
+import { setGroupTips, setTips } from '../src/core/tips.js';
 import * as THREE from 'three';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -48,6 +49,13 @@ const locksOf = (res) => {
 const fromGenerated = locksOf(chainsFromGlb(generatedBytes));
 // the same hair as strands (B17): a lock per strand of nearby cards, each on its own chain
 const strands = locksOf(strandsFromGlb(generatedBytes));
+// the same strands cut blunt (B19): every group's Tips Open, and each lock as wide at the tip as in the middle
+const blunt = (() => {
+  const d = structuredClone(strands);
+  for (const g of d.groups) setGroupTips(d, g.id, 'open');
+  setTips(d.tubes, { tipWidth: 1 });
+  return d;
+})();
 // the same locks with a scalp cover (B4) under them; the cover's head is a sphere about Spec's head (the stage measures
 // the real head; here the point is that a cover goes through the export and onto a character)
 const covered = (() => {
@@ -116,7 +124,7 @@ function itemVertices(glb) {
   return { all, onHead };
 }
 const verts = {};
-for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['covered', covered], ['curtain', curtained]]) {
+for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['covered', covered], ['curtain', curtained]]) {
   const { bytes } = await hairItem(doc, { body: spec, name: `Check ${label}`, meta: { authors: ['check'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, colliders: true, thumbnail: png });
   const item = await readItem(bytes);
   const isb = parseGlb(item.entries.get('model.glb')).json.extensions.VRMC_springBone;
@@ -152,5 +160,12 @@ console.log('cover:', JSON.stringify({ coverVerts, generated: verts.generated, c
 const curtainVerts = convertDocument(curtained).reduce((s, g) => s + g.pos.length, 0);
 checks.curtainInItem = verts.curtain.all === curtainVerts;
 console.log('curtain:', JSON.stringify({ converted: curtainVerts, item: verts.curtain, curves: curtained.curves.length, walls: curtained.walls.length }));
+// the blunt strands reach the item whole, their caps included: as many vertices as the conversion makes, and the open
+// tips add triangles (a fan over each tip's ring) but no vertices
+const bluntConv = convertDocument(blunt), strandsConv = convertDocument(strands);
+const tris = (conv) => conv.reduce((s, g) => s + g.faces.reduce((t, f) => t + f.length - 2, 0), 0);
+checks.bluntInItem = verts.blunt.all === bluntConv.reduce((s, g) => s + g.pos.length, 0);
+checks.bluntCapped = blunt.tubes.every((u) => !u.collapse) && tris(bluntConv) > tris(strandsConv);
+console.log('blunt:', JSON.stringify({ locks: blunt.tubes.length, item: verts.blunt, tris: { pointed: tris(strandsConv), blunt: tris(bluntConv) } }));
 console.log('checks:', JSON.stringify(checks));
 if (!Object.values(checks).every(Boolean)) process.exit(1);

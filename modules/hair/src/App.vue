@@ -20,6 +20,7 @@ import CurtainPanel from './components/CurtainPanel.vue';
 import Viewport from './viewport/Viewport.vue';
 import ProfileEditor from './ProfileEditor.vue';
 import { PROFILES } from './core/tube.js';
+import { tubesOn, tubesOfGroup, tipsOf } from './core/tips.js';
 import { generateSample } from './samples/generate.js';
 import { convertDocument } from './core/convert.js';
 import { hairItem, hairGlb, documentFromItem, LICENCES } from './core/export.js';
@@ -684,6 +685,15 @@ const groups = computed<any[]>(() => { const d = live(); return d.groups.map((g:
 const curve = computed<any>(() => { const d = live(); const c = ed.sel.curves.length === 1 ? getCurve(d, ed.sel.curves[0]) : null; return c && { ...c }; });
 const tube = computed<any>(() => { const d = live(); const u = curve.value ? tubeOfCurve(d, curve.value.id) : null; return u && structuredClone(u); });
 const curveWalled = computed(() => { const d = live(); return !!curve.value && curveTaken(d, curve.value.id); });
+// several curves selected (B19): their profile locks' tips set together
+const many = computed<any>(() => {
+  const d = live(), ids = ed.sel.curves;
+  if (ids.length < 2) return null;
+  const tubes = tubesOn(d, ids), flat = ids.filter((id: string) => ribbonOfCurve(d, id)).length;
+  return { ids: [...ids], count: ids.length, tips: tipsOf(tubes), flat, other: ids.length - tubes.length - flat };
+});
+const manyTip = computed(() => { const t = many.value?.tips; return !t?.count ? '' : t.pointed === t.count ? 'point' : t.pointed === 0 ? 'open' : ''; });
+const spread = (s: any) => (s && s.max - s.min > 0.005 ? ' (mixed)' : '');
 const ribbon = computed<any>(() => { const d = live(); const r = curve.value ? ribbonOfCurve(d, curve.value.id) : null; return r && structuredClone(r); });
 const ribAt = computed<any>(() => {
   const r = ribbon.value, c = curve.value;
@@ -698,6 +708,12 @@ const setTube = (k: string, i: number, v: number) => { const u = tube.value; if 
 const wall = computed<any>(() => { const d = live(); const w = ed.sel.walls.length === 1 ? getWall(d, ed.sel.walls[0]) : null; return w && { ...w }; });
 const group = computed<any>(() => { const d = live(); const g = ed.sel.group ? getGroup(d, ed.sel.group) : null; return g && { ...g }; });
 const conv = computed<any>(() => group.value?.conv || null);
+const groupTips = computed<any>(() => {
+  if (!group.value) return null;
+  const t = tipsOf(tubesOfGroup(live(), group.value.id));
+  // its locks differ from the group's Tips when some were set on their own, or in a document from before B19
+  return { ...t, differ: t.pointed !== (group.value.conv?.tip === 'open' ? 0 : t.count) };
+});
 const guideLine = computed<any>(() => { const d = live(); const g = ed.sel.guides.length === 1 ? getGuide(d, ed.sel.guides[0]) : null; return g && { ...g }; });
 const guidesAll = computed<any[]>(() => live().guides || []);
 const crownsAll = computed<any[]>(() => live().crowns || []);
@@ -720,7 +736,7 @@ async function remeasureScalp(id: string) {
 }
 const selCount = computed(() => ed.sel.curves.length + ed.sel.walls.length + ed.sel.anchors.length + ed.sel.guides.length + (ed.sel.group ? 1 : 0) + (guideSelected.value ? 1 : 0));
 const showGuidePanel = computed(() => guideSelected.value && !!guide.value && !curve.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length);
-const nothingSelected = computed(() => !curve.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length && !showGuidePanel.value);
+const nothingSelected = computed(() => !curve.value && !many.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length && !showGuidePanel.value);
 function toggleGroup(id: string) { openGroups[id] = !openGroups[id]; hover.value = null; } // its rows go: nothing stays lit
 // the outliner row under the pointer, lit in the viewport (B16)
 const hover = ref<{ kind: string; id: string } | null>(null);
@@ -1327,6 +1343,28 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
               <div v-if="guideInfo.licence || guideInfo.copyright" class="hs-licence"><b>Licence record</b> · {{ guideInfo.attribution || guideInfo.copyright }}{{ guideInfo.licence ? ` · ${guideInfo.licence}` : '' }}<br />{{ guideInfo.notice }}<br /><span style="color: #a7a4ae">Kept unchanged in the exported GLB.</span></div>
             </section>
 
+            <section v-else-if="many" class="hs-section">
+              <h2>{{ many.count }} curves selected</h2>
+              <div class="caption">{{ [many.tips.count && `${many.tips.count} profile lock${many.tips.count === 1 ? '' : 's'}`, many.flat && `${many.flat} flat`, many.other && `${many.other} other`].filter(Boolean).join(' · ') }}</div>
+              <template v-if="many.tips.count">
+                <h3 style="margin-top: 16px">Tips</h3>
+                <Segmented id="many-tip" :model-value="manyTip" :options="[{ value: 'point', label: 'Point', title: 'Narrow each tip to a point' }, { value: 'open', label: 'Open', title: 'Cut each tip off, closed' }]" block label="Tips" @update:model-value="(v?: string) => ed.setLockTips(many.ids, { collapse: v === 'point' }, v === 'point' ? 'Tips to a point' : 'Open tips')" />
+                <p v-if="!manyTip" class="caption" style="margin-top: 4px">{{ many.tips.pointed }} of {{ many.tips.count }} narrow to a point.</p>
+                <Slider v-if="many.tips.pointed" id="many-tip-len" class="mt-2" :name="`Tip length${spread(many.tips.tipLen)}`" :value="many.tips.tipLen.mean" :min="0.02" :max="0.8" :step="0.01" :reset-to="0.25" :display="pct(many.tips.tipLen.mean)" @update:value="(v: number) => ed.setLockTips(many.ids, { tipLen: v })" @release="ed.commitProps('Tip length')" />
+                <Slider id="many-tip-width" class="mt-2" :name="`Tip width${spread(many.tips.tipWidth)}`" :value="Math.min(1, many.tips.tipWidth.mean)" :min="0.05" :max="1" :step="0.01" :reset-to="1" :display="pct(many.tips.tipWidth.mean)" title="Each lock's width at the tip, as a share of its width in the middle: 100 % for a blunt cut" @update:value="(v: number) => ed.setLockTips(many.ids, { tipWidth: v })" @release="ed.commitProps('Tip width')" />
+                <p class="caption">The width at the tip is a share of each lock's own width in the middle, so wide and narrow locks keep their sizes. For a blunt cut: Open, and the width at 100 %.</p>
+              </template>
+              <p v-else class="caption" style="margin-top: 8px">None of them is a profile lock; wall locks take their tips from their group.</p>
+              <label class="hs-flabel" for="many-group">Group</label>
+              <select id="many-group" class="hs-field" value="" @change="ed.moveToGroup(($event.target as HTMLSelectElement).value); ($event.target as HTMLSelectElement).value = ''">
+                <option value="" disabled>Move to a group…</option>
+                <option v-for="g in doc.groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+              </select>
+              <div class="hs-row">
+                <button id="many-delete" type="button" class="hs-btn grow" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>
+              </div>
+            </section>
+
             <section v-else-if="curve" class="hs-section">
               <h2>{{ curve.name }}</h2>
               <div class="caption">{{ curve.anchors.length }} anchors</div>
@@ -1442,7 +1480,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <button id="scalp-remove" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="ed.removeScalp(scalpCover.id)"><Icon name="trash-2" />Remove the cover</button>
               </template>
               <h3>Tips</h3>
-              <Segmented id="conv-tip" :model-value="conv.tip" :options="tips" block label="Tips" @update:model-value="(v: string) => ed.setConv(group.id, { tip: v }, 'Tips')" />
+              <Segmented id="conv-tip" :model-value="conv.tip" :options="tips" block label="Tips" @update:model-value="(v?: string) => v && ed.setGroupTips(group.id, v)" />
+              <p v-if="groupTips?.count" class="caption" style="margin-top: 4px">Sets its {{ groupTips.count }} profile lock{{ groupTips.count === 1 ? '' : 's' }} too: Open cuts them off, Point and Gradual narrow them to a point, each keeping its own tip length.{{ groupTips.differ ? ` Now ${groupTips.pointed} of ${groupTips.count} narrow to a point.` : '' }}</p>
+              <button v-if="groupTips?.differ" id="group-apply-tips" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="ed.setGroupTips(group.id, conv.tip)"><Icon name="check" />Apply {{ tips.find((t) => t.value === conv.tip)?.label || conv.tip }} to its {{ groupTips.count }} profile lock{{ groupTips.count === 1 ? '' : 's' }}</button>
+              <button v-if="groupTips?.count" id="group-select-locks" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" title="Select every curve of this group, to set their tips and widths together" @click="ed.selectGroupLocks(group.id)"><Icon name="mouse-pointer-2" />Select its locks</button>
               <p class="caption" style="margin-top: 12px">Colour is in Materials.</p>
             </section>
 

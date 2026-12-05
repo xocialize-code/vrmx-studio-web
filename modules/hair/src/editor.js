@@ -10,6 +10,7 @@ import { sampleCurves } from './core/wall.js';
 import { insertProfilePoint, removeProfilePoint, paintMask, profilesOf } from './core/tube.js';
 import { wallMiddle } from './core/convert.js';
 import { createHistory } from './core/history.js';
+import { tubesOn, setTips, setGroupTips } from './core/tips.js';
 
 export const AUTOSAVE_KEY = 'vrmxa-hair-editor:document';
 const SAME_SPOT = 0.003; // metres
@@ -417,6 +418,30 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       sel.group = m.id;
       commit(`Make ${m.name}`);
       return m;
+    },
+    /** A group's Tips for its wall and profile locks alike (B19), as one undo step. */
+    setGroupTips(groupId, tip) {
+      const r = setGroupTips(doc.value, groupId, tip);
+      if (!r) return null;
+      commit('Tips');
+      return r;
+    },
+    /**
+     * The tips of the profile locks on `curveIds` together (B19: collapse, tipLen, tipWidth; core/tips.js setTips),
+     * live; `name` makes it an undo step (a slider's release), one for all of them.
+     */
+    setLockTips(curveIds, props, name = null) {
+      const n = setTips(tubesOn(doc.value, curveIds), props);
+      if (name) commit(name); else changed();
+      return n;
+    },
+    /** Select every curve of a group, so its locks can be set together. */
+    selectGroupLocks(groupId) {
+      const ids = doc.value.curves.filter((c) => c.group === groupId).map((c) => c.id);
+      clearSelection();
+      sel.group = null;
+      sel.curves = ids;
+      return ids.length;
     },
     /** Change a group's conversion settings live; `name` makes it an undo step. */
     setConv(groupId, props, name = null) {

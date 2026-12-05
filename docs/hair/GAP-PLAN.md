@@ -489,7 +489,7 @@ B4 (done), B3 (done), B16 (done), B15 (done), B7 (done), B1 (done), B17 (done).
 generated hair and taken all the way to an exported item, which vrmx-core's checker passed clean. It added B19 and B20,
 moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Rows it didn't exercise keep their place.
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
-- P1 (run 2): B19 (one tip setting for many locks), B20 (strands that start on the scalp), B12 (dark hair that still
+- P1 (run 2): B19 (done), B20 (strands that start on the scalp), B12 (dark hair that still
   reads).
 - Then B5, B10, B6, B13.
 - Then the rows run 2 didn't exercise: B2, B8, B9, B14, B11, B18.
@@ -513,7 +513,7 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B15 | Select, delete and shorten cards of the generated hair | **done 2026-12-04**: Select Cards, Delete cards, Shorten (below) | (new) | P1 (run 1) |
 | B16 | Pick a lock by clicking it in Mesh mode; the outliner's hovered lock lit in the viewport | **done 2026-12-04**: click to pick, hover to light (below) | (new) | P1 (run 1) |
 | B17 | Locks from a generated hair's chains as strands, not slabs | **done 2026-12-04**: Strands (below) | H2-13, H2-29 | P1 (run 1) |
-| B19 | One tip setting for many locks: the group's tip shape reaching its profile locks (strands), and a setting changed across selected locks | the group's Open shapes wall locks only; each profile lock has its own "Narrow the tip to a point" and "Tip length"; selecting several shows "No lock selected", so run 2's blunt bob would take 43 edits | H2-17, H2-23 | P1 (run 2) |
+| B19 | One tip setting for many locks: the group's tip shape reaching its profile locks (strands), and a setting changed across selected locks | **done 2026-12-04**: the group's Tips set its profile locks too, several selected locks share Tips, Tip length and Tip width, and an open tip is closed (below) | H2-17, H2-23 | P1 (run 2) |
 | B20 | Strands that start on the scalp: roots narrowing into it or starting on the cover, and the cover reaching down the sides and behind the ears | strand roots at the crown end in square blocks above the cover; between strands the head shows below the cover's default hairline, which ends above the ears | H2-5, H2-29 | P1 (run 2) |
 | B18 | A long curtain kept outside the shoulders | the curtain hangs its curves from the head's field, which leaves the body out, so a back curtain past the shoulders goes through them; B1 keeps drawn curves out only (B3's note) | H2-2 | P2 |
 
@@ -825,6 +825,51 @@ as those cards, with its own spring chain (`strandsFromGlb` and `chainsFromGlb(b
     than the card was. A flat lock (ribbon) per card would match better.
   - The 15 mm cap is fixed: no setting for coarser or finer strands.
   - Cards whose rows can't be read (no texture coordinates) give their chain one lock along its joints, as before.
+
+**B19 (2026-12-04): one tip setting for many locks.** Run 2's bob was 43 strands, each a profile lock with its own tip
+settings, and selecting several cleared the panel; blunting them would have been 43 edits, and the group's Tips (Point,
+Gradual, Open) shaped its wall locks only. Now (`src/core/tips.js`, ours):
+- **The group's Tips set its profile locks too.** Open cuts them off; Point and Gradual narrow them to a point (a
+  profile lock has no gradual of its own), each keeping its own tip length. The panel says how many it sets. When its
+  locks differ from its Tips (some were set on their own, or the document is from before B19, such as run 2's, whose
+  groups say Open over pointed locks), it says how many narrow to a point and offers **Apply … to its N profile
+  locks**. **Select its locks** selects every curve of the group. A new profile lock in
+  a group whose Tips are Open starts open.
+- **Several selected curves get their own panel** ("17 curves selected", with how many are profile locks) instead of
+  "No lock selected": **Tips** (Point, Open; neither lit when they differ, with "12 of 43 narrow to a point"), **Tip
+  length**, and **Tip width**, the radius at the tip as a share of each lock's own radius in the middle, so wide and
+  narrow strands keep their sizes (100 % for a blunt cut). "(mixed)" follows a setting's name when the locks differ.
+  Also Move to a group and Delete. Each change is one undo step for all of them, and a slider changes them live.
+- **An open tip is closed.** A profile lock was open at both ends, so a tip that didn't narrow showed a hole (the hair is
+  double-sided). It's now closed with a fan of triangles over its last ring, facing on along the lock, using that
+  ring's own vertices, so the skin and texture need nothing new.
+- **Written through, not worked out when converting:** the group's choice is copied to its locks when it's made. A
+  document saved before keeps its shape, even where a group's Tips and its locks' points differ, and each lock can
+  still be set on its own afterwards. One exception: a profile lock saved with an open tip now gets its end closed.
+  The shipped sample has none (its two profile locks are pointed).
+- **Run 2's bob, in the browser** (a spare store on port 5185): Back's Tips to Open set its 22 strands in one step;
+  Sides › Select its locks, Open and Tip width 100 % set its 17 (their tip widths had been 46–84 % of the middle).
+  The fringe's four kept their points. From the front and the side the ends now read as a cut bob, not a fringe of
+  points. A blunt bob took six actions instead of 43 edits for the points and 43 for the widths. Sides' Apply Point
+  put its 17 back to points as one step, undone in one; a typed width ("90") reads as a percentage. Try On ran with
+  the blunt ends (43 chains, 139 joints), its outline ending in a cut.
+- **Checked:**
+  - 6 unit tests (`tests/tips.test.js`): the cap (n − 2 triangles, no new vertices, facing on along the lock, every edge
+    of the last ring used twice); reading and setting the tips of several locks, kept in range; a group's Tips written
+    through to its own locks only, each keeping its tip length; a new lock in an Open group starting open; a saved
+    document whose group Tips differ from its locks converting and rigging as before; the editor's live changes as
+    one undo step, and the group's Tips as one. 201 tests in all.
+  - `check-item.mjs` has a blunt case: the example's strands with every group Open and every tip at 100 %. The item
+    passes vrmx-core's checker, carries every vertex the conversion makes, follows a taller character, and has more
+    triangles than the pointed strands (22,524 against 21,950).
+- **Not done:**
+  - The ends turning in, as run 2's picture does a little: a change of shape along each lock (B5 brushes on locks,
+    B13 proportional editing).
+  - Flat locks (ribbons) keep their own Tip; the group's Tips and the panel for several curves don't touch them.
+  - Other settings across several locks (radius, rotation, profile, curls) aren't in the panel yet.
+  - The root end is still open, and starts at full width (B20).
+  - Run 2's bob wasn't exported again with blunt ends; `check-item.mjs`'s blunt case covers the export on the example
+    hair. The caps were checked by the tests and by eye only as far as Try On's black silhouette shows (B12).
 
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp

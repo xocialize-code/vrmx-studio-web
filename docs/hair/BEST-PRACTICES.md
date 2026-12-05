@@ -180,9 +180,12 @@ How to add a note:
 - **A HairDeck chain starts below the crown; its cards start at the crown.** So the end of a card nearer the chain's
   first joint can be its tip: the root is the end farther from the chain's tip. Locks along the joints miss the top of
   the head; strands of cards don't. *Measured (example hair).*
-- **Blunting strands' tips is one lock at a time, for now.** A group's tip setting (Open) shapes wall locks only.
+- ~~**Blunting strands' tips is one lock at a time, for now.** A group's tip setting (Open) shapes wall locks only.
   Strands are profile locks, each with its own "Narrow the tip to a point" and "Tip length", and the panel can't edit
-  several selected locks at once: run 2's bob had 43 (B19). *Seen (challenge run 2).*
+  several selected locks at once: run 2's bob had 43 (B19). *Seen (challenge run 2).*~~ B19 changed this (below).
+- **Cut a bob's strands blunt by group:** the group's Tips to Open, then Select its locks and Tip width 100 %. Tip
+  width is a share of each lock's own middle, so wide and narrow strands keep their sizes. Leave the fringe's points
+  if the picture's fringe is wispy. *Seen (run 2's bob, B19).*
 
 ## Keeping the work
 
