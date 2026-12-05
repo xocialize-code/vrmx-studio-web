@@ -490,7 +490,7 @@ generated hair and taken all the way to an exported item, which vrmx-core's chec
 moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Rows it didn't exercise keep their place.
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
 - P1 (run 2): B19 (done), B20 (done), B12 (done).
-- Then B5 (done), B10 (done), B6 (done), B13 (done), and B21 (done), B22 (done), B23 and B24 (found in B12, B6 and B22).
+- Then B5 (done), B10 (done), B6 (done), B13 (done), and B21 (done), B22 (done), B23 (done) and B24 (found in B12, B6 and B22), then B25.
 - Then the rows run 2 didn't exercise: B2, B8, B9, B14, B11, B18.
 
 | # | What | State now | PRD | Priority |
@@ -517,8 +517,9 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B18 | A long curtain kept outside the shoulders | the curtain hangs its curves from the head's field, which leaves the body out, so a back curtain past the shoulders goes through them; B1 keeps drawn curves out only (B3's note) | H2-2 | P2 |
 | B21 | The hair's look while editing: Mesh mode drawn with the item's own MToon (highlight, rim, shade), live | **done 2026-12-05**: Mesh mode shows the item itself, kept up as the document changes, matching Try On pixel for pixel (below) | H2-27 | P2 (B12) |
 | B22 | Outlines in the item: MToon's outline, its width and colour, kept to what reads on a character | **done 2026-12-05**: MToon's outline in new hairstyles, 0.8 mm as Spec's, a darker shade of each group's colour; all round profile locks and strands, only where open sheets curve away from the view (below) | H2-27 | P2 (B12) |
-| B23 | The shadow line: where the shade starts and how hard its edge is (MToon's shading shift and toony), set for the hairstyle | not written, so MToon's defaults (shift 0, toony 0.9: a fairly hard edge at the light's terminator) (B6) | H2-27 | P2 (B6) |
+| B23 | The shadow line: where the shade starts and how hard its edge is (MToon's shading shift and toony), set for the hairstyle | **done 2026-12-05**: Shade reach and Shadow edge under Materials › Toon look, written into the item only when set; MToon's own 0 and 0.9 otherwise, which sit with Spec's body to within a few percent of the hair in shade (below) | H2-27 | P2 (B6) |
 | B24 | Lines along the edges of walls, flat locks and the crown, which MToon's outline can't draw (an open sheet facing the view has no back to show) | only where they curve away from the view (B22); profile locks and strands get theirs all round | H2-27 | P2 (B22) |
+| B25 | A preview light that stays put (turned round the head, or a scene's sun), so the shade is seen as a scene lights it: the stage's key light follows the camera | the shadow line can be judged under the stage's light (B23 measured), but from behind the hair is lit where a scene would shade it | H2-27 | P3 (B23) |
 
 \* B5 is P3 in the PRD. It moves up because it is the quickest way to fix a generated hair's locks after they're made.
 
@@ -1029,7 +1030,7 @@ hair's own pixels picked out by a magenta copy of it: their linear luminance ran
     run 2's bob).
   - ~~Outlines (**B22**, new): the item's MToon has none.~~ Done in B22.
   - ~~A shade colour of its own, and its shadow line: the shade is still 0.68 × the texture (B6).~~ The shade colour is
-    B6's (done); the shadow line is **B23**. For near-black hair the lit and shaded sides both come out at 2–3/255;
+    B6's (done); the shadow line is **B23** (done). For near-black hair the lit and shaded sides both come out at 2–3/255;
     the highlight and rim are what show its shape (B6 measured why: below).
   - Strand lines in the texture, and clump or nape shading (H2-11).
   - Seen only from the front (the item's picture, and Try On from the front): not from the sides, the back or above.
@@ -1186,7 +1187,7 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
   the editor; none in the sample. 237 tests in all. `check-item.mjs`'s new case, the run's strands with dark roots and a
   blue-grey shade, passes and wears a shade texture of its own (factor 1) with the root and shade as chosen, to within
   3/255 (`[26, 20, 16]` at the root, `[58, 68, 96]` at the shade's tip), while the plain strands keep the shared one.
-- **Not done:** the shadow line (B23); a root-to-tip blend of more than two colours, streaks or recolouring chosen locks
+- **Not done:** ~~the shadow line (B23)~~ (done in B23); a root-to-tip blend of more than two colours, streaks or recolouring chosen locks
   (§2.5); ~~root and shade in Mesh mode (B21)~~ (done in B21); `fromGenerated` reads one colour from a generated hair, not its roots.
 
 ### B13: Proportional editing of anchors (done 2026-12-04)
@@ -1296,7 +1297,7 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
 - **Shared code:** item-scene-tools has no MToon preview or build scheduling. Nothing taken.
 - **Not done:** the look while drawing in Walls mode (the walls and profile locks still draw flat); a drag that keeps up
   frame by frame (a build of run 2's bob takes about 60 ms, plus loading); the faint curves on top could fade with the
-  look. Outlines are B22 (done), the shadow line B23.
+  look. Outlines are B22 (done), the shadow line B23 (done).
   - Not run in the browser: an empty document (flat colours by the unit test of a build with nothing to show), and the
     item's picture taken while the look shows (hidden by the same flag as Try On's hair, in `stage.thumbnail`).
 
@@ -1363,6 +1364,63 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
   same 0.8 mm by construction), and the line in the studio's live recolour (vrmx-core's live view maps outline
   materials to the file's, by name).
 
+### B23: The shadow line (done 2026-12-05)
+
+- **The gap:** the item's MToon wrote no shading shift or toony, so every hairstyle had MToon's own shadow line (shift
+  0, toony 0.9), with no way to bring the shade further round or harden its edge. B6 gave the shade its colour, not
+  its line.
+- **How MToon draws it** (three-vrm's MToon on WebGL and its node material on WebGPU, read, the same in both): a pixel's
+  share of the lit colour is linearstep(−(1 − toony), 1 − toony, N·L + shift). A negative shift brings the shade
+  further round towards the light (Spec's face has +0.81, so it is almost never shaded; its body −0.05). The edge spans
+  2 × (1 − toony) of N·L: 0.2 at 0.9, 0.1 at the body's 0.95; at toony 1 it would divide by nothing. Ambient light adds
+  the lit colour on both sides.
+- **Measured first** (the sample as items in Mesh mode on WebGL, every group green with a magenta shade of its own,
+  the look off; each pixel's share of shade read from its red against the same view with everything lit (shift +2) and
+  everything shaded (shift −2); the band is the pixels between a tenth and nine tenths):
+  - "Not written" draws exactly as 0 / 0.9 written, on WebGL (the same counts) and WebGPU (no pixel different).
+  - Under the sun of the engine's café scenes and its sample game level (45° up and 45° to the character's left, 2.4,
+    the stage's own strength; the park's is a little lower and stronger), pinned for the measurement, share of the hair in shade and in the band:
+
+    | Shift / toony | Front | From the left | From behind |
+    |---|---|---|---|
+    | 0 / 0.9 (MToon's, not written) | 9.8 % / 2.7 % | 19.4 % / 5.6 % | 76.4 % / 9.3 % |
+    | −0.05 / 0.95 (Spec's body) | 10.6 % / 1.9 % | 21.3 % / 3.0 % | 79.9 % / 4.7 % |
+    | −0.1 / 0.9 | 11.8 % / 4.4 % | 23.1 % / 6.2 % | 82.7 % / 8.4 % |
+    | −0.2 / 0.9 | 15.3 % / 7.0 % | 27.5 % / 7.4 % | 87.5 % / 6.2 % |
+    | +0.1 / 0.9 | 8.6 % / 1.9 % | 15.8 % / 5.3 % | 70.5 % / 8.7 % |
+    | 0 / 0.95 | 9.8 % / 1.5 % | 19.5 % / 2.8 % | 76.6 % / 4.9 % |
+    | 0 / 0.8 | 9.7 % / 5.3 % | 19.2 % / 11.2 % | 76.0 % / 17.7 % |
+    | 0 / 0.6 | 9.6 % / 13.9 % | 18.8 % / 23.1 % | 75.3 % / 33.0 % |
+
+    Shift moves how much is in shade; toony only how wide the band is.
+  - Under the stage's own light (it follows the camera, from up and to the right of it): 7.7 % in shade from the front
+    at 0 / 0.9, 9.2 % at −0.1, 10.5 % at −0.2, so the line moves where it can be seen while editing.
+  - **So new hairstyles stay without it.** MToon's own line is within 1–3.5 points of Spec's body in shade, its edge
+    twice as wide; seen side by side on the sample's brown (from the left and behind), the two are hard to tell apart.
+    Writing nothing keeps every item as it was.
+- **What it does:** `look.shadeShift` (MToon's shift, −1 to 1) and `look.shadeToony` (0 to 0.98), written as
+  shadingShiftFactor and shadingToonyFactor only when the look has either (the other filled in from MToon's own).
+  Materials › Toon look (renamed from Highlight, rim and outline) › Shadow line: **Shade reach** (−50 to +50 %, the
+  shift turned round, so more reach is more shade) and **Shadow edge** (50–98 %), each one undo step, live in Mesh mode.
+  A caption gives Spec's body (+5 %, 95 %) and says near-black hair needs a shade colour of its own to show a line.
+- **Measured in the app** (the spare store, the sample with the look on, changes from a script):
+  - Shade reach dragged to +20 % on WebGL (the outline on): the look's material had shift −0.2 183 ms after the drag
+    began (four steps 30 ms apart, then let go), and 11,182 pixels changed from the left under the stage's own light.
+  - On WebGPU (the outline off, set from a script): 11,214 pixels changed from the left at −0.2, under the stage's light.
+  - Shadow edge to 95 %: its own step; two undos took the look back to no shadow line.
+  - Typed into Shade reach's box: −20 gave a shift of +0.2 (shown −20 %), 20 and "+5 %" −0.2 and −0.05, 80 stopped at
+    +50 %; each its own step. The slider fills from its middle, as the other signed ones do.
+  - `check-item.mjs`: the coloured strands (dark roots, a blue-grey shade) now set a shadow line of their own, and wear
+    it on the character through vrmx-core exactly as written (−0.2, 0.95; `shadowWorn`, new); the sample and the other
+    new hairstyles wear none. Every other check passes.
+  - The sample's and run 2's items hash as before (neither has a look).
+- **Checked:** 5 unit tests (`tests/shadow.test.js`): in the look only when set, the other value filled in, both kept
+  in range (0 a real shift, toony stopped at 0.98); MToon's fields written only then; not in a new hairstyle, and in
+  one that sets it beside the outline with the textures where they were; checked and saved with a negative shift; not
+  added by changing the highlight, and set and reset as undo steps. 260 tests in all.
+- **Not done:** a preview light that stays put (B25); MToon's shading shift texture (a shade that reaches further at
+  the roots or under the top layers, from a texture); a shadow line per group.
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -1409,7 +1467,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-24 | Done | Move, smooth and inflate on the locks' anchors, many locks a stroke (B5), as well as on the generated hair |
 | H2-25 | Partial | Try on with motions and colliders; no physics settings, shake or head handle |
 | H2-26 | Missing | |
-| H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21); an outline as wide as Spec's (B22). Not yet: lines along open sheets' edges (B24), silhouette and overlap thickness, the shadow line (B23); a shade colour per group is B6's (done) |
+| H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21); an outline as wide as Spec's (B22). a shadow line set for the hairstyle (B23). Not yet: lines along open sheets' edges (B24), silhouette and overlap thickness, a preview light that stays put (B25); a shade colour per group is B6's (done) |
 | H2-28 | Partial | Import Head (VRM); no scalp outline or root painting |
 | H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line, lying flat on the head (B20). No lock turned into an editable mesh |
 | H2-30 | Missing | Keys dialog and status-bar hints only |

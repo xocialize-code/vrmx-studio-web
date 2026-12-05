@@ -27,8 +27,9 @@
 //                                                       a branch starts between
 //     scalps:  [{ id, group, name, gap, front, side, back, field }],   a cover over the scalp under the locks (scalp.js);
 //                                                       written only when there is one
-//     look:    { shine, rim, outline?, outlineTone? }, the highlight and rim light the item's MToon carries (look.js, B12),
-//              0…1 each; the outline's width in metres (0–3 mm) and its tone (0–0.5 of the hair's colour, B22);
+//     look:    { shine, rim, outline?, outlineTone?, shadeShift?, shadeToony? }, the toon look the item's MToon carries
+//              (look.js): the highlight and rim light, 0…1 each (B12); the outline's width in metres (0–3 mm) and its
+//              tone (0–0.5 of the hair's colour, B22); the shadow line's shift (−1…1) and toony (0–0.98, B23);
 //                                                       absent in a document from before, whose item is written as it was
 //     nextId }
 //

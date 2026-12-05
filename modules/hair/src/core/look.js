@@ -23,14 +23,23 @@
 // lit colour times `outlineTone` (outlineLightingMixFactor 1), so each group's line is a darker shade of it, follows the
 // studio's recolour, and darkens in shade with it. Present in a new document; a document whose look has no `outline`
 // (every one saved before B22) is written without it, and changing its highlight doesn't add one.
+//
+// The shadow line (gap plan B23): where the shade starts and how hard its edge is, MToon's shadingShiftFactor and
+// shadingToonyFactor. MToon shades a pixel by linearstep(−(1 − toony), 1 − toony, N·L + shift): a negative shift takes
+// the shade further round towards the light, a toony nearer 1 narrows the edge (at 1 it would divide by nothing, so it
+// stops at 0.98). Written only when the look has them; without them MToon's own 0 and 0.9 hold, which already sit with
+// Spec's body (−0.05, 0.95) to within a few percent of the hair in shade (B23 measured), so a new document starts
+// without them too.
 
 export const LOOK_DEFAULTS = Object.freeze({ shine: 0.5, rim: 0.5 });
-export const LOOK_LIMITS = Object.freeze({ shine: [0, 1], rim: [0, 1], outline: [0, 0.003], outlineTone: [0, 0.5] });
+export const LOOK_LIMITS = Object.freeze({ shine: [0, 1], rim: [0, 1], outline: [0, 0.003], outlineTone: [0, 0.5], shadeShift: [-1, 1], shadeToony: [0, 0.98] });
 // the outline in a new hairstyle: Spec's width; a tone of 0.1 left the line darker than what it covers (hair or face)
 // in 94–100 % of its pixels on run 2's black bob and 99 % on the sample's brown, where 0.25 let the rim light lift it
 // above black hair in up to 13 % (MToon adds the rim and highlight into the colour the line is made from); measured
 // 2026-12-05
 export const OUTLINE_DEFAULTS = Object.freeze({ outline: 0.0008, outlineTone: 0.1 });
+// the shadow line when one is set: MToon's own defaults, so setting one changes nothing until it's moved
+export const SHADE_DEFAULTS = Object.freeze({ shadeShift: 0, shadeToony: 0.9 });
 
 // the matcap's band: centred where the surface faces this far up as seen (the view-space normal's up component), this
 // wide, with edges this soft and jagged, fading towards the sides of the view
@@ -59,15 +68,18 @@ export function highlightOf(hex) {
 
 /**
  * A document's look with every value present, or null when it has none (an item written as before B12). The outline is
- * there only when the document has one wider than nothing (B22); its tone filled in from OUTLINE_DEFAULTS.
+ * there only when the document has one wider than nothing (B22); its tone filled in from OUTLINE_DEFAULTS. The shadow
+ * line only when the look has either of its values (B23), the other filled in from SHADE_DEFAULTS.
  */
 export function lookOf(doc) {
   if (!doc?.look) return null;
-  const DEF = { ...LOOK_DEFAULTS, ...OUTLINE_DEFAULTS };
+  const DEF = { ...LOOK_DEFAULTS, ...OUTLINE_DEFAULTS, ...SHADE_DEFAULTS };
+  const has = (name) => typeof doc.look[name] === 'number' && Number.isFinite(doc.look[name]);
   const k = (name) => { const [a, b] = LOOK_LIMITS[name]; const v = doc.look[name]; return typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : DEF[name]; };
   const out = { shine: k('shine'), rim: k('rim') };
   const w = doc.look.outline;
   if (typeof w === 'number' && Number.isFinite(w) && w > 0) Object.assign(out, { outline: k('outline'), outlineTone: k('outlineTone') });
+  if (has('shadeShift') || has('shadeToony')) Object.assign(out, { shadeShift: k('shadeShift'), shadeToony: k('shadeToony') });
   return out;
 }
 
@@ -111,6 +123,7 @@ export function lookMtoon(look) {
       outlineColorFactor: [look.outlineTone, look.outlineTone, look.outlineTone],
       outlineLightingMixFactor: 1,
     } : {}),
+    ...('shadeShift' in look ? { shadingShiftFactor: look.shadeShift, shadingToonyFactor: look.shadeToony } : {}),
   };
 }
 

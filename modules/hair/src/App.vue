@@ -22,7 +22,7 @@ import Viewport from './viewport/Viewport.vue';
 import ProfileEditor from './ProfileEditor.vue';
 import { PROFILES } from './core/tube.js';
 import { tubesOn, tubesOfGroup, tipsOf } from './core/tips.js';
-import { LOOK_DEFAULTS, OUTLINE_DEFAULTS } from './core/look.js';
+import { LOOK_DEFAULTS, OUTLINE_DEFAULTS, SHADE_DEFAULTS } from './core/look.js';
 import { rootHexOf, shadeHexOf } from './core/rig.js';
 import { PROPORTIONAL_DEFAULTS, PROPORTIONAL_LIMITS, FALLOFF_NAMES } from './core/proportional.js';
 import { generateSample } from './samples/generate.js';
@@ -718,6 +718,9 @@ const deg = (v: number) => `${Math.round(v)}°`;
 const tips = [{ value: 'point', label: 'Point', title: 'Every column meets in one vertex at the tip' }, { value: 'gradual', label: 'Gradual', title: 'Columns merge one per loop towards the tip' }, { value: 'open', label: 'Open', title: 'The tip is left as wide as its curves end' }];
 const mm = (v: number) => `${(v * 1000).toFixed(1)} mm`;
 const pct = (v: number) => `${Math.round(v * 100)} %`;
+// the shadow line's reach is MToon's shading shift turned round: more reach, more shade (B23)
+const shadeReach = (look: any) => -(look?.shadeShift ?? SHADE_DEFAULTS.shadeShift);
+const signedPct = (v: number) => `${v > 0.005 ? '+' : ''}${Math.round(v * 100)} %`;
 const turnsOf = (c: any) => Math.abs(c.d.reduce((s: number, v: number) => s + v, 0));
 
 const live = () => { ed.ui.revision; return ed.document; };
@@ -1673,12 +1676,16 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
               <button id="group-colour-done" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="ed.commitProps('Colour')"><Icon name="check" />Keep colours</button>
             </section>
             <section class="hs-section">
-              <h3>Highlight, rim and outline</h3>
+              <h3>Toon look</h3>
               <p class="caption">Light the item's toon material adds on top of the colour, so dark hair still shows its shape: a band of shine round the upper part, moving with the view, and a rim along the outline, each as bright as the group's colour taken towards white. Try On, Mesh mode (with Item's look on) and the exported item show them.</p>
               <div class="hs-setting" title="Off, the item is written without them, as a hairstyle saved before they existed"><span>In the item</span><Toggle id="look-on" :model-value="!!doc.look" label="Highlight and rim in the item" @update:model-value="(v: boolean) => ed.setLook(v ? {} : false, v ? 'Highlight and rim' : 'No highlight or rim')" /></div>
               <template v-if="doc.look">
                 <Slider id="look-shine" class="mt-2" name="Highlight" :value="doc.look.shine ?? LOOK_DEFAULTS.shine" :min="0" :max="1" :step="0.01" :reset-to="LOOK_DEFAULTS.shine" :display="pct(doc.look.shine ?? LOOK_DEFAULTS.shine)" title="How bright the band of shine is" @update:value="(v: number) => ed.setLook({ shine: v })" @release="ed.commitProps('Highlight')" />
                 <Slider id="look-rim" class="mt-2" name="Rim light" :value="doc.look.rim ?? LOOK_DEFAULTS.rim" :min="0" :max="1" :step="0.01" :reset-to="LOOK_DEFAULTS.rim" :display="pct(doc.look.rim ?? LOOK_DEFAULTS.rim)" title="How bright the light along the outline is" @update:value="(v: number) => ed.setLook({ rim: v })" @release="ed.commitProps('Rim light')" />
+                <div class="hs-setting" style="margin-top: 10px" title="Where the shade starts and how hard its edge is, as MToon draws it in the item"><span>Shadow line</span></div>
+                <Slider id="look-shade-reach" class="mt-2" name="Shade reach" :value="shadeReach(doc.look)" :min="-0.5" :max="0.5" :step="0.01" centred :reset-to="-SHADE_DEFAULTS.shadeShift" :display="signedPct(shadeReach(doc.look))" title="How far round the shade comes towards the light: more reach, more of the hair in shade" @update:value="(v: number) => ed.setLook({ shadeShift: -v, shadeToony: doc.look.shadeToony ?? SHADE_DEFAULTS.shadeToony })" @release="ed.commitProps('Shade reach')" />
+                <Slider id="look-shade-edge" class="mt-2" name="Shadow edge" :value="doc.look.shadeToony ?? SHADE_DEFAULTS.shadeToony" :min="0.5" :max="0.98" :step="0.01" :reset-to="SHADE_DEFAULTS.shadeToony" :display="pct(doc.look.shadeToony ?? SHADE_DEFAULTS.shadeToony)" title="How hard the line between light and shade is: higher is harder" @update:value="(v: number) => ed.setLook({ shadeToony: v, shadeShift: doc.look.shadeShift ?? SHADE_DEFAULTS.shadeShift })" @release="ed.commitProps('Shadow edge')" />
+                <p class="caption">The shade falls where the hair faces away from the light. Spec's body has a reach of +5 % and an edge of 95 %. Near-black hair shows no shadow line unless its group has a shade colour of its own (Root and shade colours).</p>
                 <div class="hs-setting" style="margin-top: 10px" title="A dark line where the hair turns away: round its silhouette, and over the face or other hair where a profile lock or strand lies in front"><span>Outline</span><Toggle id="look-outline" :model-value="(doc.look.outline || 0) > 0" label="Outline in the item" @update:model-value="(v: boolean) => ed.setLook(v ? { outline: OUTLINE_DEFAULTS.outline, outlineTone: doc.look.outlineTone ?? OUTLINE_DEFAULTS.outlineTone } : { outline: 0 }, v ? 'Outline' : 'No outline')" /></div>
                 <template v-if="(doc.look.outline || 0) > 0">
                   <Slider id="look-outline-width" class="mt-2" name="Line width" :value="Math.round(doc.look.outline * 10000) / 10" :min="0.2" :max="3" :step="0.1" :reset-to="OUTLINE_DEFAULTS.outline * 1000" :display="`${(doc.look.outline * 1000).toFixed(1)} mm`" title="How wide the line is, in millimetres on the character (Spec's own is 0.8 mm)" @update:value="(v: number) => ed.setLook({ outline: v / 1000 })" @release="ed.commitProps('Outline width')" />

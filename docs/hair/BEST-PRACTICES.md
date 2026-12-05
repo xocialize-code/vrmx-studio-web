@@ -255,7 +255,7 @@ How to add a note:
 - **The item's picture is drawn for you.** Export Hair Item draws the hair alone from the front; the closet shows it. If
   the editor says it exported without a picture, export again once the stage has drawn. *Rule (how the editor works).*
 
-- **Leave Highlight and rim on for dark hair (Materials).** MToon multiplies the light into the colour, so black hair
+- **Leave Highlight and rim on for dark hair (Materials › Toon look, In the item).** MToon multiplies the light into the colour, so black hair
   stays black however it's lit, and the stage's tone mapping (three.js's neutral one, 6.25 × the square of a grey
   under 0.08) darkens it further: `#1f1f1f` renders at 2–3/255. The highlight and rim are added after the light, so
   they're what shows its shape. *Measured (run 2's bob in Try On).*
@@ -274,6 +274,14 @@ How to add a note:
 - **Keep the line colour low on dark hair.** The line is made from the hair's lit colour, rim and highlight included: at
   10 % nearly all of it stays darker than what it lies over on black hair (94 % from the side, all of it from behind), at 25 % up to an
   eighth comes out lighter. *Measured (run 2's bob, B22).*
+- **Move Shade reach for more or less shade; move Shadow edge only for a softer or harder line.** Reach moves where
+  the shade starts (from the left, 19 % of the sample's hair in shade at 0, 28 % at +20 %); the edge leaves that alone
+  and only widens or narrows the band between. *Measured (the sample under a scene's sun, B23).*
+- **For a shadow line like Spec's body, set a reach of +5 % and an edge of 95 %.** MToon's own line, which a hairstyle
+  has until you move either, is within a few points of it. *Measured (the sample, B23).*
+- **Near-black hair needs a shade colour of its own before its shadow line shows.** Both sides of black hair render
+  under 1/255; a darker shade of a lighter colour, or a lighter shade on black, is what makes the line visible.
+  *Measured (run 2's bob, B6).*
 - **Judge colours, highlight and rim in Mesh mode; judge movement in Try On.** Mesh mode shows the item still, rebuilt
   a fifth of a second after each change, so a slider can be tuned by eye. Try On adds the springs and the body's
   motion. *Measured (run 2's bob, B21).*

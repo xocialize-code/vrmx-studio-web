@@ -74,6 +74,7 @@ const shaped = (() => {
 const coloured = (() => {
   const d = structuredClone(strands);
   for (const g of d.groups) { g.root = '#1a1410'; g.shade = '#3a4460'; }
+  d.look = { ...d.look, shadeShift: -0.2, shadeToony: 0.95 }; // and a shadow line of its own (B23)
   return d;
 })();
 // the same locks with a scalp cover (B4) under them; the cover's head is a sphere about Spec's head (the stage measures
@@ -196,6 +197,10 @@ checks.lookWorn = ['strands', 'blunt', 'covered', 'curtain'].every((k) => {
 // sample (saved before) wears none
 checks.outlineWorn = ['strands', 'blunt', 'covered', 'curtain'].every((k) => looks[k].worn.mtoon.outlineWidthMode === 'worldCoordinates' && looks[k].worn.mtoon.outlineWidthFactor === 0.0008)
   && looks.sample.worn.mtoon.outlineWidthMode === undefined;
+// the shadow line (B23): the coloured strands, which set one, wear it as written; the others, which don't, leave MToon's
+// own (no field written)
+checks.shadowWorn = looks.coloured.worn.mtoon.shadingShiftFactor === -0.2 && looks.coloured.worn.mtoon.shadingToonyFactor === 0.95
+  && ['sample', 'strands', 'blunt', 'covered', 'curtain'].every((k) => looks[k].worn.mtoon.shadingShiftFactor === undefined && looks[k].worn.mtoon.shadingToonyFactor === undefined);
 checks.noLookWithout = !looks.sample.doc && !looks.sample.worn.matcap && !looks.sample.worn.rimMask && looks.sample.worn.mtoon.parametricRimColorFactor === undefined;
 console.log('look:', JSON.stringify({ strands: { ...looks.strands.worn, colours: undefined, shades: undefined }, sample: { ...looks.sample.worn, colours: undefined, shades: undefined } }));
 // root and shade colours (B6): worn with a shade texture of its own, the chosen root at its root end and the chosen
