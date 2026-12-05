@@ -29,8 +29,8 @@ These come first, because the reference challenge needs them too.
 |---|---|---|---|
 | A1 | **Fit around the head.** Fit to head assumes the hair was made for Spec, so on Spec it does nothing ("width 100 %"), and the example hair stays too small, with the head showing through it. Measure the hair's own inner shell instead (the surface facing the head, from rays cast outwards from the head's centre), then find the move and size that wrap it round Spec's head with a set gap: one size for all three axes first, then width, height and depth apart. Fit to scalp then only tidies up what is left, rather than pushing half the hair out. Check it on the example hair and on a fresh HairDeck hair made on Spec | the failure seen on 2026-12-04 | H2-32 |
 | A1b | **Compare with the source picture.** The example hair came from a picture of a character with waist-length hair falling outside the shoulders, a heavy fringe over the eyes and long locks in front of the shoulders. The example stops at about the shoulders. Once A1 is right, check how much of that is HairDeck's output and how much was the fit; anything HairDeck can't reach (length, volume) is what the tools have to add: extending locks (B2), drawing onto the body (B1) and the curtain (B3). This is the challenge's first data point | the first comparison of HairDeck's output with its source | H2-32, H2-33 |
-| A2 | **A hair project in the Library.** Proposed layout below (§3). The saved project keeps everything this session holds and Save now drops: the hairstyle document, the generated hair as it came from Gaea (with its licence record), the edited generated hair, the reference pictures, and the exported item | work in progress must survive a reload | H2-1 Q1 |
-| A3 | **References kept with the project** (by file in the project, never inside the item). Settles Q1 | today they are lost on reload | H2-1 |
+| A2 | **A hair project in the Library.** Done 2026-12-04 (Progress, below). Proposed layout below (§3). The saved project keeps everything this session holds and Save now drops: the hairstyle document, the generated hair as it came from Gaea (with its licence record), the edited generated hair, the reference pictures, and the exported item | work in progress must survive a reload | H2-1 Q1 |
+| A3 | ~~**References kept with the project** (by file in the project, never inside the item). Settles Q1~~ Done with A2 (2026-12-04) | today they are lost on reload | H2-1 |
 | A4 | **Export ready for VRMX-A**: a thumbnail, the item written into the project's `Output/`, and a check that vrmx-core's merge puts it on a character with its springs and colliders | the hand-off to the VRMX-A editor | H2-12 |
 | A5 | **Tests back.** 1.0 had a vitest suite (`vrmxa-hair-editor/tests`, 15 files); 2.0 kept only `check-generated.mjs`. Bring the suite over for the code 2.0 kept unchanged, and add tests for fit, the project and export. Fix the README, which says colliders are still to come | so later changes don't break 1.0's tools | |
 | A6 | **The Gaea step, by hand.** Write down the exact steps: the picture, `subject_box`, Spec as `body`, seed, `texture`; and where the GLB goes in the project. Nothing here calls Gaea yet; the app will | so the challenge can be repeated | |
@@ -152,6 +152,58 @@ size times how much the piece of lock that joint carries grew or shrank under th
     that wasn't touched keeps the fit's size exactly.
   - `warpRadiiFollowLocks`: the 6.4 % against 16 % above.
 - **Also covered:** brush strokes and Fit to scalp, since they are vertex edits too. An inflated lock should get wider springs; that isn't tested yet.
+
+**A2 (2026-12-04): the hair project.** Decided with the operator: keep the open project in the browser and save it as
+one ZIP (G2), using the names proposed in §3 (G3). The editor now:
+- **Save Project (ZIP)**, ⌘S. Downloads `<Name>.zip` holding the folder `<Name>/` in the §3 layout, so unzipped into
+  `Library/Hair/` it is the folder the Mac app keeps. The old document-only save is kept as **Save Hairstyle Only
+  (JSON)**. ⌘S used to do that one.
+- **Open…** and dropping a `.zip` open a project. `hair.json` may sit at the ZIP's root or in one folder.
+- **New Project…** clears the hairstyle, the generated hair, the pictures and the item, after asking. New Hairstyle is
+  unchanged.
+- **Kept between visits.** The project's files are written to IndexedDB a moment after anything changes, writing only
+  what changed. A reload takes the hairstyle from its own quicker copy in localStorage, and the rest from the project.
+  A visit opened by a link (`?guide=`, `?fit=1` …) leaves the stored project alone, so test links never replace the
+  work kept there.
+
+What a project holds (`src/core/project.js`):
+- `hair.json`, written as the Eye Designer writes `eyes.json` (sorted keys, ISO 8601 dates without fractions, an
+  upper-case UUID) so the Mac app can read it with the same decoder. Format `vrmx-studio-hair-design`, version 1.
+- `Design/generated.glb`: the hair as Gaea made it, untouched.
+- `Design/edited.glb`: the vertex edits, not yet placed. `generated.placement` says where the hair sits (the editor's
+  values and the matrix), and Export GLB still bakes it in. A reopened project loads `generated.glb` and copies the
+  edited positions onto it. Loading `edited.glb` as the hair instead would make the bake treat the edits as the
+  original, and the bones and spring radii would stop following them.
+- `Design/warp-N.bin`: Fit to head's reshaping per mesh. A reopened project puts it back as one undo step, so As it
+  was made and a second Fit to head still take it out. Without it, both would leave the reshaping on.
+- `References/<side>.<ext>`: the pictures' own bytes, with opacity, size, height and visibility in `hair.json`. This
+  settles A3 and Q1: references go with the project by file, never into the item.
+- `Output/<Name>.vrmxw`: the last item exported. The thumbnail is A4.
+- `licences`: a record for every generated hair the design took from. It stays when that hair is closed or replaced,
+  and `madeFrom: "generated"` marks the design (PRD Q7).
+
+Checks:
+- `scripts/check-project.mjs` (in `npm run check`, 22 checks):
+  - every file comes back the same to the byte, and the same project gives the same ZIP twice;
+  - `hair.json` is in the Mac app's format;
+  - ZIPs that aren't projects, that are missing a file, that hold another format or that come from a newer version
+    are refused with a message.
+- In the browser, on the example hair:
+  - Fit, then reload: the extents are the same, and Export GLB's baked file is the same to the byte (`af5c…`).
+  - As it was made after the reload gives back the file's own positions, and the hair is no longer marked edited.
+  - Fit again gives the same baked file as the first fit.
+  - Save Project, New Project, then open the ZIP: the same baked file, the picture and its settings, and the
+    hairstyle's nine groups.
+  - The exported item lands in `Output/`.
+  - A visit by `?example=1` left the stored project as it was.
+- One fix came from these checks. Restored, the hair before the fit was off from the original by about one float's
+  rounding (cur − delta), so a second fit baked slightly different bytes. Values within 1 µm of the original are now
+  taken as the original.
+
+Not done:
+- The brush and Fit to scalp undo steps aren't kept; only the fit's reshaping is.
+- Folder access in Chromium browsers (File System Access) is left for later, as decided.
+- The Mac app doesn't read `hair.json` yet; that comes with the hair designer.
 
 **A1b, first findings.**
 - The HairDeck port places hair exactly as HairDeck does: its README checks it against HairDeck's own Blender fit to
@@ -293,7 +345,7 @@ What this means for A6 and the app:
   This is AB-A-0266 again. BiRefNet loaded its weights lazily, which mlx-birefnet-swift 0.4.3 fixed, but
   gaea-plugin-forge 0.2.2 still uses 0.4.0, and gaea-plugin-trellis2 0.2.1 uses 0.4.2. HairDeck already has 0.4.3.
 
-## 3. The Library layout (proposed, for A2)
+## 3. The Library layout (built in A2, 2026-12-04)
 
 This follows the eye designer's folders (`Library/Eyes/<Name>/`, with `eyes.json` beside the pictures), so both
 designers keep their work the same way:
@@ -395,7 +447,8 @@ Read from the code, not the README. **Done 8, partly done 13, missing 12.**
 | H2-32 | Done | Open, see-through or solid or wires, draw on it, fit, brushes, export it edited. **But see A1: the fit is wrong** |
 | H2-33 | Done | Each chain becomes a profile lock, in groups marked "(generated)" |
 
-**Save today** downloads `hair.vrmxa-hair.json` (the document only). **Export** writes a `.vrmxw` containing the
+~~**Save today** downloads `hair.vrmxa-hair.json` (the document only).~~ Since A2, Save Project writes the whole project
+(§3) and Save Hairstyle Only writes the document. **Export** writes a `.vrmxw` containing the
 manifest, `model.glb` (MToon, springs, colliders) and the document in `extensions/x-xocialize.hair-editor/` (marked
 provisional). Nothing calls Gaea.
 
@@ -404,8 +457,8 @@ provisional). Nothing calls Gaea.
 | # | Question |
 |---|---|
 | G1 | Order: Phase A in full before the challenge, or A1 (the fit) and A2 (the project), then a first challenge run to rank Phase B? (The second is suggested.) |
-| G2 | The web project: the File System Access API where the browser has it, plus a ZIP elsewhere? Or a ZIP everywhere, for now? |
-| G3 | The project file names: `hair.json` and `Design/hairstyle.json`, to match `eyes.json`? Does the VRMX-A editor want a Library index above the per-hair folders? |
+| G2 | ~~The web project: the File System Access API where the browser has it, plus a ZIP elsewhere? Or a ZIP everywhere, for now?~~ Decided 2026-12-04: kept in the browser between visits, saved and opened as one ZIP; folder access later |
+| G3 | ~~The project file names: `hair.json` and `Design/hairstyle.json`, to match `eyes.json`?~~ Decided 2026-12-04: yes. Still open: does the VRMX-A editor want a Library index above the per-hair folders? |
 | G4 | The extension that carries the document inside the item is provisional (`x-xocialize.hair-editor`). Propose it to `vrmx-specification` (VRMX-W) now, or once the app writes it? |
 | G6 | The example hair (`public/samples/hair-mesh.glb`) was made from a third-party character picture. The picture is kept out, as the rules ask; should the hair made from it stay as the repository's sample, or be replaced by one made from an original picture before anything is published? |
 | G5 | PRD Q2 and Q3 (body collision and colliders: Spec only, or the character being dressed?) matter for B1 and A4 |

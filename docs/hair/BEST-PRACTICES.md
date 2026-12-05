@@ -90,6 +90,17 @@ How to add a note:
   the fit's placement. Reset and a second Fit to head take the reshaping out too, keeping later Fit to scalp pushes and
   brush strokes. *Rule (how the editor works).*
 
+## Keeping the work
+
+- **Save Project (⌘S) at the end of a session, even though the browser keeps it.** The browser's copy holds one
+  project, and New Project or clearing the site's data loses it. The ZIP is the copy that can move, and unzipped into
+  `Library/Hair/` it's the Mac app's folder. *Rule (how the editor works).*
+- **Test by link, not in the open project.** A visit opened with `?guide=` or `?fit=1` leaves the kept project alone.
+  *Rule (how the editor works).*
+- **Keep the generated hair as Gaea made it in the project, and the edits beside it.** Opening the edited GLB as if
+  it were the generated hair makes the bake treat the edits as the original, so the bones and spring radii stop
+  following them. The project does this for you. *Measured (the baked file is the same to the byte after a reload).*
+
 ## Export
 
 - **Export Edited Hair writes the hair where it's shown.** It bakes the fit into the file and keeps the head bone,

@@ -7,7 +7,7 @@
 // The editing is 1.0's (editor.js and src/core, unchanged). New in 2.0 here: a generated hair opened as a guide
 // (H2-32) and shaped with brushes, reference pictures (H2-1), drawing onto the generated hair, and the mesh budget
 // readout (H2-22).
-import { ref, reactive, computed, shallowRef, onMounted, onBeforeUnmount } from 'vue';
+import { ref, reactive, computed, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue';
 import Slider from '@/components/Slider.vue';
 import Segmented from '@/components/Segmented.vue';
 import Toggle from '@/components/Toggle.vue';
@@ -30,6 +30,9 @@ import { loadGenerated, fitToScalp, warpGuide, unwarpGuide, peelWarp } from './v
 import { SIDES } from './viewport/references.js';
 import { SPEC_HEAD_BONE } from './viewport/stage.js';
 import { fitAroundHead } from './core/fitAround.js';
+import { writeProject, readProject, projectFiles, projectFromFiles, licenceOf, withLicence, newId, stamp, folderName } from './core/project.js';
+import { createProjectStore } from './projectStore.js';
+import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
 import { APP_NAME, CREDIT_TEXT, CREDIT_URL } from './credit.js';
 
 const ed: any = createEditor({});
@@ -97,6 +100,7 @@ async function openGuide(bytes: Uint8Array, name: string) {
     if (guide.value) { view.value?.stage?.removeGuide(guide.value.object); guide.value.dispose(); }
     meshUndo.length = 0; meshRedo.length = 0; meshUndoN.value = 0; lastWarp = null;
     guide.value = g;
+    project.licences = withLicence(project.licences, licenceOf(g.info, name));
     place3.t = [0, 0, 0]; place3.r = [0, 0, 0]; place3.s = [1, 1, 1]; place3.u = 1; place3.fit = null; place3.fitted = '';
     guideRev.value++;
     guideSelected.value = true;
@@ -307,13 +311,14 @@ const refsRev = ref(0);
 const refs = computed<any>(() => { refsRev.value; return view.value?.references?.settings || null; });
 const hasRefs = computed(() => !!refs.value && SIDES.some((s: string) => refs.value[s]?.url));
 const refOwnView = ref(true);
+const refFiles: Record<string, { bytes: Uint8Array, type: string, name: string }> = {}; // the pictures' own bytes, for the project
 function pickReference(side: string) { refSide.value = side; refInput.value?.click(); }
 async function setReference(side: string, file: File | null) {
   const r = view.value?.references;
   if (!r) return;
-  if (!file) { await r.set(side, ''); refsRev.value++; return; }
+  if (!file) { await r.set(side, ''); delete refFiles[side]; refsRev.value++; return; }
   const url = URL.createObjectURL(file);
-  try { await r.set(side, url, file.name); } catch { ed.ui.message = 'That picture couldn\'t be read'; }
+  try { await r.set(side, url, file.name); refFiles[side] = { bytes: new Uint8Array(await file.arrayBuffer()), type: file.type, name: file.name }; } catch { ed.ui.message = 'That picture couldn\'t be read'; }
   refsRev.value++;
   leftTab.value = 'ref';
 }
@@ -331,7 +336,8 @@ async function onDropAnywhere(e: DragEvent) {
     return;
   }
   if (/\.json$/i.test(f.name)) { ed.open(await f.text()); return; }
-  ed.ui.message = `${f.name}: drop a .glb or .vrm hair, a hairstyle (.json or .vrmxw) or a picture`;
+  if (/\.zip$/i.test(f.name)) { await openProjectBytes(new Uint8Array(await f.arrayBuffer())); return; }
+  ed.ui.message = `${f.name}: drop a hair project (.zip), a .glb or .vrm hair, a hairstyle (.json or .vrmxw) or a picture`;
 }
 function refUpdate(side: string, o: any) { view.value?.references?.update(side, o); refsRev.value++; }
 function setOwnView(v: boolean) { refOwnView.value = v; if (view.value?.references) view.value.references.onlyOwnView = v; }
@@ -351,13 +357,146 @@ async function newFrom(kind: string) {
   leftTab.value = 'locks';
   workspace.value = 'locks';
 }
-function save() { download(ed.saveText(), 'hair.vrmxa-hair.json', 'application/json'); }
+function saveHairstyle() { download(ed.saveText(), 'hair.vrmxa-hair.json', 'application/json'); }
+
+// ---- the hair project (gap plan A2): everything above in the Library's layout, saved as one ZIP and kept in the
+// browser between visits (projectStore) ----
+const project = reactive<any>({ id: newId(), created: stamp(), licences: [] as any[] });
+const lastItem = shallowRef<Uint8Array | null>(null);
+let editedCache: { rev: number, bytes: Uint8Array | null } | null = null;
+function projectParts() {
+  const g = guide.value;
+  let generated = null;
+  if (g) {
+    if (editedCache?.rev !== guideRev.value) editedCache = { rev: guideRev.value, bytes: g.edited ? g.exportGlb() : null };
+    const live = lastWarp && meshUndo.includes(lastWarp.records[0]);
+    generated = {
+      bytes: g.bytes, name: g.name, edited: editedCache.bytes, look: { ...g.look },
+      placement: g.placed ? { t: [...place3.t], r: [...place3.r], s: [...place3.s], u: place3.u, fit: place3.fit, matrix: g.object.matrix.toArray(), fitted: place3.fitted || undefined } : null,
+      warp: live ? lastWarp.records.map((r: any, k: number) => { const a = lastWarp.after[k], d = new Float32Array(a.length); for (let i = 0; i < a.length; i++) d[i] = a[i] - r.before[i]; return { mesh: g.meshes.indexOf(r.mesh), delta: d }; }) : [],
+    };
+  }
+  const settings = view.value?.references?.settings || {};
+  const references: any = {};
+  for (const side of SIDES) if (refFiles[side] && settings[side]?.url) references[side] = { ...refFiles[side], ...settings[side], name: refFiles[side].name };
+  return {
+    id: project.id, name: exportForm.name.trim() || 'Hair', created: project.created, modified: stamp(),
+    document: ed.saveText(), generated, licences: project.licences, references, onlyOwnView: refOwnView.value,
+    output: lastItem.value ? { bytes: lastItem.value } : null,
+  };
+}
+function saveProject() {
+  const p = projectParts();
+  download(writeProject(p), `${folderName(p.name)}.zip`, 'application/zip');
+  ed.ui.message = `Saved the hair project as ${folderName(p.name)}.zip: unzipped into Library/Hair it is the same folder the Mac app keeps.`;
+}
+// put a project's parts back: the generated hair with its edits, placement and Fit to head's reshaping, the pictures,
+// the last item; the document too unless `keepDocument` (a reload, where localStorage's copy is the newer one)
+async function applyProject(p: any, { keepDocument = false } = {}) {
+  project.id = p.id || newId(); project.created = p.created || stamp(); project.licences = [...(p.licences || [])];
+  exportForm.name = p.name || 'Hair';
+  if (!keepDocument && p.document) ed.open(p.document);
+  if (p.generated?.bytes) {
+    await openGuide(p.generated.bytes, p.generated.name || 'generated.glb');
+    const g = guide.value;
+    if (g) {
+      const orig = g.meshes.map((m: any) => m.geometry.attributes.position.array.slice());
+      if (p.generated.edited) {
+        const e = parseGlb(p.generated.edited);
+        for (const m of g.meshes) {
+          const src = m.userData.source; if (!src) continue;
+          const prim = e.json.meshes?.[src.mesh]?.primitives?.[src.primitive]; if (!prim) continue;
+          for (const [att, name] of [['position', 'POSITION'], ['normal', 'NORMAL']]) {
+            const a = m.geometry.attributes[att], ai = prim.attributes[name];
+            if (!a || ai == null) continue;
+            const r = readAccessor(e.json, e.bin, ai), d = r.data ?? r;
+            if (d.length === a.array.length) { a.array.set(d); a.needsUpdate = true; }
+          }
+          m.geometry.computeBoundingSphere();
+        }
+        g.edited = true;
+      }
+      // Fit to head's reshaping, as one undo step again, so As it was made and a second fit still take it out
+      const warp = (p.generated.warp || []).filter((w: any) => g.meshes[w.mesh]?.geometry.attributes.position.array.length === w.delta.length);
+      if (warp.length) {
+        const records: any[] = [], after: any[] = [];
+        let wasEdited = false;
+        for (const w of warp) {
+          const m = g.meshes[w.mesh], cur = m.geometry.attributes.position.array, before = new Float32Array(cur.length);
+          // cur − delta is the hair before the fit to within a float's rounding: where it is that close to the hair as
+          // made, it is the hair as made, so taking the reshaping out gives the file's own positions back exactly
+          for (let i = 0; i < cur.length; i++) { const v = cur[i] - w.delta[i], o = orig[w.mesh][i]; if (Math.abs(v - o) <= 1e-6) before[i] = o; else { before[i] = v; wasEdited = true; } }
+          records.push({ mesh: m, before, kind: 'fit' }); after.push(cur.slice());
+        }
+        meshUndo.push(...records); meshUndoN.value = meshUndo.length;
+        lastWarp = { records, free: 0, after, wasEdited };
+      }
+      const pl = p.generated.placement;
+      if (pl) { place3.t = [...pl.t]; place3.r = [...pl.r]; place3.s = [...pl.s]; place3.u = pl.u ?? 1; place3.fit = pl.fit || null; place3.fitted = pl.fitted || ''; applyPlace(); }
+      if (p.generated.look) guideLook(p.generated.look);
+      guideRev.value++;
+    }
+  } else closeGuide();
+  const r = view.value?.references;
+  for (const side of SIDES) {
+    const ref = p.references?.[side];
+    if (!r) break;
+    if (!ref) { if (r.settings[side]?.url) await r.set(side, ''); delete refFiles[side]; continue; }
+    try {
+      await r.set(side, URL.createObjectURL(new Blob([ref.bytes], { type: ref.type })), ref.name);
+      r.update(side, { opacity: ref.opacity ?? 0.6, scale: ref.scale ?? 1, lift: ref.lift ?? 0, visible: ref.visible !== false });
+      refFiles[side] = { bytes: ref.bytes, type: ref.type, name: ref.name };
+    } catch { ed.ui.message = `The ${side} picture couldn't be read`; }
+  }
+  setOwnView(p.onlyOwnView !== false);
+  refsRev.value++;
+  lastItem.value = p.output?.bytes || null;
+}
+async function openProjectBytes(bytes: Uint8Array) {
+  const r: any = readProject(bytes);
+  if (!r.ok) { ed.ui.message = r.message; return; }
+  busy.value = true;
+  try { await applyProject(r.project); ed.ui.message = `Opened the hair project ${r.project.name}`; } finally { busy.value = false; }
+  autosaveSoon();
+}
+async function newProject() {
+  if (!window.confirm('Start a new hair project? The open hairstyle, generated hair, pictures and item are cleared here (save the project first to keep them).')) return;
+  closeGuide();
+  for (const side of SIDES) await setReference(side, null);
+  lastItem.value = null;
+  project.id = newId(); project.created = stamp(); project.licences = [];
+  exportForm.name = 'Hair';
+  ed.clearAll();
+  leftTab.value = 'locks'; workspace.value = 'locks';
+  autosaveSoon();
+}
+// kept between visits: written a moment after anything changes. A visit opened by a link (?guide=, ?fit=1 …) shows
+// that state and leaves the stored project alone, so test links never replace the work kept here.
+const store = createProjectStore();
+let autosaving = false, autosaveTimer: any = 0;
+function autosaveSoon() {
+  if (!autosaving) return;
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(() => { try { store.write(projectFiles(projectParts()).files); } catch { /* the next change tries again */ } }, 1200);
+}
+async function restoreProject() {
+  const q = new URLSearchParams(location.search);
+  if ([...q.keys()].some((k) => k !== 'renderer')) return; // a link: leave the stored project alone
+  const files = await store.read();
+  if (files.size) {
+    const r = projectFromFiles(files);
+    if (r.ok) { busy.value = true; try { await applyProject(r.project, { keepDocument: true }); } finally { busy.value = false; } }
+  }
+  autosaving = true;
+}
+function flushAutosave() { if (autosaving && autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = 0; try { store.write(projectFiles(projectParts()).files); } catch { /* */ } } }
 async function onDocFile(e: Event) {
   const t = e.target as HTMLInputElement;
   const f = t.files?.[0];
   t.value = '';
   if (!f) return;
-  if (/\.vrmxw$/i.test(f.name)) {
+  if (/\.zip$/i.test(f.name)) await openProjectBytes(new Uint8Array(await f.arrayBuffer()));
+  else if (/\.vrmxw$/i.test(f.name)) {
     const r = await documentFromItem(new Uint8Array(await f.arrayBuffer()));
     if (r.ok) ed.open(serializeDocument(r.document)); else ed.ui.message = r.message;
   } else if (/\.(glb|vrm)$/i.test(f.name)) {
@@ -438,6 +577,7 @@ async function doExport() {
     const { bytes } = await hairItem(ed.document, { body: await bodyForTryOn(), name: exportForm.name.trim() || 'Hair', meta: { authors: [exportForm.author.trim()], licenseUrl: exportForm.licence }, colliders: useColliders.value, headBox: view.value?.head?.box || undefined });
     try { localStorage.setItem(AUTHOR_KEY, exportForm.author.trim()); } catch { /* private mode */ }
     download(bytes, `${fileName(exportForm.name)}.vrmxw`, 'application/zip');
+    lastItem.value = bytes;
     dialog.value = null;
   } catch (e: any) { exportError.value = String(e?.message || e); } finally { busy.value = false; }
 }
@@ -617,7 +757,7 @@ function onKey(e: KeyboardEvent) {
   const k = e.key.toLowerCase();
   if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
-  if (mod && k === 's') { e.preventDefault(); save(); return; }
+  if (mod && k === 's') { e.preventDefault(); saveProject(); return; }
   if (mod) return;
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); ed.deleteSelected(); }
   else if (k === 'v') tool.value = 'select';
@@ -648,9 +788,11 @@ const menus = computed<Menu[]>(() => {
   const onGuide = () => (surface.value = surface.value === 'guide' ? 'head' : 'guide');
   return [
     { id: 'file', label: 'File', items: [
+      { label: 'New Project…', action: newProject },
       { label: 'New Hairstyle…', action: () => (dialog.value = 'new') },
       { label: 'Open…', action: () => docInput.value?.click() },
-      { label: 'Save', key: '⌘S', action: save },
+      { label: 'Save Project (ZIP)', key: '⌘S', action: saveProject },
+      { label: 'Save Hairstyle Only (JSON)', action: saveHairstyle },
       { sep: true },
       { label: 'Export Hair Item…', action: () => (dialog.value = 'export') },
       { sep: true },
@@ -748,11 +890,14 @@ const commands = {
   newDocument: (kind = 'empty') => newFrom(kind),
   convert: () => convertDocument(ed.document, { head: view.value?.head }).map((g: any) => ({ group: g.group, quads: g.quads, tris: g.tris, vertices: g.pos.length })),
   openExampleGuide,
+  saveProject: () => writeProject(projectParts()),
+  openProject: (bytes: Uint8Array) => openProjectBytes(bytes),
+  projectFiles: () => projectFiles(projectParts()),
 };
 async function copyText(text: string, done: string) {
   try { await navigator.clipboard.writeText(text); ed.ui.message = done; } catch { ed.ui.message = 'The clipboard isn\'t available here'; }
 }
-function onReady(r: any) { Object.assign(info, r); if (r.note) ed.ui.message = r.note; refsRev.value++; openFromAddress(); }
+async function onReady(r: any) { Object.assign(info, r); if (r.note) ed.ui.message = r.note; refsRev.value++; await restoreProject(); openFromAddress(); }
 // Links that open the editor in a given state, for showing a step in a browser that can't click (Craft Anything's panel)
 // or sharing it: ?example=1 (the example generated hair) · ?guide=PATH (a generated hair from this site, in place of the
 // example) · ?locks=1 (its spring chains as locks) · ?fit=1 (fitted to the
@@ -800,6 +945,9 @@ function onFailed(m: string) { info.failed = m; }
 
 onMounted(() => {
   window.addEventListener('keydown', onKey);
+  watch(() => [ed.ui.revision, guideRev.value, refsRev.value, refOwnView.value, exportForm.name, lastItem.value, JSON.stringify(place3)], autosaveSoon);
+  window.addEventListener('pagehide', flushAutosave);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAutosave(); });
   watchCamera();
   (window as any).__hairEditor = { info, editor: ed, tool, view: () => view.value, guide: () => guide.value, commands };
 });
@@ -816,7 +964,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
         <button id="keys" type="button" class="hs-icon-link" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" @click="dialog = 'keys'"><Icon name="keyboard" /></button>
         <button id="about" type="button" class="hs-icon-link" title="About" aria-label="About" @click="dialog = 'about'"><Icon name="info" /></button>
       </div>
-      <input ref="docInput" type="file" aria-label="Open a hairstyle, hair item or generated hair" accept=".json,application/json,.vrmxw,.glb,.vrm" hidden @change="onDocFile" />
+      <input ref="docInput" type="file" aria-label="Open a hair project, hairstyle, hair item or generated hair" accept=".zip,application/zip,.json,application/json,.vrmxw,.glb,.vrm" hidden @change="onDocFile" />
       <input ref="guideInput" type="file" aria-label="Open a generated hair" accept=".glb,.vrm,model/gltf-binary" hidden @change="onGuideFile" />
       <input ref="headInput" type="file" aria-label="Import a head" accept=".vrm,.glb" hidden @change="onHeadFile" />
       <input ref="refInput" type="file" aria-label="Load a reference picture" accept="image/*" hidden @change="onRefFile" />
