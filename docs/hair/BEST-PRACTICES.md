@@ -48,6 +48,18 @@ How to add a note:
   apart, against run 1's 8–12 mm. HairDeck got the outline, the side parting and the side-swept fringe, but made
   pointed, ragged tips where the picture's ends are blunt, and left a few stray cards at ear level. Expect to blunt the
   ends in the editor. *Measured (challenge run 2).*
+- **Hair blowing in the wind comes out blowing.** HairDeck builds the hair as the picture shows it, not as it hangs.
+  A waist-up figure turning, with long hair flying out, gave hair 1.1–1.3 m wide reaching to Spec's knees or ankles
+  (lowest tips 0.06–0.49 m above the ground) in three seeds of four. A wig sheet of the same picture gave 0.42–0.48 m
+  wide, ending at the waist (0.87–1.03 m), in all four, but symmetric and without the braid round the crown. A messy
+  dark hairstyle with strands flying sideways gave 0.6–1.0 m wide. Prefer a picture with the hair at rest; otherwise
+  take the wig sheet and put the asymmetry back by hand. *Measured (three pictures, 2026-12-05).*
+- **Braids need seeds.** Of four seeds of a picture with two braids, one gave two clean braids, plaited all the way
+  down; the other three shredded them into small tufts or sheets. The good one made them too long: to Spec's thighs
+  (0.68 m), where the picture's end near the waist (by eye).
+  Make four seeds of a braided hairstyle. *Measured (one picture, 2026-12-05).*
+- **An ornament on black hair comes out as a grey streak.** A skull clip on long black hair became one pale card down
+  the fringe in two seeds of four. *Seen (one picture).*
 
 ## Seeds
 
@@ -90,6 +102,18 @@ How to add a note:
   seeds 1–4 (with the buns sentence and the picture's own size) turned the hair grey twice and duller twice. None kept
   it. `scripts/gaea-hair.mjs` measures it: the picture's main hue, its pixels, saturation and brightness, before and
   after. The same Klein seed gives the same picture, so a bad seed stays bad. *Measured on one picture: four runs, and three more with an earlier wording, of which one kept it.*
+- **The colour check doesn't see black hair turned brown.** On a picture with black hair and a skull ornament, Klein
+  (seed 1) took the ornament out and turned the hair a mid brown. The check reported the hue's pixels at 130 %,
+  saturation ×0.89 and brightness ×1.05, and said nothing was wrong: black has no hue to compare, so it measured the
+  picture's red accents instead. Look at the Klein picture yourself for dark or grey hair. *Measured (one picture,
+  2026-12-05).*
+- **TRELLIS.2 on a wig sheet makes a sculpted shape, not a hair item.** Through Gaea's `mesh.generate`
+  (`trellis2-512`, about 70 s), the princess wig sheet gave a good textured shape of the hairstyle: 286,000 triangles,
+  solid strands, no bones or springs, about 1 m tall and centred on the origin. It came out a deeper orange than the
+  picture. It opens as a generated hair, but Fit to Head can't find it there ("covers too little of the scalp"): scaled
+  0.73 and moved onto the head by hand it fits, and it can then be drawn over. Pixal3D (`pixal3d-1024`, 213 s) made
+  the hair gold, built a black and white shell where the sheet's face area was, and left loose fragments. Use TRELLIS.2
+  as a shape to trace, not as the hair. *Measured (one picture, 2026-12-05).*
 - **Send a transparent picture to Klein as it is, not flattened onto white.** Flattened, it lost the hair colour in
   three seeds of three (grey-green). As it is, the background comes back black, which HairDeck removes. *Measured on
   one picture.*
@@ -191,6 +215,12 @@ How to add a note:
   under the gap between that joint's tail and the nearest collider. Place a capsule in the body's axes, not a bone's:
   a chest bone turned at rest (Spec's by 19°) tilts everything written in its space. *Measured (colliders inside the
   skin).*
+- **A lock laid over strands made from a generated hair must clear them, not the head.** The strands' roots on top of
+  a long hair stood 22 mm off the head (median, up to 29), so a plait drawn 10 mm out was buried; at 26 mm it showed.
+  Measure where the strands are before drawing over them. *Measured (challenge run 3).*
+- **A drill ringlet stands in for a plait only from above.** Ten turns, 10 mm wide and level, it reads as a twisted rope
+  from above and behind, and as a crest standing up from the side. There is no braid yet (H2-20). *Seen (challenge
+  run 3).*
 - **Keep a curtain in its own group, or in one with open tips.** Pointed or gradual tips gather the whole hem into one
   point. *Rule (how the conversion works).*
 - **Draw the hairline in the group whose colour the curtain should take.** A new curtain takes the colour of the first
