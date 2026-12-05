@@ -96,7 +96,10 @@ const looks = [{ value: 'ghost', label: 'See-through' }, { value: 'solid', label
 const guide = shallowRef<any>(null);
 const guideRev = ref(0); // its look or shape changed
 const guideSelected = ref(false);
-const sculpt = reactive({ kind: 'move', radius: 0.02, strength: 0.5 });
+const sculpt = reactive({ kind: 'move', radius: 0.02, strength: 0.5, holdRoots: true });
+// what the brushes shape (B5): the generated hair in its workspace, else the locks' anchors
+const sculptTarget = computed(() => (workspace.value === 'generated' ? 'guide' : 'locks'));
+const sculptProps = computed(() => ({ ...sculpt, target: sculptTarget.value }));
 const meshUndo: any[] = [];
 const meshRedo: any[] = [];
 const meshUndoN = ref(0);
@@ -303,7 +306,7 @@ function closeGuide() {
   view.value?.stage?.removeGuide(guide.value.object);
   guide.value.dispose();
   guide.value = null; guideSelected.value = false; surface.value = 'head';
-  if (tool.value === 'sculpt') tool.value = 'select';
+  if (tool.value === 'sculpt' && (sculpt.kind === 'cards' || workspace.value === 'generated')) tool.value = 'select';
 }
 // ---- the generated hair's cards (gap plan B15): pick them with Select Cards, then delete or shorten them ----
 const cardsPicked = ref(0);
@@ -634,7 +637,7 @@ const tools = [
   { value: 'guide', icon: 'ruler', key: 'U', name: 'Guide', title: 'Drag a line across curves: a loop goes along it (U)' },
   { value: 'scissors', icon: 'scissors', key: 'X', name: 'Scissors', title: 'Draw a line on a wall to cut it in two along it (X)' },
   { value: 'twist', icon: 'rotate-cw', key: 'T', name: 'Twist', title: 'Paint twist along the selected profile lock (T)' },
-  { value: 'sculpt', icon: 'brush', key: 'B', name: 'Brush', title: 'Shape the generated hair with the move, smooth and inflate brushes (B)' },
+  { value: 'sculpt', icon: 'brush', key: 'B', name: 'Brush', title: 'Shape the locks, or the generated hair in its workspace, with the move, smooth and inflate brushes (B)' },
   { value: 'place', icon: 'move-3d', key: 'P', name: 'Place', title: 'Move, turn and resize the generated hair with handles to fit the head (P)' },
 ];
 const toolNames: Record<string, string> = Object.fromEntries(tools.map((t) => [t.value, t.name]));
@@ -646,6 +649,7 @@ const hints: Record<string, string> = {
   scissors: 'Draw along a wall, from its root towards its tip: it is cut in two along your line',
   twist: 'Paint along the selected profile lock: clockwise · Ctrl/⌘ anticlockwise · Alt erases · Shift smooths',
   sculpt: 'Brush over the generated hair · Alt with Inflate pulls in · [ and ] size · ⌘Z undoes a stroke',
+  sculptLocks: 'Brush over the locks (the selected ones only, if any are) · Ctrl/⌘ with Inflate pulls in · Shift with Inflate smooths · [ and ] size · ⌘Z undoes a stroke',
   cards: 'Click a card of the generated hair to pick it · Shift adds or lets go · Delete deletes the picked cards · Esc lets go',
   place: 'Drag the handles to move, turn or resize the generated hair · 1 move · 2 turn · 3 size · Fit to head sizes it to this head',
 };
@@ -656,7 +660,10 @@ const brushes = [
   { kind: 'cards', label: 'Select Cards', icon: 'mouse-pointer-2' }, // not a brush: picks cards to delete or shorten (B15)
 ];
 function useBrush(kind: string) {
-  if (!guide.value) { ed.ui.message = 'Open a generated hair first (File › Open Example Generated Hair)'; return; }
+  if (sculptTarget.value === 'locks') {
+    if (kind === 'cards') { ed.ui.message = 'Select Cards picks cards of the generated hair: open one, in the Generated hair workspace'; return; }
+    if (!ed.document.curves.length) { ed.ui.message = 'Draw some locks first, or make them from a generated hair, then brush them'; return; }
+  } else if (!guide.value) { ed.ui.message = 'Open a generated hair first (File › Open Example Generated Hair)'; return; }
   sculpt.kind = kind; tool.value = 'sculpt';
 }
 function pickTool(t: string) {
@@ -831,7 +838,7 @@ const workspaces = [{ value: 'locks', label: 'Locks' }, { value: 'generated', la
 const workspaceLabel = computed(() => workspaces.find((w) => w.value === workspace.value)?.label || '');
 function setWorkspace(w: string) {
   workspace.value = w;
-  if (w === 'locks') { leftTab.value = 'locks'; if (tool.value === 'sculpt') tool.value = 'select'; }
+  if (w === 'locks') { leftTab.value = 'locks'; if (sculpt.kind === 'cards') { sculpt.kind = 'move'; if (tool.value === 'sculpt') tool.value = 'select'; } } // the brushes go on to the locks (B5)
   else if (w === 'generated') { leftTab.value = 'meshes'; if (guide.value) selectGuide(); }
   else { leftTab.value = 'ref'; rightTab.value = 'display'; }
 }
@@ -840,7 +847,7 @@ const drawAs = computed({ get: () => (ed.ui.lock ? 'flat' : 'curve'), set: (v: s
 
 // ---- undo, keys ----
 // the generated hair's changes (brush strokes, Fit to scalp) undo first while it's what you're working on
-const onHair = () => tool.value === 'sculpt' || (guideSelected.value && !!guide.value);
+const onHair = () => (tool.value === 'sculpt' && sculptTarget.value === 'guide') || (guideSelected.value && !!guide.value);
 function undo() { if (onHair() && meshUndo.length) undoStroke(); else ed.undo(); }
 function redo() { if (onHair() && meshRedo.length) redoStroke(); else ed.redo(); }
 function onKey(e: KeyboardEvent) {
@@ -1170,7 +1177,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
         </div>
       </aside>
 
-        <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :keep-out="keepOut" :accent="accent" :brush="brush" :sculpt="sculpt" :surface="surface" :guide="guide" :head-look="headLook" :placement="guide ? placement : null" :place-mode="placeMode"
+        <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :keep-out="keepOut" :accent="accent" :brush="brush" :sculpt="sculptProps" :surface="surface" :guide="guide" :head-look="headLook" :placement="guide ? placement : null" :place-mode="placeMode"
           :hover="hover || undefined" @picked="onPicked"
           @converted="(c: any) => (converted = c)" @ready="onReady" @failed="onFailed" @stroke="onStroke" @cursor="onCursor" @place="onPlace" @cards="(n: number) => (cardsPicked = n)">
           <div class="hs-dock hs-d-workspace">
@@ -1247,7 +1254,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
               <button id="try-on-stop" type="button" class="hs-btn primary" @click="endTryOn"><Icon name="x" />Stop</button>
             </div>
             <div v-else class="hs-brushes" role="group" aria-label="Brushes">
-              <button v-for="b in brushes" :id="`brush-${b.kind}`" :key="b.kind" type="button" :class="['hs-btn', { on: tool === 'sculpt' && sculpt.kind === b.kind }]" :title="b.kind === 'cards' ? 'Select Cards: pick cards of the generated hair to delete or shorten' : `${b.label}: shape the generated hair`" :aria-label="b.label" @click="useBrush(b.kind)"><Icon :name="b.icon" /><span>{{ b.label }}</span></button>
+              <button v-for="b in brushes.filter((x) => sculptTarget === 'guide' || x.kind !== 'cards')" :id="`brush-${b.kind}`" :key="b.kind" type="button" :class="['hs-btn', { on: tool === 'sculpt' && sculpt.kind === b.kind }]" :title="b.kind === 'cards' ? 'Select Cards: pick cards of the generated hair to delete or shorten' : `${b.label}: shape the ${sculptTarget === 'guide' ? 'generated hair' : 'locks'}`" :aria-label="b.label" @click="useBrush(b.kind)"><Icon :name="b.icon" /><span>{{ b.label }}</span></button>
             </div>
           </div>
           <div v-show="!tryOn.on" class="hs-dock hs-d-readout">
@@ -1266,7 +1273,19 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
         </div>
         <div class="hs-panel-body" style="padding: 0 6px">
           <div v-show="rightTab === 'main'" role="tabpanel" aria-labelledby="attribute-main">
-            <section v-if="nothingSelected" class="hs-section">
+            <section v-if="tool === 'sculpt' && sculptTarget === 'locks'" id="lock-brushes" class="hs-section">
+              <h2>Brushes on locks</h2>
+              <p class="caption">Brush over the locks to shape many at once: their anchors move, and walls and profiles follow. {{ ed.sel.curves.length ? `Only the ${ed.sel.curves.length} selected ${ed.sel.curves.length === 1 ? 'lock' : 'locks'}.` : 'Every lock under the brush; select some to brush only those.' }} Each stroke is one undo step.</p>
+              <div class="hs-row" style="margin-top: 6px">
+                <button v-for="b in brushes.filter((x) => x.kind !== 'cards')" :id="`lock-brush-${b.kind}`" :key="b.kind" type="button" :class="['hs-btn', 'grow', { on: sculpt.kind === b.kind }]" @click="useBrush(b.kind)">{{ b.label.replace(' Brush', '') }}</button>
+              </div>
+              <Slider id="lock-brush-size" class="mt-2" name="Size" :value="sculpt.radius" :min="0.003" :max="0.08" :step="0.001" :display="mm(sculpt.radius)" @update:value="(v: number) => (sculpt.radius = v)" />
+              <Slider id="lock-brush-strength" name="Strength" :value="sculpt.strength" :min="0.05" :max="1" :step="0.05" :display="pct(sculpt.strength)" @update:value="(v: number) => (sculpt.strength = v)" />
+              <div class="hs-setting" title="Each lock's first anchor stays where it is, so its root stays on the scalp"><span>Hold the roots</span><Toggle id="lock-brush-roots" :model-value="sculpt.holdRoots" label="Hold the roots" @update:model-value="(v: boolean) => (sculpt.holdRoots = v)" /></div>
+              <p class="caption" style="margin-top: 6px">Move takes what's under the brush when the stroke starts along with the pointer; Smooth evens out each lock's line, its ends staying put; Inflate pushes out from the head, and level below it so lengths stay (Ctrl/⌘ pulls in). Start a stroke on a lock.{{ keepOut ? ' Kept off the head, as drawing is.' : '' }}</p>
+            </section>
+
+            <section v-else-if="nothingSelected" class="hs-section">
               <h2>No lock selected</h2>
               <p>Select a lock in the viewport or outliner to edit its properties.</p>
               <p>To begin a hairstyle, choose Draw from the toolbar, add one from the preset library, or open an example generated hair to trace over.</p>
@@ -1615,12 +1634,12 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
       <footer class="hs-status">
       <span>{{ toolNames[tool] }} tool · {{ selCount }} object{{ selCount === 1 ? '' : 's' }} selected</span>
       <span class="where">{{ workspaceLabel }} / {{ mode === 'mesh' ? 'Mesh' : 'Walls' }} · Head-bone axes</span>
-      <span :class="['msg', { warn: !!ed.ui.message }]">{{ ed.ui.message || (busy ? 'Working…' : hints[tool === 'sculpt' && sculpt.kind === 'cards' ? 'cards' : tool]) }}</span>
+      <span :class="['msg', { warn: !!ed.ui.message }]">{{ ed.ui.message || (busy ? 'Working…' : hints[tool === 'sculpt' && sculpt.kind === 'cards' ? 'cards' : tool === 'sculpt' && sculptTarget === 'locks' ? 'sculptLocks' : tool]) }}</span>
       </footer>
     </main>
 
 
-    <div v-if="tool === 'sculpt' && sculpt.kind !== 'cards' && guide" class="hs-brush-ring" :style="{ left: `${cursor.x}px`, top: `${cursor.y}px`, width: `${cursor.px * 2}px`, height: `${cursor.px * 2}px` }"></div>
+    <div v-if="tool === 'sculpt' && sculpt.kind !== 'cards' && (guide || sculptTarget === 'locks')" class="hs-brush-ring" :style="{ left: `${cursor.x}px`, top: `${cursor.y}px`, width: `${cursor.px * 2}px`, height: `${cursor.px * 2}px` }"></div>
 
     <div v-show="dialog === 'about'" class="hs-scrim" @click.self="dialog = null">
       <div class="hs-dialog" role="dialog" aria-label="About">

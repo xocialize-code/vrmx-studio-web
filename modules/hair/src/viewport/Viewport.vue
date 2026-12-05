@@ -6,7 +6,8 @@
 //   select   click an anchor, a curve or a wall (Shift adds); drag an anchor to move it over the head's surface
 //   move     the gizmo (three's TransformControls) on the selected anchors
 //   guide, scissors, twist   as in 1.0
-//   sculpt   (2.0) move, smooth or inflate brushes on the generated hair shown as a guide
+//   sculpt   (2.0) move, smooth or inflate brushes on the generated hair shown as a guide, or (B5, core/sculpt.js) on
+//            the locks' anchors when `sculpt.target` is 'locks'
 // Alt + left drag always turns the view, right drag pans, the wheel zooms. Points are lifted off the head by 1.2 % of
 // its size, as V1 does. The draw surface can include the generated hair (H2-32), so locks can be traced over it.
 // With keepOut (B1, core/body.js), where the way between two drawn points cuts through the body, points are put
@@ -24,14 +25,15 @@ import { headFrame } from '../core/wall.js';
 import { placeCrown, CROWN_TEMPLATE } from '../core/crown.js';
 import { resample } from '../core/curve.js';
 import { pointAt } from '../core/convert.js';
-import { scalpField } from '../core/scalp.js';
+import { scalpField, headSurface } from '../core/scalp.js';
+import { brushable, brushCentre, brushWeights, moveDab, smoothDab, inflateDab, neighbours, keepOff } from '../core/sculpt.js';
 import { between, outsidePath, outsideCurve } from '../core/body.js';
 
 const props = defineProps({
   editor: { type: Object, required: true },
   tool: { type: String, default: 'select' }, // 'select' | 'draw' | 'move' | 'guide' | 'scissors' | 'twist' | 'sculpt'
   brush: { type: Object, default: () => ({ strength: 0.5, radius: 60, amount: 0.35 }) }, // the twist brush
-  sculpt: { type: Object, default: () => ({ kind: 'move', radius: 0.02, strength: 0.5 }) }, // the guide's brushes
+  sculpt: { type: Object, default: () => ({ kind: 'move', radius: 0.02, strength: 0.5, target: 'guide', holdRoots: true }) }, // the brushes: on the guide, or on the locks (B5)
   showWalls: { type: Boolean, default: true },
   mode: { type: String, default: 'walls' }, // 'walls' | 'mesh'
   accent: { type: String, default: '#63c7ff' },
@@ -104,6 +106,63 @@ function dabTwist(e, pr) {
   ed.paintTwist(pr.tube, (i) => near[i], { target: e.altKey ? 0 : sign * strength, amount, smooth: e.shiftKey });
 }
 
+// ---- brushes on the locks (B5, core/sculpt.js) ----
+// the head's surface, for keeping brushed anchors off it: measured once per head (stage.headField), as the scalp cover is
+let headSurf = null, headSurfOf = null;
+function headSurfaceNow() {
+  if (!props.keepOut) return null;
+  if (headSurfOf !== head) {
+    headSurfOf = head;
+    const c = head?.center, f = c && stage.value?.headField({ centre: c });
+    headSurf = f ? headSurface(scalpField(f, c)) : null;
+  }
+  return headSurf;
+}
+// the pointer's ray in head space, and how many head-space metres a world metre is
+function rayInHead(e) {
+  const s = stage.value, r = s.renderer.domElement.getBoundingClientRect();
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), s.camera);
+  const inv = new THREE.Matrix4().copy(headBone.matrixWorld).invert();
+  const o = ray.ray.origin.clone().applyMatrix4(inv), d = ray.ray.direction.clone().transformDirection(inv);
+  const k = 1 / (headBone.getWorldScale(new THREE.Vector3()).x || 1);
+  return { o: [o.x, o.y, o.z], d: [d.x, d.y, d.z], k };
+}
+function lockBrushBegin(e) {
+  const d = ed.document, { kind, radius: R, strength, holdRoots = true } = props.sculpt;
+  const allowed = brushable(d, { curveIds: ed.sel.curves, holdRoots });
+  const { o, d: dir, k } = rayInHead(e), radius = R * k;
+  const c = brushCentre(d, o, dir, radius, allowed);
+  if (!c) return null;
+  const st = { kind, allowed, radius, strength, head: headSurfaceNow(), before: new Map(), nb: kind === 'smooth' ? neighbours(d) : null, from: c, normal: dir, weights: null, start: null };
+  if (kind === 'move') {
+    st.weights = brushWeights(d, c, radius, allowed);
+    st.start = new Map(st.weights.map(([id]) => [id, d.anchors[id].slice()]));
+  }
+  for (const id of allowed) st.before.set(id, d.anchors[id].slice());
+  return st;
+}
+function lockBrushDab(e, st) {
+  const d = ed.document, { o, d: dir } = rayInHead(e);
+  let out;
+  if (st.kind === 'move') {
+    // the pointer on the plane through where the stroke began, facing the view
+    const den = dir[0] * st.normal[0] + dir[1] * st.normal[1] + dir[2] * st.normal[2];
+    if (Math.abs(den) < 1e-6) return;
+    const t = ((st.from[0] - o[0]) * st.normal[0] + (st.from[1] - o[1]) * st.normal[1] + (st.from[2] - o[2]) * st.normal[2]) / den;
+    const p = [o[0] + dir[0] * t, o[1] + dir[1] * t, o[2] + dir[2] * t];
+    out = moveDab(st.start, st.weights, [p[0] - st.from[0], p[1] - st.from[1], p[2] - st.from[2]]);
+  } else {
+    const c = brushCentre(d, o, dir, st.radius, st.allowed);
+    if (!c) return;
+    const w = brushWeights(d, c, st.radius, st.allowed);
+    // Shift with Inflate smooths, as item-scene-tools' sculptor does with any brush
+    out = st.kind === 'smooth' || e.shiftKey ? smoothDab(d, w, st.strength, st.nb || (st.nb = neighbours(d))) : inflateDab(d, w, { centre: st.head?.centre || head?.center || [0, 0.09, 0], strength: st.strength, radius: st.radius, inward: e.altKey || e.metaKey || e.ctrlKey });
+  }
+  // kept off the head, but never pushed out past where an anchor was when the stroke began
+  if (out.length) ed.setAnchors(keepOff(out, st.head, undefined, (id) => st.before.get(id) || d.anchors[id]));
+}
+
 // ---- pointer ----
 let press = null;
 const FREEHAND_PX = 6;
@@ -114,6 +173,12 @@ function onDownCapture(e) {
     // picking cards (B15): on release, if the pointer hardly moved, so a drag still turns the view
     if (!props.guide || !props.guide.look.visible) { ed.ui.message = 'Show the generated hair to pick its cards'; return; }
     press = { x: e.clientX, y: e.clientY, kind: 'cards', shift: e.shiftKey };
+  } else if (props.tool === 'sculpt' && props.sculpt.target === 'locks') {
+    const st = lockBrushBegin(e);
+    if (!st) return; // no lock under the brush: the view turns
+    stage.value.setOrbit(false);
+    press = { x: e.clientX, y: e.clientY, kind: 'lockBrush', st };
+    if (st.kind !== 'move') lockBrushDab(e, st);
   } else if (props.tool === 'sculpt') {
     if (!props.guide || !props.guide.look.visible) { ed.ui.message = 'Open a generated hair (File › Open generated hair) to shape it with the brushes'; return; }
     if (!brushTool.begin(props.guide.meshes, e, props.sculpt)) return; // off the hair: the view turns
@@ -172,6 +237,7 @@ function onMove(e) {
     return;
   }
   if (press.kind === 'sculpt') { brushTool.drag(e); return; }
+  if (press.kind === 'lockBrush') { lockBrushDab(e, press.st); return; }
   if (press.kind === 'scissors') {
     const w = wallHit(e, press.wall);
     const last = press.stroke[press.stroke.length - 1];
@@ -222,6 +288,7 @@ function onUp(e) {
     ed.addStroke(outsideCurve(strokeAnchors(kept, 0.025, resample), body), { start: pr.anchor });
   }
   else if (pr.kind === 'drag') { if (pr.moved) ed.commitMove(); }
+  else if (pr.kind === 'lockBrush') ed.commitBrush(pr.st.kind);
   else if (pr.kind === 'twist') ed.commitProps('Paint twist');
   else if (pr.kind === 'guide') { view.setStroke(null); ed.addGuide(guideHits(pr.from, pr.to)); }
   else if (pr.kind === 'scissors') { view.setStroke(null); ed.cutWallAlong(pr.wall, strokeAnchors(pr.stroke, 0.025, resample)); }

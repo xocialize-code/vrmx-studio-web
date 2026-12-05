@@ -49,7 +49,7 @@ own MToon materials). Without Spec the editor starts on a clay head whose head b
 | PRD | What |
 |---|---|
 | H2-32 | **A generated hair as a 3D guide**: File › Open Generated Hair (GLB/VRM), or Open Example Hair (`public/samples/hair-mesh.glb`, a HairDeck hair). See-through, solid or wires, with opacity; hidden and shown like a reference; never written into the hair item. **Draw on › Head + generated hair** lands anchors on it, to trace locks over it. |
-| H2-24 (on the generated hair) | **Move, Smooth and Inflate brushes** (B, `[` `]` for size) on the generated hair, with undo. **File › Export Edited Hair (GLB)** writes it back with only its positions and normals changed: its 170 bones, 30 spring chains, MToon material and its “Built with DINOv3” licence record are kept. |
+| H2-24 | **Move, Smooth and Inflate brushes** (B, `[` `]` for size): on the locks' anchors in the Locks workspace (B5: many locks a stroke, roots held, Ctrl/⌘ with Inflate pulls in), and on the generated hair in its workspace, with undo. **File › Export Edited Hair (GLB)** writes it back with only its positions and normals changed: its 170 bones, 30 spring chains, MToon material and its “Built with DINOv3” licence record are kept. |
 | H2-1 | **Reference pictures**: front, back, left and right, on planes behind the head, each shown only in its own view (or always), with opacity, size and height. Dropped on the outliner's Ref tab or loaded from the Reference menu. Kept for the session only (the PRD's Q1 is still open). |
 | H2-22 | **Mesh budget readout**: vertices and triangles for the selection and the whole hairstyle (converted locks plus the generated hair), and the frame rate. |
 | Fit (next in the queue, first version) | **Move and resize the generated hair to fit the head**: Fit to head (Meshes menu, the hair's panel, Display › Transform) moves it from Spec's head bone to the head on the stage and sizes it by width, height and depth to that head's box against Spec's; the Place tool (P) adds handles to move, turn and resize it (1, 2, 3), and Display › Transform has sliders for each. Locks made from its chains land where it is shown. |
@@ -89,7 +89,7 @@ Making locks or a preset is a step in the hairstyle like any other (Undo takes i
 
 ## Keys
 
-V select · G move · D draw · U loop guide · X scissors · T twist · B mesh brushes · P place the generated hair · W wall · J weld · C walls or mesh ·
+V select · G move · D draw · U loop guide · X scissors · T twist · B brushes (locks, or the generated hair in its workspace) · P place the generated hair · W wall · J weld · C walls or mesh ·
 F front view · ⌫ delete · ⌘Z / ⇧⌘Z undo and redo · ⌘S save · Alt + drag orbit · right drag pan · wheel zoom.
 
 ## Where things are

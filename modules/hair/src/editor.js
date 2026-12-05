@@ -160,6 +160,10 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       const n = api.movingAnchors().length;
       commit(n === 1 ? 'Move anchor' : `Move ${n} anchors`);
     },
+    /** A brush stroke on the locks (B5: setAnchors while it's brushed), as one undo step named for its brush. */
+    commitBrush(kind) {
+      commit({ move: 'Move Brush', smooth: 'Smooth Brush', inflate: 'Inflate Brush' }[kind] || 'Brush');
+    },
     /** A wall between the two selected curves (or each neighbouring pair, in the order they were selected). */
     wallSelected() {
       const ids = sel.curves;

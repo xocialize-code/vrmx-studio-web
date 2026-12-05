@@ -490,7 +490,7 @@ generated hair and taken all the way to an exported item, which vrmx-core's chec
 moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Rows it didn't exercise keep their place.
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
 - P1 (run 2): B19 (done), B20 (done), B12 (done).
-- Then B5, B10, B6, B13, and B21 and B22 (found in B12).
+- Then B5 (done), B10, B6, B13, and B21 and B22 (found in B12).
 - Then the rows run 2 didn't exercise: B2, B8, B9, B14, B11, B18.
 
 | # | What | State now | PRD | Priority |
@@ -499,7 +499,7 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B2 | Extend a curve from its end: drawing from an end anchor continues the same curve | starts a new curve from that anchor (a fork) | H2-3 | P2 |
 | B3 | Curtain tool | **done 2026-12-04**: Make Curtain (below) | H2-4 | P1 (run 1) |
 | B4 | Under-layer surface over the scalp | **done 2026-12-04**: the scalp cover (below) | H2-5 | P1 (run 1) |
-| B5 | Sculpt brushes on locks (move, smooth, inflate) | on the generated hair only; turning run 2's 43 strand ends inward would be one lock at a time | H2-24 | P2* (run 2: first of the P2 rows) |
+| B5 | Sculpt brushes on locks (move, smooth, inflate) | **done 2026-12-04**: in the Locks workspace the three brushes shape the locks' anchors, many locks a stroke, roots held, kept off the head (below) | H2-24 | P2* (run 2: first of the P2 rows) |
 | B6 | Root and tip colours chosen per group, and a shade colour | root is worked out as a darker tip (0.8 ×); the shade is a fixed 0.68 × the texture, so a near-black colour has no visible shading (run 2). B12's highlight and rim show on it; its lit and shaded sides still both come out at 2–3/255 | H2-10 | P2 |
 | B7 | Several chains across a wide lock | **done 2026-12-04**: Curves per spring chain (below), for locks drawn as one line of walls | H2-13 | P1 (run 1) |
 | B8 | Physics preview controls: gravity, stiffness, damping, shake, drag the head | Try on with Still, Sway, Idle, Dance; fixed spring settings | H2-25 | P2 |
@@ -1031,6 +1031,59 @@ hair's own pixels picked out by a magenta copy of it: their linear luminance ran
     The crown keeps the band by the tests and in the front picture; from above wasn't looked at.
   - Run 2's bob wasn't exported again from the browser; `check-item.mjs` covers the export with the look.
 
+**B5 (2026-12-04): brushes on the locks.** The move, smooth and inflate brushes shaped only the generated hair shown as
+a guide; once its chains were made into locks, a change of shape across many of them was a drag per anchor (or the
+gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends turned in a little.
+- **The same three brushes, on the anchors** (`src/core/sculpt.js`): in the Locks workspace the Brush tool (B) and the
+  brush bar act on the locks; in the Generated hair workspace, on the guide, as before (Select Cards stays there). The
+  walls, profile and flat locks on the anchors follow, as when an anchor is dragged, and each stroke is one undo step,
+  named for its brush. A stroke starts on a lock; one started off them turns the view, as the guide's brushes do off
+  the hair.
+  - **Move**: the anchors under the brush when the stroke starts follow the pointer, on a plane facing the view, each
+    as far as its weight.
+  - **Smooth**: each anchor goes part of the way to the middle of its neighbours along its curves; a curve's ends stay.
+    Shift with Inflate smooths too (item-scene-tools' convention).
+  - **Inflate**: out from the head's centre, and below the centre out from its upright line, so hanging hair keeps its
+    length; Ctrl/⌘ pulls in (Alt, as on the guide, works once the stroke has started: Alt at the press turns the view).
+    Pulled in towards the centre itself, run 2's back ends rose by about as much as they went in (11 mm up for 8 mm in,
+    middle values), shortening the bob.
+- **What it touches:** every lock under the brush, or only the selected ones when some are; never a root (each curve's
+  first anchor) while **Hold the roots** is on, its default. The brush lands on the first anchor along the pointer's ray
+  (the nearest the camera) of those within its size, so a stroke from behind stays on the back hair.
+- **Kept off the head** when Keep curves outside the body is on: no brushed anchor goes nearer the head's surface than
+  3 mm, the surface read from the same measured field as the scalp cover, but none is pushed out past where it was when
+  the stroke began (run 2's strands lie 2 mm off the scalp, and the field is coarse). Where the field reads the body,
+  below the ears, nothing is held: a hem pulled in hard can go into the neck.
+- **Measured** (run 2's project on the spare store, port 5185; strokes sent as pointer events from a script, the Move
+  stroke with the pointer itself):
+  - Inflate with Ctrl/⌘, from behind along the hem, over and back and over again: 13 of the 22 back-strand ends pulled
+    in towards the head's axis, by up to 30.5 mm (16.9 mm in the middle), none higher or lower. Every anchor it moved
+    (21) was on a back strand, on the back of the head. One undo step, "Inflate Brush"; ⌘Z put them back.
+  - Move from the right side, with the pointer: the three anchors under a 20 mm brush went 5.8 mm forward on average
+    (17 mm the most), no roots, one step "Move Brush".
+  - Smooth across the head from above: 8 anchors, up to 10 mm, none further from the head, no roots ("Smooth Brush").
+    Shift with Inflate did the same. Inflate with Hold the roots off moved 4 roots out with the rest.
+  - With one back strand selected, the same sweep along the hem moved only that strand's anchors.
+  - After Select Cards in Generated hair, switching to Locks sets the Move brush, and B picks it.
+- **Checked:** 6 unit tests (`tests/sculpt.test.js`): which anchors a brush may touch (the roots held, the selection
+  kept to); where the brush is (on the back hair from behind, where a front anchor lies nearer the ray) and how it
+  weighs anchors; each brush's change, Inflate level below the centre; keeping off the head without pushing out an
+  anchor that already lay closer, and leaving a point where the surface isn't known; a stroke over four strand ends as
+  one undo step. 221 tests in all.
+- **Shared code:** item-scene-tools' sculptor (`vrmx-studio/Docs/code_reference/item-scene-tools`, to be brought in
+  later) sculpts meshes: welded vertices, a BVH for the pointer, mirror symmetry, masks, and more brushes (draw,
+  flatten, pinch, clay, crease). It's tied to its own editor's commands, so none of it fits the anchors here; its
+  convention that Shift smooths is taken. When it comes in, it's the natural replacement for the guide's own brushes
+  (`viewport/generated.js` `createBrush`, which welds and smooths the same way without the BVH), and its Pinch is worth
+  having on the locks: drawing strand ends together into a clump.
+- **Not done:**
+  - Pinch, and pen pressure.
+  - Kept off the head only, at the anchors: not off the neck or shoulders, and not along a lock between its anchors
+    (B1's `outsideCurve` runs on drawn strokes, not brushed ones).
+  - Mirrored groups follow (their mirror is worked out from them); the brush has no symmetry of its own for groups that
+    aren't mirrored, as run 2's are not.
+  - Run 2's bob wasn't exported again after brushing, and nothing was judged by eye in Try On.
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -1074,7 +1127,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-21 | Missing | |
 | H2-22 | Partial | Vertices, triangles and frame rate; wall segments and closer on bends; no radial segments per lock |
 | H2-23 | Partial | Live mirrored groups; no proportional editing |
-| H2-24 | Partial | Brushes on the generated hair only |
+| H2-24 | Done | Move, smooth and inflate on the locks' anchors, many locks a stroke (B5), as well as on the generated hair |
 | H2-25 | Partial | Try on with motions and colliders; no physics settings, shake or head handle |
 | H2-26 | Missing | |
 | H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12). Not yet: the look while editing (B21), outlines (B22), a shade tint and shadow line of their own (B6) |

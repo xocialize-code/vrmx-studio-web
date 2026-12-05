@@ -193,6 +193,11 @@ How to add a note:
   the head lies flat either way. *Measured (example hair, run 1's s42 and s7, run 2's bob).*
 - **Narrow strands' roots where they part at the crown:** Select its locks, then Root width (45 % on run 2's bob). The
   roots then go into the scalp rather than standing on it in blocks. *Seen (run 2's bob, B20).*
+- **Turn strand ends in with Inflate and Ctrl/⌘, in the Locks workspace.** A stroke along the hem from behind pulls
+  the ends under it in towards the head, level and with the roots held; on run 2's bob one stroke moved 13 of its 22
+  back ends, 17 mm in the middle. Start the stroke on a lock (off them it turns the view), go over the hem more than
+  once for the ends it misses, and select locks first to keep the brush to them. Below the ears nothing keeps the ends
+  out of the neck. *Measured (run 2's bob, B5).*
 - **If the head shows between short strands at the sides, lower the cover before adding locks.** Hairline at the sides
   and Hairline behind take the cover down past the ears (on run 2's bob, 110° and 125° bring its lowest point from
   75 to 36 mm above the head bone at the sides). Lying flat, run 2's strands closed the gaps by themselves. *Measured
