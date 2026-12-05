@@ -24,6 +24,7 @@ import { convertDocument, lockTables } from './convert.js';
 import { sampleCurves, SPEC_HEAD } from './wall.js';
 import { getGroup } from './document.js';
 import { dist } from './vec.js';
+import { freeEdges, hemRings } from './hem.js';
 
 const HEAD = 'head';
 // a joint key's mirror image: c3:1 ↔ c3~m:1, a clump's c3.1:2 ↔ c3.1~m:2 (the head is its own)
@@ -104,8 +105,10 @@ function spineOf(points) {
  * `groups[].mesh` and `rig` are what hair-locks' writeHairGlb takes: positions in the head bone's space, quads split
  * into triangles, joint 0 the head bone itself.
  * `settings`: spring settings over hair-locks' defaults (SPRING_DEFAULTS).
+ * `hem`: add a hem along the free edges of open sheets, so the outline lines them too (B24, hem.js); `stats.hem` then
+ * counts what it added.
  */
-export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc), settings = {} } = {}) {
+export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc), settings = {}, hem = false } = {}) {
   const chains = []; // { key, name, joints: [{ position, along }], spring, parent (joint key), group, mirrorOf }
   const locks = []; // per lock table index: { along, weightAt(a), jointBefore(a) }
   const sym = (groupId) => !!getGroup(doc, groupId)?.sym;
@@ -295,6 +298,7 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
 
   // ---- the meshes ---------------------------------------------------------------------------------------------
   let vertices = 0, triangles = 0;
+  const hemStats = { edges: 0, vertices: 0, triangles: 0 };
   const groups = converted.map((g) => {
     const grp = getGroup(doc, g.group);
     const V = g.pos.length;
@@ -320,16 +324,47 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
       normalizeTop(sum).forEach(([j, w], q) => { skinIndex[i * 4 + q] = j; skinWeight[i * 4 + q] = w; });
     }
     vertices += V; triangles += tris.length / 3;
+    let mesh = { vertexCount: V, positions, normals, uvs, skinIndex, skinWeight, indices: new Uint32Array(tris) };
+    if (hem) mesh = withHem(mesh, g, hemStats);
     return {
       id: g.group, name: grp?.name || g.group, color: colorRamp(grp?.color || '#5a4036', grp?.root), shade: shadeOf(grp),
-      mesh: { vertexCount: V, positions, normals, uvs, skinIndex, skinWeight, indices: new Uint32Array(tris) },
+      mesh,
       quads: g.quads, tris: g.tris,
     };
   });
   return {
     groups, rig: { joints, springs }, chains,
-    stats: { vertices, triangles, joints: joints.length, chains: springs.length, fixedForBudget },
+    stats: { vertices, triangles, joints: joints.length, chains: springs.length, fixedForBudget, ...(hem ? { hem: hemStats } : {}) },
   };
+}
+
+// a group's mesh with the hem added after its own vertices and triangles (hem.js): each ring vertex takes its edge
+// vertex's texture coordinates and skin, so it moves with it and is coloured as it is
+function withHem(mesh, g, count) {
+  const at = (arr, n) => (i) => Array.from(arr.subarray(i * n, i * n + n));
+  const { edges } = freeEdges(g.pos, g.faces, (i) => mesh.uvs[i * 2 + 1]);
+  if (!edges.length) return mesh;
+  const { rings, tris } = hemRings(g.pos, Array.from({ length: mesh.vertexCount }, (_, i) => at(mesh.normals, 3)(i)), edges);
+  const V = mesh.vertexCount, R = rings.length * 3, N = V + R;
+  const grow = (arr, n) => { const out = new arr.constructor(N * n); out.set(arr); return out; };
+  const out = {
+    vertexCount: N, positions: grow(mesh.positions, 3), normals: grow(mesh.normals, 3), uvs: grow(mesh.uvs, 2),
+    skinIndex: grow(mesh.skinIndex, 4), skinWeight: grow(mesh.skinWeight, 4),
+  };
+  const slot = new Map();
+  rings.forEach(([v, ring], r) => ring.forEach(([p, n], k) => {
+    const i = V + r * 3 + k;
+    slot.set(`${v}:${k}`, i);
+    out.positions.set(p, i * 3); out.normals.set(n, i * 3);
+    out.uvs.set(at(mesh.uvs, 2)(v), i * 2);
+    out.skinIndex.set(at(mesh.skinIndex, 4)(v), i * 4); out.skinWeight.set(at(mesh.skinWeight, 4)(v), i * 4);
+  }));
+  const indices = new Uint32Array(mesh.indices.length + tris.length);
+  indices.set(mesh.indices);
+  tris.forEach(([v, k], t) => { indices[mesh.indices.length + t] = slot.get(`${v}:${k}`); });
+  out.indices = indices;
+  count.edges += edges.length; count.vertices += R; count.triangles += tris.length / 3;
+  return out;
 }
 
 // the last moving joint (not the tail) at or before `a` along a planned chain; else the chain's parent

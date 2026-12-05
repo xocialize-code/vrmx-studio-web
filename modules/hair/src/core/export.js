@@ -9,7 +9,7 @@ import { rigDocument } from './rig.js';
 import { fitColliders } from './colliders.js';
 import { serializeDocument, parseDocument } from './document.js';
 import { EDITOR_VERSION } from './version.js';
-import { lookForItem } from './look.js';
+import { lookForItem, lookOf } from './look.js';
 import { APP_NAME, CREDIT_TEXT, CREDIT_URL } from '../credit.js';
 
 // PROVISIONAL, not yet settled: where the editor's document lives in an item. A vendor extension of its own for now
@@ -28,7 +28,8 @@ export const LICENCES = [
 
 /** The finished hair as a GLB hair item, placed by `body` (a VRM's glTF JSON, or its bytes). → { glb, hair } */
 export function hairGlb(doc, { body, settings, name = 'Hair', colliders = true, headBox } = {}) {
-  const hair = rigDocument(doc, { settings });
+  // edge lines (B24): a hem along the open sheets' free edges, for the outline to line
+  const hair = rigDocument(doc, { settings, hem: !!lookOf(doc)?.edgeLines });
   if (!hair.groups.some((g) => g.mesh.vertexCount)) throw new RangeError('there is no hair to export: wall some curves first');
   const json = body ? (body instanceof Uint8Array || body instanceof ArrayBuffer ? parseGlb(new Uint8Array(body)).json : body) : null;
   // spring colliders fitted to the body (PRD 2.0 H2-12): on its head, neck, upper chest and upper arms

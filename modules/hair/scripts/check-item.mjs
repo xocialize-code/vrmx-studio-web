@@ -13,6 +13,7 @@ import { scalpField, scalpMesh, headSurface } from '../src/core/scalp.js';
 import { makeCurtain } from '../src/core/curtain.js';
 import { placeCrown } from '../src/core/crown.js';
 import { convertDocument } from '../src/core/convert.js';
+import { rigDocument } from '../src/core/rig.js';
 import { chainsFromGlb, strandsFromGlb, addChainsToDocument } from '../src/core/fromGenerated.js';
 import { setGroupTips, setTips } from '../src/core/tips.js';
 import { setAlong, ALONG_SHAPES } from '../src/core/along.js';
@@ -93,6 +94,9 @@ const curtained = (() => {
   makeCurtain(d, { curve: low.id }, { length: 0.25, hem: 0.03, shape: 'alternate' }, headSurface(field));
   return d;
 })();
+// edge lines (B24): the sample with the outline and edge lines on, and the curtain (open walls) with edge lines
+const edged = (() => { const d = structuredClone(sample); d.look = { shine: 0.5, rim: 0.5, outline: 0.0008, outlineTone: 0.1, edgeLines: true }; return d; })();
+const curtainEdged = (() => { const d = structuredClone(curtained); d.look = { ...d.look, edgeLines: true }; return d; })();
 
 const roleOf = (json) => Object.fromEntries(Object.entries(json.extensions.VRMC_vrm.humanoid.humanBones).map(([role, v]) => [v.node, role]));
 async function wear(bytes, edits = null) {
@@ -140,6 +144,12 @@ function hairLook({ json, bin, id }) {
 const looks = {};
 const checks = {};
 // the item's vertices, and those weighted wholly to its head joint
+// the worn hair's vertex count: every primitive of the item's meshes on the drawn character
+function wornVertices({ json, bin, id }) {
+  let n = 0;
+  for (const node of json.nodes) if (node.mesh != null && node.extras?.vrmxaFit?.item === id) for (const p of json.meshes[node.mesh].primitives) n += json.accessors[p.attributes.POSITION].count;
+  return n;
+}
 function itemVertices(glb) {
   const { json, bin } = parseGlb(glb);
   const headNode = json.nodes.findIndex((n) => /head/i.test(n.name || ''));
@@ -157,8 +167,8 @@ function itemVertices(glb) {
   });
   return { all, onHead };
 }
-const verts = {};
-for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['coloured', coloured], ['covered', covered], ['curtain', curtained]]) {
+const verts = {}, warned = {}, worn = {};
+for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['coloured', coloured], ['covered', covered], ['curtain', curtained], ['edged', edged], ['curtainEdged', curtainEdged]]) {
   const { bytes } = await hairItem(doc, { body: spec, name: `Check ${label}`, meta: { authors: ['check'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, colliders: true, thumbnail: png });
   const item = await readItem(bytes);
   const isb = parseGlb(item.entries.get('model.glb')).json.extensions.VRMC_springBone;
@@ -166,9 +176,11 @@ for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['
   const report = await checkItem(bytes); // an array of findings (vrmx-core checker.js Report.done)
   const errors = report.filter((p) => p.severity === 'error');
   const warnings = report.filter((p) => p.severity === 'warning');
+  warned[label] = warnings.map((w) => w.code || w.message).sort();
   const plain = await wear(bytes), tall = await wear(bytes, setEdits(newEdits(), [['body.height', 1]]));
   const p = measure(plain, isb), t = measure(tall, isb);
   looks[label] = { doc: lookMtoonOf(doc), worn: hairLook(plain) };
+  worn[label] = wornVertices(plain);
   const rise = t.bodyTop - p.bodyTop; // the head's top
   Object.assign(checks, {
     [`${label}ItemPasses`]: errors.length === 0,
@@ -247,5 +259,18 @@ const meshMoved = (() => {
 })();
 checks.shapedInMesh = meshMoved.moved > 0.8 * meshMoved.of && Math.abs(meshMoved.of - meshMoved.plain) < 0.002 * meshMoved.plain;
 console.log('shaped:', JSON.stringify({ locks: shaped.tubes.length, item: verts.shaped, rootWidth: [Math.min(...rootWidths), Math.max(...rootWidths)].map((k) => +k.toFixed(3)), mesh: meshMoved }));
+// edge lines (B24): the hem reaches the item, as many vertices as rig.js adds on top of the plain item's, every ring
+// vertex on its edge vertex's joints; the item checker finds nothing more to warn of; the plain cases have none
+{
+  const plain = { sample: rigDocument(sample), curtain: rigDocument(curtained) };
+  const hemmed = { sample: rigDocument(edged, { hem: true }), curtain: rigDocument(curtainEdged, { hem: true }) };
+  checks.edgesInItem = verts.edged.all === verts.sample.all + hemmed.sample.stats.hem.vertices && hemmed.sample.stats.hem.edges > 100
+    && verts.curtainEdged.all === verts.curtain.all + hemmed.curtain.stats.hem.vertices && hemmed.curtain.stats.hem.edges > 0;
+  // …and on the character: the worn hair has the hem's vertices on top of the plain item's
+  checks.edgesWorn = worn.edged - worn.sample === hemmed.sample.stats.hem.vertices && worn.curtainEdged - worn.curtain === hemmed.curtain.stats.hem.vertices;
+  checks.edgesNoNewWarnings = same(warned.edged, warned.sample) && same(warned.curtainEdged, warned.curtain);
+  checks.edgesOnlyWhenAsked = !('hem' in plain.sample.stats) && looks.edged.worn.mtoon.outlineWidthFactor === 0.0008;
+  console.log('edges:', JSON.stringify({ sample: { plain: plain.sample.stats.triangles, hem: hemmed.sample.stats.hem }, curtain: { plain: plain.curtain.stats.triangles, hem: hemmed.curtain.stats.hem }, worn: { sample: worn.sample, edged: worn.edged, curtain: worn.curtain, curtainEdged: worn.curtainEdged }, warnings: { sample: warned.sample, edged: warned.edged, curtain: warned.curtain, curtainEdged: warned.curtainEdged } }));
+}
 console.log('checks:', JSON.stringify(checks));
 if (!Object.values(checks).every(Boolean)) process.exit(1);

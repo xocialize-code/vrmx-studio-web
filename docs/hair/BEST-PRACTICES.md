@@ -269,8 +269,16 @@ How to add a note:
 - **For a line round every lock, make the locks profile locks or strands.** MToon's outline shows where the hair turns
   away from the view, so a closed lock gets it all round, over the face too; a wall, a flat lock or the crown, an open
   sheet, gets it only where it curves away (the outer silhouette, an edge seen side-on), so a fringe of walls shows no
-  line along its tips and a flat lock seen flat none along its sides. *Measured (run 2's bob, and the sample with a flat lock,
-  B22).*
+  line along its tips and a flat lock seen flat none along its sides, unless Edge lines is on (below). *Measured (run 2's
+  bob, and the sample with a flat lock, B22).*
+- **For a line along a fringe's tips, turn on Edge lines** (Materials › Toon look › Outline). It lines every free edge
+  of walls and flat locks, seams and roots left out: from the front the sample's fringe tips and sides, about 9,000
+  pixels of new line, while the hair itself changes by under 300. It costs six triangles an edge (1,398 on the sample's
+  2,761), and a hairstyle of profile locks or strands has nothing for it to do. It doesn't reach the crown or a scalp
+  cover, whose rims count as roots. *Measured (the sample, B24).*
+- **Look over a hairstyle once with Edge lines on, from all round, before keeping it.** Where two walls part along a
+  seam and meet again, the first rule drew a stray tick; that case is now left out, but only the sample and a curtain
+  have been looked at. *Seen (the sample's back, B24).*
 - **Keep the line colour low on dark hair.** The line is made from the hair's lit colour, rim and highlight included: at
   10 % nearly all of it stays darker than what it lies over on black hair (94 % from the side, all of it from behind), at 25 % up to an
   eighth comes out lighter. *Measured (run 2's bob, B22).*

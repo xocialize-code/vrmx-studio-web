@@ -30,6 +30,10 @@
 // stops at 0.98). Written only when the look has them; without them MToon's own 0 and 0.9 hold, which already sit with
 // Spec's body (−0.05, 0.95) to within a few percent of the hair in shade (B23 measured), so a new document starts
 // without them too.
+//
+// Edge lines (gap plan B24): `edgeLines: true` adds a hem along the free edges of open sheets (rig.js, hem.js), a bead
+// too thin to see that the outline then lines, so a fringe of walls seen flat gets its line along the tips. Kept only
+// with the outline on (alone it would add triangles and show nothing); without it the item is written as before.
 
 export const LOOK_DEFAULTS = Object.freeze({ shine: 0.5, rim: 0.5 });
 export const LOOK_LIMITS = Object.freeze({ shine: [0, 1], rim: [0, 1], outline: [0, 0.003], outlineTone: [0, 0.5], shadeShift: [-1, 1], shadeToony: [0, 0.98] });
@@ -69,7 +73,8 @@ export function highlightOf(hex) {
 /**
  * A document's look with every value present, or null when it has none (an item written as before B12). The outline is
  * there only when the document has one wider than nothing (B22); its tone filled in from OUTLINE_DEFAULTS. The shadow
- * line only when the look has either of its values (B23), the other filled in from SHADE_DEFAULTS.
+ * line only when the look has either of its values (B23), the other filled in from SHADE_DEFAULTS. Edge lines (B24) only
+ * when set and with the outline.
  */
 export function lookOf(doc) {
   if (!doc?.look) return null;
@@ -80,6 +85,7 @@ export function lookOf(doc) {
   const w = doc.look.outline;
   if (typeof w === 'number' && Number.isFinite(w) && w > 0) Object.assign(out, { outline: k('outline'), outlineTone: k('outlineTone') });
   if (has('shadeShift') || has('shadeToony')) Object.assign(out, { shadeShift: k('shadeShift'), shadeToony: k('shadeToony') });
+  if (out.outline && doc.look.edgeLines === true) out.edgeLines = true;
   return out;
 }
 
