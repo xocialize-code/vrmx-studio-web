@@ -1916,6 +1916,45 @@ shoulders as drawn.
   colliders sit a few millimetres under the skin). Hair that rests on a moving arm is still pushed by it, as it
   should be.
 
+### Waves on many locks (done 2026-12-05)
+
+Challenge run 3 waved the princess's 58 strands one Add Waves at a time (run 3's gap 2), as run 2 blunted its bob's tips
+one lock at a time before B19. Now several selected locks take waves together, in the "N curves selected" panel under
+Tips, the way B19 sets their tips (`src/core/waves.js`, the editor's `addLockWaves`, `setLockWaves`, `removeLockWaves`):
+
+- **Add waves to N locks** gives every profile lock without waves Add Waves' own (its depth the lock's root radius,
+  three waves, one plane, regular), each with a **seed of its own** (one past the highest in the hairstyle, and on),
+  so they don't wave in step, nor with locks waved in another step. Run 3 had to set seeds 1–7 by hand for that. Locks that already wave keep theirs.
+- **Depth, Waves, Plane and Regular** set every waving lock together, live, one undo step on release; a slider reads
+  "(mixed)" where the locks differ. Locks without waves aren't given any by a slider.
+- With some waving and some not, "*n* of *N* wave." and **Add waves to the other *n***, which gives them waves like the
+  first of the selection that waves (in the outliner's order), not a mean: on run 3's princess a mean of the sides' and
+  the back's settings gave the fringe a 31° plane and 2.8 waves, which matched neither.
+- **Remove waves** takes them all off. Each of these is one undo step ("Add waves to 38 locks", "Wave depth", "Remove
+  waves from 38 locks").
+
+**Found on the way: a millimetre slider took typed metres.** Typing "10" into the Depth value box, shown "10.0 mm",
+set 10 m and so the slider's top, 60 mm. Of the editor's 20 sliders shown in millimetres (with the new Depth), 18 keep
+metres and had the same fault: depths, radii, gaps, brush sizes, the curtain's length and hem, the single lock's wave
+Depth. The other two (the proportional radius and the outline width) keep millimetres themselves and were right. The
+slider now reads a typed number as millimetres when it shows millimetres and keeps metres (its top at most 1), as it
+already read a percentage when it shows one (`src/studio/components/Slider.vue`). **This changes what typing means on
+those 18:** "0.01", typed as metres before, is now 0.01 mm.
+
+- **Checked in the browser** (5185, run 3's princess project): the 38 back strands selected, Remove waves, Add waves to
+  38 locks (38 seeds, depths 3.1–21 mm, "Depth (mixed)"), "10" typed into Depth → 10.0 mm on all 38; then all 62
+  strands, the fringe's four without waves: "58 of 62 wave.", Add waves to the other 4 → 10 mm, 3 waves, 0°, regular,
+  seeds 39–42. (That build started seeds past the selection's only; waving the sides and the back in two steps then
+  repeated seeds 1–38, 42 seeds among 62 locks. Seeds now start past the whole hairstyle's.)
+- **Checked:** 5 tests of the waves (given to the locks without, seeds out of step, two steps never repeating a seed, the
+  waving left be; settings for the
+  new ones; set together within the limits; the rest matched to the first; taken off; the converted hair back exactly
+  as it was without them; the editor's three as one undo step each, undo giving back the text) and 2 of the slider
+  (millimetres on one keeping metres and on one keeping millimetres, percentages, plain numbers). 344 tests in all; `npm run check` passes; the sample's and run
+  2's items unchanged (`85afd55a6e9973e9`, `faae8408c96325a1`).
+- **Not done:** where along the lock the waves start. They start at the root, eased in over its first part; run 3's
+  picture waves only in the lower half. A "from" share would be a field of the wave and a change to the conversion.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or

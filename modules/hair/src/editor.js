@@ -13,6 +13,7 @@ import { polylineLength } from './core/curve.js';
 import { wallMiddle, pointAt, shareAt } from './core/convert.js';
 import { createHistory } from './core/history.js';
 import { tubesOn, setTips, setGroupTips } from './core/tips.js';
+import { addWaves, setWaves, removeWaves } from './core/waves.js';
 import { setAlong } from './core/along.js';
 import { LOOK_DEFAULTS } from './core/look.js';
 import { extractElement, insertElement } from './core/element.js';
@@ -559,6 +560,28 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     setLockTips(curveIds, props, name = null) {
       const n = setTips(tubesOn(doc.value, curveIds), props);
       if (name) commit(name); else changed();
+      return n;
+    },
+    /**
+     * Waves on the profile locks on `curveIds` that have none (core/waves.js addWaves: each Add Waves' own, with a seed of
+     * its own), `props` over them; one undo step. → how many locks were given waves
+     */
+    addLockWaves(curveIds, props = {}) {
+      const n = addWaves(tubesOn(doc.value, curveIds), props, doc.value.tubes || []);
+      if (n) commit(n === 1 ? 'Add waves' : `Add waves to ${n} locks`);
+      else ui.message = 'Those locks already wave (or none is a profile lock)';
+      return n;
+    },
+    /** The waves of the profile locks on `curveIds` together (amp, freq, rot, pure), live; `name` makes it an undo step. */
+    setLockWaves(curveIds, props, name = null) {
+      const n = setWaves(tubesOn(doc.value, curveIds), props);
+      if (name) commit(name); else changed();
+      return n;
+    },
+    /** Take the waves off the profile locks on `curveIds`, as one undo step. → how many had them */
+    removeLockWaves(curveIds) {
+      const n = removeWaves(tubesOn(doc.value, curveIds));
+      if (n) commit(n === 1 ? 'Remove waves' : `Remove waves from ${n} locks`);
       return n;
     },
     /**

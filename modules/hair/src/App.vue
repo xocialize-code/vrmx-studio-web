@@ -23,6 +23,7 @@ import Viewport from './viewport/Viewport.vue';
 import ProfileEditor from './ProfileEditor.vue';
 import { PROFILES } from './core/tube.js';
 import { tubesOn, tubesOfGroup, tipsOf } from './core/tips.js';
+import { wavesOf } from './core/waves.js';
 import { LOOK_DEFAULTS, OUTLINE_DEFAULTS, SHADE_DEFAULTS } from './core/look.js';
 import { springValues } from './core/springs.js';
 import { SPLIT_DEFAULTS } from './core/ribbon.js';
@@ -870,7 +871,7 @@ const many = computed<any>(() => {
   const d = live(), ids = ed.sel.curves;
   if (ids.length < 2) return null;
   const tubes = tubesOn(d, ids), flat = ids.filter((id: string) => ribbonOfCurve(d, id)).length;
-  return { ids: [...ids], count: ids.length, tips: tipsOf(tubes), firstTube: tubes[0] || null, flat, other: ids.length - tubes.length - flat };
+  return { ids: [...ids], count: ids.length, tips: tipsOf(tubes), waves: wavesOf(tubes), firstTube: tubes[0] || null, flat, other: ids.length - tubes.length - flat };
 });
 const manyTip = computed(() => { const t = many.value?.tips; return !t?.count ? '' : t.pointed === t.count ? 'point' : t.pointed === 0 ? 'open' : ''; });
 const spread = (s: any) => (s && s.max - s.min > 0.005 ? ' (mixed)' : '');
@@ -1571,6 +1572,18 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <p class="caption">The widths are shares of each lock's own width in the middle, so wide and narrow locks keep their sizes. For a blunt cut: Open, and the tip width at 100 %.</p>
                 <div class="hs-setting" style="margin-top: 8px" title="Each lock's profile faces out from the head's centre, its wide side along the head, all the way down, and its root is closed; off, it starts as V1's do, which stands it up on top of the head"><span>Lie flat on the head{{ many.tips.flat && many.tips.flat < many.tips.count ? ` (${many.tips.flat} of ${many.tips.count})` : '' }}</span><Toggle id="many-flat" :model-value="many.tips.flat === many.tips.count" label="Lie flat on the head" @update:model-value="(v: boolean) => ed.setLockTips(many.ids, { flat: v }, v ? 'Lie flat on the head' : 'Frames as drawn')" /></div>
                 <AlongPanel :editor="ed" :ids="many.ids" :tube="many.firstTube" :count="many.tips.count" />
+                <h3 style="margin-top: 18px">Waves</h3>
+                <template v-if="many.waves.waved">
+                  <p v-if="many.waves.waved < many.waves.count" class="caption" style="margin-top: 0">{{ many.waves.waved }} of {{ many.waves.count }} wave.</p>
+                  <Slider id="many-wave-amp" :name="`Depth${spread(many.waves.amp)}`" :value="many.waves.amp.mean" :min="0" :max="0.06" :step="0.0005" :display="mm(many.waves.amp.mean)" @update:value="(v: number) => ed.setLockWaves(many.ids, { amp: v })" @release="ed.commitProps('Wave depth')" />
+                  <Slider id="many-wave-freq" :name="`Waves${spread(many.waves.freq)}`" :value="many.waves.freq.mean" :min="0.5" :max="12" :step="0.5" :reset-to="3" :display="`${+many.waves.freq.mean.toFixed(1)}`" @update:value="(v: number) => ed.setLockWaves(many.ids, { freq: v })" @release="ed.commitProps('Waves')" />
+                  <Slider id="many-wave-rot" :name="`Plane${spread(many.waves.rot)}`" :value="many.waves.rot.mean" :min="-180" :max="180" :step="5" centred :reset-to="0" :display="deg(many.waves.rot.mean)" title="The plane each lock waves in, turned about its line: 0° in and out from the head, 90° side to side" @update:value="(v: number) => ed.setLockWaves(many.ids, { rot: v })" @release="ed.commitProps('Wave plane')" />
+                  <Slider id="many-wave-pure" :name="`Regular${spread(many.waves.pure)}`" :value="many.waves.pure.mean" :reset-to="1" :display="pct(many.waves.pure.mean)" @update:value="(v: number) => ed.setLockWaves(many.ids, { pure: v })" @release="ed.commitProps('Wave regularity')" />
+                  <p class="caption">Each lock keeps a seed of its own, so they wave out of step with one another.</p>
+                  <button v-if="many.waves.waved < many.waves.count" id="many-wave-add-rest" type="button" class="hs-btn" style="width: 100%; margin-top: 8px" title="Waves like the first of them that waves, in the outliner's order, each with a seed of its own" @click="ed.addLockWaves(many.ids, many.waves.first)"><Icon name="wind" />Add waves to the other {{ many.waves.count - many.waves.waved }}</button>
+                  <button id="many-wave-remove" type="button" class="hs-btn" style="width: 100%; margin-top: 8px" @click="ed.removeLockWaves(many.ids)"><Icon name="trash-2" />Remove waves</button>
+                </template>
+                <button v-else id="many-wave-add" type="button" class="hs-btn" style="width: 100%" @click="ed.addLockWaves(many.ids)"><Icon name="wind" />Add waves to {{ many.waves.count }} locks</button>
               </template>
               <p v-else class="caption" style="margin-top: 8px">None of them is a profile lock; wall locks take their tips from their group.</p>
               <label class="hs-flabel" for="many-group">Group</label>

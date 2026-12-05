@@ -218,6 +218,9 @@ How to add a note:
 - **A lock laid over strands made from a generated hair must clear them, not the head.** The strands' roots on top of
   a long hair stood 22 mm off the head (median, up to 29), so a plait drawn 10 mm out was buried; at 26 mm it showed.
   Measure where the strands are before drawing over them. *Measured (challenge run 3).*
+- **Wave many strands at once, not one by one.** Select them (a group's Select the locks, or Shift-clicks) and use
+  the Waves block under Tips: each gets a seed of its own, so they wave out of step, and one Depth sets them all.
+  *Rule (waves on many locks).*
 - **A drill ringlet stands in for a plait only from above.** Ten turns, 10 mm wide and level, it reads as a twisted rope
   from above and behind, and as a crest standing up from the side. There is no braid yet (H2-20). *Seen (challenge
   run 3).*

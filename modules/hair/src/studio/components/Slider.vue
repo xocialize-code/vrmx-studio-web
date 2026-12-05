@@ -44,10 +44,13 @@ function set(v) {
 function onRange(e) { typed.value = null; set(parseFloat(e.target.value)); }
 // a slider shown as a percentage of 0…1 takes a typed percentage: "60" or "60 %" is 0.6
 const percent = computed(() => /%\s*$/.test(props.display || '') && props.max <= 1);
+// one shown in millimetres that keeps metres (its top at most 1) takes typed millimetres: "10" is 0.01; one that keeps
+// millimetres itself (the proportional radius, the outline width) takes them as they are
+const millimetres = computed(() => /mm\s*$/.test(props.display || '') && props.max <= 1);
 function onField(e) {
   typed.value = e.target.value;
   const n = parseFloat(e.target.value.replace(',', '.'));
-  set(percent.value && Number.isFinite(n) ? n / 100 : n);
+  set(!Number.isFinite(n) ? n : percent.value ? n / 100 : millimetres.value ? n / 1000 : n);
   emit('release', current.value);
 }
 function onRelease() { emit('release', current.value); }
