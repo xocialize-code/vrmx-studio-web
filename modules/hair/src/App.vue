@@ -35,7 +35,10 @@ import { createProjectStore } from './projectStore.js';
 import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
 import { APP_NAME, CREDIT_TEXT, CREDIT_URL } from './credit.js';
 
-const ed: any = createEditor({});
+// A visit opened by a link (?guide=, ?preset=, ?locks=1 …) shows that state and keeps nothing: the hairstyle kept in
+// this browser, like the project (projectStore), is read but not written, so a test link never replaces the work here.
+const linkVisit = typeof location !== 'undefined' && [...new URLSearchParams(location.search).keys()].some((k) => k !== 'renderer');
+const ed: any = createEditor({ autosave: !linkVisit });
 // a first visit (nothing kept from before) starts with the usual groups, empty and ready to draw into: the fringe, the
 // mirrored side fringe and sides, the back, an under-layer (PRD H2-5) and accents
 const STARTER = [
@@ -363,6 +366,7 @@ function saveHairstyle() { download(ed.saveText(), 'hair.vrmxa-hair.json', 'appl
 // browser between visits (projectStore) ----
 const project = reactive<any>({ id: newId(), created: stamp(), licences: [] as any[] });
 const lastItem = shallowRef<Uint8Array | null>(null);
+const lastThumb = shallowRef<Uint8Array | null>(null); // the last item's picture, also Output/thumbnail.png
 let editedCache: { rev: number, bytes: Uint8Array | null } | null = null;
 function projectParts() {
   const g = guide.value;
@@ -382,7 +386,7 @@ function projectParts() {
   return {
     id: project.id, name: exportForm.name.trim() || 'Hair', created: project.created, modified: stamp(),
     document: ed.saveText(), generated, licences: project.licences, references, onlyOwnView: refOwnView.value,
-    output: lastItem.value ? { bytes: lastItem.value } : null,
+    output: lastItem.value ? { bytes: lastItem.value, thumbnail: lastThumb.value } : null,
   };
 }
 function saveProject() {
@@ -450,7 +454,7 @@ async function applyProject(p: any, { keepDocument = false } = {}) {
   }
   setOwnView(p.onlyOwnView !== false);
   refsRev.value++;
-  lastItem.value = p.output?.bytes || null;
+  lastItem.value = p.output?.bytes || null; lastThumb.value = p.output?.thumbnail || null;
 }
 async function openProjectBytes(bytes: Uint8Array) {
   const r: any = readProject(bytes);
@@ -463,7 +467,7 @@ async function newProject() {
   if (!window.confirm('Start a new hair project? The open hairstyle, generated hair, pictures and item are cleared here (save the project first to keep them).')) return;
   closeGuide();
   for (const side of SIDES) await setReference(side, null);
-  lastItem.value = null;
+  lastItem.value = null; lastThumb.value = null;
   project.id = newId(); project.created = stamp(); project.licences = [];
   exportForm.name = 'Hair';
   ed.clearAll();
@@ -480,8 +484,7 @@ function autosaveSoon() {
   autosaveTimer = setTimeout(() => { try { store.write(projectFiles(projectParts()).files); } catch { /* the next change tries again */ } }, 1200);
 }
 async function restoreProject() {
-  const q = new URLSearchParams(location.search);
-  if ([...q.keys()].some((k) => k !== 'renderer')) return; // a link: leave the stored project alone
+  if (linkVisit) return; // a link: leave the stored project alone
   const files = await store.read();
   if (files.size) {
     const r = projectFromFiles(files);
@@ -574,10 +577,15 @@ async function doExport() {
   busy.value = true;
   try {
     if (ed.ui.drawing) ed.finishDrawing();
-    const { bytes } = await hairItem(ed.document, { body: await bodyForTryOn(), name: exportForm.name.trim() || 'Hair', meta: { authors: [exportForm.author.trim()], licenseUrl: exportForm.licence }, colliders: useColliders.value, headBox: view.value?.head?.box || undefined });
+    const body = await bodyForTryOn(), headBox = view.value?.head?.box || undefined;
+    // the item's picture for closet lists: the hair worn at rest, from the front (a failure leaves the item without one)
+    let thumbnail: Uint8Array | null = null;
+    try { thumbnail = await view.value?.thumbnail(hairGlb(ed.document, { body, colliders: useColliders.value, headBox }).glb, { size: 256 }) || null; } catch { thumbnail = null; }
+    const { bytes } = await hairItem(ed.document, { body, name: exportForm.name.trim() || 'Hair', meta: { authors: [exportForm.author.trim()], licenseUrl: exportForm.licence }, colliders: useColliders.value, headBox, thumbnail });
     try { localStorage.setItem(AUTHOR_KEY, exportForm.author.trim()); } catch { /* private mode */ }
     download(bytes, `${fileName(exportForm.name)}.vrmxw`, 'application/zip');
-    lastItem.value = bytes;
+    lastItem.value = bytes; lastThumb.value = thumbnail;
+    if (!thumbnail) ed.ui.message = 'Exported without a picture: the stage couldn\'t draw one';
     dialog.value = null;
   } catch (e: any) { exportError.value = String(e?.message || e); } finally { busy.value = false; }
 }

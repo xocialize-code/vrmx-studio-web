@@ -398,6 +398,19 @@ defineExpose({
     if (stage.value) { stage.value.guides.visible = true; stage.value.setFraming('hair'); }
     render();
   },
+  /** The hair item's picture for closet lists: worn at rest, from the front, square (stage.thumbnail). → PNG bytes */
+  thumbnail: async (bytes, o = {}) => {
+    const lines = overlay?.root.visible, guides = stage.value.guides.visible, pictures = refs?.group.visible;
+    if (overlay) overlay.root.visible = false;
+    stage.value.guides.visible = false;
+    if (refs) refs.group.visible = false; // the reference pictures stay out of the item's picture
+    try { return await stage.value.thumbnail(bytes, o); } finally {
+      if (overlay) overlay.root.visible = lines;
+      if (stage.value) stage.value.guides.visible = guides;
+      if (refs) refs.group.visible = pictures;
+      render();
+    }
+  },
   playMotion: (kind) => stage.value?.playMotion(kind),
   resetSprings: () => stage.value?.resetSprings(),
   showColliders: (on) => stage.value?.showColliders(on),

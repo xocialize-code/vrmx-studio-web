@@ -32,7 +32,7 @@ const p = {
   licences: withLicence(withLicence([], licenceOf(describeGlb(glb), 'hair-mesh.glb')), licenceOf(describeGlb(glb), 'hair-mesh.glb')),
   references: { front: { bytes: png, type: 'image/png', name: 'front-sketch.png', opacity: 0.4, scale: 1.2, lift: 0.01, visible: true } },
   onlyOwnView: false,
-  output: { bytes: item },
+  output: { bytes: item, thumbnail: png },
 };
 const zip = writeProject(p);
 const names = readZip(zip).map((e) => e.name);
@@ -43,7 +43,7 @@ const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => v ==
 const m = r.manifest || {};
 const root = folderName(p.name);
 const checks = {
-  layout: names[0] === `${root}/hair.json` && ['Design/hairstyle.json', 'Design/generated.glb', 'Design/edited.glb', 'References/front.png', `Output/${root}.vrmxw`].every((n) => names.includes(`${root}/${n}`)),
+  layout: names[0] === `${root}/hair.json` && ['Design/hairstyle.json', 'Design/generated.glb', 'Design/edited.glb', 'References/front.png', `Output/${root}.vrmxw`, 'Output/thumbnail.png'].every((n) => names.includes(`${root}/${n}`)),
   folderNameSafe: root === 'Long- Fringe-Test' && folderName('  ..hidden ') === 'hidden' && folderName('') === 'Hair Design',
   opens: r.ok === true,
   generatedSameBytes: same(q.generated?.bytes, glb),
@@ -53,7 +53,7 @@ const checks = {
   lookSame: canon(q.generated?.look) === canon(p.generated.look),
   warpSame: q.generated?.warp?.length === 1 && q.generated.warp[0].mesh === 0 && same(q.generated.warp[0].delta, delta),
   referenceSame: same(q.references?.front?.bytes, png) && q.references.front.opacity === 0.4 && q.references.front.scale === 1.2 && q.references.front.name === 'front-sketch.png' && q.onlyOwnView === false,
-  outputSame: same(q.output?.bytes, item),
+  outputSame: same(q.output?.bytes, item) && same(q.output?.thumbnail, png),
   licenceKeptOnce: q.licences?.length === 1 && q.licences[0].attribution === 'Built with DINOv3' && q.licences[0].source === 'hair-mesh.glb' && m.madeFrom === 'generated',
   // the Mac app's decoder: format, sorted keys, ISO 8601 without fractions, an upper-case UUID
   manifestForSwift: m.format === PROJECT_FORMAT && m.version === 1 && /^[0-9A-F-]{36}$/.test(m.id)

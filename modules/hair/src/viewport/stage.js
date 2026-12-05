@@ -549,6 +549,50 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     addGuide(obj) { guides.add(obj); },
     removeGuide(obj) { obj.removeFromParent(); },
 
+    /**
+     * The item's picture for closet lists (gap plan A4): the hair item (GLB bytes) worn on the head at rest, seen from the
+     * front, framed on the hair and cropped square, as a `size`-pixel PNG. The camera, the view's shift and anything
+     * being tried on come back as they were. → Uint8Array
+     */
+    async thumbnail(bytes, { size = 256, margin = 1.25 } = {}) {
+      const was = { pos: camera.position.clone(), target: controls.target.clone(), near: camera.near, far: camera.far, shift };
+      const keep = state.tryOn; // something tried on: set aside, put back after
+      if (keep) { state.tryOn = null; keep.root.visible = false; for (const x of keep.helpers || []) x.visible = false; }
+      const gizmo = state.handles?.getHelper(), gizmoWas = gizmo?.visible;
+      if (gizmo) gizmo.visible = false;
+      try {
+        await api.tryOn(bytes);
+        const root = state.tryOn.root;
+        stepTryOn(0);
+        root.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(root), c = box.getCenter(new THREE.Vector3()), dim = box.getSize(new THREE.Vector3());
+        shift = 0; resize(); // centred: the crop is the middle of the canvas
+        const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
+        const half = w >= h ? THREE.MathUtils.degToRad(camera.fov) / 2 : Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect);
+        const d = (Math.max(dim.x, dim.y) / 2) * margin / Math.tan(half) + dim.z / 2;
+        controls.target.copy(c);
+        camera.position.set(c.x, c.y, c.z + d);
+        camera.near = Math.max(d / 200, 0.005); camera.far = d * 40;
+        camera.up.set(0, 1, 0); camera.lookAt(c); camera.updateProjectionMatrix(); controls.update();
+        rh.render(1, false);
+        const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+        if (!blob) throw new Error('the stage could not be read as a picture');
+        const img = await createImageBitmap(blob), side = Math.min(img.width, img.height);
+        const out = new OffscreenCanvas(size, size), g = out.getContext('2d');
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+        img.close();
+        return new Uint8Array(await (await out.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      } finally {
+        endTryOn();
+        if (keep) { keep.root.visible = true; for (const x of keep.helpers || []) x.visible = true; state.tryOn = keep; }
+        if (gizmo) gizmo.visible = gizmoWas;
+        shift = was.shift; resize();
+        camera.position.copy(was.pos); controls.target.copy(was.target); camera.near = was.near; camera.far = was.far;
+        camera.lookAt(was.target); camera.updateProjectionMatrix(); controls.update();
+      }
+    },
+
     /** A PNG of the stage as it is drawn now (Uint8Array), read in the task that drew it. */
     async picture() {
       rh.render(1, false);

@@ -31,7 +31,7 @@ These come first, because the reference challenge needs them too.
 | A1b | **Compare with the source picture.** The example hair came from a picture of a character with waist-length hair falling outside the shoulders, a heavy fringe over the eyes and long locks in front of the shoulders. The example stops at about the shoulders. Once A1 is right, check how much of that is HairDeck's output and how much was the fit; anything HairDeck can't reach (length, volume) is what the tools have to add: extending locks (B2), drawing onto the body (B1) and the curtain (B3). This is the challenge's first data point | the first comparison of HairDeck's output with its source | H2-32, H2-33 |
 | A2 | **A hair project in the Library.** Done 2026-12-04 (Progress, below). Proposed layout below (§3). The saved project keeps everything this session holds and Save now drops: the hairstyle document, the generated hair as it came from Gaea (with its licence record), the edited generated hair, the reference pictures, and the exported item | work in progress must survive a reload | H2-1 Q1 |
 | A3 | ~~**References kept with the project** (by file in the project, never inside the item). Settles Q1~~ Done with A2 (2026-12-04) | today they are lost on reload | H2-1 |
-| A4 | **Export ready for VRMX-A**: a thumbnail, the item written into the project's `Output/`, and a check that vrmx-core's merge puts it on a character with its springs and colliders | the hand-off to the VRMX-A editor | H2-12 |
+| A4 | **Export ready for VRMX-A**. Done 2026-12-04 (Progress, below): a thumbnail, the item written into the project's `Output/`, and a check that vrmx-core's merge puts it on a character with its springs and colliders | the hand-off to the VRMX-A editor | H2-12 |
 | A5 | **Tests back.** 1.0 had a vitest suite (`vrmxa-hair-editor/tests`, 15 files); 2.0 kept only `check-generated.mjs`. Bring the suite over for the code 2.0 kept unchanged, and add tests for fit, the project and export. Fix the README, which says colliders are still to come | so later changes don't break 1.0's tools | |
 | A6 | **The Gaea step, by hand.** Write down the exact steps: the picture, `subject_box`, Spec as `body`, seed, `texture`; and where the GLB goes in the project. Nothing here calls Gaea yet; the app will | so the challenge can be repeated | |
 
@@ -178,7 +178,7 @@ What a project holds (`src/core/project.js`):
   was made and a second Fit to head still take it out. Without it, both would leave the reshaping on.
 - `References/<side>.<ext>`: the pictures' own bytes, with opacity, size, height and visibility in `hair.json`. This
   settles A3 and Q1: references go with the project by file, never into the item.
-- `Output/<Name>.vrmxw`: the last item exported. The thumbnail is A4.
+- `Output/<Name>.vrmxw`: the last item exported, and `Output/thumbnail.png`, its picture (A4).
 - `licences`: a record for every generated hair the design took from. It stays when that hair is closed or replaced,
   and `madeFrom: "generated"` marks the design (PRD Q7).
 
@@ -204,6 +204,31 @@ Not done:
 - The brush and Fit to scalp undo steps aren't kept; only the fit's reshaping is.
 - Folder access in Chromium browsers (File System Access) is left for later, as decided.
 - The Mac app doesn't read `hair.json` yet; that comes with the hair designer.
+
+**A4 (2026-12-04): export ready for VRMX-A.**
+- **A thumbnail.** Export Hair Item draws the hair alone, from the front, on the stage, and puts a 256 × 256 PNG in the item
+  (`thumbnail.png`, named in the manifest, which is how vrmx-core's closet shows it) and in the project
+  (`Output/thumbnail.png`). The stage sets aside the try-on, the guides, the handles and the pictures, frames the
+  hair's box with a quarter's margin, and puts the camera back afterwards. If the stage can't draw, the item is still
+  written, without a picture, and the editor says so.
+- **The item in `Output/`.** Done with A2; the thumbnail now goes with it and comes back when the project is opened.
+- **Checked against vrmx-core** (`scripts/check-item.mjs`, in `npm run check`). Two hairstyles, the sample and locks
+  made from the example generated hair's spring chains, each exported on Spec with its colliders, then:
+  - vrmx-core's `checkItem` passes it with no errors;
+  - `addItem`, `changeHair` and `drawAvatar` put it on Spec, and on Spec made taller (`body.height` 1);
+  - every spring comes along (15 for the sample, 29 for the generated locks), and the 7 colliders land on the
+    character's own humanoid bones (head ×2, neck, upper chest ×2, both upper arms);
+  - every chain hangs under the character's head, and the avatar passes vrmx-core's model check;
+  - the closet shows the item's thumbnail;
+  - on the taller body the head bone rose 164.6 mm and the head's top 189.4 mm; the hair's top rose 195.1 mm (sample)
+    and 188.5 mm (generated), so the hair keeps to the head, within the 10 mm the check allows.
+- **Links no longer save the hairstyle.** A visit opened by a link (`?preset=`, `?locks=`, `?guide=` …) already left
+  the stored project alone; it now leaves the stored hairstyle alone too. Two test links replaced the open nine-group
+  hairstyle in localStorage while A4 was checked (put back with Undo), which is how this was found.
+
+Not done:
+- The thumbnail is from the front only, on the stage's own lighting; no choice of angle yet.
+- The check-item test needs vrmx-core and Spec beside the repository, and is skipped without them.
 
 **A1b, first findings.**
 - The HairDeck port places hair exactly as HairDeck does: its README checks it against HairDeck's own Blender fit to
@@ -468,4 +493,4 @@ provisional). Nothing calls Gaea.
 | G3 | ~~The project file names: `hair.json` and `Design/hairstyle.json`, to match `eyes.json`?~~ Decided 2026-12-04: yes. Still open: does the VRMX-A editor want a Library index above the per-hair folders? |
 | G4 | The extension that carries the document inside the item is provisional (`x-xocialize.hair-editor`). Propose it to `vrmx-specification` (VRMX-W) now, or once the app writes it? |
 | G6 | The example hair (`public/samples/hair-mesh.glb`) was made from a third-party character picture. The picture is kept out, as the rules ask; should the hair made from it stay as the repository's sample, or be replaced by one made from an original picture before anything is published? |
-| G5 | PRD Q2 and Q3 (body collision and colliders: Spec only, or the character being dressed?) matter for B1 and A4 |
+| G5 | PRD Q2 and Q3 (body collision and colliders: Spec only, or the character being dressed?) matter for B1 and A4. Partly answered by A4 (2026-12-04): the colliders are made on Spec but sit on humanoid bones, and vrmx-core's merge puts them on the character's own bones, so they follow a taller or wider character. Still open: their sizes are Spec's, and B1 (drawing onto the body) works on Spec only |

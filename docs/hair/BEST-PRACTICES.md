@@ -102,8 +102,9 @@ How to add a note:
 - **Save Project (⌘S) at the end of a session, even though the browser keeps it.** The browser's copy holds one
   project, and New Project or clearing the site's data loses it. The ZIP is the copy that can move, and unzipped into
   `Library/Hair/` it's the Mac app's folder. *Rule (how the editor works).*
-- **Test by link, not in the open project.** A visit opened with `?guide=` or `?fit=1` leaves the kept project alone.
-  *Rule (how the editor works).*
+- **Test by link, not in the open project.** A visit opened by a link (`?guide=`, `?fit=1`, `?preset=` …) leaves the
+  kept project and the kept hairstyle alone; nothing it shows is saved. Before 2026-12-04 it saved the hairstyle, and
+  two test links replaced the open one. *Rule (how the editor works).*
 - **Keep the generated hair as Gaea made it in the project, and the edits beside it.** Opening the edited GLB as if
   it were the generated hair makes the bake treat the edits as the original, so the bones and spring radii stop
   following them. The project does this for you. *Measured (the baked file is the same to the byte after a reload).*
@@ -118,6 +119,14 @@ How to add a note:
   separately.*
 - **Expect no colliders in a generated hair.** HairDeck writes none and Spec has none, so the hair passes through the
   body in motion. The VRMX-A editor must supply colliders for a body without them. *Seen; by design.*
+- **Export the item with Spring Colliders on.** They are made on Spec but sit on humanoid bones, so vrmx-core's merge
+  puts them on the wearer's own head, neck, chest and arms, and the springs hang under the wearer's head. *Measured
+  (`check-item.mjs`, on Spec and on Spec made taller).*
+- **The hair follows a taller character's head.** vrmx-core fits hair by the head, so on a taller body the hair rises
+  with the head's top (195 and 188 mm against 189 mm). Check a very different head by eye. *Measured
+  (`check-item.mjs`).*
+- **The item's picture is drawn for you.** Export Hair Item draws the hair alone from the front; the closet shows it. If
+  the editor says it exported without a picture, export again once the stage has drawn. *Rule (how the editor works).*
 
 ## Testing and measuring
 

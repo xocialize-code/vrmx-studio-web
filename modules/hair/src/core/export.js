@@ -40,12 +40,14 @@ export function hairGlb(doc, { body, settings, name = 'Hair', colliders = true, 
  * The hair as a .vrmxw item. → { bytes, item, hair }
  *   meta: { authors: [names], licenseUrl } (required by VRMXW §11), name: the item's name.
  *   previous: the manifest of the item this replaces ({ id, revision, created }): the same item, its next revision.
+ *   thumbnail: PNG bytes, the item's picture for closet lists (VRMXW: `thumbnail.png`); the viewport makes one.
  */
-export async function hairItem(doc, { body, meta, name = 'Hair', settings, previous = null, colliders = true, headBox } = {}) {
+export async function hairItem(doc, { body, meta, name = 'Hair', settings, previous = null, colliders = true, headBox, thumbnail = /** @type {Uint8Array | null} */ (null) } = {}) {
   if (!meta?.authors?.length || !meta.licenseUrl) throw new Error('an item needs its authors and a licence');
   const { glb, hair } = hairGlb(doc, { body, settings, name, colliders, headBox });
   const item = await createItem({
     model: glb, name, type: 'hair', rig: { humanBones: glb.humanBones || { head: 0 } }, meta,
+    ...(thumbnail ? { thumbnail } : {}),
     ...(previous?.id ? { id: previous.id, revision: (previous.revision || 1) + 1, created: previous.created } : {}),
     generator: TOOL,
     origin: { made: 'authored', tool: TOOL, credit: `${CREDIT_TEXT} (${CREDIT_URL})` },

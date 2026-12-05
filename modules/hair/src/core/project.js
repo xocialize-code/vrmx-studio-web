@@ -8,6 +8,7 @@
 //                          hair.json's `generated.placement` says where it sits (Export GLB bakes it in)
 //   References/<side>.<ext>  the reference pictures (ours; never inside an item)
 //   Output/<Name>.vrmxw    the last hair item exported
+//   Output/thumbnail.png   its picture (the same as the item's own thumbnail.png)
 //
 // `hair.json` follows the Eye Designer's `eyes.json` (vrmx-studio, EyeLibrary.swift): sorted keys, ISO 8601 dates without
 // fractions (what Swift's .iso8601 reads), the id an upper-case UUID. A design is known by its id, not its folder's name.
@@ -50,7 +51,7 @@ const sortKeys = (v) => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 
  *   generated: { bytes, name, edited: Uint8Array | null, placement, look, warp: [{ mesh, delta: Float32Array }] } | null,
  *   licences: [licenceOf records]: every generated hair this design took from, kept when it's closed or replaced,
  *   references: { [side]: { bytes, type, name, opacity, scale, lift, visible } }, onlyOwnView,
- *   output: { bytes, name } | null,
+ *   output: { bytes, thumbnail?: PNG bytes } | null,
  * }
  * → { manifest, files: Map(path → Uint8Array) }
  */
@@ -92,6 +93,7 @@ export function projectFiles(p) {
   if (p.output?.bytes) {
     m.output = { item: `Output/${folderName(name)}.vrmxw` };
     later.push([m.output.item, p.output.bytes]);
+    if (p.output.thumbnail) { m.output.thumbnail = 'Output/thumbnail.png'; later.push([m.output.thumbnail, p.output.thumbnail]); }
   }
   const manifest = sortKeys(m);
   files.set(MANIFEST, enc.encode(JSON.stringify(manifest, null, 2) + '\n'));
@@ -154,7 +156,7 @@ export function projectFromFiles(byPath) {
       p.references[side] = { bytes: need(r.file), type: TYPE[/\.(\w+)$/.exec(r.file)?.[1]?.toLowerCase()] || 'image/png', name: r.name || '', opacity: r.opacity, scale: r.scale, lift: r.lift, visible: r.visible };
     }
     p.onlyOwnView = m.references?.onlyOwnView !== false;
-    p.output = m.output?.item ? { bytes: need(m.output.item), name: m.output.item.split('/').pop() } : null;
+    p.output = m.output?.item ? { bytes: need(m.output.item), name: m.output.item.split('/').pop(), thumbnail: need(m.output.thumbnail) } : null;
     return { ok: true, project: p, manifest: m };
   } catch (e) { return { ok: false, message: `The hair project is incomplete: ${e?.message || e}` }; }
 }
