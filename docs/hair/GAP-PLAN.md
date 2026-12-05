@@ -483,17 +483,17 @@ row moves up when it holds up the challenge.
 
 **Challenge run 1 (2026-12-04, [challenge/run-1.md](challenge/run-1.md))**, long straight hair from a generated hair,
 moved B3, B4 and B7 up to P1 and added B15 and B16. Rows it didn't exercise keep their place. Suggested order now:
-B4 (done), B3, B16, B15, B7, then B1.
+B4 (done), B3 (done), B16, B15, B7, then B1.
 
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
 | B1 | Drawing onto the body, kept outside it: points pushed out of the body, as well as strokes landing on it | lands on the body in the Clay look; no collision | H2-2 | P1 |
 | B2 | Extend a curve from its end: drawing from an end anchor continues the same curve | starts a new curve from that anchor (a fork) | H2-3 | P2 |
-| B3 | Curtain tool | missing; run 1 needed it for a blunt fringe | H2-4 | P1 (run 1) |
+| B3 | Curtain tool | **done 2026-12-04**: Make Curtain (below) | H2-4 | P1 (run 1) |
 | B4 | Under-layer surface over the scalp | **done 2026-12-04**: the scalp cover (below) | H2-5 | P1 (run 1) |
 | B5 | Sculpt brushes on locks (move, smooth, inflate) | on the generated hair only | H2-24 | P2* |
 | B6 | Root and tip colours chosen per group | root is worked out as a darker tip | H2-10 | P2 |
-| B7 | Several chains across a wide lock | one chain per lock; run 1: locks from chains come out as broad slabs | H2-13 | P1 (run 1) |
+| B7 | Several chains across a wide lock | one chain per lock; run 1: locks from chains come out as broad slabs; a curtain is one lock with one chain, which for a fringe 100° wide runs 10 mm inside the forehead (B3) | H2-13 | P1 (run 1) |
 | B8 | Physics preview controls: gravity, stiffness, damping, shake, drag the head | Try on with Still, Sway, Idle, Dance; fixed spring settings | H2-25 | P2 |
 | B9 | Split tips | missing | H2-19 | P2 |
 | B10 | Curves along the lock (width, depth, twist as graphs) | start, middle and end values only | H2-17 | P2 |
@@ -542,6 +542,44 @@ fills between a group's wall curves (see "Later").
   the head than that. There's no texture or strand detail on it, only the root colour. Run 1's back wants the hairline
   behind further down than the default (G7).
 
+**B3 (2026-12-04): the curtain.** **Curves › Make Curtain**, or **Make curtain** in the panel of two or more selected
+anchors or of one plain curve, makes one wide lock in one step (`src/core/curtain.js`, ours). The run is the selected
+anchors or the curve's: a hairline drawn across the forehead, or a crown's lower connector.
+- **Roots:** the run's anchors, and 0–3 more between each pair (1 by default, as the walkthrough's curtains had). When
+  the run is consecutive anchors of one curve, the new roots go into that curve, on it (it moves by at most 0.9 mm, as
+  the curve is smoothed through its anchors). So a curtain hung from the crown's lower connector starts on the crown,
+  and the crown builds its loops to meet it.
+- **Each curve hangs** from its root: it steps down, drifting away from the middle of the head while it touches the
+  head, 4 mm off the head (above the scalp cover's 2 mm), then falls straight. The head is the one measured for the
+  scalp cover, with the body's hits ignored. Anchors about 25 mm apart.
+- **Its panel:** length (20–600 mm, 80 by default), hem (−150 to +300 mm: the middle longer or shorter), the hem's
+  shape (Point, Round, or Alternate: every other curve shorter, so the hem breaks into points, as the walkthrough's back
+  did), and the curves between each pair.
+- **The lock:** the curves walled in a chain (2 segments, bulge 0.12, the walkthrough's), in a new group "Curtain N"
+  with open tips and the hairstyle's colour. Pointed tips would gather the whole hem into one point.
+- **A fix it needed:** a lock rooted in the middle of a curve was continued back along that curve when its curves'
+  lengths differed (`extendAlongHost`, meant for Y forks). V1 leaves connectors out of this (`!h.conn`); the port had
+  dropped that. Now only a curve of a lock (walled, profile or flat) is a host, so a hem keeps its lengths. The sample
+  hairstyle's Back and Sides locks, rooted on its crown's connector, change with it: Back 353 → 336 vertices, Sides
+  952 → 950, Fringe and the crown unchanged, every check passing.
+- **Checked:**
+  - 9 unit tests on a sphere: the hanging curve (never inside, its length exact, straight down once clear), the hem's
+    shapes, the run's order (along its curve, or round the head past straight behind), the roots put into the
+    hairline, each curve keeping its own root and tip under a pointed hem with no zero-area faces, faces away from the
+    head on a shallow fringe and on a back wrapping 160°, a curtain on the crown's connector starting on it (the crown
+    meets it), and one undo step in the editor.
+  - `check-item.mjs` has a fourth case, a crown with a back curtain from its connector (28 curves): the item passes
+    vrmx-core's checker, has every vertex the conversion makes (1152), and follows a taller head.
+  - In the browser, on run 1's project: a hairline drawn across the forehead, then Make Curtain at 110 mm. 13 curves
+    make one solid sheet from the hairline to the eyebrows, lying close to the forehead from the side. In Try On it
+    stays on the forehead. Undo took it back in one step.
+- **Not done:**
+  - One chain for the whole curtain (B7). For a fringe 100° wide the chain runs 10 mm inside the forehead, measured
+    on a sphere (60° wide: within 1.2 mm; a back curtain's hangs clear below the head).
+  - A long back curtain passes through the shoulders (B1).
+  - Moved into a group with pointed tips, a curtain's hem collapses to a point.
+  - It's a one-off action: changing the length afterwards is Undo and make it again, or moving anchors.
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -558,14 +596,14 @@ outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which
 
 ## 5. Where every PRD item stands (2026-12-04)
 
-Read from the code, not the README. **Done 9, partly done 12, missing 12.**
+Read from the code, not the README. **Done 10, partly done 12, missing 11.**
 
 | ID | State | What's there / what's missing |
 |---|---|---|
 | H2-1 | Partial | Front, back, left and right planes, each with opacity, size and height. Kept for the session only; no Gaea `image.edit` step |
 | H2-2 | Partial | Draw lands on the whole body in the Clay look. Nothing keeps points outside the body |
 | H2-3 | Partial | Drawing from an anchor forks a new curve; it doesn't continue the old one |
-| H2-4 | Missing | |
+| H2-4 | Done | Make Curtain (B3, 2026-12-04): from a run of anchors or a hairline curve, a curve from each and from points between, walled in a chain, with a pointed, round or alternating hem. Its one chain is H2-13's |
 | H2-5 | Done | Met by our own scalp cover (B4, 2026-12-04), not a port of V1's "skin" fill: a cap under the locks, from the measured head, with its own hairline and gap |
 | H2-6 | Missing | The sample builds one by hand |
 | H2-7 | Partial | Four places in the model; one slider writes all four |

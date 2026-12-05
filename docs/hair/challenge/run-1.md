@@ -59,7 +59,8 @@ Each says what was tried, what the editor did, and the Phase B row it bears on.
 1. **No blunt fringe.** The picture has a solid fringe to the eyebrows; HairDeck gave a few thin strands with the
    forehead showing, and two long strands hanging across the face to the chin. The locks made from them are the same:
    short separate fringe locks, and one wide lock in front of the face. Making a solid fringe needs a curtain (**B3**),
-   and there's no quick way to take the stray strands out (gap 4).
+   and there's no quick way to take the stray strands out (gap 4). (B3's Make Curtain since makes it, from a hairline
+   drawn across the forehead.)
 2. **The top of the head is bare once the generated hair is hidden.** The chains start below the crown, so the locks
    made from them do too. **Crown** added only its curves (the parting and nine crown curves, `Locks 0` in the panel):
    a crown builds its mesh where wall locks root on its connector, and locks made from chains are profile locks that

@@ -25,12 +25,15 @@ export const convOf = (group) => ({ ...CONV_DEFAULTS, ...(group?.conv || {}) });
 // A branch curve that starts (or ends) on an anchor in the MIDDLE of a curve of another lock (a Y fork) is continued
 // back along that host curve, for building loops only, so all the curves of the branch's lock start together: without
 // it every loop above the fork would collapse into the fork point. Adapted from V1's extendAlongHost (hair-modeler.html
-// 2504–). → the extended polyline, starting on the host, or null.
+// 2504–). The host is a curve of a lock (walled, or with a profile or a flat lock): like V1, which leaves its
+// connectors out (`!h.conn`), a curve that only roots locks (a crown's connector, a curtain's hairline) is no host, so
+// locks rooted along it keep their own lengths. → the extended polyline, starting on the host, or null.
 export function extendAlongHost(doc, c, lockIds, samples, need) {
   if (need < 1e-6) return null;
+  const isLockCurve = (h) => doc.walls.some((w) => w.a === h.id || w.b === h.id) || (doc.tubes || []).some((t) => t.curve === h.id) || (doc.ribbons || []).some((r) => r.curve === h.id);
   for (const end of [0, c.anchors.length - 1]) {
     const J = c.anchors[end];
-    const host = doc.curves.find((h) => !lockIds.includes(h.id) && h.anchors.indexOf(J) > 0 && h.anchors.indexOf(J) < h.anchors.length - 1);
+    const host = doc.curves.find((h) => !lockIds.includes(h.id) && h.anchors.indexOf(J) > 0 && h.anchors.indexOf(J) < h.anchors.length - 1 && isLockCurve(h));
     if (!host) continue;
     const hs = samples.get(host.id), idx = host.anchors.indexOf(J) * SAMPLES_PER_SPAN;
     const own = end === 0 ? samples.get(c.id) : samples.get(c.id).slice().reverse(); // starts at J

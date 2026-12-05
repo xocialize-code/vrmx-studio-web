@@ -16,6 +16,7 @@ import Icon from '@/components/Icon.vue';
 import MenuBar from './components/MenuBar.vue';
 import type { Menu } from './components/MenuBar.vue';
 import ViewCube from './components/ViewCube.vue';
+import CurtainPanel from './components/CurtainPanel.vue';
 import Viewport from './viewport/Viewport.vue';
 import ProfileEditor from './ProfileEditor.vue';
 import { PROFILES } from './core/tube.js';
@@ -667,6 +668,11 @@ const guidesAll = computed<any[]>(() => live().guides || []);
 const crownsAll = computed<any[]>(() => live().crowns || []);
 // the selected group's scalp cover (gap plan B4), if it is one
 const scalpCover = computed<any>(() => { const g = group.value; const k = g && (live().scalps || []).find((x: any) => x.group === g.id); return k ? { ...k } : null; });
+async function makeCurtain() {
+  busy.value = true;
+  await new Promise((r) => setTimeout(r, 30)); // measuring the head takes a moment
+  try { ed.makeCurtain(view.value?.scalpField()); } finally { busy.value = false; }
+}
 async function addScalpCover() {
   busy.value = true;
   await new Promise((r) => setTimeout(r, 30)); // let "Working…" show: measuring the head takes a moment
@@ -838,6 +844,7 @@ const menus = computed<Menu[]>(() => {
       { sep: true },
       { label: 'Add Profile', disabled: !curve.value || curveWalled.value || !!tube.value || !!ribbon.value, action: () => ed.addProfile() },
       { label: 'Make Flat Lock', disabled: !curve.value || curveWalled.value || !!tube.value || !!ribbon.value, action: () => ed.makeFlatLock() },
+      { label: 'Make Curtain', id: 'make-curtain-menu', disabled: sel.anchors.length < 2 && !curve.value, action: makeCurtain },
       { sep: true },
       { label: 'Draw Flat Locks', checked: !!ed.ui.lock, action: () => (ed.ui.lock = !ed.ui.lock) },
       { sep: true },
@@ -1329,6 +1336,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <button id="add-profile" type="button" class="hs-btn grow" title="Make a lock of this one curve by sweeping a profile along it" @click="ed.addProfile()"><Icon name="shapes" />Add profile</button>
                 <button id="make-flat" type="button" class="hs-btn grow" title="Make a flat strip along this curve" @click="ed.makeFlatLock()"><Icon name="layers" />Flat lock</button>
               </div>
+              <CurtainPanel v-if="!curveWalled && !tube && !ribbon && curve.anchors.length >= 2" :settings="ed.ui.curtain" :roots="curve.anchors.length" @make="makeCurtain" />
               <div class="hs-row">
                 <button id="delete" type="button" class="hs-btn grow" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>
               </div>
@@ -1387,6 +1395,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <button v-if="zipN.up >= 2" id="zip-up" type="button" class="hs-btn grow" @click="ed.zip('up')"><Icon name="merge" />Zip {{ zipN.up }} above</button>
                 <button v-if="zipN.down >= 2" id="zip-down" type="button" class="hs-btn grow" @click="ed.zip('down')"><Icon name="merge" />Zip {{ zipN.down }} below</button>
               </div>
+              <CurtainPanel v-if="ed.sel.anchors.length >= 2" :settings="ed.ui.curtain" :roots="ed.sel.anchors.length" @make="makeCurtain" />
             </section>
 
             <section v-if="ed.ui.message && !nothingSelected" class="hs-section"><div class="hs-note">{{ ed.ui.message }}</div></section>

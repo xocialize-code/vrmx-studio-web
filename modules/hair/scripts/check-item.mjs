@@ -1,5 +1,5 @@
 // Checks the hair item for the VRMX-A editor (gap plan A4) without a browser: the sample hairstyle, locks made from the
-// example generated hair, and the same locks with a scalp cover (B4), each exported on Spec as
+// example generated hair, the same locks with a scalp cover (B4), and a crown with a curtain (B3), each exported on Spec as
 // a .vrmxw with a thumbnail, passed by vrmx-core's item checker, then put on a character with vrmx-core's closet
 // (addItem, changeHair, drawAvatar), on Spec and on a taller body: the springs and colliders come along, the colliders
 // land on the character's own humanoid bones, the chains hang under its head, and the hair follows the head (vrmx-core
@@ -8,8 +8,11 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { hairItem } from '../src/core/export.js';
-import { parseDocument, newDocument, fillDefaults, addGroup, addCurve, addTube, addScalp } from '../src/core/document.js';
-import { scalpField, scalpMesh } from '../src/core/scalp.js';
+import { parseDocument, newDocument, fillDefaults, addGroup, addCurve, addTube, addScalp, addCrown } from '../src/core/document.js';
+import { scalpField, scalpMesh, headSurface } from '../src/core/scalp.js';
+import { makeCurtain } from '../src/core/curtain.js';
+import { placeCrown } from '../src/core/crown.js';
+import { convertDocument } from '../src/core/convert.js';
 import { chainsFromGlb, addChainsToDocument } from '../src/core/fromGenerated.js';
 import * as THREE from 'three';
 
@@ -47,6 +50,15 @@ const fromGenerated = (() => {
 const covered = (() => {
   const d = structuredClone(fromGenerated);
   addScalp(d, scalpField({ rows: 36, cols: 72, r: new Float32Array(36 * 72).fill(0.09) }, [0, 0.08, 0.01]));
+  return d;
+})();
+// a crown and a back curtain (B3) hung from its lower connector, the hem alternating, on the same sphere head
+const curtained = (() => {
+  const d = fillDefaults(newDocument());
+  const { crown } = addCrown(d, placeCrown({ scale: 0.0125, back: [0, 0.17, -0.1] }), { step: 0.0094 });
+  const low = d.curves.find((c) => c.id === crown.low);
+  const field = scalpField({ rows: 36, cols: 72, r: new Float32Array(36 * 72).fill(0.09) }, [0, 0.08, 0.01]);
+  makeCurtain(d, { curve: low.id }, { length: 0.25, hem: 0.03, shape: 'alternate' }, headSurface(field));
   return d;
 })();
 
@@ -101,7 +113,7 @@ function itemVertices(glb) {
   return { all, onHead };
 }
 const verts = {};
-for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['covered', covered]]) {
+for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['covered', covered], ['curtain', curtained]]) {
   const { bytes } = await hairItem(doc, { body: spec, name: `Check ${label}`, meta: { authors: ['check'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, colliders: true, thumbnail: png });
   const item = await readItem(bytes);
   const isb = parseGlb(item.entries.get('model.glb')).json.extensions.VRMC_springBone;
@@ -133,5 +145,9 @@ const coverVerts = scalpMesh(covered.scalps[0]).pos.length;
 checks.coverInItem = verts.covered.all - verts.generated.all === coverVerts;
 checks.coverOnHead = verts.covered.onHead - verts.generated.onHead === coverVerts;
 console.log('cover:', JSON.stringify({ coverVerts, generated: verts.generated, covered: verts.covered }));
+// the curtain reaches the item whole: as many vertices as the conversion makes
+const curtainVerts = convertDocument(curtained).reduce((s, g) => s + g.pos.length, 0);
+checks.curtainInItem = verts.curtain.all === curtainVerts;
+console.log('curtain:', JSON.stringify({ converted: curtainVerts, item: verts.curtain, curves: curtained.curves.length, walls: curtained.walls.length }));
 console.log('checks:', JSON.stringify(checks));
 if (!Object.values(checks).every(Boolean)) process.exit(1);

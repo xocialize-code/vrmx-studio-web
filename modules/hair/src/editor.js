@@ -4,6 +4,8 @@
 import { reactive, shallowRef, triggerRef } from 'vue';
 import { newDocument, addCurve, addCurveFrom, appendAnchor, appendExisting, addWall, removeItems, moveAnchor, addGroup, getCurve, getWall, getGroup, getGuide, getCrown, getScalp, addScalp, parseDocument, serializeDocument, fillDefaults, weldAnchors, addGuide, splitCurve, splitWall, bakeMirror, addCrown, addTube, addTwist, getTube, tubeOfCurve, addCurl, addWave, blockOutDocument, addRibbon, getRibbon, ribbonOfCurve, followEnds, convertRibbon, addAnchor } from './core/document.js';
 import { zipAt, zipParts } from './core/zip.js';
+import { makeCurtain, CURTAIN_DEFAULTS } from './core/curtain.js';
+import { headSurface } from './core/scalp.js';
 import { sampleCurves } from './core/wall.js';
 import { insertProfilePoint, removeProfilePoint, paintMask, profilesOf } from './core/tube.js';
 import { wallMiddle } from './core/convert.js';
@@ -19,7 +21,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
   const sel = reactive({ curves: [], walls: [], anchors: [], guides: [], group: null });
   // lock: drawing makes flat locks (V1's Lock mode), lockWidth their width (m, both sides), view the camera's direction
   // in head space (the viewport keeps it), ribEnds the two anchors a flat lock being drawn starts between
-  const ui = reactive({ drawing: null, undoName: null, redoName: null, message: '', revision: 0, lock: false, lockWidth: 0.012, view: [0, 0, 1], ribEnds: null, layer: 'mid' });
+  const ui = reactive({ drawing: null, undoName: null, redoName: null, message: '', revision: 0, lock: false, lockWidth: 0.012, view: [0, 0, 1], ribEnds: null, layer: 'mid', curtain: { ...CURTAIN_DEFAULTS } });
 
   function changed() {
     triggerRef(doc);
@@ -247,6 +249,23 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       k.field = field;
       commit(`Measure ${k.name} again`);
       return k;
+    },
+    /**
+     * A curtain (gap plan B3, core/curtain.js) from the selected anchors, or the one selected curve's, with the settings
+     * in ui.curtain, hung off the head measured on the stage (`field`, as core/scalp.js scalpField makes it).
+     */
+    makeCurtain(field) {
+      const d = doc.value;
+      const input = sel.anchors.length >= 2 ? { anchors: sel.anchors.slice() } : sel.curves.length === 1 ? { curve: sel.curves[0] } : null;
+      if (!input) { ui.message = 'Select two or more anchors, or one curve, to hang a curtain from'; return null; }
+      if (!field) { ui.message = 'The head couldn’t be measured for a curtain'; return null; }
+      const r = makeCurtain(d, input, ui.curtain, headSurface(field));
+      if (!r) { ui.message = 'A curtain needs two to 64 roots'; return null; }
+      clearSelection();
+      sel.group = r.group.id;
+      commit(`Make ${r.group.name}`);
+      ui.message = `${r.group.name}: ${r.curves.length} curves walled into one lock, tips open. Move its anchors to shape it, or Undo and make it again with other settings.`;
+      return r;
     },
     /** Take a scalp cover away; its group stays, as an empty group does. */
     removeScalp(id) {

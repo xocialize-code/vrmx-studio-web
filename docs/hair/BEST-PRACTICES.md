@@ -131,6 +131,18 @@ How to add a note:
 - **Bring the cover's hairline behind down to where the back locks start.** With the default 105°, run 1's back locks
   left a band of bare head under the cover's edge; 140° covered it. *Seen (one hairstyle).*
 
+## Drawing
+
+- **Make a blunt fringe as a curtain from a hairline curve.** Draw a curve across the forehead where the hair starts,
+  then Make Curtain with the length to the eyebrows (about 110 mm on Spec). Run 1's generated fringe was a few thin
+  strands; the curtain is one solid sheet. *Seen (challenge run 1's project).*
+- **Hang a back curtain from the crown's lower connector, not from a separate curve.** Its roots then go into the
+  connector and the crown meets the curtain loop to loop. *Rule (how the editor works).*
+- **Keep a curtain in its own group, or in one with open tips.** Pointed or gradual tips gather the whole hem into one
+  point. *Rule (how the conversion works).*
+- **Draw the hairline in the group whose colour the curtain should take.** A new curtain takes the colour of the first
+  group with hair in it; on run 1's project that was the group the hairline was drawn in. *Seen.*
+
 ## Keeping the work
 
 - **Save Project (⌘S) at the end of a session, even though the browser keeps it.** The browser's copy holds one

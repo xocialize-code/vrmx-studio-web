@@ -98,7 +98,7 @@ export const ribbonOfCurve = (doc, curveId) => (doc.ribbons || []).find((r) => r
 export const curveTaken = (doc, curveId) => doc.walls.some((w) => w.a === curveId || w.b === curveId) || !!tubeOfCurve(doc, curveId) || !!ribbonOfCurve(doc, curveId);
 
 /** The name a new item of a kind gets: one more than the highest "<Kind> N" still there (V1's rule). */
-function nextName(list, kind) {
+export function nextName(list, kind) {
   const re = new RegExp(`^${kind} (\\d+)$`);
   let mx = 0;
   for (const it of list) { const m = re.exec(it.name || ''); if (m) mx = Math.max(mx, +m[1]); }
@@ -172,10 +172,15 @@ export function weldAnchors(doc, ids) {
  * A scalp cover (scalp.js) from a measured field ({ centre, rows, cols, r }): in its own group "Scalp", coloured as
  * the hairstyle's first group with hair in it, under the locks. → { scalp, group }
  */
-export function addScalp(doc, field, settings = {}) {
+/** The hairstyle's colour: that of the first group with hair in it (not a scalp cover's), or null. */
+export function hairColor(doc) {
   const used = new Set([...doc.curves.map((c) => c.group), ...(doc.tubes || []).map((u) => u.group), ...(doc.ribbons || []).map((r) => r.group)]);
-  const like = doc.groups.find((g) => used.has(g.id) && !(doc.scalps || []).some((k) => k.group === g.id));
-  const g = addGroup(doc, { name: nextName(doc.groups, 'Scalp'), ...(like ? { color: like.color } : {}) });
+  return doc.groups.find((g) => used.has(g.id) && !(doc.scalps || []).some((k) => k.group === g.id))?.color || null;
+}
+
+export function addScalp(doc, field, settings = {}) {
+  const color = hairColor(doc);
+  const g = addGroup(doc, { name: nextName(doc.groups, 'Scalp'), ...(color ? { color } : {}) });
   const k = { id: newId(doc, 's'), group: g.id, name: nextName(doc.scalps || [], 'Scalp cover'), ...SCALP_DEFAULTS, ...settings, field };
   (doc.scalps ||= []).push(k);
   return { scalp: k, group: g };

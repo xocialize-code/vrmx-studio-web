@@ -64,6 +64,16 @@ function asMetres(f) {
 }
 
 /**
+ * The head's surface from a stored field ({ centre, rows, cols, r: [mm…] }, as scalpField makes it), with the body hits
+ * read as misses: { centre, size (m), radius(d) → metres from the centre along unit direction d, or null }.
+ * The curtain (curtain.js) hangs its curves off it.
+ */
+export function headSurface(field) {
+  const f = asMetres(field);
+  return { centre: field.centre.slice(), size: f.size, radius: (d) => radiusAt(f, d) };
+}
+
+/**
  * The cover's mesh (head-bone space): a pole at the top and `rows` rings down to the hairline, `cols` around.
  * half: only the left half (x ≥ 0), for a mirrored group, which adds the other half itself.
  * → { pos: [[x, y, z]…], faces: [[i…]…] } (faces facing out), or null without a field
