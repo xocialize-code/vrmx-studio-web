@@ -10,7 +10,7 @@
 // A tube: { id, group, name, curve, profs: [start, middle, end], r: [start, middle, end] (m), rot: [start, middle,
 // end] (degrees), collapse, tipLen, twist: { deg, mask: [MASK_N numbers −1…1] }, along: { width, depth, twist } (B10,
 // along.js: graphs root to tip on top of the rest), braid: { tight, depth, tail, hand } (H2-20, braid.js: three strands
-// in place of the one sweep) }
+// in place of the one sweep), seg: { split, step } (H2-22, segments.js: the points round it and its loop length) }
 // A profile is [[x, y], …] in −1…1: x across the lock, y outward (away from the head's vertical axis); the three
 // profiles have the same number of points, and each point goes from one to the next along the lock.
 import { resample, polylineLength } from './curve.js';
@@ -19,6 +19,7 @@ import { sub, add, scale, dot, cross, normalize, lengthSq, dist, clamp } from '.
 import { lifted } from './volume.js';
 import { graphAt } from './along.js';
 import { braidMesh } from './braid.js';
+import { meshProfiles } from './segments.js';
 
 export const PROFILES = Object.freeze({
   Quad: [[-1, -0.35], [1, -0.35], [1, 0.35], [-1, 0.35]],
@@ -46,8 +47,8 @@ export function tubeRadius(tube, t) {
   return Math.max(r, 0);
 }
 
-export function profAt(tube, t) {
-  const [A, B, C] = tube.profs;
+export function profAt(tube, t, profs = tube.profs) {
+  const [A, B, C] = profs;
   return A.map((q, j) => [tri(q[0], B[j][0], C[j][0], t), tri(q[1], B[j][1], C[j][1], t)]);
 }
 
@@ -230,7 +231,9 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
   const P = F.map((f) => f.p);
   const L = [0];
   for (let i = 1; i < n; i++) L.push(L[i - 1] + dist(P[i], P[i - 1]));
-  let rows = spineRows(P, { ...CONV_DEFAULTS, ...conv });
+  // its own loop length, when it has one (H2-22)
+  let rows = spineRows(P, { ...CONV_DEFAULTS, ...conv, ...(tube.seg?.step ? { step: tube.seg.step } : {}) });
+  const profs = meshProfiles(tube); // its curved edges split, when it says so (H2-22)
   const tw = tube.twist;
   if (tw?.smooth) rows = twistRows(rows, tw, n);
   const gW = tube.along?.width, gD = tube.along?.depth, gT = tube.along?.twist; // B10's graphs, when it has them
@@ -253,7 +256,7 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
     const nn = add(scale(N, Math.cos(ang)), scale(B, Math.sin(ang))), b = sub(scale(B, Math.cos(ang)), scale(N, Math.sin(ang)));
     const rad = tubeRadius(tube, t);
     const rw = gW ? rad * graphAt(gW, t) : rad, rd = gD ? rad * graphAt(gD, t) : rad;
-    rings.push(profAt(tube, t).map(([x, y]) => add(add(p, scale(b, x * rw)), scale(nn, y * rd))));
+    rings.push(profAt(tube, t, profs).map(([x, y]) => add(add(p, scale(b, x * rw)), scale(nn, y * rd))));
     cent.push(p);
     along.push(a0);
   }

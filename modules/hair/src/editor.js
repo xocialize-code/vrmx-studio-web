@@ -13,6 +13,7 @@ import { polylineLength } from './core/curve.js';
 import { wallMiddle, pointAt, shareAt } from './core/convert.js';
 import { createHistory } from './core/history.js';
 import { tubesOn, setTips, setGroupTips } from './core/tips.js';
+import { setSegments } from './core/segments.js';
 import { addWaves, setWaves, removeWaves } from './core/waves.js';
 import { lengthPlan, lengthenMoves, LENGTH_DEFAULTS } from './core/length.js';
 import { makeBraid, setBraid } from './core/braid.js';
@@ -603,6 +604,16 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
      */
     setLockTips(curveIds, props, name = null) {
       const n = setTips(tubesOn(doc.value, curveIds), props);
+      if (name) commit(name); else changed();
+      return n;
+    },
+    /**
+     * The mesh budget of the profile locks on `curveIds` together (H2-22, core/segments.js): `split` (each curved profile
+     * edge cut into 1–4) and/or `step` (the loop length, m; null for the group's); live, or one undo step with `name`.
+     * → how many locks changed
+     */
+    setLockSegments(curveIds, props, name = null) {
+      const n = setSegments(doc.value, tubesOn(doc.value, curveIds).filter((u) => !u.braid), props);
       if (name) commit(name); else changed();
       return n;
     },

@@ -2339,10 +2339,57 @@ inside alone could be gamed that way, and near ties flip between the full mesh a
   `faae8408c96325a1`).
 
 **Not done.**
-- The ponytail's depth ends at the fit's 90 % limit by the fringe too, probably because the tie raises the top and
-  so moves the band the size is measured on.
+- The ponytail's depth ends at the fit's 90 % limit by the fringe too. The tie does raise the top: over the middle of
+  the head the hair's top is 188 mm above the bone, the tie's 229 (HairDeck's ponytail: 222 and 243), so the head part
+  sits about 32 mm low and the fit's 30 mm move up hits its limit. Taking the top over the head (a column 8–16 cm
+  behind the fringe's front) fixes the height (the fit's move up 2 mm) but then the sizing band takes in the tail's
+  start behind, so it comes out small (×0.443) and ends 23.5 % inside against 21.8 %; sized by width alone, 18.8 %
+  with its depth and forward move at their limits, and the ringlets and sweep worse. At most 3 points on one sculpt,
+  so not changed (2026-12-05, the same day).
 - A bun or tie that isn't at the back (on top, or to one side) hasn't been tried.
 - A mesh that really is turned is still not turned.
+
+### A profile lock's mesh budget: points round it and its loop length (H2-22, 2026-12-05)
+
+**What.** H2-22 asked for radial and along-the-curve segments per lock. A profile lock had neither: the points round
+it were its profile's (Quad 4, Triangle 3, Circle 8, Half circle 6), so a round lock was as round as its octagon, and
+its loops were as far apart as its group's loop length said (9.4 mm by default), for every lock in the group alike.
+Now a profile lock can carry `seg: { split, step }` (`core/segments.js`), both optional; without it the lock meshes
+exactly as before:
+- **Split curved edges** (1–4): each curved edge of the profile is cut into that many along a cubic through its
+  neighbouring points, so a round lock comes out rounder. A point where the outline turns more than 55° (in any of
+  the three profiles) is a corner, and an edge between two corners stays straight and uncut: a Quad doesn't change.
+  The drawn points are kept, so the three profiles stay in step, and a mirrored lock is the exact mirror image.
+  Fewer points than drawn: remove them in the profile, which has been editable point by point since phase 4a (the
+  Profile editor; §5's H2-18 row said otherwise and is corrected).
+- **Loop length** (2–40 mm): this lock's own, in place of its group's (closer on bends, as before). Reset gives back
+  the group's, which drops the setting.
+
+Both are in the lock's panel, under **Mesh**, and in the many-locks panel (one undo step for all; braids, which make
+their own strands, are left alone). Wall locks take their points across from their curves and walls (`segs`, as
+before), flat locks from their own settings; neither changed.
+
+**The finding.** A thin round lock split loses points when converted: the group's stitching (which joins the loops of
+locks that meet) welds anything within 4 % of the loop length, 0.38 mm by default, and 32 points round a 1 mm lock
+are 0.2 mm apart. The lock's own weld and the group's stitching now leave a budgeted lock's vertices alone (only its
+point tip is welded, where they coincide); profile locks share loops with no other lock. Locks without a budget are
+welded as before, which already merges a few points near the tip of a thin lock (129 → 125 on a 1 mm round lock).
+
+**Checked.**
+- 11 tests (`tests/segments.test.js`): corners and curves on the presets; the split keeps the drawn points and puts
+  the new ones near the circle (over 0.95 of its radius); a Quad and the flat side of a Half circle uncut; a mirrored
+  profile and a mirrored lock (baked) the exact mirror images; no `seg`, the mesh unchanged; split ×4, 8 → 32 points
+  round with the same loops, half the loop length 1.6 times the loops; a thin lock keeps every vertex but its tip
+  converted; many locks set and read together, the group's length dropping the setting, the limits; saved, opened
+  and checked (`segProblem`); one undo step in the editor with a braid left alone; a mirrored, split lock exported as
+  a `.vrmxw` the reference checker passes.
+- In the built page (5185), on the sample: its round side lock split ×4 took the hairstyle from 1,671 to 3,791
+  vertices, "×4 · 32 points round"; ×3 and a loop length typed as 4 (read as mm) to 5,295; two undos back to 1,671.
+- 382 tests; `npm run check` no false; vue-tsc 13; the sample's and run 2's items unchanged (`85afd55a6e9973e9`,
+  `faae8408c96325a1`).
+
+**Not done.** Fewer points than drawn as a setting (the profile does it by hand); a budget per lock for wall and flat
+locks; a mesh budget for the whole hairstyle that sets the locks to meet it.
 
 ### Running the challenge
 
@@ -2359,7 +2406,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 
 | ID | State | What's there / what's missing |
 |---|---|---|
-| H2-1 | Partial | Front, back, left and right planes, each with opacity, size and height. Kept for the session only; no Gaea `image.edit` step |
+| H2-1 | Partial | Front, back, left and right planes, each with opacity, size and height, kept with the hair project (A3, with A2). No Gaea `image.edit` step: Gaea refuses every browser origin (its allowlist is never set), asked of Gaea as AB-A-0384 (2026-12-05) |
 | H2-2 | Done | Draw lands on the whole body in the Clay look; Keep curves outside the body (B1, 2026-12-04) puts points on the surface where a drawn curve would cut through the body, on the side the view looks from. A curtain's curves go over the shoulders (B18). Not for dragged anchors or lock widths |
 | H2-3 | Done (tip) | Drawing from a curve's tip carries it on, by clicks or a stroke (B2); Shift, a root, a middle anchor or a crown's still start a new curve there. Carrying on from the root is not done |
 | H2-4 | Done | Make Curtain (B3, 2026-12-04): from a run of anchors or a hairline curve, a curve from each and from points between, walled in a chain, with a pointed, round or alternating hem, moving in clumps (H2-13) |
@@ -2376,11 +2423,11 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-15 | Done | Bottom, Mid, Top and Accent layers |
 | H2-16 | Done (B14) | Whole hairstyles (Block out, the sample, Empty, from the example generated hair, your own) and seven built-in elements (fringe, side locks, back, ringlet, upturned strand, flat lock, bun) with pictures, added in one step; your own saved as hairstyles or elements in the browser. Not yet in the project's ZIP or shared between browsers |
 | H2-17 | Partly | Width, depth and twist graphs on profile locks, from named shapes (B10); not on wall or flat locks, no saved shapes of your own |
-| H2-18 | Partial | Five fixed profiles; no editing, offset or hair cards |
+| H2-18 | Partial | Five preset profiles, each editable point by point (the Profile editor: move, add on an edge, remove); no offset, saved profiles of your own or hair cards |
 | H2-19 | Done (B9) | Flat locks split into 2–6 points, with depth and spread. Not profile or walled locks |
 | H2-20 | Done | Braids (2026-12-05): three strands plaited along a curve, with tightness, width, depth and a tuft after the tie; mirrored; one spring chain. Not the tie itself, plaits of more strands or French plaits |
 | H2-21 | Missing | |
-| H2-22 | Partial | Vertices, triangles and frame rate; wall segments and closer on bends; no radial segments per lock |
+| H2-22 | Done (2026-12-05) | Vertices, triangles and frame rate; wall segments and closer on bends; per profile lock, its curved edges split 1–4 and a loop length of its own (`core/segments.js`). Not for wall or flat locks, and no budget for the whole hairstyle |
 | H2-23 | Done | Live mirrored groups; proportional editing of anchors, along the locks or straight (B13). Groups that aren't mirrored get no paired edit |
 | H2-24 | Done | Move, smooth and inflate on the locks' anchors, many locks a stroke (B5), as well as on the generated hair |
 | H2-25 | Done (B8) | Try on with motions and colliders; Stiffness, Gravity and Drag for the hairstyle, in the item; Shake; Turn head by dragging. Not per group |

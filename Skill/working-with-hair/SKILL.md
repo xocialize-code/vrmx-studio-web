@@ -45,6 +45,8 @@ finding goes into BEST-PRACTICES, not into this file:
    many-locks panel:
    - Tips (B19): blunt, width, length.
    - Along (B10).
+   - Mesh (H2-22): Split curved edges (rounder round locks) and a Loop length of their own. Split ×N multiplies a
+     round lock's points by N, so keep it for locks seen up close.
    - **Waves:** add to the rest, set Depth, Waves, Plane and Regular together. Each lock gets a seed of its own.
 
    - **Length:** Longer by adds (or takes off) the same length on each, from From (a third of each lock); the tip

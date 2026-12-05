@@ -16,7 +16,7 @@
 //                                                       through its hits (t: share of the curve's length from its first
 //                                                       anchor); within `radius` loop steps the loops are `density` times
 //                                                       as many, fading out over the outer `blend` share of the radius
-//     tubes:   [{ id, group, name, curve, profs, r, rot, collapse, tipLen, twist, curl, wave, face }],   a lock swept along
+//     tubes:   [{ id, group, name, curve, profs, r, rot, collapse, tipLen, twist, curl, wave, face, seg }],   a lock swept along
 //                                                       one curve (a profile modifier, tube.js); twist: { deg, mask, smooth? }
 //                                                       (deg to ±4320, twelve turns, since B11; smooth: more loops so none turns over 30°),
 //                                                       curl: { r, d, phase, follow }, wave: { amp, freq, rot, pure, seed }, or null;
@@ -53,6 +53,7 @@ import { LOOK_DEFAULTS, LOOK_LIMITS, OUTLINE_DEFAULTS } from './look.js';
 import { SPRING_LIMITS } from './springs.js';
 import { graphProblem } from './along.js';
 import { BRAID_LIMITS } from './braid.js';
+import { segProblem } from './segments.js';
 
 export const FORMAT = 'vrmxa-hair-editor';
 export const VERSION = 1;
@@ -702,6 +703,7 @@ export function validateDocument(doc) {
     if (u.collapse !== undefined && typeof u.collapse !== 'boolean') err(`${p}.collapse`, 'is not true or false');
     if (u.tipLen !== undefined && (!isNum(u.tipLen) || u.tipLen < 0.01 || u.tipLen > 1)) err(`${p}.tipLen`, 'is not 0.01–1');
     if (u.face != null && u.face !== 'head') err(`${p}.face`, 'is not "head"'); // B20: absent is V1's frames
+    if (u.seg != null) { const why = segProblem(u.seg); if (why) err(`${p}.seg`, why); } // H2-22: its mesh budget
     if (u.along != null) { // B10: graphs along the lock
       if (typeof u.along !== 'object' || Array.isArray(u.along)) err(`${p}.along`, 'is not { width, depth, twist }');
       else for (const [k, g] of Object.entries(u.along)) { const why = graphProblem(k, g); if (why) err(`${p}.along.${k}`, why); }

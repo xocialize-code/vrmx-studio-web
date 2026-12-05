@@ -23,6 +23,7 @@ import Viewport from './viewport/Viewport.vue';
 import ProfileEditor from './ProfileEditor.vue';
 import { PROFILES } from './core/tube.js';
 import { tubesOn, tubesOfGroup, tipsOf } from './core/tips.js';
+import { pointsAround, curvedEdges, stepOf, segmentsOf, SEG_LIMITS } from './core/segments.js';
 import { wavesOf } from './core/waves.js';
 import { lengthsOf, LENGTH_DEFAULTS, LENGTH_LIMITS } from './core/length.js';
 import { LOOK_DEFAULTS, OUTLINE_DEFAULTS, SHADE_DEFAULTS } from './core/look.js';
@@ -917,7 +918,7 @@ const many = computed<any>(() => {
   const d = live(), ids = ed.sel.curves;
   if (ids.length < 2) return null;
   const tubes = tubesOn(d, ids), flat = ids.filter((id: string) => ribbonOfCurve(d, id)).length;
-  return { ids: [...ids], count: ids.length, tips: tipsOf(tubes), waves: wavesOf(tubes), lengths: lengthsOf(d, ids), firstTube: tubes[0] || null, flat, other: ids.length - tubes.length - flat };
+  return { ids: [...ids], count: ids.length, tips: tipsOf(tubes), segs: segmentsOf(d, tubes), waves: wavesOf(tubes), lengths: lengthsOf(d, ids), firstTube: tubes[0] || null, flat, other: ids.length - tubes.length - flat };
 });
 // Length on many locks: how much longer while the slider is held (back to 0 once let go), and where along each lock it starts
 const lengthBy = ref(0), lengthFrom = ref(LENGTH_DEFAULTS.from);
@@ -932,6 +933,9 @@ function lengthMany(by: number, release = false) {
 }
 const manyTip = computed(() => { const t = many.value?.tips; return !t?.count ? '' : t.pointed === t.count ? 'point' : t.pointed === 0 ? 'open' : ''; });
 const spread = (s: any) => (s && s.max - s.min > 0.005 ? ' (mixed)' : '');
+// a lock's mesh budget (H2-22, core/segments.js): its points round and loop length, and its group's loop length
+const tubeSeg = computed<any>(() => { const u = tube.value; if (!u || u.braid) return null; const d = live(); return { split: u.seg?.split ?? 1, around: pointsAround(u), curved: curvedEdges(u), step: stepOf(d, u), groupStep: stepOf(d, { group: u.group }), own: u.seg?.step != null }; });
+const manyGroupStep = computed(() => { const t = many.value?.firstTube; return t ? stepOf(live(), { group: t.group }) : 0.0094; });
 const ribbon = computed<any>(() => { const d = live(); const r = curve.value ? ribbonOfCurve(d, curve.value.id) : null; return r && structuredClone(r); });
 const ribAt = computed<any>(() => {
   const r = ribbon.value, c = curve.value;
@@ -1629,6 +1633,12 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <p class="caption">The widths are shares of each lock's own width in the middle, so wide and narrow locks keep their sizes. For a blunt cut: Open, and the tip width at 100 %.</p>
                 <div class="hs-setting" style="margin-top: 8px" title="Each lock's profile faces out from the head's centre, its wide side along the head, all the way down, and its root is closed; off, it starts as V1's do, which stands it up on top of the head"><span>Lie flat on the head{{ many.tips.flat && many.tips.flat < many.tips.count ? ` (${many.tips.flat} of ${many.tips.count})` : '' }}</span><Toggle id="many-flat" :model-value="many.tips.flat === many.tips.count" label="Lie flat on the head" @update:model-value="(v: boolean) => ed.setLockTips(many.ids, { flat: v }, v ? 'Lie flat on the head' : 'Frames as drawn')" /></div>
                 <AlongPanel :editor="ed" :ids="many.ids" :tube="many.firstTube" :count="many.tips.count" />
+                <template v-if="many.segs.count">
+                  <h3 style="margin-top: 18px">Mesh</h3>
+                  <Slider v-if="many.segs.curved" id="many-split" :name="`Split curved edges${spread(many.segs.split)}`" :value="Math.round(many.segs.split.mean)" :min="SEG_LIMITS.split[0]" :max="SEG_LIMITS.split[1]" :step="1" :reset-to="1" :display="`×${Math.round(many.segs.split.mean)} · ${many.segs.around.min === many.segs.around.max ? many.segs.around.min : `${many.segs.around.min}–${many.segs.around.max}`} points round`" title="Each curved edge of each lock's profile cut into this many; edges between corners stay straight" @update:value="(v: number) => ed.setLockSegments(many.ids, { split: v })" @release="ed.commitProps('Split curved edges')" />
+                  <Slider id="many-step" :name="`Loop length${many.segs.step.max - many.segs.step.min > 1e-5 ? ' (mixed)' : many.segs.own ? '' : ' (group\'s)'}`" :value="many.segs.step.mean" :min="SEG_LIMITS.step[0]" :max="SEG_LIMITS.step[1]" :step="0.0005" :reset-to="manyGroupStep" :display="mm(many.segs.step.mean)" title="How far apart each lock's loops are; Reset gives back their group's" @update:value="(v: number) => ed.setLockSegments(many.ids, { step: v })" @release="ed.commitProps('Loop length')" />
+                  <p v-if="many.segs.count < many.tips.count" class="caption">Braids make their own strands and are left as they are.</p>
+                </template>
                 <h3 style="margin-top: 18px">Waves</h3>
                 <template v-if="many.waves.waved">
                   <p v-if="many.waves.waved < many.waves.count" class="caption" style="margin-top: 0">{{ many.waves.waved }} of {{ many.waves.count }} wave.</p>
@@ -1690,6 +1700,12 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <div class="hs-setting"><span>Narrow the tip to a point</span><Toggle id="tube-collapse" :model-value="tube.collapse" label="Narrow the tip" @update:model-value="(v: boolean) => ed.setProps('tube', tube.id, { collapse: v }, v ? 'Tip to a point' : 'Open tip')" /></div>
                 <Slider v-if="tube.collapse" id="tube-tip" name="Tip length" :value="tube.tipLen" :min="0.02" :max="0.8" :step="0.01" :display="pct(tube.tipLen)" :reset-to="0.25" @update:value="(v: number) => ed.setProps('tube', tube.id, { tipLen: v })" @release="ed.commitProps('Tip length')" />
                 <AlongPanel :editor="ed" :ids="[tube.curve]" :tube="tube" />
+                <template v-if="tubeSeg">
+                  <h3 style="margin-top: 18px">Mesh</h3>
+                  <Slider v-if="tubeSeg.curved" id="tube-split" name="Split curved edges" :value="tubeSeg.split" :min="SEG_LIMITS.split[0]" :max="SEG_LIMITS.split[1]" :step="1" :reset-to="1" :display="`×${tubeSeg.split} · ${tubeSeg.around} points round`" title="Each curved edge of the profile cut into this many, along a curve through its points, so a round lock comes out rounder; edges between corners stay straight. Fewer points: remove them in the profile" @update:value="(v: number) => ed.setLockSegments([tube.curve], { split: v })" @release="ed.commitProps('Split curved edges')" />
+                  <p v-else class="caption" style="margin-top: 0">{{ tubeSeg.around }} points round. The profile turns sharply at every point, so there are no curved edges to split.</p>
+                  <Slider id="tube-step" :name="`Loop length${tubeSeg.own ? '' : ' (group\'s)'}`" :value="tubeSeg.step" :min="SEG_LIMITS.step[0]" :max="SEG_LIMITS.step[1]" :step="0.0005" :reset-to="tubeSeg.groupStep" :display="mm(tubeSeg.step)" title="How far apart this lock's loops are (closer on bends, as the group's): shorter is smoother along it and heavier. Reset gives back the group's" @update:value="(v: number) => ed.setLockSegments([tube.curve], { step: v })" @release="ed.commitProps('Loop length')" />
+                </template>
                 <button id="tube-drill" type="button" class="hs-btn" style="width: 100%; margin-top: 10px" :title="`${DRILL_TITLE}. Replaces this lock's profile, radius, rotation, twist, curls, waves and graphs along it`" @click="ed.makeDrill()"><Icon name="rotate-cw" />Make drill ringlet</button>
                 <h3 style="margin-top: 18px">Braid</h3>
                 <template v-if="tube.braid">

@@ -243,17 +243,27 @@ function taperLock(lock, parts) {
   }
 }
 
+// which vertices of a group stay out of its stitching: → Uint8Array, or null when none do
+function soloOf(g, n) {
+  if (!g.solo) return null;
+  const s = new Uint8Array(n);
+  for (const [a, b] of g.solo) s.fill(1, a, b);
+  return s;
+}
+
 /**
  * Weld vertices closer than `eps` (a spatial hash), then clean the faces: a quad with two corners on one vertex becomes
  * a triangle, a face with fewer than three corners left goes. → { pos, faces, map }
  * `attrs` (optional, one per vertex) are carried along: a welded vertex gets merge([its vertices' attrs]).
  */
-export function weld(pos, faces, eps, attrs = null, merge = (list) => list[0]) {
+export function weld(pos, faces, eps, attrs = null, merge = (list) => list[0], solo = null) {
   const cell = eps > 0 ? eps : 1e-9, grid = new Map(), map = new Array(pos.length), out = [];
   const key = (x, y, z) => `${x},${y},${z}`;
   for (let i = 0; i < pos.length; i++) {
     const p = pos[i], cx = Math.floor(p[0] / cell), cy = Math.floor(p[1] / cell), cz = Math.floor(p[2] / cell);
     let found = -1;
+    // a solo vertex (a profile lock with a mesh budget of its own, H2-22) is neither merged nor merged into
+    if (solo?.[i]) { map[i] = out.length; out.push(p.slice()); continue; }
     for (let dx = -1; dx <= 1 && found < 0; dx++) for (let dy = -1; dy <= 1 && found < 0; dy++) for (let dz = -1; dz <= 1 && found < 0; dz++) {
       for (const j of grid.get(key(cx + dx, cy + dy, cz + dz)) || []) {
         const q = out[j];
@@ -350,13 +360,16 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     const conv = convOf(getGroup(doc, u.group));
     const m = tubeMesh(u, samples.get(u.curve), { conv, center: head.center });
     if (!m) return;
-    const w = weld(m.pos, m.faces, conv.step * 0.04, attr ? attr.tube(u, ti, m) : null, attr?.merge);
+    // a lock with a mesh budget of its own (H2-22) may put its points closer than the group's weld distance, so only
+    // the points that meet (a tip narrowed to a point) are welded
+    const w = weld(m.pos, m.faces, u.seg ? 1e-6 : conv.step * 0.04, attr ? attr.tube(u, ti, m) : null, attr?.merge);
     const g = groupOf(u.group, conv.step), o = g.pos.length, s = { curve: u.curve };
     g.pos.push(...w.pos);
     g.faces.push(...w.faces.map((f) => f.map((i) => i + o)));
     g.src.push(...w.faces.map(() => s));
     if (attr) g.attrs.push(...w.attrs);
     g.tubes = (g.tubes || 0) + 1;
+    if (u.seg) (g.solo ||= []).push([o, o + w.pos.length]);
   });
   // flat locks: a strip along their curve (ribbon.js)
   (doc.ribbons || []).forEach((r, ri) => {
@@ -405,7 +418,11 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
   // facing opposite ways are both inside the joined volume, two facing the same way are one
   for (const g of byGroup.values()) {
     while (g.vol.length < g.faces.length) g.vol.push(false); // profile and flat locks, crowns, scalp covers: open surfaces
-    const w = weld(g.pos, g.faces, g.step * 0.04, attr ? g.attrs : null, attr?.merge);
+    // the vertices of profile locks with a mesh budget of their own (H2-22) stay out: they share loops with no other
+    // lock, and their points may lie closer than the group's weld distance
+    const solo = soloOf(g, g.pos.length);
+    const w = weld(g.pos, g.faces, g.step * 0.04, attr ? g.attrs : null, attr?.merge, solo);
+    if (solo) { const s2 = new Uint8Array(w.pos.length); w.map.forEach((j, i) => { if (solo[i]) s2[j] = 1; }); g.soloAfter = s2; }
     const vol = w.kept.map((i) => g.vol[i]), src = w.kept.map((i) => g.src[i]);
     const keep = dedupeKept(w.faces, (i) => vol[i]);
     g.pos = w.pos; g.faces = keep.map((i) => w.faces[i]); g.src = keep.map((i) => src[i]);
@@ -417,12 +434,13 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     const n = g.pos.length;
     const pos = [...g.pos, ...g.pos.map((p) => [-p[0], p[1], p[2]])];
     const faces = [...g.faces, ...g.faces.map((f) => f.map((i) => i + n).reverse())];
-    const w = weld(pos, faces, g.step * 0.04, attr ? [...g.attrs, ...g.attrs.map(attr.mirror)] : null, attr?.merge);
+    const solo = g.soloAfter ? Uint8Array.from([...g.soloAfter, ...g.soloAfter]) : null;
+    const w = weld(pos, faces, g.step * 0.04, attr ? [...g.attrs, ...g.attrs.map(attr.mirror)] : null, attr?.merge, solo);
     const src = [...g.src, ...g.src];
     g.pos = w.pos; g.faces = w.faces; g.src = w.kept.map((i) => src[i]); g.locks *= 2; g.mirrored = true;
     if (attr) g.attrs = w.attrs;
   }
-  return [...byGroup.values()].map(({ vol, ...g }) => ({ ...g, quads: g.faces.filter((f) => f.length === 4).length, tris: g.faces.filter((f) => f.length === 3).length }));
+  return [...byGroup.values()].map(({ vol, solo, soloAfter, ...g }) => ({ ...g, quads: g.faces.filter((f) => f.length === 4).length, tris: g.faces.filter((f) => f.length === 3).length }));
 }
 
 /**

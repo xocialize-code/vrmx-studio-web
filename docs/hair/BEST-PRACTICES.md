@@ -88,6 +88,10 @@ How to add a note:
   117–128), it ends 22 % inside, up to 15 mm. Fit to Head does this by itself, only when the crown's fit stops at a
   limit: the crown is the better anchor for the bob, the ringlets, the sweep and run 3's two meshes (8–14 % against
   12–22 %). *Measured (four corpus sculpts, run 3's TRELLIS.2 and Pixal3D meshes).*
+- **A high ponytail still ends near 20 % inside, whatever the top is taken from.** Its tie stands 41 mm above the
+  hair over the head (HairDeck's ponytail: 21 mm). Taking the top over the head fixes the height but lets the tail's
+  start into the sizing band; neither way beat 22 % by more than 3 points. Clean the rest with Fit to Scalp.
+  *Measured (one sculpt, three placings).*
 - **A wider reach doesn't rescue a fit that stopped at its move limit.** Given 60 or 100 mm instead of 30, the
   ponytail placed by its crown stayed at 30 % inside; the whole sculpt found a lower share inside only by moving
   100 mm sideways and shrinking to 90 %, which is no fit. *Measured (one sculpt, two reaches).*
@@ -383,6 +387,10 @@ How to add a note:
   and Hairline behind take the cover down past the ears (on run 2's bob, 110° and 125° bring its lowest point from
   75 to 36 mm above the head bone at the sides). Lying flat, run 2's strands closed the gaps by themselves. *Measured
   (run 2's bob).*
+- **Split a round lock only where it is seen up close.** Split ×4 on the sample's one round side lock (8 → 32 points
+  round) more than doubled the whole hairstyle's vertices (1,671 → 3,791); with a 4 mm loop length as well, 5,295. A
+  lock 9 mm wide looked the same in the viewport either way. Quads and other cornered profiles don't change. *Measured
+  (the sample).*
 
 ## Keeping the work
 
