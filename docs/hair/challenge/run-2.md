@@ -99,7 +99,10 @@ For each: what was tried, what the editor did, and the Phase B row it belongs to
    which ends above the ears.
    - Not tried: whether a lock's own root settings round them off.
    - New row **B20**: strands that start on the scalp. Their roots should narrow into it, or start on the cover, and the
-     cover should reach down the sides and behind the ears.
+     cover should reach down the sides and behind the ears. (B20 since found that most of this was the strands standing
+     on edge: started near the crown, V1's frames stand a strand's wide side up like a fin, as 23 of these 43 were. They
+     now lie flat on the head, their roots can be narrowed together and are closed, and the cover's own sliders take it
+     down past the ears; with the strands flat, the head no longer shows between them at the sides.)
 3. **Black hair renders as a silhouette.** In Try On the hair is one flat black shape with no shading. The cause is in
    the item, not only the preview:
    - The colour is read from the generated hair (`#1f1f1f`).

@@ -489,8 +489,7 @@ B4 (done), B3 (done), B16 (done), B15 (done), B7 (done), B1 (done), B17 (done).
 generated hair and taken all the way to an exported item, which vrmx-core's checker passed clean. It added B19 and B20,
 moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Rows it didn't exercise keep their place.
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
-- P1 (run 2): B19 (done), B20 (strands that start on the scalp), B12 (dark hair that still
-  reads).
+- P1 (run 2): B19 (done), B20 (done), B12 (dark hair that still reads).
 - Then B5, B10, B6, B13.
 - Then the rows run 2 didn't exercise: B2, B8, B9, B14, B11, B18.
 
@@ -514,7 +513,7 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B16 | Pick a lock by clicking it in Mesh mode; the outliner's hovered lock lit in the viewport | **done 2026-12-04**: click to pick, hover to light (below) | (new) | P1 (run 1) |
 | B17 | Locks from a generated hair's chains as strands, not slabs | **done 2026-12-04**: Strands (below) | H2-13, H2-29 | P1 (run 1) |
 | B19 | One tip setting for many locks: the group's tip shape reaching its profile locks (strands), and a setting changed across selected locks | **done 2026-12-04**: the group's Tips set its profile locks too, several selected locks share Tips, Tip length and Tip width, and an open tip is closed (below) | H2-17, H2-23 | P1 (run 2) |
-| B20 | Strands that start on the scalp: roots narrowing into it or starting on the cover, and the cover reaching down the sides and behind the ears | strand roots at the crown end in square blocks above the cover; between strands the head shows below the cover's default hairline, which ends above the ears | H2-5, H2-29 | P1 (run 2) |
+| B20 | Strands that start on the scalp: roots narrowing into it or starting on the cover, and the cover reaching down the sides and behind the ears | **done 2026-12-04**: strands lie flat on the head, Root width, closed roots (below) | H2-5, H2-29 | P1 (run 2) |
 | B18 | A long curtain kept outside the shoulders | the curtain hangs its curves from the head's field, which leaves the body out, so a back curtain past the shoulders goes through them; B1 keeps drawn curves out only (B3's note) | H2-2 | P2 |
 
 \* B5 is P3 in the PRD. It moves up because it is the quickest way to fix a generated hair's locks after they're made.
@@ -814,7 +813,8 @@ as those cards, with its own spring chain (`strandsFromGlb` and `chainsFromGlb(b
   - Inside the head, against the head's measured surface: the example hair as it opens has its scalp part inside
     Spec's head, so both kinds of locks made from it go in (strands: 341 of 680 anchors more than 2 mm inside, median
     18 mm; one per chain: 82 of 169, median 18 mm). After Fit to head and Fit to scalp, as run 1 did: 7 of 670 anchors,
-    up to 28 mm, and from the side the strands cover the head.
+    up to 28 mm, and ~~from the side the strands cover the head~~. (B20: half of them were on edge, their wide side
+    standing out from the head like fins, so they covered it less than they seemed to. They lie flat since B20.)
 - **Not done:**
   - Run 1's hairs (s42, s7) were measured by script only; the browser check was on the example hair.
   - Run 1's own project wasn't redone with strands (its locks are the operator's to keep or remake).
@@ -867,9 +867,77 @@ Gradual, Open) shaped its wall locks only. Now (`src/core/tips.js`, ours):
     B13 proportional editing).
   - Flat locks (ribbons) keep their own Tip; the group's Tips and the panel for several curves don't touch them.
   - Other settings across several locks (radius, rotation, profile, curls) aren't in the panel yet.
-  - The root end is still open, and starts at full width (B20).
+  - ~~The root end is still open, and starts at full width (B20).~~ Done in B20 for locks that lie flat: Root width,
+    and the root closed.
   - Run 2's bob wasn't exported again with blunt ends; `check-item.mjs`'s blunt case covers the export on the example
     hair. The caps were checked by the tests and by eye only as far as Try On's black silhouette shows (B12).
+
+**B20 (2026-12-04): strands that start on the scalp.** Run 2 saw the strands' roots stand out of the crown in square
+steps, and the head show between strands at the sides. Measured first, the cause was mostly not the roots: the strands
+stood on edge.
+- **The fins.** A profile lock's frames are carried along its line from a first one, and V1 starts it from the
+  horizontal direction away from the head's vertical axis. On the side of the head that lies across the scalp, so the
+  profile's wide side lies along the head. A strand made from a generated hair starts near the crown, where that
+  direction lies along the scalp instead, so its wide side stands up like a fin, and is carried that way all the way
+  down. One lock per chain starts lower, below the crown, so it never showed. The angle between a strand's wide side and
+  the way out from the head's centre, a quarter of the way down (90° lies flat, 0° is on edge), with V1's frames:
+
+  | Hair | Strands | Median | Under 45° | One per chain, median |
+  |---|---|---|---|---|
+  | Example (`hair-mesh.glb`) | 94 | 47° | 46 | 87° |
+  | Run 1, s42 | 59 | 27° | 44 | 89° |
+  | Run 1, s7 | 38 | 30° | 21 | 86° |
+  | Run 2, s7 (the bob) | 43 | 43° | 23 | 89° |
+
+  Measured on each hair as it opens, before fitting. B17 had checked that the strands cover the head from the side;
+  they did, but half of them did it edge-on.
+- **Lie flat on the head.** A lock can start its frames facing out from the head's centre instead (the root's
+  direction from the centre, made square to the line), so its wide side lies along the head from the crown down: the
+  strands of all four hairs then lie at a median of 89–90°, none under 79° (the example's), and 85–88° at least on
+  the other three. Where a lock leaves the head nearly straight out (within about 17° of that
+  direction) it starts as V1's does. It's a lock's own setting, `face: "head"` in the document; without it a lock keeps
+  V1's frames, so a document saved before converts exactly as it did (the shipped sample and run 2's saved document
+  give the same vertices, faces, joints and positions as before). Locks made from a generated hair get it, strands and
+  one per chain alike; a lock drawn by hand keeps V1's frames. **Lie flat on the head** is a switch in the Profile panel
+  for one lock, and in the panel for several (with "k of n" when they differ), one undo step for all of them.
+- **Root width**, in the panel for several curves beside Tip width: each lock's width at the root as a share of its
+  own width in the middle, so strands can narrow into the scalp where they part at the crown. A single lock's root is
+  set as before, with the Profile panel's Radius at the root.
+- **The root is closed** on a lock that lies flat, as B19 closed an open tip: a fan of triangles over the first ring,
+  facing back along the line, using that ring's own vertices. A lock with V1's frames keeps its open root.
+- **The cover's hairline** was left as it was (50° in front, 85° at the sides, 105° behind). Lying flat, the strands
+  overlap at the sides and the head no longer shows between them in the left and back views, which was most of run 2's
+  gap. For a short hair whose strands still part, Hairline at the sides and Hairline behind reach the cover down past
+  the ears: on run 2's bob its lowest point at the sides goes from 75 mm above the head bone at 85° to 36 mm at 110° and
+  17 mm at 120° (behind: 65, 32 and 12 mm at 105°, 125° and 140°), and the stage's cover followed (32 mm at 125°).
+- **Run 2's bob, in the browser** (the spare store on port 5185, its frames first set back to V1's): Back (generated) ›
+  Select every curve › **Lie flat on the head** set its 22 strands in one step named for it; all 43 then lay flat.
+  Root width typed as "45" set all 43 to 45 % as one step. One lock's own switch (Profile panel) turned it off as one step
+  ("Frames as drawn", its closed root's two triangles gone), undone in one. From the side and behind, the strands form one smooth shell
+  over the head with narrowed roots, where they had been a fan of fins. The settings came back after reloading.
+- **Checked:**
+  - 6 unit tests (`tests/flat.test.js`): a lock from near the crown on a slant is on edge with V1's frames (under 20°
+    all the way down) and flat facing out (over 80°), while one rooted on the side lies flat either way; V1's start
+    where the lock leaves the head straight out, and V1's frames unchanged without the setting; the setting kept
+    through saving and mirroring, any other value refused, a document from before without it; every lock made from
+    the example hair flat (all over 70°, strands and one per chain); several locks set flat and their root width, one
+    undo step; the closed root (n − 2 triangles, no new vertices, facing back along the line) on a flat lock only.
+    207 tests in all.
+  - `check-item.mjs`: every case passes. Its strands and blunt cases now lie flat with closed roots: 22,138 triangles
+    pointed and 22,708 blunt, against B19's 21,950 and 22,524. Pointed is 188 more (94 roots × 2). Blunt is 184: two
+    strands about 15 mm wide, kept that wide to the tip, now pinch on their inner edge where they bend along the head
+    near the tip, so a vertex of each welds and two quads become triangles. The roots are all closed; on edge, those
+    two didn't pinch.
+- **Not done:**
+  - Roots starting *on* the cover: a strand still starts where its cards start. Seen from above (run 2's bob, Root
+    width 45 %), the narrowed roots meet near the parting, but the strands lie over one another like shingles, so
+    their edges still step at the crown.
+  - From the front, the strands at the sides are now seen edge-on, so the bob's lower sides look thinner than with
+    V1's frames, where they stood across the view. That is how they lie on the head; a fuller look is volume or more
+    layers.
+  - The tuck behind the ear (run 2's picture) wasn't attempted.
+  - Locks drawn by hand keep V1's frames unless switched; flat locks (ribbons) have frames of their own and no switch.
+  - Run 2's bob wasn't exported again; `check-item.mjs`'s strands case covers the export on the example hair.
 
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
@@ -895,7 +963,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-2 | Done | Draw lands on the whole body in the Clay look; Keep curves outside the body (B1, 2026-12-04) puts points on the surface where a drawn curve would cut through the body, on the side the view looks from. Not for dragged anchors, lock widths or a curtain |
 | H2-3 | Partial | Drawing from an anchor forks a new curve; it doesn't continue the old one |
 | H2-4 | Done | Make Curtain (B3, 2026-12-04): from a run of anchors or a hairline curve, a curve from each and from points between, walled in a chain, with a pointed, round or alternating hem, moving in clumps (H2-13) |
-| H2-5 | Done | Met by our own scalp cover (B4, 2026-12-04), not a port of V1's "skin" fill: a cap under the locks, from the measured head, with its own hairline and gap |
+| H2-5 | Done | Met by our own scalp cover (B4, 2026-12-04), not a port of V1's "skin" fill: a cap under the locks, from the measured head, with its own hairline and gap. Strands made from a generated hair lie flat on it (B20) |
 | H2-6 | Missing | The sample builds one by hand |
 | H2-7 | Partial | Four places in the model; one slider writes all four |
 | H2-8 | Missing | |
@@ -919,7 +987,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-26 | Missing | |
 | H2-27 | Missing | |
 | H2-28 | Partial | Import Head (VRM); no scalp outline or root painting |
-| H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line. No lock turned into an editable mesh |
+| H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line, lying flat on the head (B20). No lock turned into an editable mesh |
 | H2-30 | Missing | Keys dialog and status-bar hints only |
 | H2-31 | Missing | The 2D plane draws real curves, not sketches |
 | H2-32 | Done | Open, see-through or solid or wires, draw on it, fit, brushes, export it edited. **But see A1: the fit is wrong** |

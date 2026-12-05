@@ -186,6 +186,17 @@ How to add a note:
 - **Cut a bob's strands blunt by group:** the group's Tips to Open, then Select its locks and Tip width 100 %. Tip
   width is a share of each lock's own middle, so wide and narrow strands keep their sizes. Leave the fringe's points
   if the picture's fringe is wispy. *Seen (run 2's bob, B19).*
+- **A wide profile lock starting near the crown needs Lie flat on the head.** With V1's frames its wide side stands up
+  out of the head like a fin, and stays that way all the way down; half the strands of each generated hair did (median
+  27–47°, against 89–90° lying flat). Locks made from a generated hair lie flat by themselves since B20; switch it on
+  for a wide profile lock you draw from the top of the head (Profile panel, or several at once). A lock rooted on the side of
+  the head lies flat either way. *Measured (example hair, run 1's s42 and s7, run 2's bob).*
+- **Narrow strands' roots where they part at the crown:** Select its locks, then Root width (45 % on run 2's bob). The
+  roots then go into the scalp rather than standing on it in blocks. *Seen (run 2's bob, B20).*
+- **If the head shows between short strands at the sides, lower the cover before adding locks.** Hairline at the sides
+  and Hairline behind take the cover down past the ears (on run 2's bob, 110° and 125° bring its lowest point from
+  75 to 36 mm above the head bone at the sides). Lying flat, run 2's strands closed the gaps by themselves. *Measured
+  (run 2's bob).*
 
 ## Keeping the work
 

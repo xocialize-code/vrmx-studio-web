@@ -290,7 +290,8 @@ export function addChainsToDocument(doc, chains, api, { color = '#6b4a3a', profi
     const g = groups[c.place];
     const curve = api.addCurve(doc, c.points, { group: g.id });
     const tube = api.addTube(doc, curve.id, { profile, radius: c.radii[0] });
-    if (tube) { tube.r = [...c.radii]; locks++; }
+    // lying flat on the head (B20): a strand starts at the crown, where V1's frames stand its profile up like a fin
+    if (tube) { tube.r = [...c.radii]; tube.face = 'head'; locks++; }
   }
   return { groups: Object.keys(groups).length, locks };
 }

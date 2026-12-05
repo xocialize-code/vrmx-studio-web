@@ -14,9 +14,11 @@
 //                                                       through its hits (t: share of the curve's length from its first
 //                                                       anchor); within `radius` loop steps the loops are `density` times
 //                                                       as many, fading out over the outer `blend` share of the radius
-//     tubes:   [{ id, group, name, curve, profs, r, rot, collapse, tipLen, twist, curl, wave }],   a lock swept along
+//     tubes:   [{ id, group, name, curve, profs, r, rot, collapse, tipLen, twist, curl, wave, face }],   a lock swept along
 //                                                       one curve (a profile modifier, tube.js); twist: { deg, mask },
-//                                                       curl: { r, d, phase, follow }, wave: { amp, freq, rot, pure, seed }, or null
+//                                                       curl: { r, d, phase, follow }, wave: { amp, freq, rot, pure, seed }, or null;
+//                                                       face: "head" lies flat on the head with its root closed (B20),
+//                                                       absent keeps V1's frames and open root
 //     ribbons: [{ id, group, name, curve, k: { [anchor]: { w, r } }, smooth, tip, view, ends }],   a flat lock along one
 //                                                       curve (V1's Lock mode, ribbon.js); ends: null or the two anchors
 //                                                       a branch starts between
@@ -634,6 +636,7 @@ export function validateDocument(doc) {
     if (u.rot !== undefined && !three(u.rot, -720, 720)) err(`${p}.rot`, 'is not three angles −720–720°');
     if (u.collapse !== undefined && typeof u.collapse !== 'boolean') err(`${p}.collapse`, 'is not true or false');
     if (u.tipLen !== undefined && (!isNum(u.tipLen) || u.tipLen < 0.01 || u.tipLen > 1)) err(`${p}.tipLen`, 'is not 0.01–1');
+    if (u.face != null && u.face !== 'head') err(`${p}.face`, 'is not "head"'); // B20: absent is V1's frames
     if (u.twist != null) {
       const tw = u.twist;
       if (!isNum(tw.deg) || Math.abs(tw.deg) > 1440) err(`${p}.twist.deg`, 'is not −1440–1440°');

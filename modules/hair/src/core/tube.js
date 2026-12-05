@@ -55,15 +55,25 @@ export function maskAt(mask, t) {
 
 /**
  * Frames along a polyline, carried without twisting (parallel transport). The first normal points away from the head's
- * vertical axis through `center` (up when the line runs along that axis): V1's framesAlong. → [{ p, T, N, B }]
+ * vertical axis through `center` (up when the line runs along that axis): V1's framesAlong. With `outward`, it points
+ * away from `center` itself, so the profile's thin side faces out from the head and its wide side lies along it, on top
+ * of the head too, where "away from the vertical axis" is along the scalp (gap plan B20); V1's start when the line
+ * leaves the head nearly straight out. → [{ p, T, N, B }]
  */
-export function framesAlong(P, center = [0, 0, 0]) {
+export function framesAlong(P, center = [0, 0, 0], { outward = false } = {}) {
   const n = P.length;
   const T = P.map((_, i) => { const t = sub(P[Math.min(i + 1, n - 1)], P[Math.max(i - 1, 0)]); return lengthSq(t) > 1e-20 ? normalize(t) : [0, -1, 0]; });
   const perp = (v, t) => sub(v, scale(t, dot(v, t)));
-  const h = [P[0][0] - center[0], 0, P[0][2] - center[2]];
-  let N = perp(h, T[0]);
-  if (lengthSq(h) < 1e-12 || lengthSq(N) < 0.09 * lengthSq(h)) N = perp([0, 1, 0], T[0]);
+  let N = null;
+  if (outward) {
+    const o = sub(P[0], center), No = perp(o, T[0]);
+    if (lengthSq(o) > 1e-12 && lengthSq(No) >= 0.09 * lengthSq(o)) N = No;
+  }
+  if (!N) { // V1's start
+    const h = [P[0][0] - center[0], 0, P[0][2] - center[2]];
+    N = perp(h, T[0]);
+    if (lengthSq(h) < 1e-12 || lengthSq(N) < 0.09 * lengthSq(h)) N = perp([0, 1, 0], T[0]);
+  }
   if (lengthSq(N) < 1e-12) N = perp([1, 0, 0], T[0]);
   N = normalize(N);
   return P.map((p, i) => {
@@ -150,8 +160,9 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
   if (tube.wave?.amp > 0) n = Math.max(n, (tube.wave.freq || 1) * 16 + 24);
   n = Math.min(Math.round(n), 900);
   const P0 = resample(line, n);
-  let F = framesAlong(P0, center), turn = null;
-  if (tube.curl || tube.wave?.amp > 0) { const r = applyCurlWave(tube, F); F = framesAlong(r.P, center); turn = r.turn; }
+  const outward = tube.face === 'head';
+  let F = framesAlong(P0, center, { outward }), turn = null;
+  if (tube.curl || tube.wave?.amp > 0) { const r = applyCurlWave(tube, F); F = framesAlong(r.P, center, { outward }); turn = r.turn; }
   const P = F.map((f) => f.p);
   const L = [0];
   for (let i = 1; i < n; i++) L.push(L[i - 1] + dist(P[i], P[i - 1]));
@@ -182,8 +193,8 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
 }
 
 /**
- * The tube's surface: rings × profile points, closed around, open at the root, the tip closed when it isn't narrowed
- * to a point; faces turned outward.
+ * The tube's surface: rings × profile points, closed around, open at the root (closed when it lies flat on the head),
+ * the tip closed when it isn't narrowed to a point; faces turned outward.
  * → { pos, faces, rows, cols, cent, along } or null
  */
 export function tubeMesh(tube, line, opts = {}) {
@@ -201,16 +212,20 @@ export function tubeMesh(tube, line, opts = {}) {
     faces.push(q);
   }
   if (vote < 0) for (const q of faces) q.reverse();
-  // an open tip (not narrowed to a point) is closed with a fan of triangles over its last ring, facing on along the
-  // line, so a cut end reads solid rather than hollow (gap plan B19; the hair is double-sided, so a hole shows)
-  if (!tube.collapse && n >= 3) {
-    const o = (rows - 1) * n, cap = [];
+  // a fan of triangles over ring `k`, facing `out`, using the ring's own vertices
+  const capRing = (k, out) => {
+    const o = k * n, cap = [];
     for (let j = 1; j < n - 1; j++) cap.push([o, o + j, o + j + 1]);
-    const out = sub(R.cent[rows - 1], R.cent[rows - 2]);
     const fn = cap.reduce((acc, [a, b, c]) => add(acc, cross(sub(pos[b], pos[a]), sub(pos[c], pos[a]))), [0, 0, 0]);
     if (dot(fn, out) < 0) for (const t of cap) t.reverse();
     faces.push(...cap);
-  }
+  };
+  // an open tip (not narrowed to a point) is closed, facing on along the line, so a cut end reads solid rather than
+  // hollow (gap plan B19; the hair is double-sided, so a hole shows)
+  if (!tube.collapse && n >= 3) capRing(rows - 1, sub(R.cent[rows - 1], R.cent[rows - 2]));
+  // so is the root of a lock lying flat on the head (B20), facing back along the line: a strand from a generated hair
+  // starts on the scalp, where an open root showed as a hollow end; V1's locks keep their open root
+  if (tube.face === 'head' && n >= 3) capRing(0, sub(R.cent[0], R.cent[1]));
   const vol = opts.conv?.volume;
   const out = vol > 0 ? pos.map((p, v) => lifted(p, R.along[Math.floor(v / n)], vol, opts.center || [0, 0, 0])) : pos;
   return { pos: out, faces, rows, cols: n, cent: R.cent, along: R.along };
