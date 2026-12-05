@@ -19,5 +19,5 @@ export {
 export { fillDefaults } from './defaults.js';
 export { MODULE_VERSION } from './version.js';
 export { createHairBuilder, buildHair } from './build.js';
-export { writeHairGlb, colorAtlas, encodePng, HEAD_BONE_NAME, DEFAULT_COLOR } from './glb.js';
+export { writeHairGlb, colorAtlas, bandAtlas, encodePng, HEAD_BONE_NAME, DEFAULT_COLOR } from './glb.js';
 export { headOf } from './body.js';

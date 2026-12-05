@@ -15,6 +15,8 @@ import { placeCrown } from '../src/core/crown.js';
 import { convertDocument } from '../src/core/convert.js';
 import { chainsFromGlb, strandsFromGlb, addChainsToDocument } from '../src/core/fromGenerated.js';
 import { setGroupTips, setTips } from '../src/core/tips.js';
+import { lookOf, lookMtoon } from '../src/core/look.js';
+const lookMtoonOf = (doc) => { const l = lookOf(doc); return l && lookMtoon(l); };
 import * as THREE from 'three';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -104,6 +106,16 @@ function measure(w, isb) {
   };
 }
 const specSprings = parseGlb(spec).json.extensions?.VRMC_springBone?.springs?.length || 0;
+// the hair's material on the worn character (B12): its MToon, and whether its matcap and rim mask reach real images
+function hairLook({ json, id }) {
+  const node = json.nodes.find((n) => n.mesh != null && n.extras?.vrmxaFit?.item === id);
+  const mat = node ? json.materials[json.meshes[node.mesh].primitives[0].material] : null;
+  const mt = mat?.extensions?.VRMC_materials_mtoon || {};
+  const image = (t) => (t && json.textures[t.index] ? json.images[json.textures[t.index].source] : null);
+  const ok = (t) => { const im = image(t); return !!im && (im.bufferView != null || !!im.uri); };
+  return { mtoon: mt, matcap: ok(mt.matcapTexture), rimMask: ok(mt.rimMultiplyTexture) };
+}
+const looks = {};
 const checks = {};
 // the item's vertices, and those weighted wholly to its head joint
 function itemVertices(glb) {
@@ -134,6 +146,7 @@ for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['
   const warnings = report.filter((p) => p.severity === 'warning');
   const plain = await wear(bytes), tall = await wear(bytes, setEdits(newEdits(), [['body.height', 1]]));
   const p = measure(plain, isb), t = measure(tall, isb);
+  looks[label] = { doc: lookMtoonOf(doc), worn: hairLook(plain) };
   const rise = t.bodyTop - p.bodyTop; // the head's top
   Object.assign(checks, {
     [`${label}ItemPasses`]: errors.length === 0,
@@ -151,6 +164,15 @@ for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['
     taller: { headBoneRose: +(t.headY - p.headY).toFixed(4), headTopRose: +rise.toFixed(4), hairTopRose: +(t.hairTop - p.hairTop).toFixed(4) } }));
   if (errors.length) console.log(`${label} item errors:`, JSON.stringify(errors.slice(0, 5)));
 }
+// the look (B12): a document with one wears its highlight and rim, images and all, exactly as written; one without (the
+// sample, saved before) wears neither
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+checks.lookWorn = ['strands', 'blunt', 'covered', 'curtain'].every((k) => {
+  const { doc, worn } = looks[k];
+  return doc && worn.matcap && worn.rimMask && Object.entries(doc).every(([f, v]) => same(worn.mtoon[f], v));
+});
+checks.noLookWithout = !looks.sample.doc && !looks.sample.worn.matcap && !looks.sample.worn.rimMask && looks.sample.worn.mtoon.parametricRimColorFactor === undefined;
+console.log('look:', JSON.stringify({ strands: looks.strands.worn.mtoon, sample: looks.sample.worn.mtoon }));
 // the cover reaches the item: its vertices on top of the same locks', all on the head joint
 const coverVerts = scalpMesh(covered.scalps[0]).pos.length;
 checks.coverInItem = verts.covered.all - verts.generated.all === coverVerts;

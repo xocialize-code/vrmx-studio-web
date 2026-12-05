@@ -73,6 +73,10 @@ own MToon materials). Without Spec the editor starts on a clay head whose head b
 - The editor's model and maths (`src/editor.js`, `src/core`, `src/hair-locks`) are 1.0's. 2.0 adds to them without
   changing 1.0's behaviour (layers in the document, colliders and a thumbnail in the export, and new files for the fit,
   the project and generated hair), which 1.0's tests confirm.
+- `src/hair-locks` came from the avatar studio's `hair-editor/packages/hair-locks/src` (`@xocialize/hair-locks`) and
+  matched it until B12 (2026-12-04), which added the hair's look to `glb.js` (`bandAtlas`, and the `look` option of
+  `writeHairGlb`, with its export in `index.js`). Without a look it writes the same bytes as before. The avatar studio's
+  copy doesn't have it.
 
 ## Links to a state
 

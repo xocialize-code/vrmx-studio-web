@@ -489,8 +489,8 @@ B4 (done), B3 (done), B16 (done), B15 (done), B7 (done), B1 (done), B17 (done).
 generated hair and taken all the way to an exported item, which vrmx-core's checker passed clean. It added B19 and B20,
 moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Rows it didn't exercise keep their place.
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
-- P1 (run 2): B19 (done), B20 (done), B12 (dark hair that still reads).
-- Then B5, B10, B6, B13.
+- P1 (run 2): B19 (done), B20 (done), B12 (done).
+- Then B5, B10, B6, B13, and B21 and B22 (found in B12).
 - Then the rows run 2 didn't exercise: B2, B8, B9, B14, B11, B18.
 
 | # | What | State now | PRD | Priority |
@@ -500,13 +500,13 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B3 | Curtain tool | **done 2026-12-04**: Make Curtain (below) | H2-4 | P1 (run 1) |
 | B4 | Under-layer surface over the scalp | **done 2026-12-04**: the scalp cover (below) | H2-5 | P1 (run 1) |
 | B5 | Sculpt brushes on locks (move, smooth, inflate) | on the generated hair only; turning run 2's 43 strand ends inward would be one lock at a time | H2-24 | P2* (run 2: first of the P2 rows) |
-| B6 | Root and tip colours chosen per group, and a shade colour | root is worked out as a darker tip (0.8 ×); the shade is a fixed 0.68 × the texture, so a near-black colour has no visible shading (run 2) | H2-10 | P2 |
+| B6 | Root and tip colours chosen per group, and a shade colour | root is worked out as a darker tip (0.8 ×); the shade is a fixed 0.68 × the texture, so a near-black colour has no visible shading (run 2). B12's highlight and rim show on it; its lit and shaded sides still both come out at 2–3/255 | H2-10 | P2 |
 | B7 | Several chains across a wide lock | **done 2026-12-04**: Curves per spring chain (below), for locks drawn as one line of walls | H2-13 | P1 (run 1) |
 | B8 | Physics preview controls: gravity, stiffness, damping, shake, drag the head | Try on with Still, Sway, Idle, Dance; fixed spring settings | H2-25 | P2 |
 | B9 | Split tips | missing | H2-19 | P2 |
 | B10 | Curves along the lock (width, depth, twist as graphs) | start, middle and end values only; a blunt end or a narrowing root is a per-lock setting (run 2) | H2-17 | P2 |
 | B11 | Ringlet preset; curls set per place along the lock | made by hand; one radius and turns for all four places | H2-6, H2-7 | P2, P3 |
-| B12 | The anime look in the preview, matching MToon in the item; dark hair that still reads (a highlight band, a shade or rim colour of its own) | standard material in the preview; MToon with a shade colour in the item. Run 2's black (`#1f1f1f`, read from the generated hair) wears as a flat silhouette: lit, shade and root all near-black, and no highlight | H2-27, H2-11 | P1 (run 2) |
+| B12 | The anime look in the preview, matching MToon in the item; dark hair that still reads (a highlight band, a shade or rim colour of its own) | **done 2026-12-04**: a highlight and a rim light in the item, worn in Try On (below); the look while editing is B21, outlines B22 | H2-27, H2-11 | P1 (run 2) |
 | B13 | Proportional editing of anchors | mirrored groups stay linked; no falloff | H2-23 | P2 |
 | B14 | Preset library: single elements, thumbnails, your own saved | four whole presets | H2-16 | P2 |
 | B15 | Select, delete and shorten cards of the generated hair | **done 2026-12-04**: Select Cards, Delete cards, Shorten (below) | (new) | P1 (run 1) |
@@ -515,6 +515,8 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B19 | One tip setting for many locks: the group's tip shape reaching its profile locks (strands), and a setting changed across selected locks | **done 2026-12-04**: the group's Tips set its profile locks too, several selected locks share Tips, Tip length and Tip width, and an open tip is closed (below) | H2-17, H2-23 | P1 (run 2) |
 | B20 | Strands that start on the scalp: roots narrowing into it or starting on the cover, and the cover reaching down the sides and behind the ears | **done 2026-12-04**: strands lie flat on the head, Root width, closed roots (below) | H2-5, H2-29 | P1 (run 2) |
 | B18 | A long curtain kept outside the shoulders | the curtain hangs its curves from the head's field, which leaves the body out, so a back curtain past the shoulders goes through them; B1 keeps drawn curves out only (B3's note) | H2-2 | P2 |
+| B21 | The hair's look while editing: Mesh mode drawn with the item's own MToon (highlight, rim, shade), live | Mesh mode draws each group in one flat colour on a standard material; only Try On shows the item's look, and it has to be run again after each change (B12) | H2-27 | P2 (B12) |
+| B22 | Outlines in the item: MToon's outline, its width and colour, kept to what reads on a character | none written; the item's MToon has no outline (B12) | H2-27 | P2 (B12) |
 
 \* B5 is P3 in the PRD. It moves up because it is the quickest way to fix a generated hair's locks after they're made.
 
@@ -939,6 +941,96 @@ stood on edge.
   - Locks drawn by hand keep V1's frames unless switched; flat locks (ribbons) have frames of their own and no switch.
   - Run 2's bob wasn't exported again; `check-item.mjs`'s strands case covers the export on the example hair.
 
+**B12 (2026-12-04): dark hair that still reads.** Run 2's black bob wore as one flat silhouette. Measured first, worn
+on Spec and seen from the front through the item's picture (`stage.thumbnail`, the same framing every time), with the
+hair's own pixels picked out by a magenta copy of it: their linear luminance ran from 0.0006 (5th percentile) to 0.0009
+(95th), against 0.024–0.085 for the brown sample.
+- **Why light can't fix it.** MToon multiplies the light into the colour, lit and shaded alike, so a near-black colour
+  stays near-black whatever lights it; and the stage's tone mapping darkens the darkest values further: it's three.js's
+  neutral one, which maps a grey under 0.08 to 6.25 × its square, so a grey surface at 0.01 renders at 0.0006 (`#1f1f1f`
+  comes out at 2–3/255). MToon's matcap and parametric rim are *added* after the light (VRMC_materials_mtoon 1.0, "Rim
+  Lighting"), so they show on any colour. Both are in the item, so the game shows what the editor made.
+- **A highlight band, as a matcap.** A band of light on the surfaces facing a little upwards as seen; on a head of hair
+  that is a ring round its upper part, and it moves with the view as a shine does. Its edges are jagged (the band's
+  centre wanders up and down in teeth) and it fades towards the sides. A band baked along each lock instead (the
+  texture's V, root to tip) can't make a ring: on run 2's back strands most of one V (10th to 90th percentile) lands
+  anywhere from 44° to 90° down the head, and from 28° to 77° at a lower V.
+- **A rim light**, MToon's parametric rim along the outline. A first shape (falloff 4, no lift, dimmed half in shade)
+  barely showed on the bob (99th percentile 0.03 with the rim alone at 35 %); a falloff of 2, a lift of 0.1 and
+  dimming 0.3 in shade outline it. MToon's own defaults (falloff 5, no lift, dimmed fully) are narrower still and
+  weren't measured.
+- **Set per group, in grey.** Both are multiplied by a rim mask (`rimMultiplyTexture`), laid out as the colour atlas,
+  each group's band a grey as light as its colour taken 45 % of the way to white (black shines mid grey, blonde nearly
+  white). Grey, not a tint of the colour: the studio's hair colour (EDITS §3.2, vrmx-core's bake) repaints the base and
+  shade textures and not the rim mask, so a tint would keep the old hue after a recolour. A group holding a scalp cover
+  gets black, so the cover carries neither; the crown, which sits at the same place in the texture (the root), keeps
+  both.
+- **A hairstyle setting**, `look: { shine, rim }` in the document (0–1 each; 50 % and 50 % to start), in Materials ›
+  **Highlight and rim**: a switch and two sliders, each change one undo step. A new hairstyle starts with it on; a
+  document saved before has none, and its item is written byte for byte as before (the shipped sample and run 2's
+  saved document give the same `model.glb` as at HEAD), until it's switched on. The group's colour is left as picked.
+- **What the item gains:** two small PNGs (the rim mask and a 128 × 128 matcap) and five MToon fields
+  (`matcapFactor`, `parametricRimColorFactor`, `parametricRimFresnelPowerFactor`, `parametricRimLiftFactor`,
+  `rimLightingMixFactor`). VRMX-W keeps MToon as authored and allows embedded PNGs; vrmx-core's merge kept all of it on
+  the worn character, re-indexed.
+- **Measured** (linear luminance over the hair, 5th / 50th / 95th / 99th percentile):
+
+  | | Run 2's bob | The sample (brown) |
+  |---|---|---|
+  | Before | 0.0006 / 0.0006 / 0.0009 / 0.0044 | 0.024 / 0.067 / 0.085 / 0.13 |
+  | Highlight only (50 %) | 0.0006 / 0.0006 / 0.033 / 0.076 | |
+  | Highlight and rim (50 %, 50 %) | 0.0009 / 0.0015 / 0.065 / 0.087 | 0.074 / 0.094 / 0.22 / 0.24 |
+
+  The last row is on WebGPU, with the code as committed (grey mask, the bob's scalp cover left out). WebGL and WebGPU
+  (two different MToon implementations in the engine) agreed within 0.001 on every figure of the first variants,
+  measured on both (the first rim shape); the last row wasn't measured on WebGL. The bob's median stays dark, as black
+  hair should; what changed is the band and the outline, which give it a shape.
+- **Light hair** (the sample recoloured, every group one colour; 5th / 50th / 95th percentile, and the share of its
+  pixels with a channel at 254–255):
+
+  | Colour | Before | Highlight and rim (50 %, 50 %) | Clipped, before → with |
+  |---|---|---|---|
+  | `#1f1f1f` | 0.0003 / 0.0006 / 0.0018 | 0.0012 / 0.014 / 0.082 | 0 → 0 |
+  | `#404040` | 0.0048 / 0.0091 / 0.014 | 0.012 / 0.047 / 0.14 | 0 → 0.07 % |
+  | `#808080` | 0.073 / 0.12 / 0.15 | 0.13 / 0.18 / 0.35 | 0.08 → 0.31 % |
+  | the sample's brown | 0.024 / 0.068 / 0.085 | 0.074 / 0.094 / 0.22 | 0.02 → 0.21 % |
+  | blonde `#e8d29a` | 0.29 / 0.44 / 0.54 | 0.46 / 0.54 / 0.76 | 0.62 → 1.2 % |
+  | pink `#f4b6c8` | 0.25 / 0.37 / 0.46 | 0.40 / 0.47 / 0.66 | 0.76 → 1.2 % |
+  | white `#f2f2f2` | 0.41 / 0.60 / 0.75 | 0.60 / 0.73 / 0.90 | 0.76 → 1.3 % |
+
+  Light hair doesn't blow out: at most 1.3 % of it clips, and the band still shows on white. But the look lifts all of
+  it, the shaded side too (white's darkest 5 % from 0.41 to 0.60), so its shading reads flatter. All of that is the
+  rim, whose lift spreads it over every surface at an angle to the view: with the highlight alone white's darkest 5 %
+  stays at 0.41 and no more of it clips (0.76 %); with the rim alone it's 0.60 and 1.3 %. The defaults stay; Rim light
+  can be lowered.
+- **In the browser** (run 2's project on the spare store, port 5185): Materials › Highlight and rim switched on as one
+  step ("Highlight and rim"), undone and redone; a typed "80" read as 80 %. Try On on the stage's dark background
+  showed the bob with a jagged band of shine across the crown and a lighter outline against the background, where it
+  had been one black shape.
+- **Checked:**
+  - 8 unit tests (`tests/look.test.js`): the highlight's grey (mid grey for black, lighter for lighter hair); the
+    matcap's band (bright where the surface faces half up, dark facing the view or down, nothing outside the sphere);
+    the rim mask's layout, a scalp cover's group black while the crown keeps its grey; a document's look kept in range, on in a new one, absent in the sample; saving and
+    validating; an item without a look written exactly as before, and one with it carrying both images, the textures
+    and the MToon fields; `hairGlb` taking the document's own look; the editor's change live and as one undo step,
+    and taking it away. 215 tests in all.
+  - `check-item.mjs`: every case passes. Its strands, blunt, covered and curtain cases now have the look (they start
+    from a new document) and wear it on the character exactly as written, both images reaching real image data; the
+    sample (saved before) wears neither.
+- **Not done:**
+  - The look while editing (**B21**, new): Mesh mode still draws each group in one flat colour. Try On is the matching
+    preview, since it wears the item itself, but it builds the item once when started, so it has to be run again
+    after a change. A live MToon in Mesh mode needs
+    the rig's mesh and texture coordinates rebuilt on each change (`rigDocument`: 38 ms for the sample, 92 ms for
+    run 2's bob).
+  - Outlines (**B22**, new): the item's MToon has none.
+  - A shade colour of its own, and its shadow line: the shade is still 0.68 × the texture (B6). For near-black hair
+    the lit and shaded sides both come out at 2–3/255; the highlight and rim are what show its shape.
+  - Strand lines in the texture, and clump or nape shading (H2-11).
+  - Seen only from the front (the item's picture, and Try On from the front): not from the sides, the back or above.
+    The crown keeps the band by the tests and in the front picture; from above wasn't looked at.
+  - Run 2's bob wasn't exported again from the browser; `check-item.mjs` covers the export with the look.
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -969,7 +1061,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-8 | Missing | |
 | H2-9 | Missing | |
 | H2-10 | Partial | One colour per group; the root is worked out from it |
-| H2-11 | Missing | One small colour texture, one UV set |
+| H2-11 | Partly | The highlight band, as a matcap set per group (B12), not a second UV set: a band along each lock can't make a ring. No strand lines in the texture, no clump or nape shading |
 | H2-12 | Done | Colliders fitted to the body, written into the item, used in Try on |
 | H2-13 | Done | Curves per spring chain (B7, 2026-12-04): a wide lock in one line of walls gets a chain per few curves, blended between them; a curtain starts at 3. Locks from a generated hair's chains: a strand of cards each, on its own chain (B17) |
 | H2-14 | Missing | |
@@ -985,7 +1077,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-24 | Partial | Brushes on the generated hair only |
 | H2-25 | Partial | Try on with motions and colliders; no physics settings, shake or head handle |
 | H2-26 | Missing | |
-| H2-27 | Missing | |
+| H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12). Not yet: the look while editing (B21), outlines (B22), a shade tint and shadow line of their own (B6) |
 | H2-28 | Partial | Import Head (VRM); no scalp outline or root painting |
 | H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line, lying flat on the head (B20). No lock turned into an editable mesh |
 | H2-30 | Missing | Keys dialog and status-bar hints only |

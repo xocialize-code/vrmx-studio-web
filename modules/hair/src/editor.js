@@ -11,6 +11,7 @@ import { insertProfilePoint, removeProfilePoint, paintMask, profilesOf } from '.
 import { wallMiddle } from './core/convert.js';
 import { createHistory } from './core/history.js';
 import { tubesOn, setTips, setGroupTips } from './core/tips.js';
+import { LOOK_DEFAULTS } from './core/look.js';
 
 export const AUTOSAVE_KEY = 'vrmxa-hair-editor:document';
 const SAME_SPOT = 0.003; // metres
@@ -442,6 +443,17 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       sel.group = null;
       sel.curves = ids;
       return ids.length;
+    },
+    /**
+     * The hairstyle's look (B12), live; `name` makes it an undo step. `props`: shine and rim (0…1), or `false` to take the
+     * look away (the item then has no highlight or rim, as a document from before B12). → the look, or null
+     */
+    setLook(props, name = null) {
+      const d = doc.value;
+      if (props === false) delete d.look;
+      else d.look = { ...LOOK_DEFAULTS, ...(d.look || {}), ...props };
+      if (name) commit(name); else changed();
+      return d.look || null;
     },
     /** Change a group's conversion settings live; `name` makes it an undo step. */
     setConv(groupId, props, name = null) {

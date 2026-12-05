@@ -9,6 +9,7 @@ import { rigDocument } from './rig.js';
 import { fitColliders } from './colliders.js';
 import { serializeDocument, parseDocument } from './document.js';
 import { EDITOR_VERSION } from './version.js';
+import { lookForItem } from './look.js';
 import { APP_NAME, CREDIT_TEXT, CREDIT_URL } from '../credit.js';
 
 // PROVISIONAL, not yet settled: where the editor's document lives in an item. A vendor extension of its own for now
@@ -32,7 +33,8 @@ export function hairGlb(doc, { body, settings, name = 'Hair', colliders = true, 
   const json = body ? (body instanceof Uint8Array || body instanceof ArrayBuffer ? parseGlb(new Uint8Array(body)).json : body) : null;
   // spring colliders fitted to the body (PRD 2.0 H2-12): on its head, neck, upper chest and upper arms
   const fitted = colliders && json ? fitColliders(json, headBox ? { headBox } : {}) : [];
-  const glb = writeHairGlb(hair, { ...(json ? headOf(json) : {}), name, generator: TOOL, colliders: fitted });
+  // the highlight and rim (B12), when the hairstyle has a look; without one the item is as before
+  const glb = writeHairGlb(hair, { ...(json ? headOf(json) : {}), name, generator: TOOL, colliders: fitted, look: lookForItem(doc) });
   return { glb, hair, colliders: fitted };
 }
 

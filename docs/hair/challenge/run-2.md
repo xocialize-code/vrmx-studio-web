@@ -112,6 +112,9 @@ For each: what was tried, what the editor did, and the Phase B row it belongs to
      has no highlight band and no shade or rim colour of its own.
    - This bears on **B12** (the anime look, matching MToon), which moves up to P1, and on **B6** (colours per group: a
      shade colour as well as a root).
+     (B12 since adds a highlight band and a rim light to the item's MToon. They are added after the light, so they show
+     on black; the bob in Try On now has a band of shine across the crown and a lighter outline. The lit and shaded
+     sides stay near-black, and the stage's tone mapping, three.js's neutral one, darkens them to 2–3/255.)
 4. **The outliner names strands "Curve 10 … Curve 43".** It doesn't name them by the chain or strand they came from
    (`chain`, `chain.b`, …, the names B17 gives them), so a strand can't be found from the list. B16's click-to-pick
    helps in the viewport only.

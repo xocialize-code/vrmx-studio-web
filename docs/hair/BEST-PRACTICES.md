@@ -229,10 +229,24 @@ How to add a note:
 - **Choose a dark grey or a coloured black for black hair, not near-black.** The item's colours are all multiples of
   the group's colour: the root is 0.8 ×, and MToon's shade is about 0.68 × the texture. So `#1f1f1f`, which the editor
   read from run 2's generated hair, wears as one flat silhouette with no shading. A lighter, slightly blue black keeps
-  some form until the editor has a highlight band and a shade colour of its own (B12, B6). *Measured (run 2's item);
-  a lighter colour not yet tried.*
+  some form ~~until the editor has a highlight band and a shade colour of its own (B12, B6)~~. B12's highlight and rim
+  now give even near-black a shape; a shade colour of its own is still B6. *Measured (run 2's item); a lighter colour
+  not yet tried.*
 - **The item's picture is drawn for you.** Export Hair Item draws the hair alone from the front; the closet shows it. If
   the editor says it exported without a picture, export again once the stage has drawn. *Rule (how the editor works).*
+
+- **Leave Highlight and rim on for dark hair (Materials).** MToon multiplies the light into the colour, so black hair
+  stays black however it's lit, and the stage's tone mapping (three.js's neutral one, 6.25 × the square of a grey
+  under 0.08) darkens it further: `#1f1f1f` renders at 2–3/255. The highlight and rim are added after the light, so
+  they're what shows its shape. *Measured (run 2's bob in Try On).*
+- **On light hair, lower Rim light if the shading looks flat.** The rim lifts the shaded side as well: on white the
+  darkest 5 % went from 0.41 to 0.60 at the defaults, though only 1.3 % of it clipped, and the highlight alone doesn't
+  do it. *Measured (the sample recoloured, each apart); which setting reads best not yet judged.*
+- **Switch it on for a hairstyle saved before it existed.** Such a document has none, and its item is written as it
+  was. *Rule (how the export works).*
+- **Judge the look in Try On, not Mesh mode.** Mesh mode draws each group in one flat colour; Try On wears the item
+  itself, as the game will. It builds the item once when started, so run it again after changing the look. *Rule
+  (how Try On works; B21 is the gap).*
 
 ## Testing and measuring
 

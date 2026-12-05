@@ -4,7 +4,8 @@
 // into an avatar takes either:
 //   - node 0 is the head bone, named as the body names it, carrying the body's head transform;
 //   - the chain joints hang under it; one skin lists the head and every chain joint;
-//   - one skinned mesh in the body's coordinates, one MToon material, one small colour texture;
+//   - one skinned mesh in the body's coordinates, one MToon material, one small colour texture (and, with a look, a
+//     rim mask and a matcap for its highlight and rim light);
 //   - VRMC_springBone holds one spring per chain; the last joint of each is its tail.
 // The file is plain glTF 2.0 with two VRM extensions; it is an item, not an avatar.
 
@@ -95,6 +96,25 @@ export function colorAtlas(groups, { band = 8, height = 64 } = {}) {
   return { width, height, rgba, uv };
 }
 
+/**
+ * A second atlas laid out as colorAtlas's (the same UVs), each group's band one colour scaled along it: `colorOf(group)`
+ * → [r, g, b] (sRGB, 0 to 1), `along(t)` → its share at t (0 root, 1 tip). For MToon's rimMultiplyTexture.
+ */
+export function bandAtlas(groups, colorOf, along = () => 1, { band = 8, height = 64 } = {}) {
+  const count = Math.max(1, groups.length);
+  const width = count * band;
+  const rgba = new Uint8Array(width * height * 4);
+  for (let g = 0; g < count; g++) {
+    const c = groups[g] ? colorOf(groups[g]) : [0, 0, 0];
+    for (let y = 0; y < height; y++) {
+      const k = along(y / (height - 1));
+      const px = [0, 1, 2].map((i) => Math.round(255 * Math.min(1, Math.max(0, c[i] * k))));
+      for (let x = g * band; x < (g + 1) * band; x++) rgba.set([px[0], px[1], px[2], 255], (y * width + x) * 4);
+    }
+  }
+  return { width, height, rgba };
+}
+
 // ---- GLB -----------------------------------------------------------------------------------------
 
 function rotationMatrix([x, y, z, w]) {
@@ -108,7 +128,10 @@ function rotationMatrix([x, y, z, w]) {
 /**
  * @param {{groups: object[], rig: {joints: object[], springs: object[]}}} hair  the result of a build
  * @param {{headBoneName?: string, headTranslation?: number[], headRotation?: number[], name?: string,
- *          shadeColor?: number[], generator?: string, colliders?: object[]}} [options]
+ *          shadeColor?: number[], generator?: string, colliders?: object[], look?: object}} [options]
+ *   look (optional): a highlight and rim light (the editor's core/look.js lookForItem): { matcap: { width, height, rgba },
+ *   mtoon: { more VRMC_materials_mtoon fields }, rimOf(group) → [r, g, b] sRGB, along?(t) → 0…1 }. The material gains
+ *   the matcap and a rimMultiplyTexture (bandAtlas of rimOf); without it the file is as it was.
  *   colliders: [{ role, name, t, r, shapes }] (core/colliders.js fitColliders): the 'head' set goes on the head node, each
  *   other on a node of its own at the bone's rest place, named as the body names it; every spring collides with them all.
  *   The returned bytes carry `humanBones` (role → node), for the item's rig.
@@ -119,7 +142,7 @@ function rotationMatrix([x, y, z, w]) {
 export function writeHairGlb(hair, options = {}) {
   const {
     headBoneName = HEAD_BONE_NAME, headTranslation = [0, 0, 0], headRotation = [0, 0, 0, 1],
-    name = 'Hair_locks', shadeColor = [0.68, 0.64, 0.72], generator = 'vrmxa-hair-locks', colliders = [],
+    name = 'Hair_locks', shadeColor = [0.68, 0.64, 0.72], generator = 'vrmxa-hair-locks', colliders = [], look = null,
   } = options;
   const groups = hair.groups.filter((g) => g.mesh.vertexCount > 0);
   const V = groups.reduce((n, g) => n + g.mesh.vertexCount, 0);
@@ -207,6 +230,10 @@ export function writeHairGlb(hair, options = {}) {
     { bufferView: view(ibm), componentType: 5126, count: joints.length, type: 'MAT4' },
   ];
   const imageView = view(png);
+  const lookViews = look ? [
+    view(encodePng(atlas.width, atlas.height, bandAtlas(groups, look.rimOf, look.along).rgba)),
+    view(encodePng(look.matcap.width, look.matcap.height, look.matcap.rgba)),
+  ] : [];
   const bin = new Uint8Array(length + ((4 - (length % 4)) % 4));
   let at = 0;
   for (const c of chunks) { bin.set(c, at); at += c.length; }
@@ -224,11 +251,17 @@ export function writeHairGlb(hair, options = {}) {
       name: `${name}_MToon`,
       doubleSided: true,
       pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 1 },
-      extensions: { VRMC_materials_mtoon: { specVersion: '1.0', shadeColorFactor: [...shadeColor], shadeMultiplyTexture: { index: 0 } } },
+      extensions: { VRMC_materials_mtoon: {
+        specVersion: '1.0', shadeColorFactor: [...shadeColor], shadeMultiplyTexture: { index: 0 },
+        ...(look ? { ...look.mtoon, rimMultiplyTexture: { index: 1 }, matcapTexture: { index: 2 } } : {}),
+      } },
     }],
-    textures: [{ sampler: 0, source: 0 }],
+    textures: [{ sampler: 0, source: 0 }, ...lookViews.map((_, k) => ({ sampler: 0, source: k + 1 }))],
     samplers: [{ magFilter: 9729, minFilter: 9729, wrapS: 33071, wrapT: 33071 }],
-    images: [{ name: `${name}_colors`, mimeType: 'image/png', bufferView: imageView }],
+    images: [
+      { name: `${name}_colors`, mimeType: 'image/png', bufferView: imageView },
+      ...(look ? [{ name: `${name}_rim`, mimeType: 'image/png', bufferView: lookViews[0] }, { name: `${name}_matcap`, mimeType: 'image/png', bufferView: lookViews[1] }] : []),
+    ],
     accessors,
     bufferViews,
     buffers: [{ byteLength: bin.length }],

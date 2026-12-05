@@ -21,6 +21,7 @@ import Viewport from './viewport/Viewport.vue';
 import ProfileEditor from './ProfileEditor.vue';
 import { PROFILES } from './core/tube.js';
 import { tubesOn, tubesOfGroup, tipsOf } from './core/tips.js';
+import { LOOK_DEFAULTS } from './core/look.js';
 import { generateSample } from './samples/generate.js';
 import { convertDocument } from './core/convert.js';
 import { hairItem, hairGlb, documentFromItem, LICENCES } from './core/export.js';
@@ -1592,6 +1593,15 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <ColourRow :id="`colour-${g.id}`" :name="g.name" :value="g.color" @update:value="(v: string) => ed.setProps('group', g.id, { color: v })" @reset="ed.setProps('group', g.id, { color: GROUP_COLORS[0] }, 'Colour')" />
               </div>
               <button id="group-colour-done" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="ed.commitProps('Colour')"><Icon name="check" />Keep colours</button>
+            </section>
+            <section class="hs-section">
+              <h3>Highlight and rim</h3>
+              <p class="caption">Light the item's toon material adds on top of the colour, so dark hair still shows its shape: a band of shine round the upper part, moving with the view, and a rim along the outline, each as bright as the group's colour taken towards white. Try On and the exported item show them; Mesh mode doesn't yet.</p>
+              <div class="hs-setting" title="Off, the item is written without them, as a hairstyle saved before they existed"><span>In the item</span><Toggle id="look-on" :model-value="!!doc.look" label="Highlight and rim in the item" @update:model-value="(v: boolean) => ed.setLook(v ? {} : false, v ? 'Highlight and rim' : 'No highlight or rim')" /></div>
+              <template v-if="doc.look">
+                <Slider id="look-shine" class="mt-2" name="Highlight" :value="doc.look.shine ?? LOOK_DEFAULTS.shine" :min="0" :max="1" :step="0.01" :reset-to="LOOK_DEFAULTS.shine" :display="pct(doc.look.shine ?? LOOK_DEFAULTS.shine)" title="How bright the band of shine is" @update:value="(v: number) => ed.setLook({ shine: v })" @release="ed.commitProps('Highlight')" />
+                <Slider id="look-rim" class="mt-2" name="Rim light" :value="doc.look.rim ?? LOOK_DEFAULTS.rim" :min="0" :max="1" :step="0.01" :reset-to="LOOK_DEFAULTS.rim" :display="pct(doc.look.rim ?? LOOK_DEFAULTS.rim)" title="How bright the light along the outline is" @update:value="(v: number) => ed.setLook({ rim: v })" @release="ed.commitProps('Rim light')" />
+              </template>
             </section>
             <section v-if="guide" class="hs-section">
               <h3>Generated hair</h3>
