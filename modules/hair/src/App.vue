@@ -23,6 +23,7 @@ import ProfileEditor from './ProfileEditor.vue';
 import { PROFILES } from './core/tube.js';
 import { tubesOn, tubesOfGroup, tipsOf } from './core/tips.js';
 import { LOOK_DEFAULTS } from './core/look.js';
+import { rootHexOf, shadeHexOf } from './core/rig.js';
 import { generateSample } from './samples/generate.js';
 import { convertDocument } from './core/convert.js';
 import { hairItem, hairGlb, documentFromItem, LICENCES } from './core/export.js';
@@ -77,6 +78,12 @@ const refInput = ref<HTMLInputElement | null>(null);
 const refSide = ref('front');
 const leftTab = ref('locks');
 const rightTab = ref('main');
+// Materials: root and shade colours shown when asked for, or when some group has one of its own (B6); the document
+// changes in place, so these read its revision
+const rootShade = ref<boolean | null>(null);
+const rootShadeShown = computed(() => { void ed.ui.revision; return rootShade.value ?? doc.value.groups.some((g: any) => g.root || g.shade); });
+const rootOf = (g: any) => { void ed.ui.revision; return rootHexOf(g); };
+const shadeOfGroup = (g: any) => { void ed.ui.revision; return shadeHexOf(g); };
 const workspace = ref('locks');
 const surface = ref('head');
 const openGroups = reactive<Record<string, boolean>>({});
@@ -1610,10 +1617,16 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
           <div v-show="rightTab === 'materials'" role="tabpanel" aria-labelledby="attribute-materials">
             <section class="hs-section">
               <h2>Materials</h2>
-              <p style="margin-bottom: 10px">Each group's colour is the colour its locks are drawn and written in.</p>
+              <p style="margin-bottom: 10px">Each group's colour is the colour its locks are drawn and written in, at their tips.</p>
+              <div class="hs-setting" title="A root colour and a shade colour per group; without them the root is the colour a little darker, and the shade the colour darker and cooler"><span>Root and shade colours</span><Toggle id="colour-more" :model-value="rootShadeShown" label="Root and shade colours" @update:model-value="(v: boolean) => (rootShade = v)" /></div>
               <div v-for="g in doc.groups" :key="g.id" style="margin-bottom: 4px">
                 <ColourRow :id="`colour-${g.id}`" :name="g.name" :value="g.color" @update:value="(v: string) => ed.setProps('group', g.id, { color: v })" @reset="ed.setProps('group', g.id, { color: GROUP_COLORS[0] }, 'Colour')" />
+                <div v-if="rootShadeShown" class="hs-colour-more">
+                  <ColourRow :id="`colour-root-${g.id}`" name="Root" :value="rootOf(g)" :changed="!!g.root" :caption="g.root ? 'Its own' : 'From the colour'" @update:value="(v: string) => ed.setGroupColour(g.id, 'root', v)" @reset="ed.setGroupColour(g.id, 'root', null, 'Root colour from the colour')" />
+                  <ColourRow :id="`colour-shade-${g.id}`" name="Shade" :value="shadeOfGroup(g)" :changed="!!g.shade" :caption="g.shade ? 'Its own, darker towards the root as the colour is' : 'From the colour'" @update:value="(v: string) => ed.setGroupColour(g.id, 'shade', v)" @reset="ed.setGroupColour(g.id, 'shade', null, 'Shade from the colour')" />
+                </div>
               </div>
+              <p v-if="rootShadeShown" class="caption" style="margin-top: 4px">The shade is the colour on the side away from the light. Root and shade show in Try On and the exported item; Mesh mode draws each group in its one colour.</p>
               <button id="group-colour-done" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="ed.commitProps('Colour')"><Icon name="check" />Keep colours</button>
             </section>
             <section class="hs-section">

@@ -32,7 +32,8 @@ const { createBundle, setDocument } = await core('vrmxa.js');
 const { addItem, changeHair, closetOf } = await core('closet/ops.js');
 const { drawAvatar } = await core('closet/avatar.js');
 const { readItem } = await core('vrmxw.js');
-const { parseGlb, readAccessor } = await core('glb.js');
+const { parseGlb, readAccessor, bufferViewBytes } = await core('glb.js');
+const { decodePng } = await core('edit/png.js');
 const { newEdits, setEdits } = await core('edit/index.js');
 const { worldMatrix, parents } = await core('math.js');
 
@@ -67,6 +68,12 @@ const shaped = (() => {
   setAlong(d.tubes, 'width', ALONG_SHAPES.width['Thin root']);
   setAlong(d.tubes, 'depth', ALONG_SHAPES.depth['Soft depth']);
   setAlong(d.tubes, 'twist', ALONG_SHAPES.twist['Half turn']);
+  return d;
+})();
+// the same strands with a root and a shade colour of their own (B6): dark roots and a blue-grey shade, every group
+const coloured = (() => {
+  const d = structuredClone(strands);
+  for (const g of d.groups) { g.root = '#1a1410'; g.shade = '#3a4460'; }
   return d;
 })();
 // the same locks with a scalp cover (B4) under them; the cover's head is a sphere about Spec's head (the stage measures
@@ -118,13 +125,16 @@ function measure(w, isb) {
 }
 const specSprings = parseGlb(spec).json.extensions?.VRMC_springBone?.springs?.length || 0;
 // the hair's material on the worn character (B12): its MToon, and whether its matcap and rim mask reach real images
-function hairLook({ json, id }) {
+// …and (B6) its colour and shade textures, decoded: the first pixel of each row, root (row 0) to tip
+function hairLook({ json, bin, id }) {
   const node = json.nodes.find((n) => n.mesh != null && n.extras?.vrmxaFit?.item === id);
   const mat = node ? json.materials[json.meshes[node.mesh].primitives[0].material] : null;
   const mt = mat?.extensions?.VRMC_materials_mtoon || {};
   const image = (t) => (t && json.textures[t.index] ? json.images[json.textures[t.index].source] : null);
   const ok = (t) => { const im = image(t); return !!im && (im.bufferView != null || !!im.uri); };
-  return { mtoon: mt, matcap: ok(mt.matcapTexture), rimMask: ok(mt.rimMultiplyTexture) };
+  const column = (t) => { const im = image(t); if (im?.bufferView == null) return null; const p = decodePng(bufferViewBytes(json, bin, im.bufferView)); return Array.from({ length: p.height }, (_, y) => Array.from(p.data.slice(y * p.width * 4, y * p.width * 4 + 3))); };
+  const base = mat?.pbrMetallicRoughness?.baseColorTexture;
+  return { mtoon: mt, matcap: ok(mt.matcapTexture), rimMask: ok(mt.rimMultiplyTexture), ownShade: !!base && image(mt.shadeMultiplyTexture) !== image(base), colours: column(base), shades: column(mt.shadeMultiplyTexture) };
 }
 const looks = {};
 const checks = {};
@@ -147,7 +157,7 @@ function itemVertices(glb) {
   return { all, onHead };
 }
 const verts = {};
-for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['covered', covered], ['curtain', curtained]]) {
+for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['coloured', coloured], ['covered', covered], ['curtain', curtained]]) {
   const { bytes } = await hairItem(doc, { body: spec, name: `Check ${label}`, meta: { authors: ['check'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, colliders: true, thumbnail: png });
   const item = await readItem(bytes);
   const isb = parseGlb(item.entries.get('model.glb')).json.extensions.VRMC_springBone;
@@ -183,7 +193,17 @@ checks.lookWorn = ['strands', 'blunt', 'covered', 'curtain'].every((k) => {
   return doc && worn.matcap && worn.rimMask && Object.entries(doc).every(([f, v]) => same(worn.mtoon[f], v));
 });
 checks.noLookWithout = !looks.sample.doc && !looks.sample.worn.matcap && !looks.sample.worn.rimMask && looks.sample.worn.mtoon.parametricRimColorFactor === undefined;
-console.log('look:', JSON.stringify({ strands: looks.strands.worn.mtoon, sample: looks.sample.worn.mtoon }));
+console.log('look:', JSON.stringify({ strands: { ...looks.strands.worn, colours: undefined, shades: undefined }, sample: { ...looks.sample.worn, colours: undefined, shades: undefined } }));
+// root and shade colours (B6): worn with a shade texture of its own, the chosen root at its root end and the chosen
+// shade at its tip (within the PNG's rounding and the bake's), the shade factor 1; the plain strands keep the shared one
+const near = (a, hex, d = 3) => !!a && a.every((v, i) => Math.abs(v - parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16)) <= d);
+{
+  const w = looks.coloured.worn;
+  checks.colouredShadeOwn = w.ownShade && same(w.mtoon.shadeColorFactor, [1, 1, 1]) && !looks.strands.worn.ownShade;
+  checks.colouredRootWorn = near(w.colours?.[0], '#1a1410');
+  checks.colouredShadeWorn = near(w.shades?.at(-1), '#3a4460');
+  console.log('coloured:', JSON.stringify({ root: w.colours?.[0], tip: w.colours?.at(-1), shadeRoot: w.shades?.[0], shadeTip: w.shades?.at(-1), factor: w.mtoon.shadeColorFactor, plainFactor: looks.strands.worn.mtoon.shadeColorFactor }));
+}
 // the cover reaches the item: its vertices on top of the same locks', all on the head joint
 const coverVerts = scalpMesh(covered.scalps[0]).pos.length;
 checks.coverInItem = verts.covered.all - verts.generated.all === coverVerts;

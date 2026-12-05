@@ -494,6 +494,16 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       if (name) commit(name); else changed();
     },
     commitProps(name) { commit(name); },
+    /**
+     * A group's root or shade colour (B6): '#rrggbb', or null to take it away (worked out from the group's colour
+     * again). Live, or one undo step when named.
+     */
+    setGroupColour(groupId, key, hex, name = null) {
+      const g = getGroup(doc.value, groupId);
+      if (!g || (key !== 'root' && key !== 'shade')) return;
+      if (hex) g[key] = hex; else delete g[key];
+      if (name) commit(name); else changed();
+    },
     newGroup() {
       const g = addGroup(doc.value);
       sel.group = g.id;

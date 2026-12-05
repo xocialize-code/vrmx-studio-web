@@ -19,7 +19,7 @@
 // one to the other, so the surface bends between clumps rather than tearing. A ring of walls, a branching lock, and any
 // lock a fork joins (host or branch) keep one chain: a fork's shared loops must carry one skin. A lock's clump chains
 // go into the skeleton together or not at all.
-import { planChain, chainWeights, LIMITS } from '@hair-locks';
+import { planChain, chainWeights, LIMITS, SHADE_FACTOR } from '@hair-locks';
 import { convertDocument, lockTables } from './convert.js';
 import { sampleCurves, SPEC_HEAD } from './wall.js';
 import { getGroup } from './document.js';
@@ -29,11 +29,25 @@ const HEAD = 'head';
 // a joint key's mirror image: c3:1 ↔ c3~m:1, a clump's c3.1:2 ↔ c3.1~m:2 (the head is its own)
 const mirrorKey = (k) => (k === HEAD ? HEAD : k.replace(/^([ctr]\d+(?:\.\d+)?)(~m)?(:\d+)?$/, (s, c, m, j) => `${c}${m ? '' : '~m'}${j || ''}`));
 
-/** '#rrggbb' → the root and tip colours of the GLB writer's ramp (sRGB 0…1): the tip as picked, the root a shade darker. */
-export function colorRamp(hex) {
-  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-  return { root: c.map((v) => v * 0.8), tip: c };
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+/**
+ * '#rrggbb' → the root and tip colours of the GLB writer's ramp (sRGB 0…1): the tip as picked, the root a shade darker,
+ * or `rootHex` when the group has a root colour of its own (B6).
+ */
+export function colorRamp(hex, rootHex = null) {
+  const c = rgb(hex);
+  return { root: rootHex ? rgb(rootHex) : c.map((v) => v * 0.8), tip: c };
 }
+/** A group's shade colour of its own (sRGB 0…1), or null: the writer's shade then follows its colour as before. */
+export const shadeOf = (group) => (group?.shade ? rgb(group.shade) : null);
+
+const hex = (c) => `#${c.map((v) => Math.round(255 * Math.min(1, Math.max(0, v))).toString(16).padStart(2, '0')).join('')}`;
+const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const srgb = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+/** A group's root colour as written: its own, or worked out from its colour ('#rrggbb'). */
+export const rootHexOf = (group) => group.root || hex(colorRamp(group.color).root);
+/** A group's shade at the tip as written: its own, or its colour with MToon's default shade on it ('#rrggbb'). */
+export const shadeHexOf = (group) => group.shade || hex(rgb(group.color).map((v, i) => srgb(lin(v) * SHADE_FACTOR[i])));
 
 // a vertex's weights: [[jointKey, weight], …]; merging averages them and keeps the four strongest
 function mergeWeights(lists) {
@@ -307,7 +321,7 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
     }
     vertices += V; triangles += tris.length / 3;
     return {
-      id: g.group, name: grp?.name || g.group, color: colorRamp(grp?.color || '#5a4036'),
+      id: g.group, name: grp?.name || g.group, color: colorRamp(grp?.color || '#5a4036', grp?.root), shade: shadeOf(grp),
       mesh: { vertexCount: V, positions, normals, uvs, skinIndex, skinWeight, indices: new Uint32Array(tris) },
       quads: g.quads, tris: g.tris,
     };

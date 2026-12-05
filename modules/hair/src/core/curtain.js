@@ -16,7 +16,7 @@
 // once it leaves the head it falls straight. The head's centre and shape come from the stage. Plain maths, no three.js.
 import { add, sub, scale, normalize, length, dist, lerp, addScaled } from './vec.js';
 import { sampleCurve, resample, polylineLength } from './curve.js';
-import { addGroup, addAnchor, addCurveFrom, appendAnchor, addWall, getCurve, nextName, hairColor } from './document.js';
+import { addGroup, addAnchor, addCurveFrom, appendAnchor, addWall, getCurve, nextName, hairColours } from './document.js';
 
 const PER = 16; // samples per span when putting roots onto a host curve
 
@@ -134,8 +134,9 @@ export function makeCurtain(doc, input, settings, surface) {
   const s = { ...CURTAIN_DEFAULTS, ...settings };
   const plan = planCurtain(doc, input, s, surface);
   if (!plan) return null;
-  const color = hairColor(doc);
-  const group = addGroup(doc, { name: nextName(doc.groups, 'Curtain'), ...(color ? { color } : {}) });
+  const colours = hairColours(doc);
+  const group = addGroup(doc, { name: nextName(doc.groups, 'Curtain') });
+  if (colours) Object.assign(group, colours);
   group.conv.tip = 'open';
   group.conv.clump = 3; // a chain per three curves, so it moves in clumps rather than as one sheet (B7)
   // the roots: anchors that are there, and new ones (put into the host curve between its two anchors, in order)

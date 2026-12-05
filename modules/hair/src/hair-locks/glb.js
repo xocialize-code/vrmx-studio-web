@@ -13,6 +13,8 @@ export const HEAD_BONE_NAME = 'J_Bip_C_Head';
 
 /** The colour ramp of a group that names no colour (sRGB, 0 to 1). */
 export const DEFAULT_COLOR = Object.freeze({ root: [0.3, 0.22, 0.2], tip: [0.46, 0.35, 0.31] });
+/** MToon's shadeColorFactor when no group has a shade of its own (linear): the colour texture a little darker and cooler. */
+export const SHADE_FACTOR = Object.freeze([0.68, 0.64, 0.72]);
 
 // ---- a minimal PNG encoder (no compression: the texture is a few hundred pixels) ---------------
 
@@ -115,6 +117,34 @@ export function bandAtlas(groups, colorOf, along = () => 1, { band = 8, height =
   return { width, height, rgba };
 }
 
+const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const toSrgb = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+const luminance = (lin) => 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+
+/**
+ * The shade's own atlas (MToon's shadeMultiplyTexture, with shadeColorFactor 1), laid out as colorAtlas's `atlas` (the
+ * same UVs), for hair where some group has a shade colour of its own (`group.shade`, sRGB 0 to 1):
+ *   - such a group's band is its shade, darkened towards the root as its colour is (by the colour's linear luminance
+ *     there over at the tip), so dark roots stay dark in the shade too;
+ *   - every other group's band is its colour times `factor` (linear, as shadeColorFactor multiplies), the shade it had
+ *     with the shared texture.
+ */
+export function shadeAtlas(groups, atlas, factor, { band = 8 } = {}) {
+  const { width, height } = atlas, rgba = new Uint8Array(atlas.rgba.length);
+  const linAt = (x, y) => [0, 1, 2].map((c) => toLinear(atlas.rgba[(y * width + x) * 4 + c] / 255));
+  for (let g = 0; g * band < width; g++) {
+    const shade = groups[g]?.shade ? groups[g].shade.map(toLinear) : null, x0 = g * band;
+    const tipL = luminance(linAt(x0, height - 1));
+    for (let y = 0; y < height; y++) {
+      const base = linAt(x0, y);
+      const k = shade ? (tipL > 1e-6 ? luminance(base) / tipL : 1) : 0;
+      const px = [0, 1, 2].map((c) => Math.round(255 * toSrgb(Math.min(1, Math.max(0, shade ? shade[c] * k : base[c] * factor[c])))));
+      for (let x = x0; x < x0 + band; x++) rgba.set([px[0], px[1], px[2], 255], (y * width + x) * 4);
+    }
+  }
+  return { width, height, rgba };
+}
+
 // ---- GLB -----------------------------------------------------------------------------------------
 
 function rotationMatrix([x, y, z, w]) {
@@ -132,6 +162,8 @@ function rotationMatrix([x, y, z, w]) {
  *   look (optional): a highlight and rim light (the editor's core/look.js lookForItem): { matcap: { width, height, rgba },
  *   mtoon: { more VRMC_materials_mtoon fields }, rimOf(group) → [r, g, b] sRGB, along?(t) → 0…1 }. The material gains
  *   the matcap and a rimMultiplyTexture (bandAtlas of rimOf); without it the file is as it was.
+ *   A group with `shade` (sRGB, B6) gives the material a shade texture of its own (shadeAtlas), written after the look's
+ *   images so their indices stay; without one the shade is the colour texture times shadeColor, as it was.
  *   colliders: [{ role, name, t, r, shapes }] (core/colliders.js fitColliders): the 'head' set goes on the head node, each
  *   other on a node of its own at the bone's rest place, named as the body names it; every spring collides with them all.
  *   The returned bytes carry `humanBones` (role → node), for the item's rig.
@@ -142,7 +174,7 @@ function rotationMatrix([x, y, z, w]) {
 export function writeHairGlb(hair, options = {}) {
   const {
     headBoneName = HEAD_BONE_NAME, headTranslation = [0, 0, 0], headRotation = [0, 0, 0, 1],
-    name = 'Hair_locks', shadeColor = [0.68, 0.64, 0.72], generator = 'vrmxa-hair-locks', colliders = [], look = null,
+    name = 'Hair_locks', shadeColor = SHADE_FACTOR, generator = 'vrmxa-hair-locks', colliders = [], look = null,
   } = options;
   const groups = hair.groups.filter((g) => g.mesh.vertexCount > 0);
   const V = groups.reduce((n, g) => n + g.mesh.vertexCount, 0);
@@ -234,6 +266,9 @@ export function writeHairGlb(hair, options = {}) {
     view(encodePng(atlas.width, atlas.height, bandAtlas(groups, look.rimOf, look.along).rgba)),
     view(encodePng(look.matcap.width, look.matcap.height, look.matcap.rgba)),
   ] : [];
+  const ownShade = groups.some((g) => g.shade);
+  const shadeView = ownShade ? view(encodePng(atlas.width, atlas.height, shadeAtlas(groups, atlas, shadeColor).rgba)) : null;
+  const shadeTex = 1 + lookViews.length;
   const bin = new Uint8Array(length + ((4 - (length % 4)) % 4));
   let at = 0;
   for (const c of chunks) { bin.set(c, at); at += c.length; }
@@ -252,15 +287,16 @@ export function writeHairGlb(hair, options = {}) {
       doubleSided: true,
       pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 1 },
       extensions: { VRMC_materials_mtoon: {
-        specVersion: '1.0', shadeColorFactor: [...shadeColor], shadeMultiplyTexture: { index: 0 },
+        specVersion: '1.0', shadeColorFactor: ownShade ? [1, 1, 1] : [...shadeColor], shadeMultiplyTexture: { index: ownShade ? shadeTex : 0 },
         ...(look ? { ...look.mtoon, rimMultiplyTexture: { index: 1 }, matcapTexture: { index: 2 } } : {}),
       } },
     }],
-    textures: [{ sampler: 0, source: 0 }, ...lookViews.map((_, k) => ({ sampler: 0, source: k + 1 }))],
+    textures: [{ sampler: 0, source: 0 }, ...lookViews.map((_, k) => ({ sampler: 0, source: k + 1 })), ...(ownShade ? [{ sampler: 0, source: shadeTex }] : [])],
     samplers: [{ magFilter: 9729, minFilter: 9729, wrapS: 33071, wrapT: 33071 }],
     images: [
       { name: `${name}_colors`, mimeType: 'image/png', bufferView: imageView },
       ...(look ? [{ name: `${name}_rim`, mimeType: 'image/png', bufferView: lookViews[0] }, { name: `${name}_matcap`, mimeType: 'image/png', bufferView: lookViews[1] }] : []),
+      ...(ownShade ? [{ name: `${name}_shade`, mimeType: 'image/png', bufferView: shadeView }] : []),
     ],
     accessors,
     bufferViews,

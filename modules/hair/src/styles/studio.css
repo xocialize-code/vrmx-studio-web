@@ -369,3 +369,6 @@ label.hs-flabel { display: block; font-size: 11px; color: #a7a4ae; margin: 10px 
 .hs-tryon { align-items: center; }
 .hs-tryon-label { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #a8e1ff; }
 .hs-tryon-label .ico { width: 15px; height: 15px; }
+
+/* Materials: a group's root and shade colours under its colour (B6) */
+.hs-colour-more { margin: 2px 0 8px 18px; padding-left: 8px; border-left: 1px solid rgba(255, 255, 255, 0.08); }

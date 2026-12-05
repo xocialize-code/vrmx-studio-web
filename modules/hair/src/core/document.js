@@ -3,7 +3,9 @@
 //   { format: 'vrmxa-hair-editor', version: 1, editorVersion,
 //     head: 'spec',                                     the head the points were drawn on
 //     anchors: { [id]: [x, y, z] },                     head-bone space of that head, metres; curves share anchors by id
-//     groups:  [{ id, name, color, conv, sym }],        a group becomes one hair mesh with one colour; conv: how it
+//     groups:  [{ id, name, color, root?, shade?, conv, sym }],  a group becomes one hair mesh; color: its tip colour
+//                                                       (root and shade worked out from it), root and shade: colours
+//                                                       of their own (B6); conv: how it
 //                                                       converts { step (m), dev, loopOrient, tip: 'point' | 'gradual' |
 //                                                       'open' }; sym: mirrored across the head's middle (x = 0)
 //     curves:  [{ id, group, name, anchors: [id…], round, fair, closed }],
@@ -179,15 +181,27 @@ export function weldAnchors(doc, ids) {
  * A scalp cover (scalp.js) from a measured field ({ centre, rows, cols, r }): in its own group "Scalp", coloured as
  * the hairstyle's first group with hair in it, under the locks. → { scalp, group }
  */
-/** The hairstyle's colour: that of the first group with hair in it (not a scalp cover's), or null. */
-export function hairColor(doc) {
+/** A group's colours, to copy to another: { color, root?, shade? } (root and shade only when it has its own). */
+export const groupColours = (g) => ({ color: g.color, ...(g.root ? { root: g.root } : {}), ...(g.shade ? { shade: g.shade } : {}) });
+
+/** The first group with hair in it (not a scalp cover's), or null. */
+function hairGroup(doc) {
   const used = new Set([...doc.curves.map((c) => c.group), ...(doc.tubes || []).map((u) => u.group), ...(doc.ribbons || []).map((r) => r.group)]);
-  return doc.groups.find((g) => used.has(g.id) && !(doc.scalps || []).some((k) => k.group === g.id))?.color || null;
+  return doc.groups.find((g) => used.has(g.id) && !(doc.scalps || []).some((k) => k.group === g.id)) || null;
+}
+/** The hairstyle's colour: that of the first group with hair in it (not a scalp cover's), or null. */
+export const hairColor = (doc) => hairGroup(doc)?.color || null;
+/** The hairstyle's colours, its root and shade too (groupColours), or null: what a cover or a curtain takes. */
+export function hairColours(doc) {
+  const g = hairGroup(doc);
+  return g ? groupColours(g) : null;
 }
 
 export function addScalp(doc, field, settings = {}) {
-  const color = hairColor(doc);
-  const g = addGroup(doc, { name: nextName(doc.groups, 'Scalp'), ...(color ? { color } : {}) });
+  // the cover sits at the roots (its texture is the root end of its group's band), so it takes a root colour too
+  const colours = hairColours(doc);
+  const g = addGroup(doc, { name: nextName(doc.groups, 'Scalp') });
+  if (colours) Object.assign(g, colours);
   const k = { id: newId(doc, 's'), group: g.id, name: nextName(doc.scalps || [], 'Scalp cover'), ...SCALP_DEFAULTS, ...settings, field };
   (doc.scalps ||= []).push(k);
   return { scalp: k, group: g };
@@ -294,7 +308,8 @@ export function splitWall(doc, wallId, points) {
 export function bakeMirror(doc, groupId) {
   const g = getGroup(doc, groupId);
   if (!g) return null;
-  const m = addGroup(doc, { name: `${g.name} mirror`, color: g.color });
+  const m = addGroup(doc, { name: `${g.name} mirror` });
+  Object.assign(m, groupColours(g));
   m.conv = { ...(g.conv || CONV_DEFAULTS) };
   doc.groups.splice(doc.groups.indexOf(m), 1);
   doc.groups.splice(doc.groups.indexOf(g) + 1, 0, m);
@@ -573,6 +588,7 @@ export function validateDocument(doc) {
     once(g.id, p); groups.add(g.id);
     if (!isName(g.name)) err(`${p}.name`, 'bad name');
     if (typeof g.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(g.color)) err(`${p}.color`, 'is not #rrggbb');
+    for (const k of ['root', 'shade']) if (g[k] !== undefined && (typeof g[k] !== 'string' || !/^#[0-9a-f]{6}$/i.test(g[k]))) err(`${p}.${k}`, 'is not #rrggbb');
     if (g.sym !== undefined && typeof g.sym !== 'boolean') err(`${p}.sym`, 'is not true or false');
     if (g.conv !== undefined) {
       const c = g.conv;

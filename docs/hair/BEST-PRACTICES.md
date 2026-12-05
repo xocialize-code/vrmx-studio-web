@@ -235,12 +235,19 @@ How to add a note:
 - **The hair follows a taller character's head.** vrmx-core fits hair by the head, so on a taller body the hair rises
   with the head's top (195 and 188 mm against 189 mm). Check a very different head by eye. *Measured
   (`check-item.mjs`).*
-- **Choose a dark grey or a coloured black for black hair, not near-black.** The item's colours are all multiples of
-  the group's colour: the root is 0.8 ×, and MToon's shade is about 0.68 × the texture. So `#1f1f1f`, which the editor
+- **Choose a dark grey or a coloured black for black hair, not near-black.** Unless you pick a root and a shade (B6),
+  the item's colours are multiples of the group's colour: the root is 0.8 ×, and MToon's shade is about 0.68 × the
+  texture. So `#1f1f1f`, which the editor
   read from run 2's generated hair, wears as one flat silhouette with no shading. A lighter, slightly blue black keeps
   some form ~~until the editor has a highlight band and a shade colour of its own (B12, B6)~~. B12's highlight and rim
-  now give even near-black a shape; a shade colour of its own is still B6. *Measured (run 2's item); a lighter colour
-  not yet tried.*
+  now give even near-black a shape. *Measured (run 2's item).*
+- **For shading you can see on black hair, use a dark blue-grey with a darker shade of its own** (Materials › Root and
+  shade colours), such as `#3a3f4f` with `#14161e`. Near-black has nothing to shade, and a shade lighter than it makes
+  the shaded side the lighter one. Lit from the side, run 2's bob in `#3a3f4f` went from 1.6 to 1 (lit over shaded,
+  median linear luminance) with the worked-out shade to 4.6 to 1 with `#14161e`. *Measured (run 2's bob, B6).*
+- **Pick a root colour for dark roots, rather than darkening the whole lock.** The root is worked out as 0.8 × the
+  colour; one of its own carries into the shade too, which darkens towards the root as the colour does. A scalp
+  cover made afterwards takes the root; one made before needs its own Root set in Materials. *Rule (B6).*
 - **The item's picture is drawn for you.** Export Hair Item draws the hair alone from the front; the closet shows it. If
   the editor says it exported without a picture, export again once the stage has drawn. *Rule (how the editor works).*
 
