@@ -67,8 +67,9 @@ Chains cuts each into short strands. Delete them, draw one curve down the plait'
 (H2-20, `core/braid.js`): three strands over and under, Width, Tightness, Depth, and a Tuft after the tie. A crown
 plait's curve goes above the hair by half the plait's depth.
 
-TRELLIS.2 (`mesh.generate`, `trellis2-512`) on a wig sheet gives a good sculpted shape to trace. It is a shape, not an
-item: it has no bones, and it lands at the origin about 1 m tall. Open it as a generated hair and Fit to Head: a hair
+TRELLIS.2 (`mesh.generate`, `trellis2-512`) on a wig sheet gives a good sculpted shape to trace, once its mannequin
+head is taken out (`scripts/hair-only.mjs`). It is a shape, not an item: it has no bones, and it lands at the origin
+about 1 m tall. Open it as a generated hair and Fit to Head: a hair
 that isn't where HairDeck puts one is moved and sized there first (`placeOnSpec`), then fitted.
 
 **Our own corpus** (`VRMX/vrmx-studio-web/corpus/hair/`; its rules and the commands are in its README). Gaea's image
@@ -80,9 +81,11 @@ repository. The steps:
    hair, the framing and the light, never a character, franchise, artist or studio. For a wig sheet, ask Z-Image for
    the wig alone with the face area white: Klein's `--prep wig` invents ornaments on a plain hair.
 2. Look at every picture, pick one, then `gaea-hair.mjs` (HairDeck, `--out work/corpus/NAME/hairdeck`) and
-   `gaea-sculpt.mjs --points 40000` (TRELLIS.2 and a points copy).
-3. Copy the picked picture, the points copy and the `steps.json` records into `corpus/hair/NAME/` and write its
-   `item.json`. Full meshes stay git-ignored; Gaea's own job records stay out (they hold this Mac's paths).
+   `gaea-sculpt.mjs --hair-only --points 40000` (TRELLIS.2, which always puts a mannequin head inside a wig; the
+   hair with it taken out; and a points copy of the hair).
+3. Copy the picked picture, the meshes, the points copy and the `steps.json` records into `corpus/hair/NAME/` and
+   write its `item.json`. Meshes go to Git LFS (`.gitattributes`), points copies to plain git; Gaea's own job records
+   stay out (they hold this Mac's paths).
    `npm run check` (`check-sculpt.mjs`) fits every item's sculpt on Spec.
 
 ## Driving the editor from a session

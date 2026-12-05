@@ -2211,6 +2211,44 @@ by hand in the browser with run 3's sculpt. Only one item: the ringlet, thick-ta
 next. Gap 5 itself (a wig sheet's hair starting deep in the head) is not worked yet; this item's HairDeck hairs are
 its data. The portrait the Klein trial started from (`work/corpus/bob-bangs-front`) isn't kept.
 
+### A hair-only sculpt, and the corpus's meshes in Git LFS (2026-12-05)
+
+**What.** The corpus item's TRELLIS.2 sculpt had a mannequin head inside the wig (above). `scripts/hair-only.mjs`
+takes it out: the mannequin is light and the hair dark, so it keeps only the triangles whose three corners are darker
+than 0.5 in the base colour texture, and drops the unused vertices; the material, textures and licence record stay.
+`gaea-sculpt.mjs --hair-only` runs it after TRELLIS.2 and records it in `steps.json`. The check now reads the hair's
+points, and has a new row, `noHead`: nothing in the face window. The corpus's full meshes go to Git LFS (the operator:
+"We do the Git LFS on our next push and store the hair"; Cloudflare R2 later): the sculpt, the hair-only sculpt and the
+four HairDeck hairs, about 36 MB. Points copies stay in plain git.
+
+**Finding: TRELLIS.2 always puts a head inside.** Seven runs on the sheet, surface in the face window (the middle 6 cm,
+17–24 cm below the hair's top, in front), against 0–0.6 cm² for HairDeck's four hairs:
+
+| Sheet | Seeds | Face window | Seen |
+|---|---|---|---|
+| As drawn (face area white, chin line) | 42, 7, 3 | 98.5, 146.3, 97.2 cm² | A white mannequin face |
+| Face area and background transparent | 42 | 168.5 cm² | A dark head of the same shape |
+| Chin line erased, face area open to the background | 42, 7 | 103.4, 169.8 cm² | A white mannequin face |
+
+The cut-out was tried with a throwaway script, not kept; the sheets' sha256 are in the item's `steps.json`. The
+light-triangle cut, by threshold, on seeds 42 and 7: at 0.6, 0.45 and 0.35 the face window held 0–12 points of
+260,000–270,000 and the fit moved by at most 2 points; 0.5 was taken.
+
+**Finding: the head skewed the fit.** In the editor on the spare port, Fit to Head on the whole sculpt: sized to 41 %,
+fitted 120/100/111 %, 88 % of the scalp inside up to 213 mm (the mannequin) → 12 %. On the hair alone: 40 %,
+110/100/110 %, 76 % up to 34 mm → 16 %. The 12 % was partly the mannequin's surface; 16 % is the hair's.
+
+**Finding: the same seed gives the same mesh.** TRELLIS.2 seed 42 run again (114 s, so not from a cache) gave the same
+file, and hair-only the same hair; a HairDeck seed remade gave the same file too.
+
+**Checks.** `check-sculpt.mjs` on the hair's points: placed at ×0.4029, faces front (−100 mm), nothing in the face
+window, 76.5 % → 16.5 % inside. With the whole sculpt's points in its place, `noHead` fails.
+
+**Not done.** Light hair (blond, white, pastel) can't be told from the mannequin by colour; it would need another
+way (the head's shape, or a picture with a coloured stand-in head). Gap 5 isn't worked: the hair-only sculpt starts
+76 % inside only because `placeOnSpec` sizes it by its band, so it says nothing about HairDeck's start on a wig
+sheet.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or

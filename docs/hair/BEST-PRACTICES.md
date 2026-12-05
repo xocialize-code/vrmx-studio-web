@@ -178,12 +178,20 @@ How to add a note:
 - **Bring the cover's hairline behind down to where the back locks start.** With the default 105°, run 1's back locks
   left a band of bare head under the cover's edge; 140° covered it. *Seen (one hairstyle).*
 
-- **Expect TRELLIS.2 to put a head of its own inside a wig sheet's hair.** On our bob wig sheet it modelled a white
-  mannequin face inside the wig. Fit to Head still placed and fitted it as HairDeck's hairs end (89 % → 13 % of its
-  scalp inside), but the face is part of the mesh: leave it out when tracing. *Seen (one sculpt).*
+- **Take the head out of a TRELLIS.2 wig before fitting or tracing it.** TRELLIS.2 models a wig on a head: seven runs
+  of seven on our bob wig sheet had a mannequin inside the hair (97–170 cm² of surface in the face window, against
+  0–0.6 cm² for HairDeck's hairs), whatever the sheet's face area was: white (three seeds), transparent (a dark head),
+  or opened into the background by erasing the chin line (two seeds). The head skews the fit: the whole sculpt was
+  widened to 121 % and reached 213 mm into Spec's head, the hair alone 110 % and 34 mm. The mannequin is light and the
+  hair dark, so drop the triangles lighter than 0.5 in the base colour (`scripts/hair-only.mjs`): 15 % of them went and
+  the face window was empty. That won't work for light hair. *Measured (one sheet, seven sculpts, 2026-12-05).*
 - **A sculpt's points are enough to test its fit.** 40,000 of a TRELLIS.2 mesh's 230,000–310,000 vertices, every k-th,
   gave its placing scale within 0.3 % and its scalp inside after the fit within 1.5 points, in 455 KB instead of
-  13 MB (`scripts/points-glb.mjs`). *Measured (two sculpts).*
+  13 MB (`scripts/points-glb.mjs`). *Measured (two sculpts; the hair-only one: scale 0.4029 against 0.403, 16.5 %
+  against 16 % after).*
+- **TRELLIS.2 gives the same mesh for the same picture and seed.** Seed 42 run again, 114 s and not from a cache, gave
+  the same file, sha256 equal; so did a HairDeck seed. Keep the record, and a mesh can be made again. *Measured (one
+  each).*
 
 ## Drawing
 

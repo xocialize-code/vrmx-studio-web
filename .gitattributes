@@ -1,0 +1,4 @@
+# The corpus's full meshes (TRELLIS.2, HairDeck) go to Git LFS (operator, 2026-12-05; Cloudflare R2 later). Their small
+# points copies stay in git, so `npm run check` needs no LFS download.
+corpus/**/*.glb filter=lfs diff=lfs merge=lfs -text
+corpus/**/*-points.glb -filter -diff -merge -text

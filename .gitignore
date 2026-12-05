@@ -5,8 +5,3 @@ dist/
 
 # test pictures and the hair made from them: third-party characters, our own reference only, never committed
 work/
-
-# the corpus (corpus/, our own pictures and what Gaea made from them) keeps its pictures, records and points copies;
-# full meshes are made again from each item's steps.json
-corpus/**/*.glb
-!corpus/**/*-points.glb

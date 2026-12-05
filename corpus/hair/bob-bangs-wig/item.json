@@ -1,7 +1,7 @@
 {
  "item": "bob-bangs-wig",
  "made": "2026-12-05",
- "need": "An original wig sheet and its TRELLIS.2 sculpt, so npm run check can test Fit to Head on a mesh made off the body (challenge run 3, gap 4); also a wig sheet for gap 5 (a wig sheet's hair starts deep in the head).",
+ "need": "An original wig sheet and its TRELLIS.2 sculpt, so npm run check can test Fit to Head on a mesh made off the body (challenge run 3, gap 4), with the sculpt's mannequin head taken out so only hair is fitted; also a wig sheet for gap 5 (a wig sheet's hair starts deep in the head).",
  "what": "A straight shoulder-length chestnut bob with full blunt bangs and face-framing side locks, symmetric, drawn as a wig alone from the front with the face area white.",
  "picture": {
   "file": "bob-bangs-wig-s3.png",
@@ -16,27 +16,50 @@
  "sculpt": {
   "model": "trellis2-512",
   "seed": 42,
-  "mesh": "bob-bangs-wig-s3-trellis2-512-s42.glb (13 MB, 309,794 vertices; not kept, made again from steps.json)",
-  "points": "bob-bangs-wig-s3-trellis2-512-s42-points.glb",
-  "preview": "bob-bangs-wig-s3-trellis2-512-s42-preview.png",
+  "mesh": "bob-bangs-wig-s3-trellis2-512-s42.glb (Git LFS; 309,794 vertices, with a white mannequin head inside the wig)",
+  "hair": "bob-bangs-wig-s3-trellis2-512-s42-hair.glb (Git LFS; the mannequin taken out by scripts/hair-only.mjs: triangles with a corner lighter than 0.5 dropped, 247,691 of 293,048 kept)",
+  "points": "bob-bangs-wig-s3-trellis2-512-s42-hair-points.glb",
+  "preview": "bob-bangs-wig-s3-trellis2-512-s42-preview.png (of the whole sculpt, mannequin included)",
+  "madeAgain": "TRELLIS.2 seed 42 run again (114 s, not cached) gave the same mesh, and hair-only the same hair: sha256 equal",
   "measured": {
-   "full": {
+   "mesh": {
     "scale": 0.4059,
     "scalpInside": [
      0.887,
      0.13
-    ]
+    ],
+    "fitSize": [
+     1.21,
+     1.0,
+     1.11
+    ],
+    "faceWindowCm2": 98.5
    },
-   "points": {
-    "vertices": 38725,
-    "scale": 0.4048,
+   "hair": {
+    "scale": 0.403,
     "scalpInside": [
-     0.866,
-     0.134
-    ]
+     0.8,
+     0.16
+    ],
+    "fitSize": [
+     1.1,
+     1.0,
+     1.11
+    ],
+    "faceWindowCm2": 0.0
+   },
+   "hairInTheEditor": "Fit to Head: sized to 40 %, fitted 110/100/110 %, 76 % of the scalp inside (up to 34 mm) -> 16 % (up to 9 mm); the whole sculpt: 88 % (up to 213 mm, the mannequin) -> 12 %",
+   "hairPoints": {
+    "vertices": 38001,
+    "scale": 0.4029,
+    "scalpInside": [
+     0.765,
+     0.165
+    ],
+    "faceWindowPoints": 0
    }
   },
-  "notes": "TRELLIS.2 imagined a mannequin face inside the wig; it is part of the mesh. The sculpt is upright and faces +z like HairDeck's hairs.",
+  "headTries": "Seven TRELLIS.2 runs on this sheet all had a head inside: seeds 42, 7, 3 of the sheet (98.5, 146.3, 97.2 cm2 in the face window), seed 42 with the face area transparent (168.5, a dark head), seeds 42 and 7 with the chin line erased so the face area opened into the background (103.4, 169.8). The cut and opened sheets are in steps.json, not kept. HairDeck's hairs: 0-0.6 cm2. Face window: |x| < 3 cm, 17-24 cm below the hair's top, more than 3 cm in front of the head bone, after placing.",
   "expect": {
    "scale": [
     0.39,
@@ -46,7 +69,8 @@
    "belowChinZ": [
     -0.2,
     -0.05
-   ]
+   ],
+   "faceWindow": 0
   }
  },
  "hairdeck": {
@@ -111,7 +135,7 @@
     }
    }
   ],
-  "kept": "not kept (1.1-1.7 MB each); made again from hairdeck/steps.json (seed 42 remade the same file, sha256 equal, 2026-12-05; it came back in 2 s, perhaps from Gaea's cache)"
+  "kept": "kept in Git LFS (hairdeck/*.glb); hairdeck/steps.json has their requests (seed 42 remade gave the same file)"
  },
- "licence": "Ours. Z-Image is Apache-2.0. TRELLIS.2 and HairDeck are MIT and Apache-2.0; their meshes carry \"Built with DINOv3\" (Meta's DINOv3 License), which goes with them and with the points copy."
+ "licence": "Ours. Z-Image is Apache-2.0. TRELLIS.2 is MIT and HairDeck Apache-2.0; their meshes carry \"Built with DINOv3\" (Meta's DINOv3 License) in their asset record, which the hair-only mesh and the points copy keep."
 }

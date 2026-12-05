@@ -28,7 +28,8 @@ Two sets of checks run without a browser:
   with its springs and colliders.
 - **The corpus** (`../../corpus/hair`, its rules in its README) holds our own pictures and what Gaea made from them.
   `scripts/gaea-picture.mjs` makes a picture with Gaea's image.generate, `scripts/gaea-sculpt.mjs` a TRELLIS.2 or
-  Pixal3D mesh with a small points copy; both write a `steps.json` record of every request and file.
+  Pixal3D mesh, with `--hair-only` the mannequin head TRELLIS.2 puts inside a wig taken out (`scripts/hair-only.mjs`),
+  and a small points copy; both write a `steps.json` record of every request and file. Its meshes are in Git LFS.
 
 ## The engine
 

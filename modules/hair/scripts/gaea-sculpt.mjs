@@ -2,20 +2,24 @@
 // sheet, with its provenance added to steps.json beside it. The mesh is a shape to trace and to fit, not an item: no
 // bones, and it lands at the origin about a metre tall (Fit to Head places it, core/fitAround.js placeOnSpec).
 //
-//   node scripts/gaea-sculpt.mjs PICTURE [--model trellis2-512] [--seed 42] [--out DIR] [--points 40000]
+//   node scripts/gaea-sculpt.mjs PICTURE [--model trellis2-512] [--seed 42] [--out DIR] [--hair-only [--light 0.5]]
+//                                [--points 40000]
 //
-// Writes into DIR (default: the picture's folder): <picture>-<model>-s<seed>.glb, its preview, and, with --points, a
-// small copy holding only that many of its vertices (POSITION alone, no faces), the size the repository keeps.
+// Writes into DIR (default: the picture's folder): <picture>-<model>-s<seed>.glb and its preview. --hair-only adds
+// <…>-hair.glb, the sculpt with the mannequin TRELLIS.2 puts inside a wig taken out (scripts/hair-only.mjs). --points
+// adds a small copy of the hair (or of the whole sculpt) holding only that many of its vertices (POSITION alone, no
+// faces), the size a check needs.
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname, extname } from 'node:path';
 import { run, get, outputs, provenance, upload, fail, nameOf, sha256 } from './gaea-lib.mjs';
 import { pointsGlb, glbPoints } from './points-glb.mjs';
 import { parseGlb } from '../src/vendor/vrmxa-core/glb.js';
+import { hairOnly, HAIR_ONLY } from './hair-only.mjs';
 
 const args = process.argv.slice(2);
 const arg = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const picture = args[0];
-if (!picture || picture.startsWith('--') || !existsSync(picture)) { console.log('usage: node scripts/gaea-sculpt.mjs PICTURE [--model trellis2-512] [--seed 42] [--points 40000]'); process.exit(2); }
+if (!picture || picture.startsWith('--') || !existsSync(picture)) { console.log('usage: node scripts/gaea-sculpt.mjs PICTURE [--model trellis2-512] [--seed 42] [--hair-only [--light 0.5]] [--points 40000]'); process.exit(2); }
 const model = arg('model', 'trellis2-512'), seed = Number(arg('seed', 42));
 const out = resolve(arg('out', dirname(picture)));
 const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
@@ -34,9 +38,17 @@ for (const o of outputs(job)) {
   else rec.file(entry, `${base}-${o.name}.png`, data);
 }
 console.log(`${base}.glb in ${seconds.toFixed(1)} s`);
-if (mesh && arg('points')) {
-  const all = glbPoints(mesh), want = Number(arg('points'));
-  const small = pointsGlb(all, want, { generator: `points of ${base}.glb`, asset: parseGlb(mesh).json.asset });
-  rec.file(entry, `${base}-points.glb`, small);
-  console.log(`${base}-points.glb: ${glbPoints(small).length / 3} of ${all.length / 3} vertices, ${(small.length / 1024).toFixed(0)} KB`);
+let shape = mesh, name = base;
+if (mesh && args.includes('--hair-only')) {
+  const light = Number(arg('light', HAIR_ONLY.light)), h = hairOnly(mesh, { light });
+  shape = h.glb; name = `${base}-hair`;
+  entry.hairOnly = { light, triangles: h.triangles, vertices: h.vertices };
+  rec.file(entry, `${name}.glb`, h.glb);
+  console.log(`${name}.glb: ${h.triangles[0]} of ${h.triangles[1]} triangles kept (lighter than ${light} dropped)`);
+}
+if (shape && arg('points')) {
+  const all = glbPoints(shape), want = Number(arg('points'));
+  const small = pointsGlb(all, want, { generator: `points of ${name}.glb`, asset: parseGlb(mesh).json.asset });
+  rec.file(entry, `${name}-points.glb`, small);
+  console.log(`${name}-points.glb: ${glbPoints(small).length / 3} of ${all.length / 3} vertices, ${(small.length / 1024).toFixed(0)} KB`);
 }

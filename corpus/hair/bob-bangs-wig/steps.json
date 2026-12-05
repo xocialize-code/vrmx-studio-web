@@ -176,6 +176,233 @@
      "sha256": "b3e958bc2f6ffe02d1fb5be5f2e15648d5d577f43271237f4656f372b32f3f88"
     }
    ]
+  },
+  {
+   "made": "2026-12-05T21:05:58.412Z",
+   "step": "sculpt",
+   "request": {
+    "operation": "mesh.generate",
+    "model": "trellis2-512",
+    "params": {
+     "seed": 42
+    },
+    "inputs": {
+     "image": "bob-bangs-wig-s3-cut.png",
+     "sha256": "0340bb5637f258f62bc0577b534045af03db494e3ca3206d5539ed57b0837428"
+    }
+   },
+   "job": "job_weej0w7emasz7224dgkz",
+   "seconds": 123.395,
+   "warnings": [],
+   "files": [
+    {
+     "name": "bob-bangs-wig-s3-cut-trellis2-512-s42.glb",
+     "bytes": 15969992,
+     "sha256": "36c15b60635094a8fe55ce163a2ea2674c354b22cd11aaf247fda42f67b3d01b"
+    },
+    {
+     "name": "bob-bangs-wig-s3-cut-trellis2-512-s42-preview.png",
+     "bytes": 289453,
+     "sha256": "670d6974895d73aa50dc53c65e5eca6d949b705d38a71d7ab5a0258b3f8f8ab7"
+    },
+    {
+     "name": "bob-bangs-wig-s3-cut-trellis2-512-s42-points.glb",
+     "bytes": 434216,
+     "sha256": "490aac5efd1debea5691ab9a973f0bcc170badd54644f4255861ebd912cb91b3"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:07:46.899Z",
+   "step": "sculpt",
+   "request": {
+    "operation": "mesh.generate",
+    "model": "trellis2-512",
+    "params": {
+     "seed": 7
+    },
+    "inputs": {
+     "image": "bob-bangs-wig-s3.png",
+     "sha256": "3569db3b9a6d5b545905f676358fd0da925a4acaee4e0ec68b537da9a29b4e5a"
+    }
+   },
+   "job": "job_6bqnyz1v8e9bnkccmg79",
+   "seconds": 108.34,
+   "warnings": [],
+   "files": [
+    {
+     "name": "bob-bangs-wig-s3-trellis2-512-s7.glb",
+     "bytes": 15638148,
+     "sha256": "2e8bb3aae903c97d98dd075105b597c7e6e26662f02b815c4ae893b3ee8bfdac"
+    },
+    {
+     "name": "bob-bangs-wig-s3-trellis2-512-s7-preview.png",
+     "bytes": 313899,
+     "sha256": "6ad848197a018f5a3929c074555aaa56a88c1313a8df99781036815c116e43d1"
+    },
+    {
+     "name": "bob-bangs-wig-s3-trellis2-512-s7-points.glb",
+     "bytes": 466056,
+     "sha256": "104ba39e858d27ba770a166f05837edc4ad6b8c00186150200c9f1e7396ee46e"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:09:26.358Z",
+   "step": "sculpt",
+   "request": {
+    "operation": "mesh.generate",
+    "model": "trellis2-512",
+    "params": {
+     "seed": 3
+    },
+    "inputs": {
+     "image": "bob-bangs-wig-s3.png",
+     "sha256": "3569db3b9a6d5b545905f676358fd0da925a4acaee4e0ec68b537da9a29b4e5a"
+    }
+   },
+   "job": "job_1g476zp3byyb885rf0j1",
+   "seconds": 99.314,
+   "warnings": [],
+   "files": [
+    {
+     "name": "bob-bangs-wig-s3-trellis2-512-s3.glb",
+     "bytes": 16148932,
+     "sha256": "74488e2f0ed0df282bc3bce0df4e410764acaff9a83ef14304d760aa66475e5d"
+    },
+    {
+     "name": "bob-bangs-wig-s3-trellis2-512-s3-preview.png",
+     "bytes": 318752,
+     "sha256": "843a64e6dc33f0292ad68ca85093223cad50ef8501079ff9444846e2a24b101f"
+    },
+    {
+     "name": "bob-bangs-wig-s3-trellis2-512-s3-points.glb",
+     "bytes": 431828,
+     "sha256": "aef3dcefce009fb980d54013656a8a6920a25422af468dba0029c8dc570dc0a9"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:12:35.926Z",
+   "step": "sculpt",
+   "request": {
+    "operation": "mesh.generate",
+    "model": "trellis2-512",
+    "params": {
+     "seed": 42
+    },
+    "inputs": {
+     "image": "bob-bangs-wig-s3-open.png",
+     "sha256": "5908fa4392e055104a76713de11283f9092d1d6665ab7770d920bc967267e283"
+    }
+   },
+   "job": "job_22gcy6426je2kj9n5bsb",
+   "seconds": 105.407,
+   "warnings": [],
+   "files": [
+    {
+     "name": "bob-bangs-wig-s3-open-trellis2-512-s42.glb",
+     "bytes": 16304948,
+     "sha256": "b3c0d3e227548e31a1997c2a0e8476e2a07305cc07b9587af7b6f327c3e198e3"
+    },
+    {
+     "name": "bob-bangs-wig-s3-open-trellis2-512-s42-preview.png",
+     "bytes": 310689,
+     "sha256": "b1600642cc6a3ca5dfc01a64321f3409e1a6c16b9a19bba78af4e76866096129"
+    },
+    {
+     "name": "bob-bangs-wig-s3-open-trellis2-512-s42-points.glb",
+     "bytes": 464244,
+     "sha256": "37325139862c971fd69fdc0589f218270eeb339fe6a0806a5b5abe5ceca358e4"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:14:24.509Z",
+   "step": "sculpt",
+   "request": {
+    "operation": "mesh.generate",
+    "model": "trellis2-512",
+    "params": {
+     "seed": 7
+    },
+    "inputs": {
+     "image": "bob-bangs-wig-s3-open.png",
+     "sha256": "5908fa4392e055104a76713de11283f9092d1d6665ab7770d920bc967267e283"
+    }
+   },
+   "job": "job_ssvja9w6ygr9hmrz34yg",
+   "seconds": 108.433,
+   "warnings": [],
+   "files": [
+    {
+     "name": "bob-bangs-wig-s3-open-trellis2-512-s7.glb",
+     "bytes": 18412616,
+     "sha256": "7f0f8d54c486a8985073dd386e4be81d1077afda0028e3c180bc8444d185cacc"
+    },
+    {
+     "name": "bob-bangs-wig-s3-open-trellis2-512-s7-preview.png",
+     "bytes": 322505,
+     "sha256": "0442db8e0524cf4b1b8b0ddbd22e89a0edc29fe1760ebf7a399d9a592e879c79"
+    },
+    {
+     "name": "bob-bangs-wig-s3-open-trellis2-512-s7-points.glb",
+     "bytes": 476040,
+     "sha256": "7daf4463b9200d19fe4cd5dc54907c5b420a958493f3ee7e22a3d0809e181230"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T21:19:49.210Z",
+   "step": "sculpt",
+   "request": {
+    "operation": "mesh.generate",
+    "model": "trellis2-512",
+    "params": {
+     "seed": 42
+    },
+    "inputs": {
+     "image": "bob-bangs-wig-s3.png",
+     "sha256": "3569db3b9a6d5b545905f676358fd0da925a4acaee4e0ec68b537da9a29b4e5a"
+    }
+   },
+   "job": "job_h1d33ykts7jn5dkr7m42",
+   "seconds": 114.456,
+   "warnings": [],
+   "files": [
+    {
+     "name": "bob-bangs-wig-s3-trellis2-512-s42.glb",
+     "bytes": 16271904,
+     "sha256": "1d9bfcff092fcbcbc87b1f38cda715077744a43652454efd63ef73f1d7e7a7c1"
+    },
+    {
+     "name": "bob-bangs-wig-s3-trellis2-512-s42-preview.png",
+     "bytes": 285711,
+     "sha256": "485d857db374595a54a40a078a390110bf193e99f387f03f3ecf4de5e1e760dc"
+    },
+    {
+     "name": "bob-bangs-wig-s3-trellis2-512-s42-hair.glb",
+     "bytes": 14326460,
+     "sha256": "1e288cf3fa38d01c73b4b3404082453c9c09c77846aa2074fe6c39a6ede43c46"
+    },
+    {
+     "name": "bob-bangs-wig-s3-trellis2-512-s42-hair-points.glb",
+     "bytes": 456908,
+     "sha256": "f7c3ee878bd03bed3c37df1c198a507b518abd1ac0594d0d8c0db91ac93e3507"
+    }
+   ],
+   "hairOnly": {
+    "light": 0.5,
+    "triangles": [
+     247691,
+     293048
+    ],
+    "vertices": [
+     266006,
+     309794
+    ]
+   },
+   "note": "seed 42 made again with --hair-only: the same sculpt, sha256 equal"
   }
  ]
 }
