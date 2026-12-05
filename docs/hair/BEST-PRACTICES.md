@@ -30,6 +30,15 @@ How to add a note:
   - a boxed matte keeps one piece (a single ringlet) and loses the rest.
 
   *Measured.*
+- **Use a front or three-quarter view with the head upright.** That is what HairDeck learned from; a back view or a
+  strong tilt adds guesswork. Any box side over about 150 px is enough. *Rule (mlx-3d, from the training code,
+  AB-A-0377).*
+- **A hand-drawn box is as good as the original's own crop.** Same seed, within 7–14 mm, less than another seed moves
+  it; the original's automatic crop once took people in the background for hair. *Measured by mlx-3d (AB-A-0377).*
+- **Expect ringlets, ornaments, thick tails and two-colour hair to need the editor.** HairDeck makes no spirals, turns
+  ribbons and bows into hair cards, makes a thick tail from a few thin cards, and puts a second colour at the roots
+  instead of in whole streaks. Remove ornaments before HairDeck; fix the rest by hand. *Measured with the original
+  model too (AB-A-0377, boundary AB-B-0043).*
 - **Send Spec again with every job.** MES uploads are single use. In the app, keep Spec's bytes in memory.
   *Rule (MES base).*
 
@@ -39,6 +48,8 @@ How to add a note:
   and large for long tails and ringlets (44–53 mm), with lengths as different as 388 and 657 mm. A single seed doesn't
   represent the picture. *Measured.*
 - **One seed is enough for short hair.** *Measured, on one picture.*
+- **Seeds are cheap, so make them side by side.** A warm HairDeck call takes about 0.8 s, so even four take about 3 s, and the
+  original's own workflow makes one to four to choose from. *Measured by mlx-3d (AB-A-0377).*
 - ~~**Don't choose between seeds from `preview.png`.** It renders the colours wrongly (blonde as olive), so look at the
   hair on the stage. *Seen on all hairs; filed as AB-A-0378.*~~ Fixed in Gaea 1.14.0.
 - **On Gaea 1.14.0 or later, `preview.png` can be used to choose between seeds.**
