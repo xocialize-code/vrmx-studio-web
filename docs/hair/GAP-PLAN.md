@@ -481,15 +481,19 @@ Library/Hair/<Name>/
 These are ranked by what a hairstyle like the 2026-11 walkthrough's needed. The challenge (goal 2) reorders them: a
 row moves up when it holds up the challenge.
 
+**Challenge run 1 (2026-12-04, [challenge/run-1.md](challenge/run-1.md))**, long straight hair from a generated hair,
+moved B3, B4 and B7 up to P1 and added B15 and B16. Rows it didn't exercise keep their place. Suggested order now:
+B4, B3, B16, B15, B7, then B1.
+
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
 | B1 | Drawing onto the body, kept outside it: points pushed out of the body, as well as strokes landing on it | lands on the body in the Clay look; no collision | H2-2 | P1 |
 | B2 | Extend a curve from its end: drawing from an end anchor continues the same curve | starts a new curve from that anchor (a fork) | H2-3 | P2 |
-| B3 | Curtain tool | missing | H2-4 | P2 |
-| B4 | Under-layer surface over the scalp | only a group with that name | H2-5 | P2 |
+| B3 | Curtain tool | missing; run 1 needed it for a blunt fringe | H2-4 | P1 (run 1) |
+| B4 | Under-layer surface over the scalp | only a group with that name; run 1: the scalp is bare under locks made from chains, and the crown builds no mesh for them | H2-5 | P1 (run 1) |
 | B5 | Sculpt brushes on locks (move, smooth, inflate) | on the generated hair only | H2-24 | P2* |
 | B6 | Root and tip colours chosen per group | root is worked out as a darker tip | H2-10 | P2 |
-| B7 | Several chains across a wide lock | one chain per lock | H2-13 | P2 |
+| B7 | Several chains across a wide lock | one chain per lock; run 1: locks from chains come out as broad slabs | H2-13 | P1 (run 1) |
 | B8 | Physics preview controls: gravity, stiffness, damping, shake, drag the head | Try on with Still, Sway, Idle, Dance; fixed spring settings | H2-25 | P2 |
 | B9 | Split tips | missing | H2-19 | P2 |
 | B10 | Curves along the lock (width, depth, twist as graphs) | start, middle and end values only | H2-17 | P2 |
@@ -497,6 +501,8 @@ row moves up when it holds up the challenge.
 | B12 | The anime look in the preview, matching MToon in the item | standard material in the preview; MToon with a shade colour in the item | H2-27, H2-11 | P2 |
 | B13 | Proportional editing of anchors | mirrored groups stay linked; no falloff | H2-23 | P2 |
 | B14 | Preset library: single elements, thumbnails, your own saved | four whole presets | H2-16 | P2 |
+| B15 | Select, delete and shorten cards of the generated hair | brushes only move them; run 1 had strays across the face | (new) | P1 (run 1) |
+| B16 | Pick a lock by clicking it in Mesh mode; the outliner's hovered lock lit in the viewport | clicking a converted lock doesn't select it; locks listed as "Curve N" | (new) | P1 (run 1) |
 
 \* B5 is P3 in the PRD. It moves up because it is the quickest way to fix a generated hair's locks after they're made.
 

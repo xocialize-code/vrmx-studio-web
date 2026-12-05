@@ -51,6 +51,9 @@ How to add a note:
   and large for long tails and ringlets (44–53 mm), with lengths as different as 388 and 657 mm. A single seed doesn't
   represent the picture. *Measured.*
 - **One seed is enough for short hair.** *Measured, on one picture.*
+- **Straight, single-colour long hair in a clean front portrait is steady too.** Four seeds of one such picture
+  differed by only 8–12 mm, against 44–53 mm for long anime hair with tails and ringlets. *Measured, on one original
+  picture (challenge run 1).*
 - **Seeds are cheap, so make them side by side.** A warm HairDeck call takes about 0.8 s, so even four take about 3 s, and the
   original's own workflow makes one to four to choose from. *Measured by mlx-3d (AB-A-0377).*
 - ~~**Don't choose between seeds from `preview.png`.** It renders the colours wrongly (blonde as olive), so look at the
@@ -117,6 +120,9 @@ How to add a note:
 - **To compare with the plain fit, use Undo hair change right after Fit to head.** It takes back the reshaping and leaves
   the fit's placement. Reset and a second Fit to head take the reshaping out too, keeping later Fit to scalp pushes and
   brush strokes. *Rule (how the editor works).*
+- **Locks made from a generated hair's chains leave the top of the head bare.** The chains start below the crown,
+  and Crown builds its mesh only for wall locks rooted on it, not for these. Keep the generated hair visible over the
+  scalp, or draw wall locks from the crown, until there's an under-layer surface (B4). *Seen (challenge run 1).*
 
 ## Keeping the work
 
