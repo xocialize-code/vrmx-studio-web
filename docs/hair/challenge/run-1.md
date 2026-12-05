@@ -69,7 +69,8 @@ Each says what was tried, what the editor did, and the Phase B row it bears on.
    locks are broad panels rather than strands. Several chains across a wide lock (**B7**), or splitting a lock into
    strands, would read closer to the picture; width along the lock (**B10**) would let the tips narrow.
 4. **Taking out or trimming part of the generated hair.** The two strands over the face are cards of the generated
-   mesh; the brushes can move them, but nothing selects and deletes cards, or shortens them. New row (**B15**).
+   mesh; the brushes can move them, but nothing selects and deletes cards, or shortens them. New row (**B15**). (B15
+   since does this: Select Cards, then Delete cards or Shorten.)
 5. **Picking a lock in the viewport.** In Mesh mode, clicking a converted lock didn't select it (the crown stayed
    selected). The outliner lists the locks by group as "Curve 1 … Curve 24", so the lock in front of the face can't be
    told from the list. New row (**B16**): click to select in Mesh mode, and the hovered row lit in the viewport. (B16 since does this: a click selects the lock's

@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { parseGlb, buildGlb, bufferViewRange, readAccessor } from '../vendor/vrmxa-core/glb.js';
 import { radiusAt, warpFit } from '../core/fitAround.js';
+import { cardTable, withoutCards, trianglesOf, shortenCards as shortenCardPoints } from '../core/cards.js';
 
 /** What a GLB says about itself, read from its JSON: meshes, size, bones, spring chains and its licence record. */
 export function describeGlb(bytes) {
@@ -63,6 +64,39 @@ export async function loadGenerated(bytes, name = 'Generated hair') {
   for (const m of meshes) {
     const a = assoc.get(m);
     m.userData.source = a ? { mesh: a.meshes, primitive: a.primitives ?? 0 } : null;
+  }
+  // its cards (gap plan B15), numbered once from the file's own mesh so the numbers stay through every later edit
+  for (const m of meshes) {
+    const g = m.geometry, idx = g.index?.array || null;
+    const uv = g.attributes.uv?.array || null;
+    let rank = null;
+    const si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    if (m.isSkinnedMesh && si && sw) {
+      const depth = m.skeleton.bones.map((b) => { let d = 0; for (let o = b.parent; o?.isBone; o = o.parent) d++; return d; });
+      rank = new Float32Array(si.count);
+      for (let v = 0; v < si.count; v++) {
+        let sum = 0, w = 0;
+        for (let k = 0; k < 4; k++) { const wk = sw.getComponent(v, k); sum += (depth[si.getComponent(v, k)] ?? 0) * wk; w += wk; }
+        rank[v] = w > 0 ? sum / w : 0;
+      }
+    }
+    m.userData.cards = { table: cardTable(g.attributes.position.array, idx, uv, rank), indexCount: idx ? idx.length : 0 };
+  }
+  const picked = new Map(); // mesh → Set of card numbers
+  const lightMat = new THREE.MeshBasicMaterial({ color: '#ffb020', wireframe: true, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false });
+  function relight() {
+    for (const m of meshes) {
+      let l = m.userData.cardLight;
+      const set = picked.get(m);
+      if (!set?.size || !m.geometry.index) { if (l) { l.removeFromParent(); l.geometry.dispose(); m.userData.cardLight = null; } continue; }
+      if (!l) {
+        l = new THREE.Mesh(new THREE.BufferGeometry(), lightMat);
+        l.name = 'card-light'; l.renderOrder = 20; l.frustumCulled = false; l.userData.overlay = true;
+        m.add(l); m.userData.cardLight = l;
+      }
+      l.geometry.setAttribute('position', m.geometry.attributes.position);
+      l.geometry.setIndex(new THREE.BufferAttribute(trianglesOf(m.geometry.index.array, m.userData.cards.table, set), 1));
+    }
   }
   const looks = new Map();
   const ghostColour = new THREE.Color('#b9c4d6');
@@ -122,11 +156,81 @@ export async function loadGenerated(bytes, name = 'Generated hair') {
       const edits = meshes.filter((m) => m.userData.source).map((m) => ({
         mesh: m.userData.source.mesh, primitive: m.userData.source.primitive,
         position: m.geometry.attributes.position?.array, normal: m.geometry.attributes.normal?.array,
+        index: m.userData.cards && m.geometry.index && m.geometry.index.count !== m.userData.cards.indexCount ? m.geometry.index.array : null,
       }));
       const patched = patchGlb(u8, edits);
       return bake && guide.placed ? bakePlacement(patched, object.matrix.toArray(), { original: u8 }) : patched;
     },
+    // ---- cards (gap plan B15) ----
+    /** How many cards are picked. */
+    get cardsPicked() { let n = 0; for (const s of picked.values()) n += s.size; return n; },
+    /** How many cards the hair has (deleted ones included). */
+    get cardCount() { return meshes.reduce((n, m) => n + (m.userData.cards?.table.count || 0), 0); },
+    /**
+     * Pick the card of a hit ({ object: a guide mesh, face }, three.js's raycast): alone, or added to the others (`add`; a picked card
+     * is let go). → the card number, or null.
+     */
+    pickCard(hit, add = false) {
+      const m = hit?.object, info = m?.userData.cards;
+      if (!info || !hit.face) return null;
+      const c = info.table.card[hit.face.a];
+      if (c == null) return null;
+      if (!add) picked.clear();
+      const set = picked.get(m) || new Set();
+      if (add && set.has(c)) set.delete(c); else set.add(c);
+      picked.set(m, set);
+      relight();
+      return c;
+    },
+    clearCards() { if (picked.size) { picked.clear(); relight(); } },
+    /** Re-draw the light after the mesh changed under it (undo, redo, the brushes). */
+    relightCards: relight,
+    /**
+     * Delete the picked cards: their triangles leave the index, their vertices stay (so the file's other parts keep
+     * their numbers). Refused if it would leave a mesh with nothing. → undo records [{ mesh, index, kind }] or null.
+     */
+    deleteCards() {
+      const plan = [];
+      for (const [m, set] of picked) {
+        if (!set.size || !m.geometry.index) continue;
+        const next = withoutCards(m.geometry.index.array, m.userData.cards.table, set);
+        if (!next) return null;
+        plan.push([m, next]);
+      }
+      if (!plan.length) return null;
+      const records = plan.map(([m, next]) => {
+        const old = m.geometry.index.array;
+        m.geometry.setIndex(new THREE.BufferAttribute(next, 1));
+        m.geometry.computeBoundingSphere();
+        return { mesh: m, index: old, kind: 'cards' };
+      });
+      picked.clear(); relight();
+      guide.edited = true;
+      return records;
+    },
+    /** Shorten the picked cards to `keep` (0–1) of their length (core/cards.js). → { records, skipped } or null. */
+    shortenCards(keep) {
+      const records = [];
+      let skipped = 0;
+      for (const [m, set] of picked) {
+        if (!set.size) continue;
+        const pos = m.geometry.attributes.position;
+        const before = pos.array.slice();
+        const r = shortenCardPoints(before, m.userData.cards.table, set, keep);
+        skipped += r.skipped;
+        if (!r.shortened) continue;
+        pos.array.set(r.points);
+        pos.needsUpdate = true;
+        m.geometry.computeVertexNormals();
+        m.geometry.computeBoundingSphere();
+        records.push({ mesh: m, before, kind: 'shorten' });
+      }
+      if (!records.length) return null;
+      guide.edited = true;
+      return { records, skipped };
+    },
     dispose() {
+      picked.clear(); relight(); lightMat.dispose();
       object.removeFromParent();
       object.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); const mats = Array.isArray(o.material) ? o.material : [o.material]; mats.forEach((x) => x.dispose()); } });
     },
@@ -138,7 +242,9 @@ export async function loadGenerated(bytes, name = 'Generated hair') {
 /**
  * A GLB with new vertex positions and normals written over its own (Float32 VEC3 accessors of the same count only), the
  * POSITION min/max updated, and nothing else touched: bones, spring chains, materials, textures and the licence record
- * stay as they were. edits: [{ mesh, primitive, position: Float32Array, normal?: Float32Array }].
+ * stay as they were. edits: [{ mesh, primitive, position: Float32Array, normal?: Float32Array, index? }].
+ * `index` (gap plan B15, cards deleted): triangle indices no more than the file's, written over the start of its own
+ * index accessor, whose count (and min/max) change to match; the bytes after stay, unused.
  */
 export function patchGlb(bytes, edits) {
   const { json, bin } = parseGlb(bytes);
@@ -166,6 +272,20 @@ export function patchGlb(bytes, edits) {
         }
       }
       if (name === 'POSITION') { acc.min = lo; acc.max = hi; }
+    }
+    if (e.index && prim.indices != null) {
+      const acc = jsonOut.accessors[prim.indices];
+      const set = { 5121: 'setUint8', 5123: 'setUint16', 5125: 'setUint32' }[acc.componentType];
+      const size = { 5121: 1, 5123: 2, 5125: 4 }[acc.componentType];
+      if (set && !acc.sparse && e.index.length && e.index.length <= json.accessors[prim.indices].count && e.index.length % 3 === 0) {
+        const range = bufferViewRange(json, bin, acc.bufferView);
+        const at = range.start + (acc.byteOffset || 0);
+        let lo = Infinity, hi = -Infinity;
+        for (let i = 0; i < e.index.length; i++) { const v = e.index[i]; dv[set](at + i * size, v, true); if (v < lo) lo = v; if (v > hi) hi = v; }
+        acc.count = e.index.length;
+        if (acc.min) acc.min = [lo];
+        if (acc.max) acc.max = [hi];
+      }
     }
   }
   jsonOut.asset = { ...jsonOut.asset, extras: { ...(jsonOut.asset?.extras || {}), editedWith: 'VRMXA Hair Editor 2.0 (web)' } };
@@ -533,8 +653,9 @@ export function createBrush(stage) {
     return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   };
   function topo(mesh) {
-    let t = cache.get(mesh.geometry);
-    if (!t) { t = weld(mesh.geometry); cache.set(mesh.geometry, t); }
+    const key = mesh.geometry.index || mesh.geometry; // a new index (cards deleted) is a new topology
+    let t = cache.get(key);
+    if (!t) { t = weld(mesh.geometry); cache.set(key, t); }
     return t;
   }
   /** The guide mesh under the pointer: { mesh, point (world), local } or null. */
@@ -629,9 +750,16 @@ export function createBrush(stage) {
       stroke = null;
       return rec;
     },
-    /** Put a mesh's positions back (an undo record from end()). */
+    /** Put a mesh's positions back, or its index (cards deleted): an undo record. → the record that undoes this. */
     restore(rec) {
-      const pos = rec.mesh.geometry.attributes.position;
+      const g = rec.mesh.geometry;
+      if (rec.index) {
+        const now = g.index.array;
+        g.setIndex(new THREE.BufferAttribute(rec.index, 1));
+        finish(rec.mesh);
+        return { ...rec, index: now };
+      }
+      const pos = g.attributes.position;
       const now = pos.array.slice();
       pos.array.set(rec.before);
       finish(rec.mesh);

@@ -291,11 +291,34 @@ async function fitToHead() {
   ed.ui.message = place3.fitted;
 }
 function closeGuide() {
+  cardsPicked.value = 0;
   if (!guide.value) return;
   view.value?.stage?.removeGuide(guide.value.object);
   guide.value.dispose();
   guide.value = null; guideSelected.value = false; surface.value = 'head';
   if (tool.value === 'sculpt') tool.value = 'select';
+}
+// ---- the generated hair's cards (gap plan B15): pick them with Select Cards, then delete or shorten them ----
+const cardsPicked = ref(0);
+const cardKeep = ref(0.7);
+function deleteCards() {
+  const g = guide.value;
+  if (!g || !cardsPicked.value) return;
+  const n = cardsPicked.value;
+  const recs = g.deleteCards();
+  if (!recs) { ed.ui.message = 'That would delete every card: keep at least one'; return; }
+  for (const rec of recs) onStroke(rec);
+  cardsPicked.value = 0;
+  ed.ui.message = `Deleted ${n} card${n === 1 ? '' : 's'} of the generated hair. Undo hair change brings ${n === 1 ? 'it' : 'them'} back.`;
+}
+function shortenCards() {
+  const g = guide.value;
+  if (!g || !cardsPicked.value) return;
+  const r = g.shortenCards(cardKeep.value);
+  if (!r) { ed.ui.message = 'These cards can\'t be shortened: their rows can\'t be read'; return; }
+  for (const rec of r.records) onStroke(rec);
+  g.relightCards();
+  ed.ui.message = `Shortened to ${Math.round(cardKeep.value * 100)} % of their length${r.skipped ? ` (${r.skipped} could not be)` : ''}.`;
 }
 function onStroke(rec: any) { meshUndo.push(rec); meshRedo.length = 0; meshUndoN.value = meshUndo.length; guideRev.value++; }
 function undoStroke() { const r = meshUndo.pop(); if (!r) return; meshRedo.push(view.value.restoreStroke(r)); meshUndoN.value = meshUndo.length; guideRev.value++; }
@@ -416,6 +439,11 @@ async function applyProject(p: any, { keepDocument = false } = {}) {
             if (!a || ai == null) continue;
             const r = readAccessor(e.json, e.bin, ai), d = r.data ?? r;
             if (d.length === a.array.length) { a.array.set(d); a.needsUpdate = true; }
+          }
+          // cards deleted (B15): the saved file's shorter index
+          if (prim.indices != null && m.geometry.index) {
+            const r = readAccessor(e.json, e.bin, prim.indices), d = r.data ?? r;
+            if (d.length && d.length < m.geometry.index.count) m.geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(d), 1));
           }
           m.geometry.computeBoundingSphere();
         }
@@ -611,12 +639,14 @@ const hints: Record<string, string> = {
   scissors: 'Draw along a wall, from its root towards its tip: it is cut in two along your line',
   twist: 'Paint along the selected profile lock: clockwise · Ctrl/⌘ anticlockwise · Alt erases · Shift smooths',
   sculpt: 'Brush over the generated hair · Alt with Inflate pulls in · [ and ] size · ⌘Z undoes a stroke',
+  cards: 'Click a card of the generated hair to pick it · Shift adds or lets go · Delete deletes the picked cards · Esc lets go',
   place: 'Drag the handles to move, turn or resize the generated hair · 1 move · 2 turn · 3 size · Fit to head sizes it to this head',
 };
 const brushes = [
   { kind: 'move', label: 'Move Brush', icon: 'move' },
   { kind: 'smooth', label: 'Smooth Brush', icon: 'waves' },
   { kind: 'inflate', label: 'Inflate Brush', icon: 'eclipse' },
+  { kind: 'cards', label: 'Select Cards', icon: 'mouse-pointer-2' }, // not a brush: picks cards to delete or shorten (B15)
 ];
 function useBrush(kind: string) {
   if (!guide.value) { ed.ui.message = 'Open a generated hair first (File › Open Example Generated Hair)'; return; }
@@ -800,7 +830,8 @@ function onKey(e: KeyboardEvent) {
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
   if (mod && k === 's') { e.preventDefault(); saveProject(); return; }
   if (mod) return;
-  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); ed.deleteSelected(); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && tool.value === 'sculpt' && sculpt.kind === 'cards' && cardsPicked.value) { e.preventDefault(); deleteCards(); }
+  else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); ed.deleteSelected(); }
   else if (k === 'v') tool.value = 'select';
   else if (k === 'd') tool.value = 'draw';
   else if (k === 'g') tool.value = 'move';
@@ -817,7 +848,7 @@ function onKey(e: KeyboardEvent) {
   else if (k === 'f') viewFrom('front');
   else if (e.key === '[') sculpt.radius = Math.max(0.003, sculpt.radius / 1.15);
   else if (e.key === ']') sculpt.radius = Math.min(0.08, sculpt.radius * 1.15);
-  else if (e.key === 'Escape' && tool.value !== 'draw') { ed.clearSelection(); ed.sel.group = null; guideSelected.value = false; dialog.value = null; }
+  else if (e.key === 'Escape' && tool.value !== 'draw') { guide.value?.clearCards(); cardsPicked.value = 0; ed.clearSelection(); ed.sel.group = null; guideSelected.value = false; dialog.value = null; }
 }
 
 // ---- menus ----
@@ -1117,7 +1148,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
 
         <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :accent="accent" :brush="brush" :sculpt="sculpt" :surface="surface" :guide="guide" :head-look="headLook" :placement="guide ? placement : null" :place-mode="placeMode"
           :hover="hover || undefined" @picked="onPicked"
-          @converted="(c: any) => (converted = c)" @ready="onReady" @failed="onFailed" @stroke="onStroke" @cursor="onCursor" @place="onPlace">
+          @converted="(c: any) => (converted = c)" @ready="onReady" @failed="onFailed" @stroke="onStroke" @cursor="onCursor" @place="onPlace" @cards="(n: number) => (cardsPicked = n)">
           <div class="hs-dock hs-d-workspace">
             <div class="hs-box">
               <div class="hs-box-row">
@@ -1191,7 +1222,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
               <button id="try-on-stop" type="button" class="hs-btn primary" @click="endTryOn"><Icon name="x" />Stop</button>
             </div>
             <div v-else class="hs-brushes" role="group" aria-label="Brushes">
-              <button v-for="b in brushes" :id="`brush-${b.kind}`" :key="b.kind" type="button" :class="['hs-btn', { on: tool === 'sculpt' && sculpt.kind === b.kind }]" :title="`${b.label}: shape the generated hair`" :aria-label="b.label" @click="useBrush(b.kind)"><Icon :name="b.icon" /><span>{{ b.label }}</span></button>
+              <button v-for="b in brushes" :id="`brush-${b.kind}`" :key="b.kind" type="button" :class="['hs-btn', { on: tool === 'sculpt' && sculpt.kind === b.kind }]" :title="b.kind === 'cards' ? 'Select Cards: pick cards of the generated hair to delete or shorten' : `${b.label}: shape the generated hair`" :aria-label="b.label" @click="useBrush(b.kind)"><Icon :name="b.icon" /><span>{{ b.label }}</span></button>
             </div>
           </div>
           <div v-show="!tryOn.on" class="hs-dock hs-d-readout">
@@ -1254,10 +1285,18 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
               <button id="locks-from-chains" type="button" class="hs-btn primary" style="width: 100%; margin-top: 8px" :disabled="!guideInfo.springs" @click="locksFromGuide"><Icon name="spline" />Make locks from its spring chains</button>
               <h3 style="margin-top: 16px">Brushes</h3>
               <div class="hs-row" style="margin-top: 0">
-                <button v-for="b in brushes" :key="b.kind" type="button" :class="['hs-btn', 'grow', { on: tool === 'sculpt' && sculpt.kind === b.kind }]" @click="useBrush(b.kind)">{{ b.label.replace(' Brush', '') }}</button>
+                <button v-for="b in brushes.filter((x) => x.kind !== 'cards')" :key="b.kind" type="button" :class="['hs-btn', 'grow', { on: tool === 'sculpt' && sculpt.kind === b.kind }]" @click="useBrush(b.kind)">{{ b.label.replace(' Brush', '') }}</button>
               </div>
               <Slider id="brush-size" class="mt-2" name="Size" :value="sculpt.radius" :min="0.003" :max="0.08" :step="0.001" :display="mm(sculpt.radius)" @update:value="(v: number) => (sculpt.radius = v)" />
               <Slider id="brush-strength-mesh" name="Strength" :value="sculpt.strength" :min="0.05" :max="1" :step="0.05" :display="pct(sculpt.strength)" @update:value="(v: number) => (sculpt.strength = v)" />
+              <h3 style="margin-top: 16px">Cards</h3>
+              <p class="caption">Pick cards with Select Cards (click, Shift adds), then delete them or shorten them along their own line. {{ cardsPicked ? `${cardsPicked} of ${guide.cardCount} picked.` : `${guide.cardCount} cards.` }} Locks made from its chains leave out a chain whose cards are all deleted; a shortened card's lock keeps its length.</p>
+              <button id="select-cards" type="button" :class="['hs-btn', { on: tool === 'sculpt' && sculpt.kind === 'cards' }]" style="width: 100%; margin-top: 6px" @click="useBrush('cards')"><Icon name="mouse-pointer-2" />Select Cards</button>
+              <Slider id="card-keep" class="mt-2" name="Keep" :value="cardKeep" :min="0.1" :max="0.95" :step="0.05" :reset-to="0.7" :display="pct(cardKeep)" @update:value="(v: number) => (cardKeep = v)" />
+              <div class="hs-row">
+                <button id="shorten-cards" type="button" class="hs-btn grow" :disabled="!cardsPicked" @click="shortenCards"><Icon name="scissors" />Shorten</button>
+                <button id="delete-cards" type="button" class="hs-btn grow" :disabled="!cardsPicked" @click="deleteCards"><Icon name="trash-2" />Delete cards</button>
+              </div>
               <div class="hs-row">
                 <button type="button" class="hs-btn grow" :disabled="!meshUndoN" @click="undoStroke"><Icon name="undo-2" />Undo hair change</button>
                 <button id="export-guide" type="button" class="hs-btn grow primary" @click="exportGuide"><Icon name="download" />Export GLB</button>
@@ -1509,12 +1548,12 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
       <footer class="hs-status">
       <span>{{ toolNames[tool] }} tool · {{ selCount }} object{{ selCount === 1 ? '' : 's' }} selected</span>
       <span class="where">{{ workspaceLabel }} / {{ mode === 'mesh' ? 'Mesh' : 'Walls' }} · Head-bone axes</span>
-      <span :class="['msg', { warn: !!ed.ui.message }]">{{ ed.ui.message || (busy ? 'Working…' : hints[tool]) }}</span>
+      <span :class="['msg', { warn: !!ed.ui.message }]">{{ ed.ui.message || (busy ? 'Working…' : hints[tool === 'sculpt' && sculpt.kind === 'cards' ? 'cards' : tool]) }}</span>
       </footer>
     </main>
 
 
-    <div v-if="tool === 'sculpt' && guide" class="hs-brush-ring" :style="{ left: `${cursor.x}px`, top: `${cursor.y}px`, width: `${cursor.px * 2}px`, height: `${cursor.px * 2}px` }"></div>
+    <div v-if="tool === 'sculpt' && sculpt.kind !== 'cards' && guide" class="hs-brush-ring" :style="{ left: `${cursor.x}px`, top: `${cursor.y}px`, width: `${cursor.px * 2}px`, height: `${cursor.px * 2}px` }"></div>
 
     <div v-show="dialog === 'about'" class="hs-scrim" @click.self="dialog = null">
       <div class="hs-dialog" role="dialog" aria-label="About">

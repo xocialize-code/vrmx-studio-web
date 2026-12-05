@@ -483,7 +483,7 @@ row moves up when it holds up the challenge.
 
 **Challenge run 1 (2026-12-04, [challenge/run-1.md](challenge/run-1.md))**, long straight hair from a generated hair,
 moved B3, B4 and B7 up to P1 and added B15 and B16. Rows it didn't exercise keep their place. Suggested order now:
-B4 (done), B3 (done), B16 (done), B15, B7, then B1.
+B4 (done), B3 (done), B16 (done), B15 (done), B7, then B1.
 
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
@@ -501,7 +501,7 @@ B4 (done), B3 (done), B16 (done), B15, B7, then B1.
 | B12 | The anime look in the preview, matching MToon in the item | standard material in the preview; MToon with a shade colour in the item | H2-27, H2-11 | P2 |
 | B13 | Proportional editing of anchors | mirrored groups stay linked; no falloff | H2-23 | P2 |
 | B14 | Preset library: single elements, thumbnails, your own saved | four whole presets | H2-16 | P2 |
-| B15 | Select, delete and shorten cards of the generated hair | brushes only move them; run 1 had strays across the face | (new) | P1 (run 1) |
+| B15 | Select, delete and shorten cards of the generated hair | **done 2026-12-04**: Select Cards, Delete cards, Shorten (below) | (new) | P1 (run 1) |
 | B16 | Pick a lock by clicking it in Mesh mode; the outliner's hovered lock lit in the viewport | **done 2026-12-04**: click to pick, hover to light (below) | (new) | P1 (run 1) |
 
 \* B5 is P3 in the PRD. It moves up because it is the quickest way to fix a generated hair's locks after they're made.
@@ -613,6 +613,48 @@ face under the pointer, and the outliner shows it; a row the pointer is over lig
   - The generated hair, shown solid, doesn't hide what is behind it: a click passes through it to the locks.
   - The outliner still names locks "Curve N". The click finds the row instead; naming locks is left for later.
   - Walls mode picks as before (anchors, curves, walls by their drawn lines).
+
+**B15 (2026-12-04): the generated hair's cards.** **Select Cards** (beside the brushes, and in the generated hair's
+panel under **Cards**) picks cards of the generated hair by clicking them; **Delete cards** (or the Delete key) and
+**Shorten** act on the picked ones (`src/core/cards.js`, ours).
+- **A card** is one connected piece of the mesh (Fit to head's `cardsOf`). In a HairDeck hair it is a strand of rings of
+  four vertices from root to tip, laid down one column of the texture, skinned to the head and one spring chain:
+  measured on every card of the example hair (132) and run 1's seeds 42 and 7 (89, 49). Cards are numbered once, from
+  the file's own mesh, so the numbers stay through the brushes, Fit to head and deletes.
+- **Picking:** a click picks the card under the pointer (Shift adds, or lets a picked one go; Esc lets go), drawn as an
+  orange wireframe on top. The head and the body hide what is behind them. A drag still turns the view.
+- **Delete** takes the cards' triangles out and keeps their vertices, so the rest of the file (bones, weights, the
+  other cards) keeps its numbering; it refuses to delete every card. The file written (the project, Export GLB) has the
+  shorter index in place of the old, and a reloaded project opens with the cards still gone.
+- **Shorten** slides each ring up the card's own line to the share set by **Keep** (10–95 %, 70 by default), turned with
+  the line: the root stays, the card follows the path it had, and the tip keeps its taper. It changes positions only, so
+  it travels like a brush stroke (Undo hair change, the project, Export GLB, and a baked export, where the bones follow
+  the moved vertices as for the brushes). The root end is told by the skin (a chain's joints hang root first), else by
+  the texture row; the two agree on every card measured.
+- **Locks from its chains** now count only the vertices still drawn, and leave out a chain whose cards are all deleted.
+  For a hair as made the output is unchanged (compared on the example and run 1's seeds 42, 7 and 3). Most chains carry
+  several cards (run 1's seed 42: 24 chains for 89 cards, 5 of them with one card), so deleting one stray usually keeps
+  its chain and its lock: delete that lock in the outliner.
+- **Checked:**
+  - 5 unit tests: rings and root on synthetic strands (by the skin, else by the texture rows; none without rows); delete
+    keeping the index type, a second delete from the shorter index, never all cards; shorten (root fixed, length to the
+    share, tip as narrow, every ring on the old line, other cards untouched); the shorter index written into the example
+    hair's file; a chain whose cards are all deleted left out of the locks, one with a card left kept. 175 tests in all.
+  - In Node: the example hair with ten cards shortened to half and two deleted, then baked under a placement: the file
+    parses, its index is the shorter one, every index is in range, the positions are finite.
+  - In the browser, on the example hair in a fresh browser store: two cards picked (the light shows them), shortened to
+    70 % (the strand over the brow stops above the eye), then deleted with the Delete key (49,744 → 48,700 triangles);
+    after a reload they are still gone; delete, Undo and Redo (48,148 ↔ 48,700); on the fitted hair, a card picked and
+    deleted, then **As it was made**, then Undo: the card is back, no errors; locks from its chains after the deletes (30:
+    each deleted card shared its chain). On run 1's project only a pick, a delete and Undo: the hair is back at 16,884
+    vertices and 41,498 triangles.
+- **Not done:**
+  - A deleted chain's spring stays in the file, carrying no vertices; a game simulates it for nothing.
+  - A shortened card's lock (from its chain) keeps the chain's length: the chain's bones aren't moved until a baked
+    export.
+  - Thin cards are hard to hit: no picking by a box or a brush, and no "pick the card's whole chain".
+  - Undo history ends at a reload, as for the brushes: a card deleted before it comes back only by opening the hair
+    again.
 
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp

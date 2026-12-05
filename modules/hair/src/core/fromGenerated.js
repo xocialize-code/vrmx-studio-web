@@ -91,7 +91,7 @@ export function chainsFromGlb(bytes) {
 
   const chains = springs.map((s, k) => {
     const ids = (s.joints || []).map((j) => j.node).filter((i) => Number.isInteger(i) && nodes[i]);
-    return { name: s.name || `Chain ${k + 1}`, ids, points: ids.map(pos), dists: ids.map(() => []) };
+    return { name: s.name || `Chain ${k + 1}`, ids, points: ids.map(pos), dists: ids.map(() => []), owned: 0, drawn: 0 };
   }).filter((c) => c.points.length >= 2);
 
   // each skinned vertex, by the joint that moves it most, to its chain and the segment from that joint
@@ -106,6 +106,9 @@ export function chainsFromGlb(bytes) {
       if (a.POSITION == null || a.JOINTS_0 == null || a.WEIGHTS_0 == null) continue;
       const P = readAccessor(json, bin, a.POSITION), J = readAccessor(json, bin, a.JOINTS_0), W = readAccessor(json, bin, a.WEIGHTS_0);
       const count = P.length / 3;
+      // only vertices a triangle still uses: a card deleted in the editor (gap plan B15) keeps its vertices, not its faces
+      let drawn = null;
+      if (prim.indices != null) { drawn = new Uint8Array(count); for (const i of readAccessor(json, bin, prim.indices)) drawn[i] = 1; }
       for (let v = 0; v < count; v++) {
         let best = 0;
         for (let q = 1; q < 4; q++) if (W[v * 4 + q] > W[v * 4 + best]) best = q;
@@ -113,6 +116,9 @@ export function chainsFromGlb(bytes) {
         const o = owner.get(node);
         if (!o) continue;
         const [ci, k] = o, c = chains[ci];
+        c.owned++;
+        if (drawn && !drawn[v]) continue;
+        c.drawn++;
         const p = apply(meshM, [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]);
         const k2 = Math.min(k, c.points.length - 2);
         c.dists[k].push(toSegment(p, c.points[k2], c.points[k2 + 1]));
@@ -122,7 +128,8 @@ export function chainsFromGlb(bytes) {
 
   const MIN = 0.003, MAX = 0.04;
   const clamp = (x) => Math.min(MAX, Math.max(MIN, x));
-  const out = chains.map((c) => {
+  // a chain whose cards were all deleted makes no lock (one that never carried vertices still does, as before)
+  const out = chains.filter((c) => !(c.owned > 0 && c.drawn === 0)).map((c) => {
     // the lock's half-width at each joint: most of its vertices lie within it
     const at = c.dists.map((d) => percentile(d, 0.8));
     const known = at.map((x, i) => [x, i]).filter(([x]) => x != null);

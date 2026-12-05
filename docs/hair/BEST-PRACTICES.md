@@ -147,6 +147,11 @@ How to add a note:
   behind it you can't see. *Seen (challenge run 1's project).*
 - **To find where a row's lock is, point at the row.** It lights in the viewport, on top of the other hair, in either
   mode. *Rule (how the editor works).*
+- **Delete stray cards of the generated hair before making locks from its chains.** A chain whose cards are all deleted
+  then makes no lock. A stray usually shares its chain with other cards (run 1's hair: 5 of 24 chains carry one card),
+  so its lock still comes: delete that lock in the outliner too. *Seen (the example hair, run 1's seed 42).*
+- **Shorten a card rather than brushing its tip up.** Shorten keeps the card on its own line and its tip tapered; the
+  move brush bends it. *Rule (how the editor works).*
 
 ## Keeping the work
 

@@ -40,7 +40,7 @@ const props = defineProps({
   placeMode: { type: String, default: 'move' }, // 'move' | 'turn' | 'size'
   hover: { type: Object, default: null }, // the outliner row under the pointer: { kind: 'curve' | 'wall' | 'group', id }, lit
 });
-const emit = defineEmits(['ready', 'failed', 'converted', 'stroke', 'cursor', 'place', 'picked']);
+const emit = defineEmits(['ready', 'failed', 'converted', 'stroke', 'cursor', 'place', 'picked', 'cards']);
 
 const host = ref(null);
 const status = ref('Loading the head…');
@@ -98,7 +98,11 @@ const FREEHAND_PX = 6;
 
 function onDownCapture(e) {
   if (!stage.value || !view || e.button !== 0 || e.altKey) return; // Alt + drag: the view turns whatever the tool
-  if (props.tool === 'sculpt') {
+  if (props.tool === 'sculpt' && props.sculpt.kind === 'cards') {
+    // picking cards (B15): on release, if the pointer hardly moved, so a drag still turns the view
+    if (!props.guide || !props.guide.look.visible) { ed.ui.message = 'Show the generated hair to pick its cards'; return; }
+    press = { x: e.clientX, y: e.clientY, kind: 'cards', shift: e.shiftKey };
+  } else if (props.tool === 'sculpt') {
     if (!props.guide || !props.guide.look.visible) { ed.ui.message = 'Open a generated hair (File › Open generated hair) to shape it with the brushes'; return; }
     if (!brushTool.begin(props.guide.meshes, e, props.sculpt)) return; // off the hair: the view turns
     stage.value.setOrbit(false);
@@ -197,6 +201,7 @@ function onUp(e) {
   else if (pr.kind === 'guide') { view.setStroke(null); ed.addGuide(guideHits(pr.from, pr.to)); }
   else if (pr.kind === 'scissors') { view.setStroke(null); ed.cutWallAlong(pr.wall, strokeAnchors(pr.stroke, 0.025, resample)); }
   else if (pr.kind === 'pick' && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 4) pick(e, pr.shift);
+  else if (pr.kind === 'cards' && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 4) pickCard(e, pr.shift);
 }
 
 function onDouble() { if (props.tool === 'draw') { ed.finishDrawing(); view?.setGhost(null); } }
@@ -245,6 +250,20 @@ function meshPick(e, add) {
   else ed.select(s.kind, s.id, { add });
   emit('picked', s);
   return true;
+}
+
+// a card of the generated hair under the pointer (B15), unless the head or the body is in front of it
+function pickCard(e, add) {
+  const g = props.guide;
+  if (!g) return;
+  const ray = rayAt(e);
+  const hit = ray.intersectObjects(g.meshes.filter((m) => m.visible), false)[0];
+  const body = [];
+  stage.value.model?.scene.traverse((m) => { if (m.isMesh && m.visible && !m.userData.overlay) body.push(m); });
+  const front = ray.intersectObjects(body, false)[0];
+  if (!hit || (front && front.distance < hit.distance)) { if (!add) g.clearCards(); }
+  else g.pickCard(hit, add);
+  emit('cards', g.cardsPicked);
 }
 
 function pick(e, add) {
@@ -417,7 +436,7 @@ async function setHead(bytes) {
 defineExpose({
   get stage() { return stage.value; }, get overlay() { return overlay; }, get view() { return view; }, get references() { return refs; },
   toScreen: (p) => toScreen(p), get head() { return head; }, fitCrown: () => fitCrown(), headRay: (o, d) => headRay(o, d),
-  restoreStroke: (rec) => brushTool.restore(rec),
+  restoreStroke: (rec) => { const r = brushTool.restore(rec); props.guide?.clearCards(); emit('cards', 0); return r; },
   setHead: async (bytes) => { const r = await setHead(bytes); emit('ready', { backend: stage.value.backend, title: r.title, version: r.version, head, clay: stage.value.isClay, note: r.note }); return r; },
   /** The head bone's world matrix (column-major) and its position. */
   headWorld: () => { const b = stage.value?.headBone; if (!b) return null; b.updateWorldMatrix(true, false); return { matrix: b.matrixWorld.toArray(), position: new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).toArray() }; },
