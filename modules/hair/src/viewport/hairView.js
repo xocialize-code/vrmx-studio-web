@@ -165,8 +165,16 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
         parts.push(overlay.mesh(m.pos, m.faces, { color: color.get(r.group) || '#6b4a3a', opacity: wallOpacity, emissive: on ? sel.accent : 0x000000 }));
         if (g?.sym) parts.push(overlay.mesh(mirrorPts(m.pos), m.faces.map((f) => f.slice().reverse()), { color: color.get(r.group) || '#6b4a3a', opacity: 0.45 }));
         const edges = [];
-        for (let k = 0; k < m.rows - 1; k++) for (const j of [0, 1]) edges.push([m.pos[k * 2 + j], m.pos[(k + 1) * 2 + j]]);
-        for (let k = 0; k < m.rows; k++) edges.push([m.pos[k * 2], m.pos[k * 2 + 1]]);
+        if (m.vrow) { // split tips (B9): the faces' edges, each once
+          const seen = new Set();
+          for (const f of m.faces) for (let q = 0; q < f.length; q++) {
+            const a = f[q], b = f[(q + 1) % f.length], key = a < b ? `${a},${b}` : `${b},${a}`;
+            if (!seen.has(key)) { seen.add(key); edges.push([m.pos[a], m.pos[b]]); }
+          }
+        } else {
+          for (let k = 0; k < m.rows - 1; k++) for (const j of [0, 1]) edges.push([m.pos[k * 2 + j], m.pos[(k + 1) * 2 + j]]);
+          for (let k = 0; k < m.rows; k++) edges.push([m.pos[k * 2], m.pos[k * 2 + 1]]);
+        }
         parts.push(overlay.segments(edges, { color: on ? sel.accent : '#ffffff', opacity: on ? 0.8 : 0.3 }));
       }
       // a mirrored group: its walls and curves shown faint on the other side of the head (V1's live mirror)

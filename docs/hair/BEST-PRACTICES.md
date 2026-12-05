@@ -141,6 +141,16 @@ How to add a note:
   anchors join the same lock and its wall, so the guide crossings and painted twist stay where they were; hold Shift
   for a new lock from the tip. Where locks overlap on screen, turn the view until the tip is clear of other anchors:
   the nearest anchor under the pointer is the one taken. *Measured (the sample's fringe, B2).*
+- **For a lock that forks near its end, make it a flat lock and split its tip** (the flat lock's panel, Split tip),
+  rather than drawing each point as a lock of its own: the points stay together on one spring chain and swing as one.
+  Three points cost about twice an unsplit flat lock's triangles (47 against 23 on a 100 mm lock), all in the points.
+  *Measured (B9); the one chain is how the rig works.*
+- **Keep each point at least 1.3 mm wide where it splits** (the lock's width over the number of points). Narrower, the
+  welds close the lower part of each point into a line: on a 4 mm lock, six points closed over their last 43 %, three
+  only over their last 14 %. *Measured (B9).*
+- **Turn on Edge lines for split tips seen flat.** Without it, a flat lock's points show no line along their sides or
+  in their notches from the front, as any open sheet (B22); with it, every notch is lined. *Seen with it (B9); without
+  it, B22's rule.*
 - **Make a blunt fringe as a curtain from a hairline curve.** Draw a curve across the forehead where the hair starts,
   then Make Curtain with the length to the eyebrows (about 110 mm on Spec). Run 1's generated fringe was a few thin
   strands; the curtain is one solid sheet. *Seen (challenge run 1's project).*

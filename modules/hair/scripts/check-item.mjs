@@ -8,7 +8,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { hairItem } from '../src/core/export.js';
-import { parseDocument, newDocument, fillDefaults, addGroup, addCurve, addTube, addScalp, addCrown } from '../src/core/document.js';
+import { parseDocument, newDocument, fillDefaults, addGroup, addCurve, addTube, addScalp, addCrown, addRibbon } from '../src/core/document.js';
 import { scalpField, scalpMesh, headSurface } from '../src/core/scalp.js';
 import { makeCurtain } from '../src/core/curtain.js';
 import { placeCrown } from '../src/core/crown.js';
@@ -98,6 +98,14 @@ const curtained = (() => {
 // edge lines (B24): the sample with the outline and edge lines on, and the curtain (open walls) with edge lines
 const edged = (() => { const d = structuredClone(sample); d.look = { shine: 0.5, rim: 0.5, outline: 0.0008, outlineTone: 0.1, edgeLines: true }; return d; })();
 const curtainEdged = (() => { const d = structuredClone(curtained); d.look = { ...d.look, edgeLines: true }; return d; })();
+// split tips (B9): the sample with a flat lock down the left side, and the same lock split into three points
+const flatLocked = (() => {
+  const d = structuredClone(sample), g = addGroup(d, { name: 'Flat' });
+  const c = addCurve(d, [[0.05, 0.175, 0.085], [0.052, 0.15, 0.1], [0.05, 0.125, 0.108], [0.047, 0.1, 0.112], [0.043, 0.075, 0.113]], { group: g.id });
+  addRibbon(d, c.id, { w: 0.008, view: [0, 0, 1] });
+  return d;
+})();
+const splitTipped = (() => { const d = structuredClone(flatLocked); d.ribbons.at(-1).split = { n: 3, len: 0.2, spread: 0.2 }; return d; })();
 
 const roleOf = (json) => Object.fromEntries(Object.entries(json.extensions.VRMC_vrm.humanoid.humanBones).map(([role, v]) => [v.node, role]));
 async function wear(bytes, edits = null) {
@@ -169,7 +177,7 @@ function itemVertices(glb) {
   return { all, onHead };
 }
 const verts = {}, warned = {}, worn = {}, wornSprings = {};
-for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['coloured', coloured], ['covered', covered], ['curtain', curtained], ['edged', edged], ['curtainEdged', curtainEdged]]) {
+for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['coloured', coloured], ['covered', covered], ['curtain', curtained], ['edged', edged], ['curtainEdged', curtainEdged], ['flat', flatLocked], ['split', splitTipped]]) {
   const { bytes } = await hairItem(doc, { body: spec, name: `Check ${label}`, meta: { authors: ['check'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, colliders: true, thumbnail: png });
   const item = await readItem(bytes);
   const isb = parseGlb(item.entries.get('model.glb')).json.extensions.VRMC_springBone;
@@ -278,6 +286,15 @@ console.log('shaped:', JSON.stringify({ locks: shaped.tubes.length, item: verts.
   checks.edgesNoNewWarnings = same(warned.edged, warned.sample) && same(warned.curtainEdged, warned.curtain);
   checks.edgesOnlyWhenAsked = !('hem' in plain.sample.stats) && looks.edged.worn.mtoon.outlineWidthFactor === 0.0008;
   console.log('edges:', JSON.stringify({ sample: { plain: plain.sample.stats.triangles, hem: hemmed.sample.stats.hem }, curtain: { plain: plain.curtain.stats.triangles, hem: hemmed.curtain.stats.hem }, worn: { sample: worn.sample, edged: worn.edged, curtain: worn.curtain, curtainEdged: worn.curtainEdged }, warnings: { sample: warned.sample, edged: warned.edged, curtain: warned.curtain, curtainEdged: warned.curtainEdged } }));
+}
+// split tips (B9): the split lock's item passes and is worn like the unsplit one, with the points' vertices on top and no
+// new warnings; its springs are as many
+{
+  const a = rigDocument(flatLocked).stats, b = rigDocument(splitTipped).stats;
+  checks.splitInItem = verts.split.all - verts.flat.all === b.vertices - a.vertices && b.vertices > a.vertices && b.chains === a.chains;
+  checks.splitWorn = worn.split - worn.flat === verts.split.all - verts.flat.all;
+  checks.splitNoNewWarnings = same(warned.split, warned.flat);
+  console.log('split:', JSON.stringify({ item: { flat: verts.flat.all, split: verts.split.all }, triangles: { flat: a.triangles, split: b.triangles }, worn: { flat: worn.flat, split: worn.split }, warnings: warned.split }));
 }
 console.log('checks:', JSON.stringify(checks));
 if (!Object.values(checks).every(Boolean)) process.exit(1);

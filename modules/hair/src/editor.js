@@ -2,6 +2,7 @@
 // Plain functions over a reactive object, so the panels and the viewport read the same thing and the tests can drive it
 // without a GPU.
 import { reactive, shallowRef, triggerRef } from 'vue';
+import { SPLIT_DEFAULTS } from './core/ribbon.js';
 import { newDocument, addCurve, addCurveFrom, appendAnchor, appendExisting, addWall, removeItems, moveAnchor, addGroup, getCurve, getWall, getGroup, getGuide, getCrown, getScalp, addScalp, parseDocument, serializeDocument, fillDefaults, weldAnchors, addGuide, splitCurve, splitWall, bakeMirror, addCrown, addTube, addTwist, getTube, tubeOfCurve, addCurl, addWave, blockOutDocument, addRibbon, getRibbon, ribbonOfCurve, followEnds, convertRibbon, addAnchor, curveEndingAt } from './core/document.js';
 import { zipAt, zipParts } from './core/zip.js';
 import { makeCurtain, CURTAIN_DEFAULTS } from './core/curtain.js';
@@ -532,6 +533,18 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       else d.springs = { ...(d.springs || {}), ...props };
       if (name) commit(name); else changed();
       return d.springs || null;
+    },
+    /**
+     * A flat lock's split tips (B9): `{ n, len, spread }` (any of them, the rest kept or defaulted), or false to take
+     * them away. Live, or one undo step when named.
+     */
+    setSplit(ribbonId, props, name = null) {
+      const r = getRibbon(doc.value, ribbonId);
+      if (!r) return null;
+      if (props === false) delete r.split;
+      else r.split = { ...SPLIT_DEFAULTS, ...(r.split || {}), ...props };
+      if (name) commit(name); else changed();
+      return r.split || null;
     },
     /** Change a group's conversion settings live; `name` makes it an undo step. */
     setConv(groupId, props, name = null) {

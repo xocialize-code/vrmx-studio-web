@@ -25,6 +25,7 @@ import { PROFILES } from './core/tube.js';
 import { tubesOn, tubesOfGroup, tipsOf } from './core/tips.js';
 import { LOOK_DEFAULTS, OUTLINE_DEFAULTS, SHADE_DEFAULTS } from './core/look.js';
 import { springValues } from './core/springs.js';
+import { SPLIT_DEFAULTS } from './core/ribbon.js';
 import { SPRING_DEFAULTS } from '@hair-locks';
 import { rootHexOf, shadeHexOf } from './core/rig.js';
 import { PROPORTIONAL_DEFAULTS, PROPORTIONAL_LIMITS, FALLOFF_NAMES } from './core/proportional.js';
@@ -735,6 +736,12 @@ const deg = (v: number) => `${Math.round(v)}°`;
 const tips = [{ value: 'point', label: 'Point', title: 'Every column meets in one vertex at the tip' }, { value: 'gradual', label: 'Gradual', title: 'Columns merge one per loop towards the tip' }, { value: 'open', label: 'Open', title: 'The tip is left as wide as its curves end' }];
 const mm = (v: number) => `${(v * 1000).toFixed(1)} mm`;
 const pct = (v: number) => `${Math.round(v * 100)} %`;
+// a flat lock's split tips (B9): Off, or 2–6 points
+const splitCounts = [{ value: '0', label: 'Off', title: 'One tip' }, ...[2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: String(n), title: `${n} points` }))];
+function setSplitCount(ribbonId: string, n: number) {
+  if (n >= 2) ed.setSplit(ribbonId, { n }, `Split tip: ${n} points`);
+  else ed.setSplit(ribbonId, false, 'No split tip');
+}
 // the shadow line's reach is MToon's shading shift turned round: more reach, more shade (B23)
 const shadeReach = (look: any) => -(look?.shadeShift ?? SHADE_DEFAULTS.shadeShift);
 const signedPct = (v: number) => `${v > 0.005 ? '+' : ''}${Math.round(v * 100)} %`;
@@ -1536,7 +1543,13 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <Slider id="flat-width" class="mt-2" name="Width" :value="ribAt.width" :min="0" :max="0.08" :step="0.0005" :display="mm(ribAt.width)" @update:value="(v: number) => ed.setRibbonAt(ribbon.id, ribTargets(), { width: v })" @release="ed.commitProps('Flat lock width')" />
                 <Slider id="flat-rot" name="Rotation" :value="ribAt.rot" :min="-180" :max="180" :step="1" centred :reset-to="0" :display="deg(ribAt.rot)" @update:value="(v: number) => ed.setRibbonAt(ribbon.id, ribTargets(), { rot: v })" @release="ed.commitProps('Flat lock rotation')" />
                 <Slider id="flat-smooth" name="Smoothing" :value="ribbon.smooth" :display="pct(ribbon.smooth)" :reset-to="0.4" @update:value="(v: number) => ed.setProps('ribbon', ribbon.id, { smooth: v })" @release="ed.commitProps('Flat lock smoothing')" />
-                <Slider id="flat-tip" name="Tip" :value="ribbon.tip" :min="0" :max="0.8" :step="0.01" :display="pct(ribbon.tip)" :reset-to="0.25" @update:value="(v: number) => ed.setProps('ribbon', ribbon.id, { tip: v })" @release="ed.commitProps('Flat lock tip')" />
+                <Slider v-if="!ribbon.split" id="flat-tip" name="Tip" :value="ribbon.tip" :min="0" :max="0.8" :step="0.01" :display="pct(ribbon.tip)" :reset-to="0.25" @update:value="(v: number) => ed.setProps('ribbon', ribbon.id, { tip: v })" @release="ed.commitProps('Flat lock tip')" />
+                <Segmented id="flat-split" class="mt-2" :model-value="String(ribbon.split?.n || 0)" :options="splitCounts" block label="Split tip" @update:model-value="(v?: string) => setSplitCount(ribbon.id, Number(v || 0))" />
+                <template v-if="ribbon.split">
+                  <Slider id="flat-split-len" class="mt-2" name="Split depth" :value="ribbon.split.len" :min="0.05" :max="0.6" :step="0.01" :display="pct(ribbon.split.len)" :reset-to="SPLIT_DEFAULTS.len" title="How far up the lock the points start, as a share of its length" @update:value="(v: number) => ed.setSplit(ribbon.id, { len: v })" @release="ed.commitProps('Split depth')" />
+                  <Slider id="flat-split-spread" name="Spread" :value="ribbon.split.spread" :min="0" :max="1" :step="0.01" :display="pct(ribbon.split.spread)" :reset-to="SPLIT_DEFAULTS.spread" title="How far the points fan out: 0 keeps them within the lock's width" @update:value="(v: number) => ed.setSplit(ribbon.id, { spread: v })" @release="ed.commitProps('Split spread')" />
+                  <p class="caption">The lock divides into {{ ribbon.split.n }} points, each narrowing to its own tip; they take the place of the Tip setting. Curves and a wall gives one pointed tip again.</p>
+                </template>
                 <div class="hs-row">
                   <button id="flat-convert" type="button" class="hs-btn grow primary" @click="ed.convertFlatLock(ribbon.id)"><Icon name="check" />Curves and a wall</button>
                   <button id="flat-plain" type="button" class="hs-btn" @click="ed.plainCurve(ribbon.id)"><Icon name="pencil" />Plain</button>

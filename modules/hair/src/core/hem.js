@@ -14,6 +14,8 @@
 //   - a slit or a small hole: a run of what's left whose two ends meet again within 1 mm and that is shorter than 40 mm,
 //     where two sheets part along a seam and meet again (a line there showed as a stray tick, B24) or the weld left a
 //     hole in a sheet.
+// `keep(a, b)` (optional) names edges that stay whatever their neighbours: a split flat lock's points (B9), whose notch
+// sides start closer together than a seam and whose narrow points can be shorter than a slit.
 // Ours: plain maths, no three.js.
 
 const SEAM = 0.0005; // m: another open edge this near is the other side of a seam
@@ -53,12 +55,13 @@ export function openEdges(faces) {
  * The free edges of a mesh: its open edges less roots, seams, slits and holes (above). `pos`: [[x, y, z]…]; `vOf(i)`: a
  * vertex's texture v. → { edges: [[a, b]…], left: { root, seam, slit } } (how many of each were left out)
  */
-export function freeEdges(pos, faces, vOf) {
+export function freeEdges(pos, faces, vOf, { keep = null } = {}) {
   const open = openEdges(faces);
   const left = { root: 0, seam: 0, slit: 0 };
   const kept = [];
   open.forEach(([a, b], i) => {
     if (vOf(a) <= ROOT_V && vOf(b) <= ROOT_V) { left.root++; return; }
+    if (keep && keep(a, b)) { kept.push([a, b]); return; }
     const m = [(pos[a][0] + pos[b][0]) / 2, (pos[a][1] + pos[b][1]) / 2, (pos[a][2] + pos[b][2]) / 2];
     const seam = open.some(([c, d], j) => {
       if (j === i || c === a || c === b || d === a || d === b) return false;
@@ -90,7 +93,7 @@ export function freeEdges(pos, faces, vOf) {
     }
     let length = 0;
     for (const i of run) length += len(sub(pos[kept[i][1]], pos[kept[i][0]]));
-    if (length < SLIT_LENGTH && len(sub(pos[ends[0]], pos[ends[1]])) < SLIT_MOUTH) { left.slit += run.length; return; }
+    if (length < SLIT_LENGTH && len(sub(pos[ends[0]], pos[ends[1]])) < SLIT_MOUTH && !(keep && run.some((i) => keep(...kept[i])))) { left.slit += run.length; return; }
     for (const i of run) edges.push(kept[i]);
   });
   return { edges, left };

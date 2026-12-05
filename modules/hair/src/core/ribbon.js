@@ -8,13 +8,45 @@
 //
 // A ribbon: { id, group, name, curve, k: { [anchorId]: { w, r } } (w: half width, m; r: rotation, degrees),
 //             smooth (0…1), tip (share of the length that narrows to a point), view: [x, y, z] (the direction the
-//             strip faced when drawn), ends: null | [anchorA, anchorB] (a branch: it starts between two anchors) }
+//             strip faced when drawn), ends: null | [anchorA, anchorB] (a branch: it starts between two anchors),
+//             split?: { n, len, spread } (gap plan B9: split tips, below) }
+//
+// Split tips (B9, ours): the strip divides into `n` points over the last `len` of its length, each narrowing straight to
+// its own tip, so V-shaped notches open between them; `spread` fans the points out (0: they stay within the lock's
+// width; 1: the outer tips twice as far out). The points take the place of the narrowing tip (`tip` is not used while
+// split). The mesh has a pair of edge vertices per point on every loop: above the split each point's right edge lies
+// on the next point's left, and the welds join them into one strip.
 import { resample, polylineLength } from './curve.js';
 import { spineRows, atF, CONV_DEFAULTS } from './rows.js';
 import { sub, add, scale, dot, cross, normalize, lengthSq, dist, clamp } from './vec.js';
 import { lifted } from './volume.js';
 
 export const RIBBON_DEFAULTS = Object.freeze({ smooth: 0.4, tip: 0.25 });
+export const SPLIT_DEFAULTS = Object.freeze({ n: 3, len: 0.2, spread: 0.2 });
+export const SPLIT_LIMITS = Object.freeze({ n: [2, 6], len: [0.05, 0.6], spread: [0, 1] });
+
+/** A flat lock's split tips, kept in range, or null when it has none (fewer than two points). */
+export function splitOf(rib) {
+  const s = rib?.split;
+  if (!s || typeof s !== 'object' || !(s.n >= 2)) return null;
+  const k = (key) => clamp(Number.isFinite(s[key]) ? s[key] : SPLIT_DEFAULTS[key], ...SPLIT_LIMITS[key]);
+  return { n: Math.round(k('n')), len: k('len'), spread: k('spread') };
+}
+
+/**
+ * Where a split lock's points lie across it at a share `t` of its length (0 root, 1 tip), in half widths from the middle
+ * line: → [[left, right]…] one per point. Above the split the points tile the width edge to edge.
+ */
+export function splitAcross(split, t) {
+  const { n, len, spread } = split;
+  const u = t <= 1 - len ? 1 : clamp((1 - t) / len, 0, 1); // 1 where it splits, 0 at the tips
+  const out = [];
+  for (let j = 0; j < n; j++) {
+    const c = (-1 + (2 * j + 1) / n) * (1 + spread * (1 - u)), h = u / n;
+    out.push([c - h, c + h]);
+  }
+  return out;
+}
 const NS = 160;
 
 /** Width and rotation at each anchor of the curve: set ones as stored, the rest linear between their neighbours. */
@@ -88,7 +120,7 @@ function rotateBetween(v, a, b) {
  * without twisting and turned by the rotation). `anchorAt[k]`: the sample index of anchor k.
  * `rootAxis`: for a branch, the axis between its two end anchors, kept at the root. → [{ p, A, w, T }]
  */
-export function ribFrame(rib, P, vals, anchorAt, { rootAxis = null } = {}) {
+export function ribFrame(rib, P, vals, anchorAt, { rootAxis = null, narrow = true } = {}) {
   const n = P.length;
   const L = [0];
   for (let i = 1; i < n; i++) L.push(L[i - 1] + dist(P[i], P[i - 1]));
@@ -100,7 +132,7 @@ export function ribFrame(rib, P, vals, anchorAt, { rootAxis = null } = {}) {
   const w0 = w[0];
   w = gaussian(w, L, sigma); r = gaussian(r, L, sigma);
   if (rootAxis) { const bump = w0 - w[0], s2 = sigma * 1.5 || 1e-9; w = w.map((v, i) => v + bump * Math.exp(-((L[i] / s2) ** 2) / 2)); }
-  const tip = clamp(rib.tip ?? RIBBON_DEFAULTS.tip, 0, 0.95);
+  const tip = narrow ? clamp(rib.tip ?? RIBBON_DEFAULTS.tip, 0, 0.95) : 0;
   if (tip > 0) w = w.map((v, i) => { const t = L[i] / total; if (t <= 1 - tip) return v; const u = (1 - t) / tip; return v * u * (2 - u); });
   const T = P.map((_, i) => { const t = sub(P[Math.min(i + 1, n - 1)], P[Math.max(i - 1, 0)]); return lengthSq(t) > 1e-20 ? normalize(t) : [0, -1, 0]; });
   const perp = (v, t) => sub(v, scale(t, dot(v, t)));
@@ -125,9 +157,22 @@ export const anchorSamples = (anchorCount, per) => Array.from({ length: anchorCo
  */
 export function ribbonMesh(rib, line, anchors, { conv = CONV_DEFAULTS, per = 16, center = [0, 0, 0], ends = null } = {}) {
   if (!line || line.length < 2 || polylineLength(line) < 1e-6) return null;
-  const F0 = ribFrame(rib, line, ribAnchorVals(rib, anchors), anchorSamples(anchors.length, per), { rootAxis: ends ? sub(ends[1], ends[0]) : null });
+  const split = splitOf(rib);
+  const F0 = ribFrame(rib, line, ribAnchorVals(rib, anchors), anchorSamples(anchors.length, per), { rootAxis: ends ? sub(ends[1], ends[0]) : null, narrow: !split });
   const P = resample(line, NS);
-  const rows = spineRows(P, { ...CONV_DEFAULTS, ...conv });
+  // split: a loop where the lock splits, kept whatever its spacing (as a welded trunk's loop is: a short split would
+  // otherwise lose it to the tip), and twice as many loops from there to the tips, so the points have a shape
+  let guides = [];
+  if (split) {
+    const LS = [0];
+    for (let i = 1; i < NS; i++) LS.push(LS[i - 1] + dist(P[i], P[i - 1]));
+    const tot = LS[NS - 1], d = tot * (1 - split.len);
+    let i = 0;
+    while (i < NS - 2 && LS[i + 1] < d) i++;
+    const f = i + clamp((d - LS[i]) / (LS[i + 1] - LS[i] || 1e-9), 0, 1);
+    guides = [{ f, dens: 1, rad: 0, trunk: true }, { f: NS - 1, dens: 2, rad: tot * split.len, blend: 0 }];
+  }
+  const rows = spineRows(P, { ...CONV_DEFAULTS, ...conv }, guides);
   // the frame at a row: from the samples of the curve itself, at the same share of the length
   const L0 = [0];
   for (let i = 1; i < line.length; i++) L0.push(L0[i - 1] + dist(line[i], line[i - 1]));
@@ -141,6 +186,8 @@ export function ribbonMesh(rib, line, anchors, { conv = CONV_DEFAULTS, per = 16,
     return { A: normalize(add(scale(a.A, 1 - t), scale(b.A, t))), w: a.w + (b.w - a.w) * t };
   };
   const pos = [], cent = [], along = [];
+  const total = LP[NS - 1] || 1;
+  if (split) return splitMesh(split, rows, { P, LP, total, L0, frameAt, conv, center });
   for (const r of rows) {
     const k = clamp(Math.floor(r.f), 0, NS - 2), s = LP[k] + (LP[k + 1] - LP[k]) * (r.f - k);
     const p = atF(P, r.f), f = frameAt((s / (LP[NS - 1] || 1)) * L0[L0.length - 1]);
@@ -158,6 +205,63 @@ export function ribbonMesh(rib, line, anchors, { conv = CONV_DEFAULTS, per = 16,
   if (vote < 0) for (const q of faces) q.reverse(); // the strip's front faces away from the head
   const out = conv.volume > 0 ? pos.map((p, v) => lifted(p, along[Math.floor(v / 2)], conv.volume, center)) : pos;
   return { pos: out, faces, rows: R, cols: 2, cent, along };
+}
+
+/**
+ * A split flat lock's strip (B9): one strip down to the loop where it splits, there fanned out to the points, and from
+ * there a pair of edge vertices per point on each loop (each point's right edge on the next point's left at the split
+ * loop, where the welds join them). → ribbonMesh's result, with per-vertex `vrow` (its loop) and `vu` (texture u across),
+ * and `splitFrom`, the split loop (cols is 2 above it and 2n from it)
+ */
+function splitMesh(split, rows, { P, LP, total, L0, frameAt, conv, center }) {
+  const n = split.n, R = rows.length;
+  const pos = [], cent = [], along = [], vrow = [], vu = [], start = [];
+  rows.forEach((r, k) => {
+    const i = clamp(Math.floor(r.f), 0, NS - 2), s = LP[i] + (LP[i + 1] - LP[i]) * (r.f - i);
+    cent.push(atF(P, r.f)); along.push(s);
+  });
+  // the split loop: the first at or past where the lock splits (never the root: the split is at most 60 % long)
+  const from = Math.max(1, along.findIndex((s) => s / total >= 1 - split.len - 1e-9));
+  rows.forEach((_, k) => {
+    const p = cent[k], f = frameAt((along[k] / total) * L0[L0.length - 1]);
+    start.push(pos.length);
+    const put = (x, u) => { pos.push(add(p, scale(f.A, f.w * x))); vrow.push(k); vu.push(u); };
+    if (k < from) { put(-1, 0); put(1, 1); return; }
+    splitAcross(split, along[k] / total).forEach(([a, b], j) => { put(a, j / n); put(b, (j + 1) / n); });
+  });
+  const faces = [];
+  const at = (k, j) => start[k] + j;
+  for (let k = 0; k < R - 1; k++) {
+    if (k + 1 < from) { faces.push([at(k, 0), at(k, 1), at(k + 1, 1), at(k + 1, 0)]); continue; }
+    if (k + 1 === from && from === R - 1) {
+      // the split loop is the tip loop (a split shorter than a fiftieth of a step): a fan straight to the tips
+      const L = at(k, 0), Rt = at(k, 1), tipAt = (j) => at(k + 1, 2 * j), mid = Math.floor((n - 1) / 2);
+      for (let j = 0; j < mid; j++) faces.push([L, tipAt(j + 1), tipAt(j)]);
+      faces.push([L, Rt, tipAt(mid)]);
+      for (let j = mid; j < n - 1; j++) faces.push([Rt, tipAt(j + 1), tipAt(j)]);
+      continue;
+    }
+    if (k + 1 === from) {
+      // the fan: from the strip's left edge to the points on the left half, from its right edge to those on the right
+      const L = at(k, 0), Rt = at(k, 1);
+      for (let j = 0; j < n; j++) {
+        const bl = at(k + 1, 2 * j), br = at(k + 1, 2 * j + 1), mid = (j + 0.5) / n;
+        if (Math.abs(mid - 0.5) < 1e-9) faces.push([L, Rt, br, bl]); // the middle point of an odd number
+        else faces.push([mid < 0.5 ? L : Rt, br, bl]);
+        if (n % 2 === 0 && j === n / 2 - 1) faces.push([L, Rt, br]); // between the halves, for an even number
+      }
+      continue;
+    }
+    for (let j = 0; j < n; j++) faces.push([at(k, 2 * j), at(k, 2 * j + 1), at(k + 1, 2 * j + 1), at(k + 1, 2 * j)]);
+  }
+  let vote = 0;
+  for (const q of faces) {
+    const a = pos[q[0]], b = pos[q[1]], c = pos[q[2]];
+    vote += Math.sign(dot(cross(sub(b, a), sub(c, a)), sub(cent[vrow[q[0]]], center)));
+  }
+  if (vote < 0) for (const q of faces) q.reverse(); // the strip's front faces away from the head
+  const out = conv.volume > 0 ? pos.map((p, v) => lifted(p, along[vrow[v]], conv.volume, center)) : pos;
+  return { pos: out, faces, rows: R, cols: 2 * n, cent, along, vrow, vu, splitFrom: from };
 }
 
 /** A branch's root: the middle of its two end anchors, half their distance its half width, the trunk's way on. */

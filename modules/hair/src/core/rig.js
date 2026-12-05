@@ -241,11 +241,13 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
   function alongChain(item, index, m, kind, uOf) {
     const spine = spineOf(m.cent);
     let rs = 0, rn = 0;
-    for (let k = 0; k < m.rows - 1; k++) for (let j = 0; j < m.cols; j++) { rs += dist(m.pos[k * m.cols + j], m.cent[k]); rn++; }
+    if (m.vrow) m.pos.forEach((p, v) => { if (m.vrow[v] < m.rows - 1) { rs += dist(p, m.cent[m.vrow[v]]); rn++; } }); // rows of their own sizes (a split flat lock)
+    else for (let k = 0; k < m.rows - 1; k++) for (let j = 0; j < m.cols; j++) { rs += dist(m.pos[k * m.cols + j], m.cent[k]); rn++; }
     const plan = planChain(spine, rn ? rs / rn : 0.01, settings);
     const chain = addChain(item, index, plan, HEAD, kind);
     const rowW = spine.along.map((a) => onChain(plan, chain, HEAD, a));
     const L = spine.length || 1;
+    if (m.vrow) return m.pos.map((_, v) => { const r = m.vrow[v]; return { w: rowW[r], uv: [m.vu[v], spine.along[r] / L], ...(r >= m.splitFrom ? { split: true } : {}) }; });
     return m.pos.map((_, v) => { const r = Math.floor(v / m.cols), j = v % m.cols; return { w: rowW[r], uv: [uOf(j), spine.along[r] / L] }; });
   }
 
@@ -258,9 +260,10 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
       scalp: (_s, m) => m.pos.map(() => ({ w: [[HEAD, 1]], uv: [0.5, 0] })),
       // a profile lock or a flat lock: one chain along its loop centres, weighted by loop like a walled lock
       tube: (u, ti, m) => alongChain(u, ti, m, 't', (j) => j / m.cols),
+      // a split flat lock (B9) comes with its rows and u per vertex, its points' vertices marked so Edge lines keeps them
       ribbon: (r, ri, m) => alongChain(r, ri, m, 'r', (j) => j),
       mirror: (a) => ({ ...a, w: a.w.map(([k, w]) => [mirrorKey(k), w]) }),
-      merge: (list) => ({ w: mergeWeights(list.map((a) => a.w)), uv: list[0].uv }),
+      merge: (list) => ({ w: mergeWeights(list.map((a) => a.w)), uv: list[0].uv, ...(list.some((a) => a.split) ? { split: true } : {}) }),
     },
   });
 
@@ -344,7 +347,8 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
 // vertex's texture coordinates and skin, so it moves with it and is coloured as it is
 function withHem(mesh, g, count) {
   const at = (arr, n) => (i) => Array.from(arr.subarray(i * n, i * n + n));
-  const { edges } = freeEdges(g.pos, g.faces, (i) => mesh.uvs[i * 2 + 1]);
+  const marked = g.attrs?.some((a) => a?.split);
+  const { edges } = freeEdges(g.pos, g.faces, (i) => mesh.uvs[i * 2 + 1], marked ? { keep: (a, b) => !!(g.attrs[a]?.split && g.attrs[b]?.split) } : {});
   if (!edges.length) return mesh;
   const { rings, tris } = hemRings(g.pos, Array.from({ length: mesh.vertexCount }, (_, i) => at(mesh.normals, 3)(i)), edges);
   const V = mesh.vertexCount, R = rings.length * 3, N = V + R;

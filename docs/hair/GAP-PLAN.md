@@ -491,7 +491,7 @@ moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Ro
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
 - P1 (run 2): B19 (done), B20 (done), B12 (done).
 - Then B5 (done), B10 (done), B6 (done), B13 (done), and B21 (done), B22 (done), B23 (done), B24 (done) and B25 (done).
-- Then the rows run 2 didn't exercise: B2 (done), B8 (done), B9, B14, B11, B18.
+- Then the rows run 2 didn't exercise: B2 (done), B8 (done), B9 (done), B14, B11, B18.
 
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
@@ -503,7 +503,7 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B6 | Root and tip colours chosen per group, and a shade colour | **done 2026-12-04**: a root colour and a shade colour of its own per group, in the item's colour texture and a shade texture of its own (below) | H2-10 | P2 |
 | B7 | Several chains across a wide lock | **done 2026-12-04**: Curves per spring chain (below), for locks drawn as one line of walls | H2-13 | P1 (run 1) |
 | B8 | Physics preview controls: gravity, stiffness, damping, shake, drag the head | **done 2026-12-05**: Stiffness, Gravity and Drag for the hairstyle (Materials › Springs), written into every spring of the item and live in Try On; Shake and Turn head in the Try On bar (below) | H2-25 | P2 |
-| B9 | Split tips | missing | H2-19 | P2 |
+| B9 | Split tips | **done 2026-12-05**: a flat lock's tip split into 2–6 points, with Split depth and Spread; Edge lines lines every notch (below) | H2-19 | P2 |
 | B10 | Curves along the lock (width, depth, twist as graphs) | **done 2026-12-04**: a profile lock's width, depth and twist as graphs root to tip, from named shapes, on one lock or several (below) | H2-17 | P2 |
 | B11 | Ringlet preset; curls set per place along the lock | made by hand; one radius and turns for all four places | H2-6, H2-7 | P2, P3 |
 | B12 | The anime look in the preview, matching MToon in the item; dark hair that still reads (a highlight band, a shade or rim colour of its own) | **done 2026-12-04**: a highlight and a rim light in the item, worn in Try On (below); the look while editing is B21, outlines B22 | H2-27, H2-11 | P1 (run 2) |
@@ -1619,6 +1619,55 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
 - **Not done:** settings per group or per lock (a fringe stiffer than the back); moving the head, rather than turning
   it; a gravity direction other than down; wind.
 
+### B9: Split tips (done 2026-12-05)
+
+- **The gap:** a lock always ended in one tip. Anime hair often divides near its end into two or three points (a split
+  fringe lock, a forked side lock); the only way was to draw each point as a lock of its own and line them up.
+- **How:** a flat lock's panel has **Split tip** (Off, 2–6 points), and once split, **Split depth** (5–60 % of the
+  lock's length, 20 % to start) and **Spread** (0–100 %, 20 % to start: how far the points fan out; at 0 they stay
+  within the lock's width, at 100 % the outer tips lie twice as far out). Each point narrows in a straight line to its
+  own tip, so V-shaped notches open between them; the points take the place of the lock's Tip setting, which is hidden
+  while split. Stored as `split: { n, len, spread }` on the flat lock (`splitOf`, `splitAcross` and the mesh in
+  ribbon.js), only when set: a flat lock without it, or with fewer than two points, exports byte for byte as before
+  (five flat-lock documents, plain, a branch, a mirrored group, with volume and with Edge lines, hashed before and
+  after). Curves and a wall makes curves of the unsplit lock, with its own pointed tip.
+- **The mesh:** one strip down to the loop where the lock splits (a loop is put there and kept whatever its spacing,
+  as a welded trunk's is: at the default step a split under 3.3 mm lost it to the tip and came out as one off-centre
+  point), fanned out at that loop to the points (a split under a fiftieth of a step fans straight to the tips), then a pair of edge vertices per point on every loop, twice as many loops as the step gives, so the points
+  have a shape. Each point's right edge starts on the next one's left, and the welds join them. Built first as n
+  strips side by side all the way down, a three-point lock cost 81 triangles against an unsplit lock's 23; one strip
+  above the split brings it to 47, all of it in the points.
+- **Edge lines (B24):** a notch's two sides start closer together than B24's 0.5 mm seam rule, and a narrow point on a
+  short split can be shorter than its slit rule, so with six long points (60 %, spread 100 %) those rules dropped 24 of
+  156 edges. The rig marks a split lock's points (`split` on their vertices), and the hem keeps every edge between
+  marked vertices whatever its neighbours; everything else is judged as before.
+- **Measured in the app** (the spare store, a flat lock added down the sample's left side):
+  - From the panel: Split tip › 3, three points with notches between in Walls mode, one undo step "Split tip: 3
+    points"; the Tip slider hidden, Split depth and Spread shown with a caption. Split tip › 2, then 2 clicked again: no
+    second step and the split kept. Split depth and Spread dragged by the pointer: 0.43 and 0.78, one step each ("Split
+    depth", "Split spread"), undone and redone in order. Off: the split gone ("No split tip") and Tip back.
+  - Mesh mode, the item's look, with an outline and Edge lines: three points with dark lines along them (seen at the
+    view's size). Six points at 40 %, spread 60 % (set by script): six points fanned out. That every notch edge gets a
+    hem is measured in the unit tests (six points at 60 %, spread 100 %: 156 hem edges, where B24's rules alone keep 132).
+  - Try On: the six-point lock worn on Spec, 16 chains and 35 joints; the same lock unsplit, 16 and 35.
+  - A mirrored group: the copy on the other side split as well. Curves and a wall: the lock became curves and a wall.
+  - The sample's and run 2's items hash as before; every item check passes, three new ones putting a split lock's
+    item through vrmx-core's checker and merge (1,720 vertices against 1,696 unsplit, no new warnings, as many springs).
+- **Checked:** 10 unit tests (`tests/split.test.js`): in range, and none under two points; the points tiling the width
+  above the split, a point each at the tip, fanned out by the spread; one strip above the split and a pair per point
+  from it; sound for 2–6 points, short and long splits and a short lock (no edge in three faces, no degenerate face,
+  as many tips as points); the cost; an unsplit lock byte for byte as before, a split one rigged with every vertex
+  weighted and its texture across 0–1; Edge lines keeping every edge of the points, narrow and many included; a
+  mirrored group, a baked mirror and volume; Curves and a wall; checked and saved; set, changed and taken away as undo
+  steps, the document saving as before once taken away; a short split keeping its loop and its points, and the fan
+  straight to the tips when the split is shorter than any loop. 300 tests in all.
+- **Narrow points close up:** the welds join vertices nearer than 4 % of the loop step (0.38 mm at the default), so a
+  point narrower than that becomes a line there. On a 4 mm lock with six points (0.67 mm each) the last 43 % of each
+  point closes; with points 1.3 mm wide (4 mm and three points, or 8 mm and six) only the last 14 %, near the tip where
+  they are that narrow anyway.
+- **Not done:** split tips on profile locks and walled locks; points of different lengths, or a point that curls away;
+  a split part way down the lock rather than at its tip.
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -1657,7 +1706,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-16 | Partial | Block out, the sample, Empty, from the example generated hair; no elements, thumbnails or Custom |
 | H2-17 | Partly | Width, depth and twist graphs on profile locks, from named shapes (B10); not on wall or flat locks, no saved shapes of your own |
 | H2-18 | Partial | Five fixed profiles; no editing, offset or hair cards |
-| H2-19 | Missing | |
+| H2-19 | Done (B9) | Flat locks split into 2–6 points, with depth and spread. Not profile or walled locks |
 | H2-20 | Missing | |
 | H2-21 | Missing | |
 | H2-22 | Partial | Vertices, triangles and frame rate; wall segments and closer on bends; no radial segments per lock |

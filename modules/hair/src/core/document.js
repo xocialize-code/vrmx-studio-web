@@ -24,7 +24,8 @@
 //                                                       twist } graphs root to tip (B10, along.js), absent as before
 //     ribbons: [{ id, group, name, curve, k: { [anchor]: { w, r } }, smooth, tip, view, ends }],   a flat lock along one
 //                                                       curve (V1's Lock mode, ribbon.js); ends: null or the two anchors
-//                                                       a branch starts between
+//                                                       a branch starts between; split: { n, len, spread } split tips
+//                                                       (B9), absent without
 //     scalps:  [{ id, group, name, gap, front, side, back, field }],   a cover over the scalp under the locks (scalp.js);
 //                                                       written only when there is one
 //     look:    { shine, rim, outline?, outlineTone?, shadeShift?, shadeToony?, edgeLines? }, the toon look the item's
@@ -45,7 +46,7 @@ import { EDITOR_VERSION } from './version.js';
 import { CONV_DEFAULTS } from './rows.js';
 import { SCALP_DEFAULTS, scalpProblem } from './scalp.js';
 import { TUBE_DEFAULTS, TWIST_DEFAULTS, MASK_N, profilesOf, autoRadius, CURL_DEFAULTS, WAVE_DEFAULTS } from './tube.js';
-import { RIBBON_DEFAULTS, ribbonEdges } from './ribbon.js';
+import { RIBBON_DEFAULTS, SPLIT_LIMITS, ribbonEdges } from './ribbon.js';
 import { LOOK_DEFAULTS, LOOK_LIMITS, OUTLINE_DEFAULTS } from './look.js';
 import { SPRING_LIMITS } from './springs.js';
 import { graphProblem } from './along.js';
@@ -737,6 +738,16 @@ export function validateDocument(doc) {
     if (r.tip !== undefined && (!isNum(r.tip) || r.tip < 0 || r.tip > 0.95)) err(`${p}.tip`, 'is not 0–0.95');
     if (!Array.isArray(r.view) || r.view.length !== 3 || !r.view.every(isNum)) err(`${p}.view`, 'is not a direction');
     if (r.ends != null && (!Array.isArray(r.ends) || r.ends.length !== 2 || !r.ends.every((a) => doc.anchors?.[a]))) err(`${p}.ends`, 'is not two anchors');
+    if (r.split !== undefined) {
+      const sp = r.split;
+      if (!sp || typeof sp !== 'object' || Array.isArray(sp)) err(`${p}.split`, 'is not an object');
+      else {
+        for (const k of ['n', 'len', 'spread']) {
+          const [lo, hi] = SPLIT_LIMITS[k];
+          if (!isNum(sp[k]) || sp[k] < lo || sp[k] > hi || (k === 'n' && !Number.isInteger(sp[k]))) err(`${p}.split.${k}`, `is not ${lo}–${hi}`);
+        }
+      }
+    }
   });
   (doc.guides || []).forEach((u, i) => {
     const p = `guides[${i}]`;
