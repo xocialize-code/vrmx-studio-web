@@ -491,7 +491,7 @@ moved B12 up to P1, and moved B5, B10, B6 and B13 ahead of the other P2 rows. Ro
 A short bob couldn't speak to B11 or B18, so their place says nothing about it. Suggested order now:
 - P1 (run 2): B19 (done), B20 (done), B12 (done).
 - Then B5 (done), B10 (done), B6 (done), B13 (done), and B21 (done), B22 (done), B23 (done), B24 (done) and B25 (done).
-- Then the rows run 2 didn't exercise: B2 (done), B8 (done), B9 (done), B14 (done), B11, B18.
+- Then the rows run 2 didn't exercise: B2 (done), B8 (done), B9 (done), B14 (done), B11 (done), B18.
 
 | # | What | State now | PRD | Priority |
 |---|---|---|---|---|
@@ -505,7 +505,7 @@ A short bob couldn't speak to B11 or B18, so their place says nothing about it. 
 | B8 | Physics preview controls: gravity, stiffness, damping, shake, drag the head | **done 2026-12-05**: Stiffness, Gravity and Drag for the hairstyle (Materials › Springs), written into every spring of the item and live in Try On; Shake and Turn head in the Try On bar (below) | H2-25 | P2 |
 | B9 | Split tips | **done 2026-12-05**: a flat lock's tip split into 2–6 points, with Split depth and Spread; Edge lines lines every notch (below) | H2-19 | P2 |
 | B10 | Curves along the lock (width, depth, twist as graphs) | **done 2026-12-04**: a profile lock's width, depth and twist as graphs root to tip, from named shapes, on one lock or several (below) | H2-17 | P2 |
-| B11 | Ringlet preset; curls set per place along the lock | made by hand; one radius and turns for all four places | H2-6, H2-7 | P2, P3 |
+| B11 | Ringlet preset; curls set per place along the lock | **done 2026-12-05**: Drill ringlet (a flat ribbon twisted to eight turns, up to twelve, with smooth wraps); a curl's four places set one by one (below) | H2-6, H2-7 | P2, P3 |
 | B12 | The anime look in the preview, matching MToon in the item; dark hair that still reads (a highlight band, a shade or rim colour of its own) | **done 2026-12-04**: a highlight and a rim light in the item, worn in Try On (below); the look while editing is B21, outlines B22 | H2-27, H2-11 | P1 (run 2) |
 | B13 | Proportional editing of anchors | **done 2026-12-04**: a move drags the anchors near it with a falloff, along the locks or straight, roots held (below) | H2-23 | P2 |
 | B14 | Preset library: single elements, thumbnails, your own saved | **done 2026-12-05**: seven built-in elements with pictures, added in one step; your own hairstyles and elements kept in the browser (below) | H2-16 | P2 |
@@ -1728,6 +1728,57 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
   item picture shows the hair alone); pictures for Block out, Empty and From the example generated hair, which keep
   their icons.
 
+### B11: The drill ringlet and curls set per place (done 2026-12-05)
+
+- **The gap:** the 2026-11 walkthrough's twin drills were built by hand: a Quad profile, wide and narrowing, with twist
+  painted rising from root to tip, stopped at four turns by the twist cap where the drill wanted about eight (its gap
+  11). The curl's four places (its gap 9) were in the document but one slider wrote all four.
+- **Drill ringlet** (a curve's panel, or Make drill ringlet on a profile lock): the walkthrough's recipe as one step
+  (tube.js makeDrill). Quad profiles, the half width from the lock's length (3.2 cm across on a 50 cm drill, as there;
+  3 to 25 mm) narrowing to 3/8 of it at the tip, twist rising evenly from 0 at the root to eight full turns at the tip.
+  Curls, waves, rotation and the graphs along the lock are taken off: they fight the wraps (the button's tooltip on a
+  profile lock says so). Twist › **Turns at full weight** sets the turns, up to twelve (the twist cap is now 4320°; a
+  document with more doesn't open in an editor, or any reader, that still has the 1440° cap; one within four turns
+  opens there, its smooth wraps ignored, so it shows the coarser loops). A drill on a walled curve
+  or a flat lock is refused. A drill carried on from its tip keeps its turns per metre: the twist grows with the length
+  (capped at twelve turns) and still rises evenly root to tip, where another twisted lock keeps its turns and re-spreads
+  them as before.
+- **Smooth wraps** (`twist.smooth`, a toggle in Twist, on for a drill): the loops follow the line's own spacing, so
+  eight turns on a 50 cm lock came to 53° of twist a loop, 240° on a 10 cm one, and the ribbon showed facets. With it,
+  loops are put in wherever the twist turns more than 30° from one loop to the next, spaced by how far the twist has
+  turned rather than by length, so a painted step gets its loops where it turns (about 27° a loop on drills 10, 25 and
+  50 cm long, about 100 loops). Without it the loops are as before: a twisted and a curled document hash the same
+  under the code before and after B11, as do the sample's and run 2's items.
+- **Not a coil:** the walkthrough's first drill was a flat profile on a plain curl, and it rejected that as a frill. A
+  first try here coiled the ribbon with its width turned out from the coil's axis instead; that is close to gap 12's own
+  fix (H2-8, curls keeping a flat profile's width), was never looked at in the app, and was taken out: H2-8 stays in
+  Later. Probed on a straight lock, a flat profile's width lined up with the coil's axis at 0.55 to 0.6 on average for a
+  plain curl, with or without "turns with the coil", against 0.9 to 1.0 turned out.
+- **Curls per place** (Curls › Per place): the coil radius (0–60 mm) and turns a quarter of the lock (0–8) at Start, a
+  third, two thirds and the tip, smooth between, each slider one undo step ("Coil radius, tip"). Whole lock keeps the
+  two sliders; when the places differ they scale every place together (the root's radius, the total turns; a root at 0
+  is set alone), and when they are equal they set them exactly as before. "Wind the other way" now reads the first
+  place that turns, so a place at 0 doesn't flip it.
+- **Measured in the app** (the spare store, the sample open): the sample's ringlet made a drill with the button, one
+  step "Make drill ringlet", 6.3 mm half width narrowing to 2.4 mm, 2880° and smooth wraps on; in Mesh mode and in Try
+  On (Still) a twisted ribbon from the crown past the ear to the neck. Undo brought the round ringlet back. Per place
+  showed the eight sliders; dragging the tip's coil radius with the pointer took it from 7 to 0.5 mm, one step "Coil
+  radius, tip"; Whole lock then said the places differ. Drill ringlet on a newly drawn plain curve (from behind) gave
+  8.2 mm narrowing to 3.1 mm and 2880°; dragging Turns took it to six turns, one step "Twist turns"; the Smooth wraps
+  toggle was one step each way. From behind, the mirrored side of the sample's ringlet showed the same twisted ribbon.
+- **The item:** the sample with a drill from behind the right ear to below the shoulder passes vrmx-core's checker with
+  no new warnings, worn with its 419 vertices on top (831 triangles) and one more spring chain.
+- **Checked:** 14 unit tests (`tests/drill.test.js`): the recipe and its limits; no loop turning over 30° at three
+  lengths (the pointed tip, which has no direction, left out); loops added only with smooth, and where a painted step
+  turns; past four turns at the tip; checked and saved, the new cap and flag refused out of range; a baked mirror the
+  original turned over, loop by loop; a 50 cm drill exporting without warnings; the editor's step on a curve and on a
+  profile lock, Undo back to the text, turns clamped to twelve, a drill carried on from its tip keeping its turns per
+  metre, a walled curve refused with no step; places set alone, wound the lock's way and clamped; equal places set
+  exactly as before and set places scaled together, a root at 0 alone; places as undo steps, saved. 326 tests in all.
+- **Not done:** a drill that coils as well as twists, or one whose ribbon keeps its width round a coil (H2-8); the
+  drill's width following its turns (changing Turns leaves the width; Radius sets it); a drill among the Preset
+  Library's built-in elements.
+
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
 library and hair cards (H2-18), braids (H2-20), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
@@ -1753,8 +1804,8 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-3 | Done (tip) | Drawing from a curve's tip carries it on, by clicks or a stroke (B2); Shift, a root, a middle anchor or a crown's still start a new curve there. Carrying on from the root is not done |
 | H2-4 | Done | Make Curtain (B3, 2026-12-04): from a run of anchors or a hairline curve, a curve from each and from points between, walled in a chain, with a pointed, round or alternating hem, moving in clumps (H2-13) |
 | H2-5 | Done | Met by our own scalp cover (B4, 2026-12-04), not a port of V1's "skin" fill: a cap under the locks, from the measured head, with its own hairline and gap. Strands made from a generated hair lie flat on it (B20) |
-| H2-6 | Missing | The sample builds one by hand |
-| H2-7 | Partial | Four places in the model; one slider writes all four |
+| H2-6 | Done (B11) | Drill ringlet: a flat Quad ribbon twisted evenly to eight turns (Twist › Turns, up to twelve), wide at the root and narrowing, smooth wraps; on a curve or a profile lock, one step |
+| H2-7 | Done (B11) | Curls › Per place: the coil radius and turns at Start, a third, two thirds and the tip; the whole-lock sliders scale them together |
 | H2-8 | Missing | |
 | H2-9 | Missing | |
 | H2-10 | Done | A tip colour per group, and a root colour and a shade colour of its own when chosen (B6), written into the item's colour and shade textures |

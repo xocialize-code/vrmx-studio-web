@@ -17,7 +17,8 @@ import { rigDocument } from '../src/core/rig.js';
 import { chainsFromGlb, strandsFromGlb, addChainsToDocument } from '../src/core/fromGenerated.js';
 import { setGroupTips, setTips } from '../src/core/tips.js';
 import { setAlong, ALONG_SHAPES } from '../src/core/along.js';
-import { tubeRings } from '../src/core/tube.js';
+import { tubeRings, makeDrill } from '../src/core/tube.js';
+import { polylineLength } from '../src/core/curve.js';
 import { sampleCurves } from '../src/core/wall.js';
 import { lookOf, lookMtoon } from '../src/core/look.js';
 import { BUILT_IN_ELEMENTS, builtInElement } from '../src/core/presets.js';
@@ -108,6 +109,14 @@ const flatLocked = (() => {
   return d;
 })();
 const splitTipped = (() => { const d = structuredClone(flatLocked); d.ribbons.at(-1).split = { n: 3, len: 0.2, spread: 0.2 }; return d; })();
+// the drill ringlet (B11): the sample with a drill hanging from behind its right ear to below the shoulder, eight turns
+const drilled = (() => {
+  const d = structuredClone(sample), g = addGroup(d, { name: 'Drill' });
+  const c = addCurve(d, [[-0.07, 0.15, -0.03], [-0.085, 0.1, -0.04], [-0.095, 0.04, -0.045], [-0.1, -0.03, -0.045], [-0.1, -0.1, -0.04], [-0.1, -0.17, -0.035]], { group: g.id });
+  const t = addTube(d, c.id, { samples: sampleCurves(d) });
+  makeDrill(t, polylineLength(sampleCurves(d).get(c.id)));
+  return d;
+})();
 // the Preset Library (B14): the sample with every built-in element added to it
 const presetted = (() => {
   const d = structuredClone(sample);
@@ -185,7 +194,7 @@ function itemVertices(glb) {
   return { all, onHead };
 }
 const verts = {}, warned = {}, worn = {}, wornSprings = {};
-for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['coloured', coloured], ['covered', covered], ['curtain', curtained], ['edged', edged], ['curtainEdged', curtainEdged], ['flat', flatLocked], ['split', splitTipped], ['presets', presetted]]) {
+for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['coloured', coloured], ['covered', covered], ['curtain', curtained], ['edged', edged], ['curtainEdged', curtainEdged], ['flat', flatLocked], ['split', splitTipped], ['presets', presetted], ['drill', drilled]]) {
   const { bytes } = await hairItem(doc, { body: spec, name: `Check ${label}`, meta: { authors: ['check'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, colliders: true, thumbnail: png });
   const item = await readItem(bytes);
   const isb = parseGlb(item.entries.get('model.glb')).json.extensions.VRMC_springBone;
@@ -312,6 +321,15 @@ console.log('shaped:', JSON.stringify({ locks: shaped.tubes.length, item: verts.
   checks.presetsWorn = worn.presets - worn.sample === verts.presets.all - verts.sample.all;
   checks.presetsNoNewWarnings = same(warned.presets, warned.sample);
   console.log('presets:', JSON.stringify({ elements: BUILT_IN_ELEMENTS.length, item: { sample: verts.sample.all, presets: verts.presets.all }, chains: { sample: a.chains, presets: b.chains }, warnings: warned.presets }));
+}
+// the drill ringlet (B11): its item passes, worn with its vertices on top of the sample's, no new warnings, one more
+// spring chain
+{
+  const a = rigDocument(sample).stats, b = rigDocument(drilled).stats;
+  checks.drillInItem = verts.drill.all - verts.sample.all === b.vertices - a.vertices && b.vertices - a.vertices > 400 && b.chains === a.chains + 1;
+  checks.drillWorn = worn.drill - worn.sample === verts.drill.all - verts.sample.all;
+  checks.drillNoNewWarnings = same(warned.drill, warned.sample);
+  console.log('drill:', JSON.stringify({ added: { vertices: b.vertices - a.vertices, triangles: b.triangles - a.triangles, chains: b.chains - a.chains }, warnings: warned.drill }));
 }
 console.log('checks:', JSON.stringify(checks));
 if (!Object.values(checks).every(Boolean)) process.exit(1);

@@ -36,7 +36,7 @@ import { createLiveBuild } from './core/liveBuild.js';
 import { serializeDocument, getCurve, getWall, getGroup, getGuide, GROUP_COLORS, tubeOfCurve, ribbonOfCurve, curveTaken, newDocument, addGroup, fillDefaults, addCurve, addTube, parseDocument, LAYERS, layerOf } from './core/document.js';
 import { chainsFromGlb, strandsFromGlb, addChainsToDocument } from './core/fromGenerated.js';
 import * as THREE from 'three';
-import { createEditor } from './editor.js';
+import { curlWay, createEditor } from './editor.js';
 import { loadGenerated, fitToScalp, warpGuide, unwarpGuide, peelWarp } from './viewport/generated.js';
 import { SIDES } from './viewport/references.js';
 import { SPEC_HEAD_BONE } from './viewport/stage.js';
@@ -841,6 +841,19 @@ function setSplitCount(ribbonId: string, n: number) {
 const shadeReach = (look: any) => -(look?.shadeShift ?? SHADE_DEFAULTS.shadeShift);
 const signedPct = (v: number) => `${v > 0.005 ? '+' : ''}${Math.round(v * 100)} %`;
 const turnsOf = (c: any) => Math.abs(c.d.reduce((s: number, v: number) => s + v, 0));
+// B11: the drill ringlet, and a curl set for the whole lock or place by place (PRD H2-6, H2-7)
+const DRILL_TITLE = 'A flat ribbon twisted about the curve so it wraps like a drill: wide at the root, narrowing to the tip, eight turns (Twist › Turns at full weight changes them). One undo step';
+const curlSet = ref('whole');
+const curlSets = [{ value: 'whole', label: 'Whole lock' }, { value: 'places', label: 'Per place' }];
+const curlPlaces = ['Start', 'A third', 'Two thirds', 'Tip'];
+const curlEven = (v: number[]) => v.every((x) => Math.abs(x) === Math.abs(v[0]));
+function setTwistSmooth(on: boolean) {
+  const t = tube.value;
+  if (!t?.twist) return;
+  const tw = { ...t.twist };
+  if (on) tw.smooth = true; else delete tw.smooth;
+  ed.setProps('tube', t.id, { twist: tw }, on ? 'Smooth wraps' : 'No smooth wraps');
+}
 
 const live = () => { ed.ui.revision; return ed.document; };
 const doc = computed<any>(() => live());
@@ -1601,12 +1614,23 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <div class="hs-setting"><span>Narrow the tip to a point</span><Toggle id="tube-collapse" :model-value="tube.collapse" label="Narrow the tip" @update:model-value="(v: boolean) => ed.setProps('tube', tube.id, { collapse: v }, v ? 'Tip to a point' : 'Open tip')" /></div>
                 <Slider v-if="tube.collapse" id="tube-tip" name="Tip length" :value="tube.tipLen" :min="0.02" :max="0.8" :step="0.01" :display="pct(tube.tipLen)" :reset-to="0.25" @update:value="(v: number) => ed.setProps('tube', tube.id, { tipLen: v })" @release="ed.commitProps('Tip length')" />
                 <AlongPanel :editor="ed" :ids="[tube.curve]" :tube="tube" />
+                <button id="tube-drill" type="button" class="hs-btn" style="width: 100%; margin-top: 10px" :title="`${DRILL_TITLE}. Replaces this lock's profile, radius, rotation, twist, curls, waves and graphs along it`" @click="ed.makeDrill()"><Icon name="rotate-cw" />Make drill ringlet</button>
                 <h3 style="margin-top: 18px">Curls</h3>
                 <template v-if="tube.curl">
-                  <Slider id="curl-radius" name="Coil radius" :value="tube.curl.r[0]" :min="0.001" :max="0.06" :step="0.0005" :display="mm(tube.curl.r[0])" @update:value="(v: number) => ed.setCurl(tube.id, { radius: v })" @release="ed.commitProps('Coil radius')" />
-                  <Slider id="curl-turns" name="Turns" :value="turnsOf(tube.curl)" :min="0.5" :max="24" :step="0.5" :display="`${turnsOf(tube.curl)}`" :reset-to="6" @update:value="(v: number) => ed.setCurl(tube.id, { turns: v })" @release="ed.commitProps('Curl turns')" />
+                  <Segmented id="curl-set" :model-value="curlSet" :options="curlSets" block label="Curl settings for" @update:model-value="(v?: string) => (curlSet = v || 'whole')" />
+                  <template v-if="curlSet === 'whole'">
+                    <Slider id="curl-radius" class="mt-2" :name="curlEven(tube.curl.r) ? 'Coil radius' : 'Coil radius at the root'" :value="tube.curl.r[0]" :min="0.001" :max="0.06" :step="0.0005" :display="mm(tube.curl.r[0])" @update:value="(v: number) => ed.setCurl(tube.id, { radius: v })" @release="ed.commitProps('Coil radius')" />
+                    <Slider id="curl-turns" name="Turns" :value="turnsOf(tube.curl)" :min="0.5" :max="24" :step="0.5" :display="`${+turnsOf(tube.curl).toFixed(2)}`" :reset-to="6" @update:value="(v: number) => ed.setCurl(tube.id, { turns: v })" @release="ed.commitProps('Curl turns')" />
+                    <div v-if="!curlEven(tube.curl.r) || !curlEven(tube.curl.d)" class="caption">Set per place: these scale every place together.</div>
+                  </template>
+                  <template v-else>
+                    <div class="caption mt-2">Coil radius at each place; between them it changes smoothly.</div>
+                    <Slider v-for="(p, k) in curlPlaces" :id="`curl-r-${k}`" :key="`r${k}`" :name="p" :value="tube.curl.r[k]" :min="0" :max="0.06" :step="0.0005" :display="mm(tube.curl.r[k])" @update:value="(v: number) => ed.setCurlAt(tube.id, k, { radius: v })" @release="ed.commitProps(`Coil radius, ${p.toLowerCase()}`)" />
+                    <div class="caption mt-2">Turns a quarter of the lock at each place (total {{ +turnsOf(tube.curl).toFixed(2) }}).</div>
+                    <Slider v-for="(p, k) in curlPlaces" :id="`curl-d-${k}`" :key="`d${k}`" :name="p" :value="Math.abs(tube.curl.d[k])" :min="0" :max="8" :step="0.05" :display="`${+Math.abs(tube.curl.d[k]).toFixed(2)}`" @update:value="(v: number) => ed.setCurlAt(tube.id, k, { rate: v })" @release="ed.commitProps(`Curl turns, ${p.toLowerCase()}`)" />
+                  </template>
                   <Slider id="curl-phase" name="Start angle" :value="tube.curl.phase" :min="-180" :max="180" :step="5" centred :reset-to="0" :display="deg(tube.curl.phase)" @update:value="(v: number) => ed.setCurl(tube.id, { phase: v })" @release="ed.commitProps('Curl start')" />
-                  <div class="hs-setting"><span>Wind the other way</span><Toggle id="curl-way" :model-value="tube.curl.d[0] < 0" label="Wind the other way" @update:model-value="(v: boolean) => { ed.setCurl(tube.id, { way: v ? -1 : 1 }); ed.commitProps('Curl direction'); }" /></div>
+                  <div class="hs-setting"><span>Wind the other way</span><Toggle id="curl-way" :model-value="curlWay(tube.curl) < 0" label="Wind the other way" @update:model-value="(v: boolean) => { ed.setCurl(tube.id, { way: v ? -1 : 1 }); ed.commitProps('Curl direction'); }" /></div>
                   <div class="hs-setting"><span>Profile turns with the coil</span><Toggle id="curl-follow" :model-value="tube.curl.follow" label="Profile turns with the coil" @update:model-value="(v: boolean) => { ed.setCurl(tube.id, { follow: v }); ed.commitProps('Curl follow'); }" /></div>
                   <button id="curl-remove" type="button" class="hs-btn" style="width: 100%; margin-top: 8px" @click="ed.removeCurl(tube.id)"><Icon name="trash-2" />Remove curls</button>
                 </template>
@@ -1623,6 +1647,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
                 <h3 style="margin-top: 18px">Twist</h3>
                 <template v-if="tube.twist">
                   <Slider id="twist-deg" name="Angle at full weight" :value="tube.twist.deg" :min="0" :max="720" :step="5" :display="deg(tube.twist.deg)" :reset-to="180" @update:value="(v: number) => ed.setProps('tube', tube.id, { twist: { ...tube.twist, deg: v } })" @release="ed.commitProps('Twist angle')" />
+                  <Slider id="twist-turns" name="Turns at full weight" :value="Math.abs(tube.twist.deg) / 360" :min="0" :max="12" :step="0.25" :display="`${+(Math.abs(tube.twist.deg) / 360).toFixed(2)}`" @update:value="(v: number) => ed.setTwistTurns(tube.id, v)" @release="ed.commitProps('Twist turns')" />
+                  <div class="hs-setting" title="More loops where the twist turns fast, so no loop turns over 30° from the one before: smooth wraps on a drill, at the cost of more triangles"><span>Smooth wraps</span><Toggle id="twist-smooth" :model-value="!!tube.twist.smooth" label="Smooth wraps" @update:model-value="(v: boolean) => setTwistSmooth(v)" /></div>
                   <Slider id="brush-strength" name="Brush weight" :value="brush.strength" :min="0.05" :max="1" :step="0.05" :display="pct(brush.strength)" @update:value="(v: number) => (brush.strength = v)" />
                   <Slider id="brush-radius" name="Brush size" :value="brush.radius" :min="10" :max="300" :step="5" :display="`${brush.radius} px`" @update:value="(v: number) => (brush.radius = v)" />
                   <div class="hs-row">
@@ -1653,6 +1679,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); cancelAnim
               <div v-else-if="!curveWalled" class="hs-row">
                 <button id="add-profile" type="button" class="hs-btn grow" title="Make a lock of this one curve by sweeping a profile along it" @click="ed.addProfile()"><Icon name="shapes" />Add profile</button>
                 <button id="make-flat" type="button" class="hs-btn grow" title="Make a flat strip along this curve" @click="ed.makeFlatLock()"><Icon name="layers" />Flat lock</button>
+              </div>
+              <div v-if="!curveWalled && !tube && !ribbon" class="hs-row">
+                <button id="add-drill" type="button" class="hs-btn grow" :title="DRILL_TITLE" @click="ed.makeDrill()"><Icon name="rotate-cw" />Drill ringlet</button>
               </div>
               <CurtainPanel v-if="!curveWalled && !tube && !ribbon && curve.anchors.length >= 2" :settings="ed.ui.curtain" :roots="curve.anchors.length" @make="makeCurtain" />
               <div class="hs-row">

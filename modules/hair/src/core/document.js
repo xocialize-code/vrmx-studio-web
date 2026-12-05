@@ -17,7 +17,8 @@
 //                                                       anchor); within `radius` loop steps the loops are `density` times
 //                                                       as many, fading out over the outer `blend` share of the radius
 //     tubes:   [{ id, group, name, curve, profs, r, rot, collapse, tipLen, twist, curl, wave, face }],   a lock swept along
-//                                                       one curve (a profile modifier, tube.js); twist: { deg, mask },
+//                                                       one curve (a profile modifier, tube.js); twist: { deg, mask, smooth? }
+//                                                       (deg to ±4320, twelve turns, since B11; smooth: more loops so none turns over 30°),
 //                                                       curl: { r, d, phase, follow }, wave: { amp, freq, rot, pure, seed }, or null;
 //                                                       face: "head" lies flat on the head with its root closed (B20),
 //                                                       absent keeps V1's frames and open root; along: { width, depth,
@@ -45,7 +46,7 @@
 import { EDITOR_VERSION } from './version.js';
 import { CONV_DEFAULTS } from './rows.js';
 import { SCALP_DEFAULTS, scalpProblem } from './scalp.js';
-import { TUBE_DEFAULTS, TWIST_DEFAULTS, MASK_N, profilesOf, autoRadius, CURL_DEFAULTS, WAVE_DEFAULTS } from './tube.js';
+import { TUBE_DEFAULTS, TWIST_DEFAULTS, TWIST_MAX, MASK_N, profilesOf, autoRadius, CURL_DEFAULTS, WAVE_DEFAULTS } from './tube.js';
 import { RIBBON_DEFAULTS, SPLIT_LIMITS, ribbonEdges } from './ribbon.js';
 import { LOOK_DEFAULTS, LOOK_LIMITS, OUTLINE_DEFAULTS } from './look.js';
 import { SPRING_LIMITS } from './springs.js';
@@ -703,7 +704,8 @@ export function validateDocument(doc) {
     }
     if (u.twist != null) {
       const tw = u.twist;
-      if (!isNum(tw.deg) || Math.abs(tw.deg) > 1440) err(`${p}.twist.deg`, 'is not −1440–1440°');
+      if (!isNum(tw.deg) || Math.abs(tw.deg) > TWIST_MAX) err(`${p}.twist.deg`, `is not −${TWIST_MAX}–${TWIST_MAX}°`);
+      if (tw.smooth !== undefined && typeof tw.smooth !== 'boolean') err(`${p}.twist.smooth`, 'is not true or false');
       if (!Array.isArray(tw.mask) || tw.mask.length !== MASK_N || !tw.mask.every((v) => isNum(v) && v >= -1 && v <= 1)) err(`${p}.twist.mask`, `is not ${MASK_N} weights −1–1`);
     }
     const four = (v, lo, hi) => Array.isArray(v) && v.length === 4 && v.every((x) => isNum(x) && x >= lo && x <= hi);

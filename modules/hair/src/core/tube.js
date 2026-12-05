@@ -27,6 +27,7 @@ export const PROFILES = Object.freeze({
 });
 export const TUBE_DEFAULTS = Object.freeze({ rot: [0, 0, 0], collapse: true, tipLen: 0.25 });
 export const TWIST_DEFAULTS = Object.freeze({ deg: 180 });
+export const TWIST_MAX = 4320; // degrees at full weight: twelve turns (1440, four, until B11: a drill wraps about eight)
 export const MASK_N = 96; // V1's MASK_N: weights at even shares of the curve's length
 const TWIST_CW = -1; // V1: weight +1 turns the profile `deg` clockwise, seen from the root
 const NS = 160;
@@ -110,6 +111,64 @@ export function autoRadius(doc, line, samples) {
   return clamp(r, L * 0.02, L * 0.2);
 }
 
+// ---- the drill ringlet (gap plan B11, PRD H2-6) ---------------------------------------------------------------------
+// A flat ribbon twisted about its line, so it wraps like a drill: the 2026-11 walkthrough's drill, made by hand there
+// (a Quad profile, wide at the root and narrowing, twist painted rising from 0 at the root to 1 at the tip; about
+// eight wraps for a drill to the waist, past the old four-turn cap). Ours: the walkthrough's recipe as numbers. The
+// width comes from the lock's length (3.2 cm across on a 50 cm drill, as there), narrowing to 3/8 of it at the tip.
+export const DRILL_DEFAULTS = Object.freeze({ turns: 8 });
+export const DRILL_LIMITS = Object.freeze({ turns: [0.25, TWIST_MAX / 360] });
+/** The drill's half width at the root for a lock `length` metres long. */
+export const drillRadius = (length) => clamp(length * 0.032, 0.003, 0.025);
+/**
+ * Make `tube` a drill ringlet (in place): Quad profiles, the width narrowing root to tip, twist rising evenly to `turns`
+ * full turns at the tip, smooth (twistRows); curls, waves, rotation and the graphs along it are taken off (they would
+ * fight the wraps).
+ * `length`: the lock's length (m). → the tube
+ */
+export function makeDrill(tube, length, { turns = DRILL_DEFAULTS.turns } = {}) {
+  const w = drillRadius(length), n = clamp(turns, ...DRILL_LIMITS.turns);
+  tube.profs = profilesOf('Quad');
+  tube.r = [w, w * 0.7, w * 0.375];
+  tube.rot = [0, 0, 0];
+  tube.twist = { deg: n * 360, mask: [...Array(MASK_N).keys()].map((i) => i / (MASK_N - 1)), smooth: true };
+  tube.curl = null;
+  tube.wave = null;
+  delete tube.along;
+  return tube;
+}
+const TWIST_STEP = 30; // degrees: with twist.smooth, no loop turns further than this from the one before
+/**
+ * The loops with more put in where the twist turns more than TWIST_STEP between two (twist.smooth, B11): between each
+ * pair, as many as its turning needs, spaced by how far it has turned (the weights are straight between their samples,
+ * so a painted step or peak between two loops gets its loops where it turns, not spread evenly).
+ */
+function twistRows(rows, tw, n) {
+  const out = [rows[0]], ang = (f) => Math.abs(tw.deg) * maskAt(tw.mask, f / (n - 1));
+  const knot = (n - 1) / (tw.mask.length - 1); // samples between two weights
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1].f, b = rows[i].f;
+    const at = [a];
+    for (let q = Math.floor(a / knot) + 1; q * knot < b; q++) at.push(q * knot);
+    at.push(b);
+    const run = [0];
+    for (let j = 1; j < at.length; j++) run.push(run[j - 1] + Math.abs(ang(at[j]) - ang(at[j - 1])));
+    const tot = run[run.length - 1], k = Math.ceil(tot / TWIST_STEP - 1e-9);
+    for (let m = 1, j = 1; m < k; m++) {
+      const want = (tot * m) / k;
+      while (run[j] < want) j++;
+      const s = run[j] > run[j - 1] ? (want - run[j - 1]) / (run[j] - run[j - 1]) : 0;
+      out.push({ f: at[j - 1] + (at[j] - at[j - 1]) * s });
+    }
+    out.push(rows[i]);
+  }
+  return out;
+}
+/** Is this twist a drill's: smooth, its weights rising evenly from 0 at the root to 1 at the tip? */
+export const isDrillTwist = (tw) => !!tw?.smooth && tw.mask.every((v, i) => Math.abs(v - i / (tw.mask.length - 1)) < 1e-6);
+/** How many full turns a twist makes at its strongest weight. */
+export const twistTurns = (tw) => (tw ? (Math.abs(tw.deg) * Math.max(0, ...tw.mask.map(Math.abs))) / 360 : 0);
+
 // ---- curls and waves (V1's Curls and Noise extras, hair-modeler.html 9652–9750) -----------------------------------
 // curl: { r: [4 coil radii, m], d: [4 turns per quarter], phase (degrees), follow } — the centre line winds round its
 // path: r and d at the root, 1/3, 2/3 and the tip, smooth between (V1's four); with follow the profile turns with it.
@@ -168,8 +227,9 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
   const P = F.map((f) => f.p);
   const L = [0];
   for (let i = 1; i < n; i++) L.push(L[i - 1] + dist(P[i], P[i - 1]));
-  const rows = spineRows(P, { ...CONV_DEFAULTS, ...conv });
+  let rows = spineRows(P, { ...CONV_DEFAULTS, ...conv });
   const tw = tube.twist;
+  if (tw?.smooth) rows = twistRows(rows, tw, n);
   const gW = tube.along?.width, gD = tube.along?.depth, gT = tube.along?.twist; // B10's graphs, when it has them
   const rings = [], cent = [], along = [];
   for (const r of rows) {

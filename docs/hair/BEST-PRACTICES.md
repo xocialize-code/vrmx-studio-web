@@ -148,6 +148,15 @@ How to add a note:
 - **Keep each point at least 1.3 mm wide where it splits** (the lock's width over the number of points). Narrower, the
   welds close the lower part of each point into a line: on a 4 mm lock, six points closed over their last 43 %, three
   only over their last 14 %. *Measured (B9).*
+- **For a drill ringlet, use Drill ringlet on its curve, not curls.** A flat profile on a curl turns every way round
+  the coil and stands out like a frill (the walkthrough's first drill); twisted about a straight-ish curve, the ribbon
+  wraps. Draw the curve where the drill hangs, then set Turns (eight for a drill to the waist). *Seen (the
+  walkthrough's two tries); B11 measured the twist.*
+- **Keep Smooth wraps on for a strong twist** (a drill has it on). Without it the
+  loops follow the line's spacing, and eight turns on a 25 cm lock came to 103° a loop, which shows as facets; with it,
+  under 30°, at about four times the loops. *Measured (B11).*
+- **For a coil wide at the root and tight at the tip, set the curl per place** (Curls › Per place) rather than drawing
+  the taper into the curve. *Rule (how the editor works, B11).*
 - **Start a part from an element, then reshape it, rather than drawing it from nothing.** The Preset Library's
   elements land where they were made on Spec, in the hairstyle's colour and selected, so the Move brush or
   Proportional editing can take them where they need to go straight away; Undo takes the whole element back. *Rule (how

@@ -8,7 +8,8 @@ import { zipAt, zipParts } from './core/zip.js';
 import { makeCurtain, CURTAIN_DEFAULTS } from './core/curtain.js';
 import { headSurface } from './core/scalp.js';
 import { sampleCurves } from './core/wall.js';
-import { insertProfilePoint, removeProfilePoint, paintMask, profilesOf, MASK_N } from './core/tube.js';
+import { insertProfilePoint, removeProfilePoint, paintMask, profilesOf, MASK_N, makeDrill, DRILL_DEFAULTS, TWIST_MAX, isDrillTwist } from './core/tube.js';
+import { polylineLength } from './core/curve.js';
 import { wallMiddle, pointAt, shareAt } from './core/convert.js';
 import { createHistory } from './core/history.js';
 import { tubesOn, setTips, setGroupTips } from './core/tips.js';
@@ -17,6 +18,9 @@ import { LOOK_DEFAULTS } from './core/look.js';
 import { extractElement, insertElement } from './core/element.js';
 
 export const AUTOSAVE_KEY = 'vrmxa-hair-editor:document';
+const CURL_R_MAX = 0.06, CURL_D_MAX = 8; // the curl sliders' reach (document.js checks radii to 0.5 m, turns a quarter to 8)
+/** Which way a curl winds: 1 or −1, from its first place that turns (a place may be 0). */
+export const curlWay = (c) => Math.sign(c.d.find((v) => v !== 0) || 1);
 const SAME_SPOT = 0.003; // metres
 
 export function createEditor({ storage = globalThis.localStorage, autosave = true, key = AUTOSAVE_KEY } = {}) {
@@ -75,7 +79,11 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     if (!before || !after) return;
     for (const g of doc.value.guides || []) for (const h of g.hits) if (h.curve === id) h.t = shareAt(after, pointAt(before, h.t));
     const tube = tubeOfCurve(doc.value, id), mask = tube?.twist?.mask;
-    if (mask?.length === MASK_N) {
+    if (mask?.length === MASK_N && isDrillTwist(tube.twist)) {
+      // a drill's even twist (B11) carries on at the same turns a metre to the new tip, up to the twist cap
+      const k = lengthOf(after) / (lengthOf(before) || 1);
+      tube.twist.deg = Math.sign(tube.twist.deg || 1) * Math.min(Math.abs(tube.twist.deg) * k, TWIST_MAX);
+    } else if (mask?.length === MASK_N) {
       const k = lengthOf(after) / (lengthOf(before) || 1);
       tube.twist.mask = Array.from({ length: MASK_N }, (_, i) => {
         const x = (i / (MASK_N - 1)) * k * (MASK_N - 1);
@@ -406,6 +414,32 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       commit(`Add ${t.name}`);
       return t;
     },
+    /**
+     * A drill ringlet (B11, tube.js makeDrill) on the selected curve: its profile lock made one, or one added (a curve
+     * with walls or a flat lock can't). One undo step. → the tube or null, ui.message saying why
+     */
+    makeDrill({ turns = DRILL_DEFAULTS.turns } = {}) {
+      const d = doc.value;
+      if (sel.curves.length !== 1) { ui.message = 'Select one curve to make a drill ringlet of'; return null; }
+      const id = sel.curves[0], line = sampleCurves(d).get(id);
+      let t = tubeOfCurve(d, id);
+      if (!t) {
+        t = addTube(d, id, { profile: 'Quad', samples: sampleCurves(d) });
+        if (!t) { ui.message = 'A curve with walls or a flat lock is already a lock: a drill goes on a curve of its own'; return null; }
+      }
+      makeDrill(t, polylineLength(line || []), { turns });
+      commit('Make drill ringlet');
+      return t;
+    },
+    /** A twist's full turns at full weight (B11: up to twelve), live; `name` makes it an undo step. */
+    setTwistTurns(tubeId, turns, name = null) {
+      const t = getTube(doc.value, tubeId);
+      if (!t?.twist) return null;
+      const deg = Math.min(Math.max(turns, 0), TWIST_MAX / 360) * 360;
+      t.twist.deg = (Math.sign(t.twist.deg) || 1) * deg;
+      if (name) commit(name); else changed();
+      return t.twist.deg;
+    },
     addTwistTo(tubeId) {
       const tw = addTwist(doc.value, tubeId);
       if (tw) commit('Add twist');
@@ -415,16 +449,42 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     addWaveTo(tubeId) { const w = addWave(doc.value, tubeId); if (w) commit('Add waves'); return w; },
     removeCurl(tubeId) { const t = getTube(doc.value, tubeId); if (t?.curl) { t.curl = null; commit('Remove curls'); } },
     removeWave(tubeId) { const t = getTube(doc.value, tubeId); if (t?.wave) { t.wave = null; commit('Remove waves'); } },
-    /** Curl settings, live: radius and turns set all four places at once; `way` −1 winds it the other way round. */
+    /**
+     * Curl settings, live, for the whole lock: `radius` the coil's radius at the root and `turns` the turns over the
+     * lock, the four places keeping their proportions (B11: equal places stay equal, exactly as before); `way` −1 winds
+     * it the other way round.
+     */
     setCurl(tubeId, { radius, turns, way, phase, follow } = {}) {
       const t = getTube(doc.value, tubeId);
       if (!t?.curl) return;
       const c = t.curl;
-      if (radius !== undefined) c.r = [radius, radius, radius, radius];
-      const sign = way ?? Math.sign(c.d[0] || 1);
-      if (turns !== undefined || way !== undefined) { const q = (turns ?? Math.abs(c.d.reduce((s, v) => s + v, 0))) / 4; c.d = [q, q, q, q].map((v) => sign * v); }
+      if (radius !== undefined) {
+        const r = Math.min(Math.max(radius, 0), CURL_R_MAX);
+        // equal places stay equal; set ones scale with the root, or with the root at 0 only the root is set
+        if (c.r.every((v) => v === c.r[0])) c.r = [r, r, r, r];
+        else if (c.r[0] > 0) c.r = c.r.map((v) => Math.min(v * (r / c.r[0]), CURL_R_MAX));
+        else c.r = [r, c.r[1], c.r[2], c.r[3]];
+      }
+      const sign = way ?? curlWay(c);
+      if (turns !== undefined || way !== undefined) {
+        const mag = c.d.map(Math.abs), sum = mag.reduce((s, v) => s + v, 0), want = turns ?? sum;
+        if (mag.every((v) => v === mag[0]) || !(sum > 0)) { const q = Math.min(want / 4, CURL_D_MAX); c.d = [q, q, q, q].map((v) => sign * v); }
+        else c.d = mag.map((v) => sign * Math.min(v * (want / sum), CURL_D_MAX));
+      }
       if (phase !== undefined) c.phase = phase;
       if (follow !== undefined) c.follow = follow;
+      changed();
+    },
+    /**
+     * One place of a curl (B11, PRD H2-7): `k` 0 start, 1 a third, 2 two thirds, 3 the tip; `radius` the coil's radius
+     * there, `rate` its turns a quarter of the lock there (wound the lock's way). Live; commitProps makes it a step.
+     */
+    setCurlAt(tubeId, k, { radius, rate } = {}) {
+      const t = getTube(doc.value, tubeId);
+      if (!t?.curl || !(k >= 0 && k <= 3)) return;
+      const c = t.curl;
+      if (radius !== undefined) { c.r = [...c.r]; c.r[k] = Math.min(Math.max(radius, 0), CURL_R_MAX); }
+      if (rate !== undefined) { const sign = curlWay(c); c.d = [...c.d]; c.d[k] = sign * Math.min(Math.max(rate, 0), CURL_D_MAX); }
       changed();
     },
     setWave(tubeId, props) { const t = getTube(doc.value, tubeId); if (!t?.wave) return; Object.assign(t.wave, props); changed(); },
