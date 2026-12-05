@@ -1,0 +1,110 @@
+{
+ "picture": "bob-bangs-wig-s3.png",
+ "gaea": "http://127.0.0.1:17630",
+ "body": "spec.vrm",
+ "made": "2026-12-05T20:52:38.829Z",
+ "requests": [
+  {
+   "label": "bob-bangs-wig-s3-s42",
+   "request": {
+    "operation": "mesh.generate_part",
+    "model": "hairdeck",
+    "params": {
+     "quality": "standard",
+     "subject_box": {
+      "x": 0.04,
+      "y": 0,
+      "width": 0.92,
+      "height": 1
+     },
+     "texture": "atlas",
+     "physics": true,
+     "seed": 42
+    }
+   },
+   "job": "job_kx2ac7am5h1r24s6dbbv",
+   "state": "holding",
+   "seconds": 2.013,
+   "warnings": [],
+   "error": null
+  },
+  {
+   "label": "bob-bangs-wig-s3-s7",
+   "request": {
+    "operation": "mesh.generate_part",
+    "model": "hairdeck",
+    "params": {
+     "quality": "standard",
+     "subject_box": {
+      "x": 0.04,
+      "y": 0,
+      "width": 0.92,
+      "height": 1
+     },
+     "texture": "atlas",
+     "physics": true,
+     "seed": 7
+    }
+   },
+   "job": "job_kx6w0madqc1v3p8km21z",
+   "state": "holding",
+   "seconds": 2.015,
+   "warnings": [],
+   "error": null
+  },
+  {
+   "label": "bob-bangs-wig-s3-s3",
+   "request": {
+    "operation": "mesh.generate_part",
+    "model": "hairdeck",
+    "params": {
+     "quality": "standard",
+     "subject_box": {
+      "x": 0.04,
+      "y": 0,
+      "width": 0.92,
+      "height": 1
+     },
+     "texture": "atlas",
+     "physics": true,
+     "seed": 3
+    }
+   },
+   "job": "job_dg8hf9ejmwsr3b7xq8zs",
+   "state": "holding",
+   "seconds": 2.013,
+   "warnings": [],
+   "error": null
+  },
+  {
+   "label": "bob-bangs-wig-s3-s11",
+   "request": {
+    "operation": "mesh.generate_part",
+    "model": "hairdeck",
+    "params": {
+     "quality": "standard",
+     "subject_box": {
+      "x": 0.04,
+      "y": 0,
+      "width": 0.92,
+      "height": 1
+     },
+     "texture": "atlas",
+     "physics": true,
+     "seed": 11
+    }
+   },
+   "job": "job_6nwt6yvtht5mdgdy5bfx",
+   "state": "holding",
+   "seconds": 2.012,
+   "warnings": [],
+   "error": null
+  }
+ ],
+ "subject_box": {
+  "x": 0.04,
+  "y": 0,
+  "width": 0.92,
+  "height": 1
+ }
+}

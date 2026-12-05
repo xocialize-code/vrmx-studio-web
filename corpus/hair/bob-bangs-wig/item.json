@@ -1,0 +1,117 @@
+{
+ "item": "bob-bangs-wig",
+ "made": "2026-12-05",
+ "need": "An original wig sheet and its TRELLIS.2 sculpt, so npm run check can test Fit to Head on a mesh made off the body (challenge run 3, gap 4); also a wig sheet for gap 5 (a wig sheet's hair starts deep in the head).",
+ "what": "A straight shoulder-length chestnut bob with full blunt bangs and face-framing side locks, symmetric, drawn as a wig alone from the front with the face area white.",
+ "picture": {
+  "file": "bob-bangs-wig-s3.png",
+  "model": "z-image-turbo",
+  "seed": 3,
+  "size": [
+   768,
+   1024
+  ],
+  "record": "steps.json (the prompt, the negative prompt, every seed's job and sha256; seeds 1, 2 and 4 were not kept)"
+ },
+ "sculpt": {
+  "model": "trellis2-512",
+  "seed": 42,
+  "mesh": "bob-bangs-wig-s3-trellis2-512-s42.glb (13 MB, 309,794 vertices; not kept, made again from steps.json)",
+  "points": "bob-bangs-wig-s3-trellis2-512-s42-points.glb",
+  "preview": "bob-bangs-wig-s3-trellis2-512-s42-preview.png",
+  "measured": {
+   "full": {
+    "scale": 0.4059,
+    "scalpInside": [
+     0.887,
+     0.13
+    ]
+   },
+   "points": {
+    "vertices": 38725,
+    "scale": 0.4048,
+    "scalpInside": [
+     0.866,
+     0.134
+    ]
+   }
+  },
+  "notes": "TRELLIS.2 imagined a mannequin face inside the wig; it is part of the mesh. The sculpt is upright and faces +z like HairDeck's hairs.",
+  "expect": {
+   "scale": [
+    0.39,
+    0.42
+   ],
+   "insideAfter": 0.2,
+   "belowChinZ": [
+    -0.2,
+    -0.05
+   ]
+  }
+ },
+ "hairdeck": {
+  "box": [
+   0.04,
+   0,
+   0.92,
+   1
+  ],
+  "record": "hairdeck/steps.json",
+  "seedsApartMm": [
+   5,
+   6
+  ],
+  "hairs": [
+   {
+    "file": "bob-bangs-wig-s3-s11.glb",
+    "job": "job_6nwt6yvtht5mdgdy5bfx",
+    "bytes": 1494416,
+    "sha256": "33e8894b049970b3f01470c6196627f7636cc305b4d12cddb4e2a6986564cc7f",
+    "faces": 42312,
+    "joints": 45,
+    "scalpInside": {
+     "before": 0.49,
+     "afterFit": 0.13
+    }
+   },
+   {
+    "file": "bob-bangs-wig-s3-s3.glb",
+    "job": "job_dg8hf9ejmwsr3b7xq8zs",
+    "bytes": 1334192,
+    "sha256": "7281fe60eb9005fdf2a1c47eabeb94d3806902bf42eda8d6ec20a13ef1ee5094",
+    "faces": 37692,
+    "joints": 48,
+    "scalpInside": {
+     "before": 0.37,
+     "afterFit": 0.08
+    }
+   },
+   {
+    "file": "bob-bangs-wig-s3-s42.glb",
+    "job": "job_kx2ac7am5h1r24s6dbbv",
+    "bytes": 1715232,
+    "sha256": "ff51e816f788e5334e37a613009acdc29764d9dbc1a9499697a0949b4bcea7d5",
+    "faces": 48528,
+    "joints": 56,
+    "scalpInside": {
+     "before": 0.45,
+     "afterFit": 0.14
+    }
+   },
+   {
+    "file": "bob-bangs-wig-s3-s7.glb",
+    "job": "job_kx6w0madqc1v3p8km21z",
+    "bytes": 1464996,
+    "sha256": "4a5314fe2ea959ed6e7b5c700eb2fdc336a42ffa73294d514908c3584b5f92f0",
+    "faces": 41432,
+    "joints": 52,
+    "scalpInside": {
+     "before": 0.5,
+     "afterFit": 0.11
+    }
+   }
+  ],
+  "kept": "not kept (1.1-1.7 MB each); made again from hairdeck/steps.json (seed 42 remade the same file, sha256 equal, 2026-12-05; it came back in 2 s, perhaps from Gaea's cache)"
+ },
+ "licence": "Ours. Z-Image is Apache-2.0. TRELLIS.2 and HairDeck are MIT and Apache-2.0; their meshes carry \"Built with DINOv3\" (Meta's DINOv3 License), which goes with them and with the points copy."
+}

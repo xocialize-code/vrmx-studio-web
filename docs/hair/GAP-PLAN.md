@@ -2146,7 +2146,7 @@ HairDeck puts one (`src/core/fitAround.js` `sitsOnSpec`, `placeOnSpec`, `SPEC_HA
   - **A test on a mesh of our own:** the check here uses a third-party sheet's mesh, which stays in `work/`. An original
     sculpt for `npm run check` is the first job for the corpus, below.
 
-### Our own corpus (planned, 2026-12-05)
+### Our own corpus (planned, 2026-12-05; started the same day, below)
 
 The operator has authorized using any of our image models to make pictures for Gaea aimed at a particular development
 need, and keeping those of good enough quality for testing and developing the VRMX-A module. Gaea here offers
@@ -2161,6 +2161,55 @@ repository, unlike the challenge runs' third-party pictures. First needs:
 
 Where it lives, how each item records where it came from (model, prompt, seed, the Gaea job), and how big files are
 kept are still to be settled.
+
+### The corpus started: an original wig sheet and its sculpt (2026-12-05)
+
+**What.** `corpus/hair/` at the repository's top (the VRMX-A module will use it too), with its rules in
+`corpus/hair/README.md`, and its first item, `bob-bangs-wig`: a straight chestnut bob with blunt bangs, drawn by
+Z-Image Turbo as a wig sheet, then HairDeck (four seeds) and TRELLIS.2 (512, seed 42) on it. `npm run check` now runs
+`scripts/check-sculpt.mjs`, which takes every item with a sculpt and checks Fit to Head's placing and fit on it.
+
+**How it is kept** (the three questions above, settled for now):
+- **Where:** `corpus/hair/NAME/`, made first in the git-ignored `work/corpus/NAME/`, and only the picked files copied in.
+- **Where it came from:** `steps.json`, written by the new `scripts/gaea-picture.mjs` (image.generate) and
+  `scripts/gaea-sculpt.mjs` (mesh.generate) through `scripts/gaea-lib.mjs`: every request as sent, with the prompt,
+  its Gaea job, its time and the sha256 of each file. `hairdeck/steps.json` comes from `gaea-hair.mjs`. `item.json`
+  says what was kept, why, and what was measured. Gaea's own job records stay out: they carry this Mac's cache paths
+  and engine name.
+- **Big files:** git-ignored (`corpus/**/*.glb`, except `*-points.glb`) and made again from the records. HairDeck's
+  seed 42, remade, gave the same file (sha256 equal; back in 2 s, so perhaps from Gaea's cache); TRELLIS.2 gives the
+  same file for a seed by Gaea's conformance report. Each item adds about 1.4 MB to the repository (7.2 MB of history). A check gets
+  a points copy: `scripts/points-glb.mjs` keeps every k-th vertex (POSITION alone, points, the asset record with its
+  "Built with DINOv3" kept). Whether full meshes should go into Git LFS instead is the operator's call.
+
+**Findings.**
+- **Klein's wig instruction invents ornaments on a plain hair.** On our portrait of a straight bob, all three Klein
+  seeds added ribbons or tasselled clips at the temples and turned the straight ends wavy. The instruction tells Klein
+  to keep "ribbons … and hair ornaments", which seems to invite them.
+- **Z-Image Turbo draws a faithful wig sheet from a prompt.** Four seeds of four: straight, no ornaments, the face area
+  white (one with a white mannequin head). So for a picture of our own, prompt the wig sheet directly.
+- **HairDeck on that sheet:** four seeds 5–6 mm apart; each sits on Spec (top 223–225 mm above the head bone, crown
+  centred), starts with 37–50 % of its scalp inside the head and fits to 8–14 % (gap 5's wig sheet started at 54 %).
+- **TRELLIS.2 on it:** 309,794 vertices, 108 s; upright and facing front, with a mannequin face of its own inside the
+  wig. Placed at ×0.406 and fitted: 89 % → 13 % of its scalp inside, as HairDeck's hairs end. The inner surface the fit
+  measures may be partly that face, so this sculpt is a test of placing and fitting, not evidence for gap 5 nor a
+  clean shape to trace; a hair-only sculpt (another seed, or a sheet with the face area cut out) is to try.
+- **The points copy stands in for the mesh:** 38,725 vertices in 455 KB: scale 0.4048 against 0.4059, 87 % → 13 %
+  against 89 % → 13 %. On run 3's third-party sculpt: 0.5049 against 0.5058, 12.2 % against 11.6 % after.
+
+**The check** (`check-sculpt.mjs`, on Spec when it is beside the repository): before placing, the sculpt is off Spec
+and fitAroundHead finds nothing; after, it is on Spec at a scale in item.json's band (0.39–0.42), faces front (the
+middle below the chin behind the head: −98 mm, checked only where item.json gives a band, since a short hair has
+nothing there), and the fit leaves at most 20 % of its scalp inside. With placeOnSpec
+stubbed out, `placed`, `facesFront` and `fits` fail.
+
+**Checks.** vitest 367 pass; vue-tsc 13 (the baseline); `npm run check` no false. No source file changed, so the
+sample's and run 2's exports are as before.
+
+**Not done.** The check covers `core/`, not the editor's Fit to head button (App.vue `fitToHead`), which was checked
+by hand in the browser with run 3's sculpt. Only one item: the ringlet, thick-tail, sweep and asymmetry pictures are
+next. Gap 5 itself (a wig sheet's hair starting deep in the head) is not worked yet; this item's HairDeck hairs are
+its data. The portrait the Klein trial started from (`work/corpus/bob-bangs-front`) isn't kept.
 
 ### Running the challenge
 

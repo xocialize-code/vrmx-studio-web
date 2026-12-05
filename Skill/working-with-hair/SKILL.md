@@ -71,10 +71,19 @@ TRELLIS.2 (`mesh.generate`, `trellis2-512`) on a wig sheet gives a good sculpted
 item: it has no bones, and it lands at the origin about 1 m tall. Open it as a generated hair and Fit to Head: a hair
 that isn't where HairDeck puts one is moved and sized there first (`placeOnSpec`), then fitted.
 
-**Our own corpus.** Gaea's image models (`image.generate`: `z-image-turbo`, `z-image`, the Klein 4B models;
-`image.edit`: Klein, Z-Image) can make original pictures aimed at a development need, and the operator has authorized
-it. Keep those of good enough quality for the VRMX-A module's testing and development; being ours, they and what is
-made from them may go into the repository. The plan and its first needs are in GAP-PLAN, "Our own corpus".
+**Our own corpus** (`VRMX/vrmx-studio-web/corpus/hair/`; its rules and the commands are in its README). Gaea's image
+models (`image.generate`: `z-image-turbo`, `z-image`, the Klein 4B models; `image.edit`: Klein, Z-Image) can make
+original pictures aimed at a development need, and the operator has authorized it. Keep those of good enough quality
+for the VRMX-A module's testing and development; being ours, they and what is made from them may go into the
+repository. The steps:
+1. `node scripts/gaea-picture.mjs NAME --prompt … --seeds 1,2,3,4` into `work/corpus/NAME/`. The prompt describes the
+   hair, the framing and the light, never a character, franchise, artist or studio. For a wig sheet, ask Z-Image for
+   the wig alone with the face area white: Klein's `--prep wig` invents ornaments on a plain hair.
+2. Look at every picture, pick one, then `gaea-hair.mjs` (HairDeck, `--out work/corpus/NAME/hairdeck`) and
+   `gaea-sculpt.mjs --points 40000` (TRELLIS.2 and a points copy).
+3. Copy the picked picture, the points copy and the `steps.json` records into `corpus/hair/NAME/` and write its
+   `item.json`. Full meshes stay git-ignored; Gaea's own job records stay out (they hold this Mac's paths).
+   `npm run check` (`check-sculpt.mjs`) fits every item's sculpt on Spec.
 
 ## Driving the editor from a session
 

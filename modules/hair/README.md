@@ -23,8 +23,12 @@ Two sets of checks run without a browser:
   `tests/rig.test.js` run where Spec and vrmx-core sit beside this repository (`VRMX/vrmx-specification`,
   `VRMX/vrmx-core`), or `$VRMXA_SPEC_VRM` names Spec; otherwise they are skipped.
 - `npm run check` runs 2.0's own checks: the example generated hair read and edited (bones, spring chains, material and
-  licence record kept, its 30 chains made into valid locks), Fit to head, the bake, the hair project and the exported
-  item merged onto Spec with its springs and colliders.
+  licence record kept, its 30 chains made into valid locks), Fit to head, Fit to head on the corpus's sculpts
+  (`../../corpus/hair`, placed and fitted on Spec), the bake, the hair project and the exported item merged onto Spec
+  with its springs and colliders.
+- **The corpus** (`../../corpus/hair`, its rules in its README) holds our own pictures and what Gaea made from them.
+  `scripts/gaea-picture.mjs` makes a picture with Gaea's image.generate, `scripts/gaea-sculpt.mjs` a TRELLIS.2 or
+  Pixal3D mesh with a small points copy; both write a `steps.json` record of every request and file.
 
 ## The engine
 
@@ -58,6 +62,7 @@ own MToon materials). Without Spec the editor starts on a clay head whose head b
 | Many locks (waves) | **Waves on several locks at once**: with several curves selected, the Waves block under Tips gives every profile lock without waves its own (Add waves to N locks), each with a seed of its own so they wave out of step; Depth, Waves, Plane and Regular set them all together ("(mixed)" where they differ); Add waves to the other N gives the rest waves like the first that waves; Remove waves takes them off. One undo step each. |
 | Many locks (length) | **Several locks longer or shorter at once**: with several curves selected, Longer by under Waves adds (or takes off) the same length on each, from From (a third of each lock unless set): the root and the part before it stay, the rest stretches along the lock's own line, and the tip carries on straight. A typed number is millimetres; the caption gives their lengths. One undo step. |
 | Hairs made off the body | **Fit to Head places a mesh made elsewhere first**: a hair that isn't where HairDeck puts one on Spec (a TRELLIS.2 sculpt, centred on the origin and a metre tall) is moved and sized to where HairDeck's hairs sit, by its top and the width and depth of the band 5–8 cm below it, then fitted as any hair is. HairDeck's own hairs aren't moved. |
+| The corpus | **Our own pictures for testing** (`corpus/hair/`): an original wig sheet drawn by Z-Image Turbo, its HairDeck seeds and its TRELLIS.2 sculpt, each with the record of how it was made; `npm run check` fits the sculpt on Spec. |
 | Braids (H2-20) | **A plait of three strands along a curve**: Make braid (or Braid on a plain curve) makes a profile lock a braid, each strand passing over and under in turn; Width, Tightness (1: a stitch half as long as the plait is wide), Depth, and a Tuft after the tie; the radius narrows it and the profile is each strand's. A mirrored group gives twin plaits, each on its own spring chain. One undo step. |
 | H2-17 | **Along the lock**: a profile lock's width, depth and twist as graphs from root to tip, in the profile lock's panel just above Curls (or for several selected locks at once). Start from a named shape (Thin root, Taper, Late taper, Swell, Pinch, Clump end; Soft depth, Flat root, Flat end, Thin; Half turn, Full turn, Turn at the tip, S turn), then drag its points (Shift snaps), click the line to add one, double-click one to take it away; Even takes the graph away. A drag is live and one undo step. Kept through saving, mirrored groups turn the other way. |
 | H2-22 | **Mesh budget readout**: vertices and triangles for the selection and the whole hairstyle (converted locks plus the generated hair), and the frame rate. |

@@ -10,7 +10,7 @@
     "build": "vite build",
     "engine": "node scripts/engine.mjs",
     "typecheck": "vue-tsc --noEmit",
-    "check": "node scripts/check-generated.mjs && node scripts/check-fit.mjs && node scripts/check-bake.mjs && node scripts/check-project.mjs && node --import ./scripts/alias.mjs scripts/check-item.mjs",
+    "check": "node scripts/check-generated.mjs && node scripts/check-fit.mjs && node scripts/check-sculpt.mjs && node scripts/check-bake.mjs && node scripts/check-project.mjs && node --import ./scripts/alias.mjs scripts/check-item.mjs",
     "fit-report": "node scripts/fit-report.mjs",
     "compare-hair": "node scripts/compare-hair.mjs",
     "test": "vitest run"

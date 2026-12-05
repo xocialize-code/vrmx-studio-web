@@ -61,6 +61,11 @@ How to add a note:
 - **For plaits, box the head and the plaits and skip the wig sheet.** A small full-body picture with two long plaits
   (324 × 866), boxed from the top of the head to just below the plaits' ties, kept both plaits in all four seeds. The
   wig sheet had lost the princess's crown plait. *Measured (one picture, four seeds, braids 2026-12-05).*
+- **For a picture of our own, prompt the wig sheet directly.** Z-Image Turbo, asked for a wig alone from the front
+  with the face area white, gave a faithful sheet in four seeds of four (straight, no ornaments; one drew a white
+  mannequin head). HairDeck on it gave four seeds 5–6 mm apart, each starting with 37–50 % of its scalp inside the head
+  and fitting to 8–14 %. The prompt is in `corpus/hair/bob-bangs-wig/steps.json`. *Measured (one hairstyle,
+  2026-12-05).*
 - **An ornament on black hair comes out as a grey streak.** A skull clip on long black hair became one pale card down
   the fringe in two seeds of four. *Seen (one picture).*
 
@@ -130,6 +135,10 @@ How to add a note:
   clothed or head-only picture if Spec must appear. *Seen.*
 - **Say what to keep, explicitly and by side.** Klein drifts toward symmetric, tidy hair; asymmetry, buns and colours
   need naming in the instruction. *Seen.*
+- **Don't use the wig instruction on a plain hair; it invents ornaments.** On a portrait of our own with a straight bob
+  and no ornaments, all three Klein seeds added ribbons or tasselled clips at the temples and made the straight ends
+  wavy. The instruction asks Klein to keep "ribbons … and hair ornaments", which seems to invite them. *Measured (one
+  picture, three seeds, 2026-12-05).*
 
 ## Fitting on Spec
 
@@ -168,6 +177,13 @@ How to add a note:
   project rebuilds the same; it doesn't follow a new head by itself. *Rule (how the editor works).*
 - **Bring the cover's hairline behind down to where the back locks start.** With the default 105°, run 1's back locks
   left a band of bare head under the cover's edge; 140° covered it. *Seen (one hairstyle).*
+
+- **Expect TRELLIS.2 to put a head of its own inside a wig sheet's hair.** On our bob wig sheet it modelled a white
+  mannequin face inside the wig. Fit to Head still placed and fitted it as HairDeck's hairs end (89 % → 13 % of its
+  scalp inside), but the face is part of the mesh: leave it out when tracing. *Seen (one sculpt).*
+- **A sculpt's points are enough to test its fit.** 40,000 of a TRELLIS.2 mesh's 230,000–310,000 vertices, every k-th,
+  gave its placing scale within 0.3 % and its scalp inside after the fit within 1.5 points, in 455 KB instead of
+  13 MB (`scripts/points-glb.mjs`). *Measured (two sculpts).*
 
 ## Drawing
 

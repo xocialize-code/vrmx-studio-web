@@ -1,0 +1,181 @@
+{
+ "item": "bob-bangs-wig",
+ "gaea": "http://127.0.0.1:17630",
+ "requests": [
+  {
+   "made": "2026-12-05T20:51:58.592Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 1,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, waves, curls, text, watermark"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head: a straight shoulder-length bob in chestnut brown with full blunt bangs to the eyebrows and side locks framing where the face would be, smooth glossy strands in clear clumps, symmetric. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_f1fw6sqa7vvyg8fn6m5a",
+   "seconds": 11.065,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "bob-bangs-wig-s1.png",
+     "bytes": 675960,
+     "sha256": "16d80bdc00d9de06af3853991146be6671699ac0375779c7fb863e9490040191"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T20:52:09.636Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 2,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, waves, curls, text, watermark"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head: a straight shoulder-length bob in chestnut brown with full blunt bangs to the eyebrows and side locks framing where the face would be, smooth glossy strands in clear clumps, symmetric. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_b7twpcy4cfa0q74zgw71",
+   "seconds": 11.039,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "bob-bangs-wig-s2.png",
+     "bytes": 762358,
+     "sha256": "cab2544c8b906f11d6e9fb292f8537402dd195214448a81c3af1db9bbcb55001"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T20:52:20.688Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 3,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, waves, curls, text, watermark"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head: a straight shoulder-length bob in chestnut brown with full blunt bangs to the eyebrows and side locks framing where the face would be, smooth glossy strands in clear clumps, symmetric. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_pcx3crjxvb5ywfg2dzrx",
+   "seconds": 11.048,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "bob-bangs-wig-s3.png",
+     "bytes": 632416,
+     "sha256": "3569db3b9a6d5b545905f676358fd0da925a4acaee4e0ec68b537da9a29b4e5a"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T20:52:31.746Z",
+   "step": "picture",
+   "request": {
+    "operation": "image.generate",
+    "model": "z-image-turbo",
+    "params": {
+     "seed": 4,
+     "size": {
+      "width": 768,
+      "height": 1024
+     },
+     "negative_prompt": "face, eyes, skin, neck, shoulders, body, hair ornaments, ribbons, bows, clips, waves, curls, text, watermark"
+    },
+    "inputs": {
+     "prompt": "Anime-style illustration of a hair wig alone, front view, on an invisible head: a straight shoulder-length bob in chestnut brown with full blunt bangs to the eyebrows and side locks framing where the face would be, smooth glossy strands in clear clumps, symmetric. The face area inside the hair is empty plain white, with no face, no eyes, no skin, no neck and no body. The whole wig is centred with space around it. Plain white background, even soft studio light, clean line art, cel shading."
+    }
+   },
+   "job": "job_mv6he50t62qhms6hfajw",
+   "seconds": 11.05,
+   "warnings": [
+    {
+     "code": "negative_prompt_ignored",
+     "message": "Z-Image Turbo doesn't use a negative prompt.",
+     "param": "negative_prompt"
+    }
+   ],
+   "files": [
+    {
+     "name": "bob-bangs-wig-s4.png",
+     "bytes": 708191,
+     "sha256": "f8ffd4286ed020326d6080e75a48da6d8c9deec5af0d4fb791ab7f9141251097"
+    }
+   ]
+  },
+  {
+   "made": "2026-12-05T20:54:35.574Z",
+   "step": "sculpt",
+   "request": {
+    "operation": "mesh.generate",
+    "model": "trellis2-512",
+    "params": {
+     "seed": 42
+    },
+    "inputs": {
+     "image": "bob-bangs-wig-s3.png",
+     "sha256": "3569db3b9a6d5b545905f676358fd0da925a4acaee4e0ec68b537da9a29b4e5a"
+    }
+   },
+   "job": "job_xn2fcqz1sdhtw0vpkagc",
+   "seconds": 108.425,
+   "warnings": [],
+   "files": [
+    {
+     "name": "bob-bangs-wig-s3-trellis2-512-s42.glb",
+     "bytes": 16271904,
+     "sha256": "1d9bfcff092fcbcbc87b1f38cda715077744a43652454efd63ef73f1d7e7a7c1"
+    },
+    {
+     "name": "bob-bangs-wig-s3-trellis2-512-s42-preview.png",
+     "bytes": 285711,
+     "sha256": "485d857db374595a54a40a078a390110bf193e99f387f03f3ecf4de5e1e760dc"
+    },
+    {
+     "name": "bob-bangs-wig-s3-trellis2-512-s42-points.glb",
+     "bytes": 465596,
+     "sha256": "b3e958bc2f6ffe02d1fb5be5f2e15648d5d577f43271237f4656f372b32f3f88"
+    }
+   ]
+  }
+ ]
+}
