@@ -6,13 +6,14 @@
   "license": "UNLICENSED",
   "type": "module",
   "workspaces": [
+    "packages/*",
     "modules/*"
   ],
   "scripts": {
     "prebuild": "node modules/hair/scripts/ensure-engine.mjs",
     "build": "vite build",
     "typecheck": "vue-tsc --noEmit -p .",
-    "test": "npm test -w modules/hair",
+    "test": "npm test -w packages/stage-effects && npm test -w modules/hair",
     "check": "npm run check -w modules/hair"
   },
   "dependencies": {
