@@ -14,7 +14,7 @@ import SkinPanel from './panels/SkinPanel.vue';
 import EyesPanel from './panels/EyesPanel.vue';
 import HairPanel from './panels/HairPanel.vue';
 import StatesPanel from './panels/StatesPanel.vue';
-import { stateShow, createStateEyes, DEFAULT_INTENSITY, STATES, STATE_NAMES, bandOf } from './states/show.js';
+import { stateShow, createStateEyes, stateKeyOf, DEFAULT_INTENSITY, STATES, STATE_NAMES, bandOf } from './states/show.js';
 import { stateKind } from '@vrmxa-core/layers/documents.js';
 import { browserPresets, thumbOf } from './eyes/presets-browser.js';
 import { createEyeShow } from './eyes/show.js';
@@ -195,7 +195,7 @@ const expressions = computed(() => expressionMenu(ui.expressions));
 // panel's band says), saved into the state's folder; with none, the character's. The stage shows the state, at an
 // intensity where what is edited shows (eyes show above 0.5, or within a band).
 const EDIT_FOR = STATES.filter((s: string) => s !== 'default');
-const editBand = computed(() => (ui.stateBand === 'state' ? null : ui.stateBand));
+const editBand = computed(() => (ui.stateBand === 'low' || ui.stateBand === 'high' ? ui.stateBand : null) as 'low' | 'high' | null);
 function showEditable() {
   const b = ui.stateBand;
   if (b === 'low' && bandOf(ui.intensity) !== 'low') ui.intensity = 0.3;
@@ -332,6 +332,25 @@ const stateEyeAct = {
 };
 const stateEyesView = computed(() => { void ch.states; void ch.eyes; return ui.editFor ? store.stateEyes(ui.editFor, editBand.value) : null; });
 const eyesContext = computed(() => (ui.editFor ? { name: editForName.value, own: !!stateEyesView.value, file: stateEyesView.value?.file || null } : null));
+// the Face and Skin panels with a state to edit: its face and its blush strength (its own, or what it inherits), each
+// change written into the state's document (or its band's), one undo step a drag
+const stateEdit = (changes: Record<string, any>, key: string, label?: string) => {
+  try { ch.error = ''; return store.editState(ui.editFor, changes, { band: editBand.value, label, coalesce: `state.${ui.editFor}.${editBand.value || ''}.${key}` }); } catch (e) { return failed(e); }
+};
+const stateLabel = (what: string) => `${editForName.value}: ${what}`;
+const faceContext = computed(() => {
+  if (!ui.editFor) return null;
+  const f = stateKeyOf(ch.states, ui.editFor, editBand.value, 'face');
+  return { name: editForName.value, own: f.own, face: f.value };
+});
+const skinContext = computed(() => {
+  if (!ui.editFor) return null;
+  const b = stateKeyOf(ch.states, ui.editFor, editBand.value, 'blush');
+  return { name: editForName.value, own: b.own, blush: Number.isFinite(b.value) ? b.value : null };
+});
+const faceAct = computed(() => (ui.editFor ? { ...act, stateFace: (face: any, key: string) => stateEdit({ face }, `face.${key}`, stateLabel(face === undefined ? 'face back to its fallback' : 'face')) } : act));
+const skinAct = computed(() => (ui.editFor ? { ...act, stateBlush: (v: number | undefined) => stateEdit({ blush: v }, 'blush', stateLabel(v === undefined ? "blush as the character's" : 'blush')) } : act));
+const stateLocked = computed(() => !ch.open || !!ch.busy || !!ch.statesLock);
 // the hair: each change through vrmx-core's closet, one undo step; the stage loads the model again when it lands
 const hairBusy = ref('');
 async function hairStep(busy: string, run: () => Promise<any>) {
@@ -765,7 +784,7 @@ onBeforeUnmount(() => {
           <button v-for="(v, i) in VIEWS" :id="`av-view-${v}-btn`" :key="v" type="button" :class="{ on: ui.view === v }" :title="`${VIEW_NAMES[v as keyof typeof VIEW_NAMES]} (${i + 1})`" @click="setView(v)">{{ VIEW_NAMES[v as keyof typeof VIEW_NAMES] }}</button>
         </div>
         <span class="hs-label">Edit for</span>
-        <span class="hs-select" style="width: 112px"><select id="av-edit-for" :value="ui.editFor" aria-label="Edit for: the character, or an expression state" title="What the panels' eye tools edit: the character, or one expression state, saved into its folder" @change="setEditFor(($event.target as HTMLSelectElement).value)"><option value="">Character</option><option v-for="n in EDIT_FOR" :key="n" :value="n">{{ STATE_NAMES[n as keyof typeof STATE_NAMES] }}</option></select><Icon name="chevron-down" class="chev" /></span>
+        <span class="hs-select" style="width: 112px"><select id="av-edit-for" :value="ui.editFor" aria-label="Edit for: the character, or an expression state" title="What the Eyes, Face and Skin panels edit: the character, or one expression state, saved into its folder" @change="setEditFor(($event.target as HTMLSelectElement).value)"><option value="">Character</option><option v-for="n in EDIT_FOR" :key="n" :value="n">{{ STATE_NAMES[n as keyof typeof STATE_NAMES] }}</option></select><Icon name="chevron-down" class="chev" /></span>
         <span class="hs-label">Expression</span>
         <span class="hs-select" style="width: 132px"><select id="av-expression" :value="ui.expression" aria-label="Expression" :disabled="!ui.expressions.length" @change="setExpression(($event.target as HTMLSelectElement).value)"><option v-for="x in expressions" :key="x.value" :value="x.value">{{ x.label }}</option></select><Icon name="chevron-down" class="chev" /></span>
         <button id="av-blink" type="button" class="hs-btn" :disabled="!ui.expressions.includes('blink')" title="Blink once" @click="stage?.blink()"><Icon name="eye" />Blink</button>
@@ -792,13 +811,14 @@ onBeforeUnmount(() => {
         <div class="hs-panel hs-right">
           <div class="hs-tabs av-dock-head">
             <button type="button" class="on">{{ panelName }}</button>
-            <button v-if="panel !== 'character' && panel !== 'states' && !(panel === 'eyes' && ui.editFor)" id="av-reset-panel" type="button" class="av-reset" :disabled="!canEdit || !panelEdited(panel)" :title="`Put the ${panelName.toLowerCase()} back to Spec's (one undo step)`" @click="resetPanel(panel)"><Icon name="rotate-ccw" />Reset</button>
+            <button v-if="panel !== 'character' && panel !== 'states' && !(ui.editFor && ['eyes', 'face', 'skin'].includes(panel))" id="av-reset-panel" type="button" class="av-reset" :disabled="!canEdit || !panelEdited(panel)" :title="`Put the ${panelName.toLowerCase()} back to Spec's (one undo step)`" @click="resetPanel(panel)"><Icon name="rotate-ccw" />Reset</button>
           </div>
           <div class="hs-panel-body">
             <p v-if="ch.refusal && panel !== 'character'" class="hs-note av-refused" role="alert">This character's edits can't be changed here: {{ ch.refusal }}</p>
+            <p v-if="ui.editFor && (panel === 'body' || panel === 'hair')" class="hs-note av-state-note">{{ panel === 'body' ? 'The body' : 'The hair' }} is the character's, in every state. Edit for reaches the Eyes, Face and Skin panels.</p>
             <BodyPanel v-if="panel === 'body'" :edits="ch.edits" :disabled="!canEdit" :act="act" :measurements="ch.measurements" :specMeasurements="ch.specMeasurements" :measuring="ch.measuring" :canMeasure="ch.open && !ch.refusal && ch.base?.known !== false" />
-            <FacePanel v-else-if="panel === 'face'" :edits="ch.edits" :morphs="ch.morphs" :disabled="!canEdit" :act="act" />
-            <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
+            <FacePanel v-else-if="panel === 'face'" :edits="ch.edits" :morphs="ch.morphs" :expressions="ui.expressions" :context="faceContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="faceAct" />
+            <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :context="skinContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="skinAct" />
             <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
             <StatesPanel v-else-if="panel === 'states'" :states="ch.states" :pick="shownStateName || ui.statePick" :intensity="ui.intensity" :band="ui.stateBand" :expressions="ui.expressions" :morphs="ch.morphs" :eye-states="eyeStates" :mouth-states="mouthStates" :shown="moodShown" :lock="ch.statesLock" :disabled="!ch.open || !!ch.busy" :act="statesAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ui.editFor ? (stateEyesView || ch.eyes) : ch.eyes" :lock="ch.eyesLock || (ui.editFor ? ch.statesLock : null)" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :context="eyesContext" :act="ui.editFor ? stateEyeAct : eyeAct" />

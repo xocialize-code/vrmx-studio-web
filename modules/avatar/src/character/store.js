@@ -43,7 +43,7 @@ import { STATES, statesOf, setState, stateEyesOf, STATE_VERSION } from '@vrmxa-c
  */
 export function normalizeState(doc) {
   if (!doc || typeof doc !== 'object') return null;
-  const d = JSON.parse(JSON.stringify(doc));
+  const d = cloneState(doc);
   delete d.format; delete d.version; delete d.state;
   const emptyObj = (v) => v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length;
   if (d.face) { for (const k of ['expressions', 'morphs']) if (emptyObj(d.face[k])) delete d.face[k]; if (emptyObj(d.face)) delete d.face; }
@@ -53,6 +53,20 @@ export function normalizeState(doc) {
     if (emptyObj(d.bands)) delete d.bands;
   }
   return Object.keys(d).length ? d : null;
+}
+
+/**
+ * A deep copy of a state's document that keeps its own eyes documents (`eyes: { file, document }`) as they are: they are
+ * never changed in place, and the stage flattens each once, keyed by the document itself, so a face or voice edit
+ * mustn't make them new.
+ */
+export function cloneState(d) {
+  if (!d || typeof d !== 'object') return d;
+  /** @type {any[]} */
+  const docs = [];
+  const mark = '\u0000eyes-document:';
+  const text = JSON.stringify(d, (k, v) => (k === 'document' && v && typeof v === 'object' ? `${mark}${docs.push(v) - 1}` : v));
+  return JSON.parse(text, (k, v) => (k === 'document' && typeof v === 'string' && v.startsWith(mark) ? docs[Number(v.slice(mark.length))] : v));
 }
 
 /**
@@ -731,7 +745,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     canEditStates();
     checkState(name);
     if (band != null && band !== 'low' && band !== 'high') throw new Error(`a band is low or high, not ${band}`);
-    const d = JSON.parse(JSON.stringify(raw.statesDoc[name] || {}));
+    const d = cloneState(raw.statesDoc[name] || {});
     const target = band ? ((d.bands ||= {})[band] ||= {}) : d;
     for (const [k, v] of Object.entries(changes || {})) {
       if (!['face', 'eyes', 'mouth', 'blush', 'voice', 'slot'].includes(k)) throw new Error(`a state has no key "${k}"`);
@@ -792,7 +806,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       moved = intoStateFolder(doc, name, (p) => raw.eyesPictures.get(p) || raw.bundle?.entries.get(p) || null);
       for (const [p, bytes] of moved.pictures) raw.eyesPictures.set(p, bytes);
     }
-    const d = JSON.parse(JSON.stringify(raw.statesDoc[name] || {}));
+    const d = cloneState(raw.statesDoc[name] || {});
     const target = band ? ((d.bands ||= {})[band] ||= {}) : d;
     if (moved) target.eyes = { file: stateEyesFile(name, band), document: moved.doc };
     else delete target.eyes;

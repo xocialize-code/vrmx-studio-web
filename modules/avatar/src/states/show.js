@@ -27,6 +27,24 @@ export { EYE_STATE_KINDS, ANIMATION_SLOTS };
 export const BLUSH_COLOUR = Object.freeze([1, 0.6, 0.7]);
 
 /**
+ * What a state, or one of its bands, has for a key: its own value, else what it inherits (a band: the state's own; the
+ * state: §6.4's table for `face`, nothing for `blush`, which is then the character's own). The Face and Skin panels show
+ * this in state context, and a change writes the whole key.
+ * → { value, own } (`own`: set here)
+ * @param {Record<string, any>} states
+ * @param {string} name
+ * @param {'low' | 'high' | null} band
+ * @param {'face' | 'blush'} key
+ */
+export function stateKeyOf(states, name, band, key) {
+  const own = states?.[name] || {};
+  const scope = band ? own.bands?.[band] || {} : own;
+  if (key in scope) return { value: scope[key], own: true };
+  if (band && key in own) return { value: own[key], own: false };
+  return { value: key === 'face' ? STATE_TABLE[name]?.face ?? null : null, own: false };
+}
+
+/**
  * Which eye state a state's `eyes` asks for, in an eyes document (§6.4 `eyes`): a name, `{ kind }` (the first state of
  * that kind; an alias's kind falls back to `else`), the state's own eyes document (`{ file, document }`, D43), or the
  * state's own art `{ baked, hide }`.
