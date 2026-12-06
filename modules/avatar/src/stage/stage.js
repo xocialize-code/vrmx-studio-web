@@ -146,6 +146,32 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     rings.position.set(cx, state.box.min[1], cz);
   }
 
+  // the model's bounds and head as it stands now, with its edits (a skinned mesh keeps the box it measured first, so it
+  // is measured again), and the floor rings and the light sized to them
+  function measure() {
+    const root = state.root;
+    if (!root) return;
+    root.updateMatrixWorld(true);
+    root.traverse((o) => { if (o.isSkinnedMesh) o.computeBoundingBox(); });
+    const box = new THREE.Box3().setFromObject(root);
+    state.box = { min: box.min.toArray(), max: box.max.toArray() };
+    const head = state.vrm?.humanoid?.getRawBoneNode('head');
+    state.head = head ? head.getWorldPosition(new THREE.Vector3()).toArray() : null;
+    buildRings();
+    lightExtent();
+  }
+  // after a change of the body's size or the head's, measured again once the change rests (not on every frame of a
+  // drag), and framed again unless the person has turned or zoomed the view
+  let remeasureTimer = 0;
+  let sizeKey = '';
+  function remeasureSoon(edits) {
+    const key = JSON.stringify([edits.body, edits.face?.headShape, edits.face?.shapes]);
+    if (key === sizeKey) return;
+    sizeKey = key;
+    clearTimeout(remeasureTimer);
+    remeasureTimer = setTimeout(() => { measure(); if (!moved) frame(); }, 180);
+  }
+
   function frame() {
     if (!state.box) return;
     const f = framingOf(state.view);
@@ -362,13 +388,8 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       }
       if (edits && state.live) state.live.apply(edits, { lift: 0 });
       setExpression(state.expression);
-      root.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(root);
-      state.box = { min: box.min.toArray(), max: box.max.toArray() };
-      const head = vrm?.humanoid?.getRawBoneNode('head');
-      state.head = head ? head.getWorldPosition(new THREE.Vector3()).toArray() : null;
-      buildRings();
-      lightExtent();
+      measure();
+      sizeKey = edits ? JSON.stringify([edits.body, edits.face?.headShape, edits.face?.shapes]) : '';
       frame();
       // Shown only once its materials are compiled (a cold WebGPU compiles MToon's pipelines for seconds, which would
       // stall the stage and eat the reveal); meanwhile it is on layer 1, which the camera doesn't draw. Then the reveal
@@ -395,7 +416,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       return {
         ready: ready.then((x) => (x ? { compileMs: x.compileMs, revealCompileMs: x.revealCompileMs } : null)),
         finished: ready.then((x) => (x?.reveal ? x.reveal.finished : undefined)),
-        isVrm: !!vrm, title: meta.name || meta.title || null, height: +(box.max.y - box.min.y).toFixed(3), backend: rh.backend,
+        isVrm: !!vrm, title: meta.name || meta.title || null, height: +(state.box.max[1] - state.box.min[1]).toFixed(3), backend: rh.backend,
       };
     },
 
@@ -404,6 +425,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       if (!state.live || !edits) return false;
       state.live.apply(edits, { lift: 0 });
       refreshSkins();
+      remeasureSoon(edits);
       return true;
     },
 
@@ -438,6 +460,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     blink() { if (!state.vrm?.expressionManager) return false; blinking.t = 0; return true; },
 
     dispose() {
+      clearTimeout(remeasureTimer);
       disposed = true;
       cancelAnimationFrame(raf);
       timer.dispose();

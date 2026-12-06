@@ -1,13 +1,19 @@
 <script setup lang="ts">
 // The Avatar Editor's frame (docs/avatar/DESIGN.md §1–§5): the hair designer's regions at its sizes, so switching modules
 // never moves the frame (the top row with the menus and the module selector, the options row, the rail, the stage, the
-// dock's edge, the dock and the status bar), drawn with the hair designer's frame stylesheet. Phase 1 step 3: the stage
-// with the character and its appear animation, the Character panel, New / Open / Save, and the handle. The look's
-// panels (Body, Face, Skin, Eyes, Hair) are added to the rail as they are built, from step 4: none is drawn before.
-import { computed, inject, markRaw, onBeforeUnmount, onMounted, reactive, ref, shallowRef, type Component } from 'vue';
+// dock's edge, the dock and the status bar), drawn with the hair designer's frame stylesheet. Phase 1 steps 3 and 4: the
+// stage with the character and its appear animation; the Body, Face and Skin panels with undo and redo; the Character
+// panel, New / Open / Save; and the handle. The Eyes and Hair panels are added to the rail when they are built (steps 5
+// and 6): none is drawn before.
+import { computed, inject, markRaw, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch, type Component } from 'vue';
 import MenuBar from '@hair/components/MenuBar.vue';
 import Icon from '@/components/Icon.vue';
+import BodyPanel from './panels/BodyPanel.vue';
+import FacePanel from './panels/FacePanel.vue';
+import SkinPanel from './panels/SkinPanel.vue';
 import { createCharacterStore, editsSummary } from './character/store.js';
+import * as lookTable from './character/look.js';
+import { LOOK_PANELS, panelPaths } from './character/look.js';
 import { createStage } from './stage/stage.js';
 import { VIEWS, VIEW_NAMES, expressionMenu, revealLook } from './stage/views.js';
 import { installHandle } from './handle.js';
@@ -82,18 +88,31 @@ async function startStage() {
   }
 }
 
+// every change of the edits (a slider, a preset, undo, redo) is shown on the stage at once, at most once a frame; no
+// appear animation for an edit
+let applyQueued = false;
+watch(() => ch.edits, () => {
+  if (applyQueued || !stage.value?.model) return;
+  applyQueued = true;
+  requestAnimationFrame(() => { applyQueued = false; stage.value?.applyEdits(ch.edits); });
+});
+
 function setView(v: string) { ui.view = stage.value?.setView(v) ?? v; }
 function setExpression(name: string) { ui.expression = name; stage.value?.setExpression(name); }
 const expressions = computed(() => expressionMenu(ui.expressions));
 
 // ---- files ---------------------------------------------------------------------------------------------------------
 const fileInput = ref<HTMLInputElement | null>(null);
+// work that a New or an Open would lose: a saved character changed since, or a new one edited (the handle never asks)
+const unsaved = () => ch.open && ch.dirty && (ch.revision > 0 || ch.history.undo.length > 0);
+const goOn = (what: string) => !unsaved() || confirm(`${ch.name} has changes that are not saved. ${what} anyway?`);
 async function newCharacter() {
   await ready;
-  if (ch.dirty && ch.revision > 0 && !confirm(`${ch.name} has changes that are not saved. Make a new character anyway?`)) return;
+  if (!goOn('Make a new character')) return;
   await store.newCharacter({ name: 'Untitled' });
   await showCharacter();
 }
+function chooseFile() { if (goOn('Open another character')) fileInput.value?.click(); }
 async function openBytes(bytes: Uint8Array, name: string) {
   await ready;
   const r = await store.openCharacter(bytes, name);
@@ -108,7 +127,7 @@ async function onFile(e: Event) {
 }
 function onDrop(e: DragEvent) {
   const f = [...(e.dataTransfer?.files || [])].find((x) => /\.vrmxa$/i.test(x.name));
-  if (f) f.arrayBuffer().then((b) => openBytes(new Uint8Array(b), f.name));
+  if (f && goOn(`Open ${f.name}`)) f.arrayBuffer().then((b) => openBytes(new Uint8Array(b), f.name));
 }
 async function save() {
   await ready;
@@ -116,12 +135,56 @@ async function save() {
   try { return await store.saveCharacter(); } catch { return null; }
 }
 
+// ---- editing: every panel's change goes through these, as the handle's commands do (DESIGN §8) ------------------
+function failed(e: any) { ch.error = e?.message || String(e); return false; }
+function setEdit(path: string, value: any, opts?: { label?: string; coalesce?: string | false }) {
+  try { ch.error = ''; return store.setEdit(path, value, opts); } catch (e) { return failed(e); }
+}
+function setEdits(changes: [string, any][], label?: string) {
+  try { ch.error = ''; return store.setEdits(changes, label); } catch (e) { return failed(e); }
+}
+const act = { edit: setEdit, editMany: setEdits };
+function undo() { return store.undo(); }
+function redo() { return store.redo(); }
+/** Put a panel's own edits back to Spec's (never another panel's). */
+function resetPanel(id: string) {
+  const p = LOOK_PANELS.find((x) => x.id === id);
+  if (!p) return false;
+  return setEdits(panelPaths(id, ch.morphs).map((path: string) => [path, null] as [string, any]), `Reset ${p.name.toLowerCase()} to Spec`);
+}
+const canEdit = computed(() => ch.open && !ch.refusal && !ch.busy);
+const panelEdited = (id: string) => {
+  const paths = panelPaths(id, ch.morphs);
+  return paths.some((path: string) => (path === 'face.headShape' ? (ch.edits as any)?.face?.headShape !== 'spec' : lookTable.valueOf(ch.edits, path, undefined) !== undefined));
+};
+
+// ---- the rail's panels ---------------------------------------------------------------------------------------------
+const PANELS = [...LOOK_PANELS, { id: 'character', name: 'Character', icon: 'id-card', view: null, title: 'Character: the file, its name and what it holds' }];
+const panel = ref('body');
+const panelName = computed(() => PANELS.find((p) => p.id === panel.value)?.name || '');
+/** Show a panel; each look panel opens with its own view, which holds until another panel is picked (DESIGN §3). */
+function showPanel(id: string) {
+  const p = PANELS.find((x) => x.id === id);
+  if (!p) return false;
+  panel.value = id;
+  if (p.view) setView(p.view);
+  return true;
+}
+const undoLabel = computed(() => ch.history.undo[ch.history.undo.length - 1] || '');
+const redoLabel = computed(() => ch.history.redo[ch.history.redo.length - 1] || '');
+
 const menus = computed(() => [
   { id: 'avFile', label: 'File', items: [
     { id: 'av-new', label: 'New Character', action: newCharacter },
-    { id: 'av-open', label: 'Open…', key: '⌘O', action: () => fileInput.value?.click() },
+    { id: 'av-open', label: 'Open…', key: '⌘O', action: chooseFile },
     { sep: true },
     { id: 'av-save', label: 'Save', key: '⌘S', action: save, disabled: !ch.open || !!ch.busy },
+  ] },
+  { id: 'avEdit', label: 'Edit', items: [
+    { id: 'av-undo', label: undoLabel.value ? `Undo ${undoLabel.value}` : 'Undo', key: '⌘Z', action: undo, disabled: !undoLabel.value },
+    { id: 'av-redo', label: redoLabel.value ? `Redo ${redoLabel.value}` : 'Redo', key: '⇧⌘Z', action: redo, disabled: !redoLabel.value },
+    { sep: true },
+    ...LOOK_PANELS.map((p) => ({ id: `av-reset-${p.id}`, label: `Reset ${p.name} to Spec`, action: () => resetPanel(p.id), disabled: !canEdit.value || !panelEdited(p.id) })),
   ] },
   { id: 'avView', label: 'View', items: [
     ...VIEWS.map((v, i) => ({ id: `av-view-${v}`, label: VIEW_NAMES[v as keyof typeof VIEW_NAMES], key: String(i + 1), checked: ui.view === v, action: () => setView(v) })),
@@ -174,7 +237,11 @@ function onKey(e: KeyboardEvent) {
   const mod = e.metaKey || e.ctrlKey;
   const k = e.key.toLowerCase();
   if (mod && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); save(); return; }
-  if (mod && !e.shiftKey && !e.altKey && k === 'o') { e.preventDefault(); fileInput.value?.click(); return; }
+  if (mod && !e.shiftKey && !e.altKey && k === 'o') { e.preventDefault(); chooseFile(); return; }
+  // a text field keeps its own undo; a slider's or a colour's does not have one
+  const typing = (e.target as HTMLElement)?.closest?.('textarea, select, input:not([type=range]):not([type=color]):not([type=checkbox]):not([type=radio])');
+  if (mod && !e.altKey && k === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+  if (mod && !e.shiftKey && !e.altKey && k === 'y' && !typing) { e.preventDefault(); redo(); return; }
   if (mod || e.altKey || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
   const n = ['1', '2', '3'].indexOf(e.key);
   if (n >= 0) { e.preventDefault(); setView(VIEWS[n]); }
@@ -183,6 +250,8 @@ function onKey(e: KeyboardEvent) {
 onMounted(() => {
   installHandle({
     store,
+    look: lookTable,
+    panel: () => panel.value,
     ready,
     stage: () => stage.value,
     commands: {
@@ -190,6 +259,18 @@ onMounted(() => {
       open: (bytes: Uint8Array, name = 'character.vrmxa') => openBytes(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), name),
       save: async (o: { download?: boolean } = {}) => { await ready; return store.saveCharacter(o); },
       setView, setExpression,
+      setEdit: async (path: string, value: any, o?: { label?: string; coalesce?: string | false }) => { await ready; return store.setEdit(path, value, o); },
+      setEdits: async (changes: [string, any][], label?: string) => { await ready; return store.setEdits(changes, label); },
+      undo: async () => { await ready; return store.undo(); },
+      redo: async () => { await ready; return store.redo(); },
+      bodyPreset: async (id: string) => {
+        await ready;
+        const p = lookTable.BODY_PRESETS.find((x) => x.id === id);
+        if (!p) throw new Error(`no starting figure "${id}"; known: ${lookTable.BODY_PRESETS.map((x) => x.id).join(', ')}`);
+        return store.setEdits(lookTable.presetChanges(p), `Body: ${p.name}`);
+      },
+      resetPanel: async (id: string) => { await ready; return resetPanel(id); },
+      showPanel,
       blink: () => stage.value?.blink(),
       appear: (o = {}) => stage.value?.appear(o),
     },
@@ -225,7 +306,10 @@ onBeforeUnmount(() => {
       </div>
 
       <nav class="hs-rail" aria-label="Panels">
-        <button id="av-panel-character" type="button" class="hs-slot on" title="Character: the file, its name and what it holds" aria-label="Character" aria-pressed="true"><Icon name="id-card" /></button>
+        <template v-for="p in PANELS" :key="p.id">
+          <div v-if="p.id === 'character'" class="av-rail-sep" role="separator"></div>
+          <button :id="`av-panel-${p.id}`" type="button" :class="['hs-slot', { on: panel === p.id }]" :title="p.title" :aria-label="p.name" :aria-pressed="panel === p.id" @click="showPanel(p.id)"><Icon :name="p.icon" /></button>
+        </template>
       </nav>
 
       <section class="hs-stage av-stage" aria-label="Stage">
@@ -237,10 +321,18 @@ onBeforeUnmount(() => {
 
       <div class="hs-edge" role="separator" aria-orientation="vertical" aria-label="Dock width" @pointerdown="dragEdge"></div>
 
-      <aside class="hs-dock av-dock" aria-label="Character">
+      <aside class="hs-dock av-dock" :aria-label="panelName">
         <div class="hs-panel hs-right">
-          <div class="hs-tabs"><button type="button" class="on">Character</button></div>
+          <div class="hs-tabs av-dock-head">
+            <button type="button" class="on">{{ panelName }}</button>
+            <button v-if="panel !== 'character'" id="av-reset-panel" type="button" class="av-reset" :disabled="!canEdit || !panelEdited(panel)" :title="`Put the ${panelName.toLowerCase()} back to Spec's (one undo step)`" @click="resetPanel(panel)"><Icon name="rotate-ccw" />Reset</button>
+          </div>
           <div class="hs-panel-body">
+            <p v-if="ch.refusal && panel !== 'character'" class="hs-note av-refused" role="alert">This character's edits can't be changed here: {{ ch.refusal }}</p>
+            <BodyPanel v-if="panel === 'body'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
+            <FacePanel v-else-if="panel === 'face'" :edits="ch.edits" :morphs="ch.morphs" :disabled="!canEdit" :act="act" />
+            <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
+            <template v-else>
             <section class="hs-section">
               <h2 id="av-name">{{ ch.open ? ch.name : 'No character' }}</h2>
               <dl class="hs-kv">
@@ -254,7 +346,7 @@ onBeforeUnmount(() => {
               <p v-if="wornText" class="hs-note info av-worn">It wears {{ wornText }}. They stay in the file as they are; the stage doesn't show worn hair and clothes yet.</p>
               <div class="hs-row">
                 <button id="av-new-btn" type="button" class="hs-btn grow" :disabled="!!ch.busy" @click="newCharacter"><Icon name="plus" />New</button>
-                <button id="av-open-btn" type="button" class="hs-btn grow" :disabled="!!ch.busy" @click="fileInput?.click()"><Icon name="folder-open" />Open…</button>
+                <button id="av-open-btn" type="button" class="hs-btn grow" :disabled="!!ch.busy" @click="chooseFile"><Icon name="folder-open" />Open…</button>
                 <button id="av-save-btn" type="button" class="hs-btn grow primary" :disabled="!ch.open || !!ch.busy" @click="save"><Icon name="save" />Save</button>
               </div>
               <p v-if="ch.error" class="hs-note av-msg" role="alert">{{ ch.error }}</p>
@@ -271,12 +363,14 @@ onBeforeUnmount(() => {
                 <li v-for="(p, i) in findings" :key="i" :class="p.severity"><b>{{ p.severity }}</b> {{ p.message }}</li>
               </ul>
             </section>
+            </template>
           </div>
         </div>
       </aside>
 
       <footer class="hs-status">
         <span id="av-saved">{{ savedState }}</span>
+        <span v-if="undoLabel" id="av-undo-label" title="⌘Z">Undo: {{ undoLabel }}</span>
         <span v-if="backendName">{{ backendName }}</span>
         <span class="msg" :class="{ warn: !!ch.error }">{{ ch.error || '' }}</span>
       </footer>

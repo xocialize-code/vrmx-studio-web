@@ -1,8 +1,8 @@
 // The open character: a .vrmxa bundle (VRMX-A) and its edit document, for the Avatar Editor's File menu and its handle.
 // Ported from VRMXA Avatar Studio's character store (app/src/character/store.js: newCharacter, openCharacter,
-// saveCharacter), cut down to phase 1 step 3: New (a copy of Spec), Open, Save. The closet, the eyes, the layers and the
-// database are carried as they are; editing them comes in later steps (4: the edits and undo; 5: eyes; 6: hair; 7: the
-// thumbnail and measurements on Save, Export VRM).
+// saveCharacter, setEdit, setEdits, undo, redo), cut down to phase 1 step 4: New (a copy of Spec), Open, Save, and the
+// edit document changed with undo and redo. The closet, the eyes, the layers and the database are carried as they are;
+// editing them comes in later steps (5: eyes; 6: hair; 7: the thumbnail and measurements on Save, Export VRM).
 //
 // It runs in a browser and in plain Node (the tests): Spec's bytes come from the caller (`spec()`), and sql.js from
 // vrmx-core's own loader unless the page sets one (sqljs.js).
@@ -11,10 +11,14 @@
 //   await store.newCharacter({ name });             → { id, name }
 //   await store.openCharacter(bytes, 'mira.vrmxa');  → { ok, error? }
 //   await store.saveCharacter();                    → { bytes, fileName, size, sha256, problems }
+//   store.setEdit('body.height', 0.4);               one step on the undo list (a drag of one control is one step)
+//   store.setEdits([[path, value], …], 'Body: Tall'); several as one step
+//   store.undo(); store.redo();                      → the step's label, or null
 //   store.state                                      what the screens show (reactive)
 import { reactive, markRaw } from 'vue';
 import { readBundle, writeBundle, checkBundle, createBundle, setDocument, touchBundle, standardBase, sha256, RefusedError } from '@vrmxa-core/index.js';
-import { newEdits, readEdits, editsForSave, editsHash, editsChangeLook, changedPaths, bakeAvatar } from '@vrmxa-core/edit/index.js';
+import { newEdits, readEdits, editsForSave, editsHash, editsChangeLook, changedPaths, bakeAvatar, setEdit as setDocEdit, setEdits as setDocEdits, editLabel, faceInfo } from '@vrmxa-core/edit/index.js';
+import { parseGlb } from '@vrmxa-core/glb.js';
 import * as closetOps from '@vrmxa-core/closet/index.js';
 import { newCharacterMeta, writeShownPermissions } from '@vrmxa-core/character/index.js';
 
@@ -57,7 +61,10 @@ const blank = () => ({
   database: false,
   /** the edit document as read: its edits, the keys not applied, and why it was refused if it was */
   edits: {}, ignored: [], refusal: null,
+  /** the edit document differs from the one opened or last saved (by identity: an edit undone is not a change) */
   dirty: false,
+  /** the undo and redo lists' labels, the next step last */
+  history: { undo: /** @type {string[]} */ ([]), redo: /** @type {string[]} */ ([]) },
   notice: '', error: '', busy: '',
   /** the last save */
   lastSave: /** @type {null | { fileName: string, size: number, sha256: string, problems: { severity: string, code: string, message: string, where?: string }[] }} */ (null),
@@ -65,20 +72,30 @@ const blank = () => ({
   opened: 0,
 });
 
+/** How long changes with the same key join into one undo step (one drag of a slider). */
+export const COALESCE_MS = 1000;
+/** How many steps the undo list keeps. */
+export const UNDO_LIMIT = 200;
+
 /**
- * @param {{ spec: () => Promise<Uint8Array>, download?: (bytes: Uint8Array, name: string) => void }} io
+ * @param {{ spec: () => Promise<Uint8Array>, download?: (bytes: Uint8Array, name: string) => void, now?: () => number }} io
  *   spec: Spec's bytes (the browser fetches models/spec.vrm; the tests read the specification's copy);
- *   download: hands a saved file to the person (the browser's download), skipped when absent
+ *   download: hands a saved file to the person (the browser's download), skipped when absent;
+ *   now: the clock the undo list joins drags by (the tests give their own)
  */
-export function createCharacterStore({ spec, download = null } = {}) {
-  const state = reactive(blank());
-  const raw = { bundle: null, doc: null, spec: null, specSha: null };
+export function createCharacterStore({ spec, download = null, now = Date.now } = {}) {
+  const state = reactive({ ...blank(), /** the face shapes Spec offers for the resting face: [{ key, group, label }] */ morphs: [] });
+  // history entries hold the edit document (documents are never changed in place, so an entry is the document itself);
+  // steps 5 and 6 add the eyes' and the closet's state beside it
+  /** @type {{ bundle: any, doc: any, savedDoc: any, skippedEdits: string | null, spec: Uint8Array | null, specSha: string | null, undo: { label: string, key: string | null, at: number, doc: any }[], redo: { label: string, key: string | null, at: number, doc: any }[] }} */
+  const raw = { bundle: null, doc: null, savedDoc: null, spec: null, specSha: null, undo: [], redo: [], skippedEdits: null };
 
   async function specBytes() {
     if (!raw.spec) {
       const bytes = await spec();
       raw.spec = markRaw(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
       raw.specSha = await sha256(raw.spec);
+      state.morphs = faceInfo(parseGlb(raw.spec).json).morphs.filter((m) => !m.bound).map(({ key, group, label }) => ({ key, group, label }));
     }
     return raw.spec;
   }
@@ -88,7 +105,18 @@ export function createCharacterStore({ spec, download = null } = {}) {
     const r = readEdits(doc);
     state.edits = r.edits;
     state.ignored = r.ignored;
-    state.refusal = r.refused;
+    // an edit document vrmx-core skipped (newer than it reads) is kept in the file as it is; nothing may replace it
+    state.refusal = r.refused || raw.skippedEdits;
+    state.dirty = state.revision === 0 || raw.doc !== raw.savedDoc;
+  }
+
+  function resetHistory() {
+    raw.undo = [];
+    raw.redo = [];
+    showHistory();
+  }
+  function showHistory() {
+    state.history = { undo: raw.undo.map((e) => e.label), redo: raw.redo.map((e) => e.label) };
   }
 
   function describe(b) {
@@ -113,7 +141,10 @@ export function createCharacterStore({ spec, download = null } = {}) {
         dirty: true, notice: 'A new character, made from Spec. Nothing is saved yet.', opened: state.opened + 1,
       });
       describe(raw.bundle);
+      raw.savedDoc = null;
+      raw.skippedEdits = null;
       takeDoc(doc);
+      resetHistory();
       return { id: state.id, name };
     } finally {
       state.busy = '';
@@ -143,7 +174,12 @@ export function createCharacterStore({ spec, download = null } = {}) {
         opened: state.opened + 1,
       });
       describe(bundle);
-      takeDoc(bundle.docs.edits || newEdits({ madeOn: raw.specSha }));
+      const doc = bundle.docs.edits || newEdits({ madeOn: raw.specSha });
+      const skipped = (bundle.skipped || []).find((x) => x.section === 'edits' || x.section === 'appearance');
+      raw.skippedEdits = skipped ? `${skipped.reason}; the character opens without its edits, which stay in the file as they are` : null;
+      raw.savedDoc = doc;
+      takeDoc(doc);
+      resetHistory();
       const notes = [];
       if (!state.base.known) notes.push(`It was made on another base (${(baseSha || '').slice(0, 12)}…); its edits are shown on the Spec this app carries.`);
       if (state.refusal) notes.push(state.refusal);
@@ -189,6 +225,7 @@ export function createCharacterStore({ spec, download = null } = {}) {
         bytes, fileName, size: bytes.length, sha256: await sha256(bytes), redrawn: lookChanged,
         problems: problems.map(({ severity, code, message, where }) => ({ severity, code, message, where })),
       };
+      raw.savedDoc = raw.doc;
       Object.assign(state, { revision: b.manifest.revision, dirty: false, fileName, notice: `Saved ${fileName} (revision ${b.manifest.revision}).` });
       state.lastSave = { fileName, size: result.size, sha256: result.sha256, problems: result.problems };
       if (give && download) download(bytes, fileName);
@@ -201,9 +238,73 @@ export function createCharacterStore({ spec, download = null } = {}) {
     }
   }
 
+  // ---- editing, undo and redo (the old studio's CHR-11) -------------------------------------------------------------
+  function canEdit() {
+    if (!state.open) throw new Error('no character is open');
+    if (state.refusal) throw new Error(`its edits can't be changed: ${state.refusal}`);
+  }
+
+  // a step on the undo list, before the change; changes with the same key within COALESCE_MS join the last step
+  function record(label, key) {
+    const t = now();
+    const last = raw.undo[raw.undo.length - 1];
+    if (last && key && last.key === key && t - last.at < COALESCE_MS && !raw.redo.length) { last.at = t; return; }
+    raw.undo.push({ label, key, at: t, doc: raw.doc });
+    if (raw.undo.length > UNDO_LIMIT) raw.undo.shift();
+    raw.redo = [];
+    showHistory();
+  }
+
+  function take(doc, label, key) {
+    if (JSON.stringify(doc) === JSON.stringify(raw.doc)) return false;
+    record(label, key);
+    takeDoc(doc);
+    return true;
+  }
+
+  /**
+   * Change one edit: a path in the edit document (`body.height`, `face.shapes.noseSize`, `face.colors.skin`,
+   * `face.headShape`, `face.morphs.EYE_Joy`); null puts it back to Spec's own. Stored clamped to its range. One step on
+   * the undo list; changes of the same path within a second join it (one drag), unless `coalesce` gives another key
+   * (false: never join). → whether the document changed. Throws on a path or value that is not an edit.
+   */
+  function setEdit(path, value, { label, coalesce } = {}) {
+    canEdit();
+    const p = Array.isArray(path) ? path.join('.') : path;
+    const doc = setDocEdit(raw.doc, p, value);
+    return take(doc, label || editLabel(p), coalesce === undefined ? p : coalesce || null);
+  }
+
+  /** Several edits as one step (a starting figure, a reset): [[path, value], …]. → whether the document changed. */
+  function setEdits(changes, label = 'Edits') {
+    canEdit();
+    return take(setDocEdits(raw.doc, changes), label, null);
+  }
+
+  /** Take the last step back. → its label, or null when there is none. */
+  function undo() {
+    const e = raw.undo.pop();
+    if (!e) return null;
+    raw.redo.push({ label: e.label, key: null, at: 0, doc: raw.doc });
+    takeDoc(e.doc);
+    showHistory();
+    return e.label;
+  }
+
+  /** Do the last step taken back again. → its label, or null. */
+  function redo() {
+    const e = raw.redo.pop();
+    if (!e) return null;
+    raw.undo.push({ label: e.label, key: null, at: 0, doc: raw.doc });
+    takeDoc(e.doc);
+    showHistory();
+    return e.label;
+  }
+
   return {
     state,
     newCharacter, openCharacter, saveCharacter,
+    setEdit, setEdits, undo, redo,
     /** Spec's bytes (loaded once) and their sha256. */
     specBytes, specSha: () => raw.specSha,
     /** The bundle as it stands (for the stage, the tests and the handle). */

@@ -5,9 +5,13 @@ edits: its body and face, skin, eyes and hair. It is saved as a `.vrmxa` that vr
 `vrmx-studio/Docs/plans/AVATAR-EDITOR-PHASE-1-PLAN.md`, and the design is `docs/avatar/DESIGN.md` at this repository's
 root.
 
-**How far it is:** phase 1 step 3, the frame (2026-12-06). It has the stage with the character and its appear
-animation, the Character panel, New / Open / Save, and the session handle. The look's panels come next: Body and Face
-with undo (step 4), Eyes (step 5), Hair (step 6), then the thumbnail, measurements and Export VRM on Save (step 7).
+**How far it is:** phase 1 step 4, the look's first panels (2026-12-06), on the step 3 frame. It has:
+
+- the stage with the character and its appear animation;
+- the Body, Face and Skin panels, with undo and redo;
+- the Character panel, New / Open / Save, and the session handle.
+
+Eyes come next (step 5), then Hair (step 6), then the thumbnail, measurements and Export VRM on Save (step 7).
 
 ## Build and test
 
@@ -19,16 +23,24 @@ npm run build        # dist/, served by any static server; ?module=avatar opens 
 npm test -w modules/avatar
 ```
 
-The tests run in Node: the store's New, Open and Save on the specification's own fixtures
-(`VRMX/vrmx-specification/fixtures`), and the stage's plain parts. The drawing is checked in a browser.
+The tests run in Node:
+
+- the store's New, Open and Save on the specification's own fixtures (`VRMX/vrmx-specification/fixtures`);
+- editing, undo and redo, and Save after editing;
+- the look table: every control is an edit vrmx-core takes, and each panel owns only its own;
+- the stage's plain parts.
+
+The drawing is checked in a browser.
 
 ## What is where
 
 | Path | What |
 |---|---|
 | `src/module.ts` | The module's entry for the shell (`src/modules.ts`): the frame's stylesheet, sql.js for the browser, the root component |
-| `src/App.vue` | The frame: the top row with the menus and the module selector, the options row (view, expression, Blink, Appear), the rail, the stage, the dock's edge, the dock (the Character panel) and the status bar |
-| `src/character/store.js` | The open character: New (a copy of Spec), Open (vrmx-core's `readBundle`; a broken file is refused whole, with the checker's reason), Save. Runs in Node as in the browser |
+| `src/App.vue` | The frame: the top row with the menus and the module selector, the options row (view, expression, Blink, Appear), the rail, the stage, the dock's edge, the dock (the panel in front) and the status bar |
+| `src/character/store.js` | The open character: New (a copy of Spec), Open (vrmx-core's `readBundle`; a broken file is refused whole, with the checker's reason), Save, and the edit document changed with undo and redo. Runs in Node as in the browser |
+| `src/character/look.js` | The look panels' table: the body sliders in groups, the starting figures, the head shapes, the face's groups, the resting face, the skin's colours, and the paths each panel owns. Plain data, so a native panel can be built from it too (DESIGN §8). Ported from the old studio's `look.js` |
+| `src/panels/` | `BodyPanel`, `FacePanel`, `SkinPanel`, and `Group` (a group that folds away under its heading, remembered on this computer) |
 | `src/character/sqljs.js` | sql.js for a bundle's `character.sqlite`, from vrmx-core's own copy, in the browser only |
 | `src/stage/stage.js` | The stage on the VRMXG engine's render host: Spec with the edits live (vrmx-core `createLiveEdits`), the key light from the camera, floor rings, the views, expressions and Blink, the appear animation (`@xocialize/stage-effects`), GPU-loss recovery. Ported from VRMXA Avatar Studio's stage, cut down |
 | `src/stage/views.js` | The stage's plain parts: the views and their framings, the expressions menu, the appear animation's look |
@@ -57,6 +69,21 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   minimal fixture is such a file, and its test checks exactly that. `avatar.vrm` is
   drawn again (vrmx-core `redrawAvatar`) for a new character, or when it no longer matches its edits and closet. Then
   come the permissions as shown, a new revision, `writeBundle`, and `checkBundle` on the bytes written.
+- **Editing.** Every control changes one path of the edit document through the store's `setEdit` (several at once
+  through `setEdits`: a starting figure, a reset). The stage shows it at once, at most once a frame, with no appear
+  animation.
+  - **Undo and redo:** each change is one step. Changes of the same path within a second join one step, so one drag of
+    a slider is one step. The list keeps 200 steps, and starts afresh on New and Open.
+  - **Saved or not** is told by the document itself: it is "changed" only while it differs from the one opened or last
+    saved. An edit undone is not a change, so such a file still saves with only its manifest changed.
+  - **A panel's reset** puts back only that panel's own paths (`look.panelPaths`). Resetting the face never touches the
+    skin's colours, the eyes' or the drawn hair.
+  - **An edit document newer than vrmx-core reads** is skipped by `readBundle`. Such a character opens without its edits
+    and can't be edited, so Save keeps that document byte for byte.
+  - **After a change of the body's or the head's size,** the stage measures the figure again once the change rests and
+    frames it again, unless the view was turned or zoomed. The floor rings follow.
+- **New and Open ask first** when they would lose unsaved work: a saved character changed since, or a new one edited.
+  The handle's commands never ask.
 - **What it carries without editing yet:** the closet (worn hair and items), eyes, mouth, skin layers, animations,
   voices and the database. They are kept as they are. The stage doesn't show worn hair and clothes yet. It does show
   the edit document's drawn hair, which live edits draw.
@@ -65,6 +92,7 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
 | Keys | |
 |---|---|
 | 1, 2, 3 | Front, Side, Face |
+| ⌘Z, ⇧⌘Z (or ⌘Y) | Undo, Redo |
 | ⌘O | Open a `.vrmxa` (or drop one on the window) |
 | ⌘S | Save |
 
@@ -73,6 +101,7 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
 `window.__avatarEditor` is the stand-in for the Mac app's MCP, like the hair designer's `window.__hairEditor`:
 
 - `ready`: a promise that settles once the first character (a new one from Spec) is in place. The commands wait for it.
+- `panel`: the panel in front. `look`: the panels' table (`character/look.js`).
 - `state`: the open character (name, file name, revision, edits, what it wears, the last save and its findings).
 - `stage`: `setView`, `setExpression`, `blink`, and `appear({ autoplay: false })`, which returns the animation paused
   so you can `seek(t)` it.
@@ -81,17 +110,26 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   - `newCharacter({ name })`;
   - `open(bytes, fileName)`;
   - `save({ download: false })`, which returns the bytes and vrmx-core's findings without a download;
+  - `setEdit(path, value, { label, coalesce })` and `setEdits([[path, value], …], label)`. Paths are
+    `body.height`, `face.shapes.noseSize`, `face.colors.skin`, `face.headShape`, `face.morphs.KEY`. A value of null
+    puts the edit back to Spec's;
+  - `undo()`, `redo()`, `bodyPreset(id)`, `resetPanel(id)`, `showPanel(id)`;
   - `setView`, `setExpression`, `blink`, `appear`.
 
 ## Not yet
 
 - **A new character's Save has one warning,** `bundle.thumbnail`. The thumbnail is made from the stage in step 7.
+- **An edited character's Save notes `measurements.stale`** (info) when the file had measurements. They are taken
+  again on Save from step 7.
+- **The Body panel has no measurements yet** (DESIGN §4 puts them there). They come with step 7.
+- **The skin tone tints the lit skin.** In the dark look on WebGPU the shaded parts of the shoulders stayed pinker than
+  the lit skin. Seen, not looked into yet.
 - **Drawn hair in the build-up, on WebGPU:** live edits draw a character's drawn hair (the edit document's
   `hairDesign`, a tuft on the full fixture) with a plain `MeshToonMaterial`. On WebGPU the appear animation can only
   cut node materials, so the drawn hair shows whole while the figure builds up. On WebGL it is cut. To settle with the
   Hair step (6).
 - **Not built yet:**
-  - the look's panels, undo, and the work kept in the browser between visits;
+  - the Eyes and Hair panels, and the work kept in the browser between visits;
   - Export VRM;
   - worn hair and clothes on the stage;
   - the eyes' and skin's layered textures on the stage.

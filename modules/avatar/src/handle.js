@@ -7,19 +7,28 @@
 //   state           the open character (reactive: name, fileName, revision, edits, worn, lastSave, notice, error …)
 //   stage           the stage (setView, setExpression, blink, appear({ autoplay: false }) → a reveal handle to seek …)
 //   store           the character store (bundle(), doc(), specBytes() …)
+//   look            the panels' table (character/look.js: BODY_GROUPS, BODY_PRESETS, FACE_GROUPS, HEAD_PICKS, panelPaths …)
+//   panel           the panel in front ('body', 'face', 'skin', 'character')
 //   commands        newCharacter({ name }), open(bytes, fileName), save({ download }) → { bytes, problems, … },
-//                   setView(view), setExpression(name), blink(), appear(o)
-export function installHandle({ store, stage, commands, ready = Promise.resolve() }) {
+//                   setEdit(path, value, { label, coalesce }), setEdits([[path, value], …], label), undo(), redo(),
+//                   bodyPreset(id), resetPanel(id), showPanel(id), setView(view), setExpression(name), blink(), appear(o)
+/**
+ * @param {{ store: any, stage: () => any, commands: Record<string, Function>, look?: any, panel?: () => string | null, ready?: Promise<void> }} o
+ */
+export function installHandle({ store, stage, commands, look = null, panel = () => null, ready = Promise.resolve() }) {
   if (typeof window === 'undefined') return null;
   const handle = {
     ready,
     info: {
       module: 'avatar',
       what: 'VRMX Studio for the web: the Avatar Editor (VRMX-A). A character made from Spec, opened from or saved to a .vrmxa.',
-      step: 'phase 1 step 3: the frame, the stage with the appear animation, New / Open / Save. Editing the look comes in step 4.',
+      step: 'phase 1 step 4: the Body, Face and Skin panels with undo and redo, on the step 3 frame (the stage with the appear animation, New / Open / Save). Eyes come in step 5, hair in step 6.',
+      edits: 'commands.setEdit(path, value) changes one edit (paths as in look.panelPaths: body.height, face.shapes.noseSize, face.colors.skin, face.headShape, face.morphs.KEY); null puts it back to Spec\'s. Each is one undo step; one path changed again within a second joins the step.',
       save: 'commands.save({ download: false }) returns the bytes and vrmx-core\'s findings without a download.',
     },
     get state() { return store.state; },
+    get panel() { return panel(); },
+    look,
     get stage() { return stage(); },
     store,
     commands,

@@ -3,8 +3,9 @@
 2026-12-05. The first design pass for the Avatar Editor (VRMX-A), the second module of VRMX Studio for the web. The
 operator authorized it as "an initial design pass for something that will be suitable for eventual integration in the
 macOS app" (phase 1 plan, decision 13: `vrmx-studio/Docs/plans/AVATAR-EDITOR-PHASE-1-PLAN.md`). It is a proposal to
-build from in step 3 of that plan. **Step 3 built the frame on 2026-12-06** (`modules/avatar`, its README). Where
-the build differs from this pass, the section says so under "Built".
+build from in step 3 of that plan. **Step 3 built the frame on 2026-12-06, and step 4 the Body, Face and Skin panels
+the same day** (`modules/avatar`, its README). Where the build differs from this pass, the section says so under
+"Built".
 
 - **The mockup:** `design/mockup.html`, a static page made with the studio's own tokens and icons. It opens from disk
   with no server. Click the rail to change panels. The sun/moon button switches the look. **Appear** replays the
@@ -65,6 +66,10 @@ is drawn for a module that doesn't exist yet: no greyed-out or "coming soon" ico
 were built, so a person's habits keep. ⌥1, ⌥2 and so on switch modules, in that order. Switching keeps each module's
 work as it was.
 
+**Built (step 4):** undo and redo are in the module's Edit menu, with the next step's name (⌘Z, ⇧⌘Z), and the status
+bar names the step undo would take back. The undo and redo buttons at the right of the top row aren't drawn yet: that
+end of the row is the shell's, and comes with the shell's buttons.
+
 One row instead of two keeps the stage tall, and the frame stays the hair designer's (the 36 px top row). If the menus
 and the selector ever crowd each other, the fallback is a separate 36 px NavBar row above the module's menus. It costs
 36 px of stage.
@@ -88,7 +93,7 @@ gizmo (section 6).
 - View (keys 1, 2, 3), Expression, Blink and Appear.
 - Face frames the head and shoulders: the studio kit's `bust` framing, because its `face` framing cut off the crown on
   the tall stage.
-- Each panel's own view comes with the panels.
+- Each panel's own view comes with the panels: built in step 4 (Body opens Front, Face and Skin open Face).
 
 ## 4. The rail and the panels
 
@@ -115,6 +120,19 @@ gizmo (section 6).
 - Why: so the rail has a real panel before the look's panels are built (no placeholders). The panels above are added
   to the rail as they are built, from step 4. Whether Character stays a panel or moves to the File menu's dialogs is
   for the hand test.
+
+**Built (step 4): Body, Face and Skin**, from one table (`modules/avatar/src/character/look.js`).
+- **The rail:** Body, Face, Skin, then a hairline and Character at the end. The Avatar Editor opens on Body.
+- **Groups** fold away under their headings, as the hair designer's do, rather than as cards. Each heading counts its
+  controls ("5", or "1 of 5 changed"). Each fold is remembered on this computer.
+- **Body:** six tiles of the starting figures (a plain figure, drawn wider or taller per figure), then the five groups.
+  The measurements wait for step 7.
+- **Face:** the head shape tiles (the old studio's outlines), Head, Lower face, Nose, Cheeks, and Resting face (43
+  of Spec's face shapes, in Eyebrows, Eyes, Mouth, Teeth and Whole face). The blush moved to Skin.
+- **Skin:** the skin tone, the blush's colour and strength (it shows once it has a colour), and the colours of the
+  eyebrows, eyeline and mouth. White is Spec's own and is stored as no edit.
+- **The dock's head** has the panel's name and **Reset**. Reset puts back only that panel's own edits, as one undo step.
+  The Edit menu has a reset for each panel too.
 
 ## 5. The stage
 
