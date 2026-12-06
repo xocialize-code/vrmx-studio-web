@@ -332,6 +332,7 @@ export function dedupeKept(faces, enclosed = () => false) {
  * `attr` (optional): per-vertex data carried through the same welds, for the rig (rig.js):
  *   { lock(lock, index, parts) → one per vertex of the parts in order, crown(crown, mesh) → one per vertex,
  *     tube(tube, index, mesh) → one per vertex of the tube's rings in order, ribbon(ribbon, index, mesh) → likewise,
+ *     mesh(item, index) → one per vertex of a mesh item (H2-29),
  *     mirror(a) → the attr of a vertex's mirror image, merge([a, …]) → the attr of a welded vertex }
  */
 export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc), attr = null } = {}) {
@@ -386,6 +387,17 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     g.src.push(...w.faces.map(() => s));
     if (attr) g.attrs.push(...w.attrs);
     g.ribbons = (g.ribbons || 0) + 1;
+  });
+  // locks turned into meshes (H2-29, meshItem.js): their vertices as kept, already welded as their lock's were
+  (doc.meshes || []).forEach((k, ki) => {
+    const conv = convOf(getGroup(doc, k.group));
+    const g = groupOf(k.group, conv.step), o = g.pos.length, s = { mesh: k.id };
+    g.pos.push(...k.pos.map((p) => p.slice()));
+    g.faces.push(...k.faces.map((f) => f.map((i) => i + o)));
+    g.src.push(...k.faces.map(() => s));
+    if (attr) g.attrs.push(...attr.mesh(k, ki));
+    g.meshes = (g.meshes || 0) + 1;
+    if (k.solo) (g.solo ||= []).push([o, o + k.pos.length]);
   });
   // crowns: their own topology, added to their group's mesh (the locks meet them loop to loop; the stitching step welds them)
   for (const k of doc.crowns || []) {

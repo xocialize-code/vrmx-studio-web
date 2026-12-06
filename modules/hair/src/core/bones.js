@@ -13,6 +13,9 @@
 // A walled lock has several curves: the strictest swing among them and the largest hold govern, and the setter writes
 // every curve of the lock, so they agree. Profile and flat locks read their one curve.
 import { locksOf, getCurve } from './document.js';
+import { getMesh } from './meshItem.js';
+// a lock turned into a mesh (H2-29) carries them itself, under its own id
+const itemOf = (doc, id) => getCurve(doc, id) || getMesh(doc, id);
 import { SPRING_LIMITS } from './springs.js';
 
 export const SWINGS = Object.freeze([
@@ -32,7 +35,7 @@ const holdOk = (v) => typeof v === 'number' && Number.isFinite(v) && v >= HOLD_L
 export function boneOf(doc, curveIds) {
   let swing = 'free', hold = null;
   for (const id of curveIds) {
-    const c = getCurve(doc, id);
+    const c = itemOf(doc, id);
     if (!c) continue;
     const s = swingOf(c);
     if (RANK[s] > RANK[swing]) swing = s;
@@ -64,11 +67,13 @@ export const liveStiffness = (raised, stiffness) => (raised ? stiffOf(stiffness)
 
 /** Every curve of the walled lock this curve is in, or the curve alone (a profile or flat lock, or no lock yet). */
 export function lockCurvesOf(doc, curveId) {
+  if (getMesh(doc, curveId)) return [curveId];
   return locksOf(doc).find((l) => l.curves.includes(curveId))?.curves || [curveId];
 }
 
 /** Why a curve takes no bone controls, or '' when it does: a loop and the crown stay on the head, a bare curve is no lock yet. */
 export function boneWhy(doc, curveId) {
+  if (getMesh(doc, curveId)) return '';
   const c = getCurve(doc, curveId);
   if (!c) return 'No such curve';
   const tube = (doc.tubes || []).find((u) => u.curve === curveId);
@@ -87,7 +92,7 @@ export function setBones(doc, curveIds, { swing, hold } = {}) {
   const all = new Set();
   for (const id of curveIds) if (!boneWhy(doc, id)) for (const c of lockCurvesOf(doc, id)) all.add(c);
   for (const id of all) {
-    const c = getCurve(doc, id);
+    const c = itemOf(doc, id);
     if (!c) continue;
     if (swing !== undefined) { if (RANK[swing]) c.swing = swing; else delete c.swing; }
     if (hold !== undefined) { if (hold === null) delete c.hold; else c.hold = Math.min(HOLD_LIMITS[1], Math.max(HOLD_LIMITS[0], hold)); }

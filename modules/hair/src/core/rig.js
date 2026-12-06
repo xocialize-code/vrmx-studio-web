@@ -33,10 +33,11 @@ import { freeEdges, hemRings } from './hem.js';
 import { springsOf } from './springs.js';
 import { lookOf } from './look.js';
 import { boneOf, chainSettings } from './bones.js';
+import { meshSpine } from './meshItem.js';
 
 const HEAD = 'head';
 // a joint key's mirror image: c3:1 ↔ c3~m:1, a clump's c3.1:2 ↔ c3.1~m:2 (the head is its own)
-const mirrorKey = (k) => (k === HEAD ? HEAD : k.replace(/^([ctr]\d+(?:\.\d+)?)(~m)?(:\d+)?$/, (s, c, m, j) => `${c}${m ? '' : '~m'}${j || ''}`));
+const mirrorKey = (k) => (k === HEAD ? HEAD : k.replace(/^([ctrm]\d+(?:\.\d+)?)(~m)?(:\d+)?$/, (s, c, m, j) => `${c}${m ? '' : '~m'}${j || ''}`));
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 /**
@@ -130,7 +131,7 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
   const addChain = (lock, li, plan, parent, kind = 'c', part = null) => {
     if (!plan) return null;
     const n = String(li + 1).padStart(2, '0') + (part == null ? '' : part < 26 ? String.fromCharCode(97 + part) : `z${part}`);
-    const label = kind === 't' ? 'HairProfile' : kind === 'r' ? 'HairFlat' : 'HairLock';
+    const label = kind === 't' ? 'HairProfile' : kind === 'r' ? 'HairFlat' : kind === 'm' ? 'HairMesh' : 'HairLock';
     const key = part == null ? `${kind}${li}` : `${kind}${li}.${part}`, set = part == null ? null : `${kind}${li}`;
     const c = { key, set, name: `${label}_${n}`, joints: plan.joints, spring: plan.spring, parent, group: lock.group };
     chains.push(c);
@@ -262,6 +263,18 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
     return m.pos.map((_, v) => { const r = Math.floor(v / m.cols), j = v % m.cols; return { w: rowW[r], uv: [uOf(j), spine.along[r] / L] }; });
   }
 
+  function meshChain(k, ki) {
+    const { cent, radius } = meshSpine(k), spine = spineOf(cent);
+    const own = chainSettings(settings, boneOf(doc, [k.id]));
+    const plan = own && planChain(spine, radius, own);
+    const chain = addChain(k, ki, plan, HEAD, 'm');
+    const rowW = spine.along.map((a) => onChain(plan, chain, HEAD, a));
+    const L = spine.length || 1;
+    // its U as its lock's was: a split flat lock's own, a hair card's edges, a profile round (folded with strand lines), a flat lock's two edges
+    const uOf = k.vu ? (v) => k.vu[v] : k.from === 'ribbon' ? (v) => k.vcol[v] : k.card ? (v) => k.vcol[v] / Math.max(1, k.cols - 1) : strands ? (v) => 1 - Math.abs((2 * k.vcol[v]) / k.cols - 1) : (v) => k.vcol[v] / k.cols;
+    return k.pos.map((_, v) => { const r = k.vrow[v]; return { w: rowW[r], uv: [uOf(v), spine.along[r] / L], ...(k.split != null && r >= k.split ? { split: true } : {}) }; });
+  }
+
   const converted = convertDocument(doc, {
     head, samples,
     attr: {
@@ -281,6 +294,8 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
       },
       // a split flat lock (B9) comes with its rows and u per vertex, its points' vertices marked so Edge lines keeps them
       ribbon: (r, ri, m) => alongChain(r, ri, m, 'r', (j) => j),
+      // a lock turned into a mesh (H2-29): one chain along its line, which follows its rows as they are brushed
+      mesh: (k, ki) => meshChain(k, ki),
       mirror: (a) => ({ ...a, w: a.w.map(([k, w]) => [mirrorKey(k), w]) }),
       merge: (list) => ({ w: mergeWeights(list.map((a) => a.w)), uv: list[0].uv, ...(list.some((a) => a.split) ? { split: true } : {}) }),
     },

@@ -23,6 +23,7 @@ import { LATTICE, fitLattice, restPoints, latticeCoords, latticePoint } from './
 import { LOOK_DEFAULTS } from './core/look.js';
 import { extractElement, insertElement } from './core/element.js';
 import { setBones } from './core/bones.js';
+import { makeMesh, backToLock, getMesh, setMeshVertices } from './core/meshItem.js';
 
 export const AUTOSAVE_KEY = 'vrmxa-hair-editor:document';
 const CURL_R_MAX = 0.06, CURL_D_MAX = 8; // the curl sliders' reach (document.js checks radii to 0.5 m, turns a quarter to 8)
@@ -34,7 +35,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
   // key: where the document is kept between visits (the studio keeps one per character)
   const doc = shallowRef(restore(storage, key) || newDocument());
   const history = createHistory(doc.value);
-  const sel = reactive({ curves: [], walls: [], anchors: [], guides: [], group: null });
+  const sel = reactive({ curves: [], walls: [], anchors: [], guides: [], meshes: [], group: null });
   // lock: drawing makes flat locks (V1's Lock mode), lockWidth their width (m, both sides), view the camera's direction
   // in head space (the viewport keeps it), ribEnds the two anchors a flat lock being drawn starts between
   const ui = reactive({ drawing: null, extending: null, undoName: null, redoName: null, message: '', revision: 0, lock: false, lockWidth: 0.012, view: [0, 0, 1], ribEnds: null, layer: 'mid', curtain: { ...CURTAIN_DEFAULTS } });
@@ -63,10 +64,11 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     sel.walls = sel.walls.filter((id) => getWall(d, id));
     sel.anchors = sel.anchors.filter((id) => d.anchors[id]);
     sel.guides = sel.guides.filter((id) => getGuide(d, id));
+    sel.meshes = sel.meshes.filter((id) => getMesh(d, id));
     if (sel.group && !getGroup(d, sel.group)) sel.group = null;
     if (ui.drawing && !getCurve(d, ui.drawing)) { ui.drawing = null; stopExtending(); }
   }
-  function clearSelection() { sel.curves = []; sel.walls = []; sel.anchors = []; sel.guides = []; }
+  function clearSelection() { sel.curves = []; sel.walls = []; sel.anchors = []; sel.guides = []; sel.meshes = []; }
   // a curve being carried on from its tip (B2): its id, how many anchors it had and its line before, or null
   // (ui.extending: its id, so the outliner keeps listing it while it grows)
   let extending = null;
@@ -277,10 +279,10 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
 
     // ---- selection ----
     select(kind, id, { add = false } = {}) {
-      const key = { curve: 'curves', wall: 'walls', anchor: 'anchors', guide: 'guides' }[kind];
+      const key = { curve: 'curves', wall: 'walls', anchor: 'anchors', guide: 'guides', mesh: 'meshes' }[kind];
       if (!add) { clearSelection(); sel.group = null; sel[key] = id ? [id] : []; } // a new pick replaces a selected group too
       else if (id) sel[key] = sel[key].includes(id) ? sel[key].filter((x) => x !== id) : [...sel[key], id];
-      if (kind === 'curve' && id) sel.group = null;
+      if ((kind === 'curve' || kind === 'mesh') && id) sel.group = null;
     },
     selectGroup(id) { clearSelection(); sel.group = id; },
     clearSelection,
@@ -294,7 +296,8 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     // ---- edits ----
     /** Move anchors live (no undo step until commitMove). */
     setAnchors(positions) {
-      for (const [id, p] of positions) moveAnchor(doc.value, id, p);
+      // a mesh item's vertices (H2-29: the brushes give them as m:<mesh>:<index>) go to the mesh
+      for (const [id, p] of setMeshVertices(doc.value, positions)) moveAnchor(doc.value, id, p);
       followEnds(doc.value); // a flat lock started between two anchors keeps its root between them
       changed();
     },
@@ -792,6 +795,36 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
      * `hold` (a share from the root, or null for hair-locks' own), on every curve of each lock; live, or one undo step
      * with `name`. → the curves written
      */
+    /**
+     * Turn the profile and flat locks on `curveIds` into editable meshes (H2-29, core/meshItem.js), one undo step; the
+     * meshes made are selected. → { made: [mesh ids], refused: [[curveId, why]…] }
+     */
+    makeMeshes(curveIds) {
+      const d = doc.value, made = [], refused = [];
+      for (const id of curveIds) {
+        const r = makeMesh(d, id);
+        if (r.error) refused.push([id, r.error]); else made.push(r.id);
+      }
+      if (made.length) {
+        clearSelection(); sel.group = null; sel.meshes = made;
+        prune();
+        commit(made.length === 1 ? 'Make Editable Mesh' : `Make ${made.length} Editable Meshes`);
+      }
+      if (refused.length) ui.message = `${made.length ? `${made.length} made; ` : ''}${refused.length === 1 ? refused[0][1] : `${refused.length} not made: ${refused[0][1]}`}`;
+      return { made, refused };
+    },
+    /** The meshes on `meshIds` back to the locks they came from (their brushing lost), one undo step; the curves selected. */
+    backToLocks(meshIds) {
+      const d = doc.value, curves = [], refused = [];
+      for (const id of meshIds) { const r = backToLock(d, id); if (r.error) refused.push(r.error); else curves.push(r.curve); }
+      if (curves.length) {
+        clearSelection(); sel.group = null; sel.curves = curves;
+        prune();
+        commit(curves.length === 1 ? 'Back to the Lock' : `Back to ${curves.length} Locks`);
+      }
+      if (refused.length) ui.message = refused[0];
+      return curves;
+    },
     setLockBones(curveIds, props, name = null) {
       const out = setBones(doc.value, curveIds, props);
       if (name) commit(name); else changed();
@@ -974,7 +1007,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
         }
         return [];
       }
-      const ids = [...sel.anchors, ...sel.curves, ...sel.walls, ...sel.guides];
+      const ids = [...sel.anchors, ...sel.curves, ...sel.walls, ...sel.guides, ...sel.meshes];
       if (!ids.length) return [];
       const gone = removeItems(doc.value, ids);
       clearSelection();
@@ -1028,6 +1061,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       for (const w of d.walls) if (curves.has(w.a) || curves.has(w.b)) w.group = getCurve(d, w.a).group;
       for (const u of d.tubes || []) if (curves.has(u.curve)) u.group = groupId;
       for (const r of d.ribbons || []) if (curves.has(r.curve)) r.group = groupId;
+      for (const k of d.meshes || []) if (sel.meshes.includes(k.id)) k.group = groupId;
       commit(`Move to ${getGroup(d, groupId)?.name}`);
     },
 

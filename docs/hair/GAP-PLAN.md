@@ -3414,7 +3414,8 @@ starts, and that is what was built.
   Stiff, Try On read 0.6 on 43 joints and 2 on one; Stiffness set to 1.2 gave 1.2 and 3.6.
 - A crown's curves said "Not a lock yet"; they now say they are part of the crown, which moves with the head.
 - With the Back locks' hold at 0 (moving joints from the scalp), Try On had 44 joints; held Still, the sides and
-  hairline stayed as drawn from the front. The view can't be turned during Try On, so the back wasn't seen from behind.
+  hairline stayed as drawn from the front. The back wasn't seen from behind: Try On turns the view with Alt + drag
+  (its button says so), and the Browser pane's drags drop Alt.
 
 **Tests.** `tests/bones.test.js` (10; the tenth after review, Stiff kept raised as the hairstyle's stiffness changes): a document without the fields keeps its rig and writes no new fields; Fixed
 (no chain, its hair on the head, not counted for the budget, the neighbour still free); Stiff (2 from 0.6, 3 from 1,
@@ -3426,6 +3427,61 @@ vue-tsc 13 (the baseline); the sample hashes unchanged (39ad51481be06810, 23867e
 **Not done.** A chain shared by several locks (their mean path; B7's clumps do that inside one wide lock), child chains
 under a hair root (forks give a tree already), rotation limits the game reads (wait for three-vrm to read
 VRMC_springBone_limit, then write it), the bone weights shown, a pose preview, and a Show Bones view of the chains.
+
+### A lock as an editable mesh, and back (H2-29, 2026-12-05)
+
+**What.**
+- **Editable mesh** (a profile or flat lock's panel, Curves › Make Editable Mesh, or the many-locks panel for several):
+  the lock becomes a mesh item in its group, listed in the outliner (a box), drawn in Walls mode, picked there and in
+  Mesh mode. The **Brush** tool's Move, Smooth and Inflate act on its vertices (with the brushes' own rules: Hold
+  roots keeps its root row, nothing goes into the head); with meshes selected, only theirs; with nothing selected,
+  every lock and mesh under the brush. Each stroke is one undo step.
+- It goes into the item as it is shaped, with one spring chain along it whose line follows the brushed rows; its
+  lock's bone controls (H2-26) come with it and can be set on it.
+- **Back to the lock** (its panel, or Curves › Back to the Lock) puts the lock back as it was before, in the mesh's
+  group, with fresh ids; the brushing is lost (Undo brings it back). A lock rooted on the crown's anchor (as both of the
+  sample's profile locks are) keeps that root: the anchor stays the crown's, and the lock roots on it again.
+- A Help topic, A lock as an editable mesh.
+
+**Why.** H2-29 asks to turn a lock into an editable mesh, keeping the lock hidden to go back to, and to make a lock
+from a mesh's shape. Locks from a generated mesh's chains (B17) were the second half; nothing gave the first.
+
+**How.**
+- `core/meshItem.js`: `doc.meshes` (left out when empty). A mesh keeps the lock's converted mesh, welded as conversion
+  welds it, with each vertex's row and column (its U as its lock's: profile, hair card, folded strand lines, flat
+  lock, a split flat lock's own), the chain's line and the rows' means when it was made, and the lock itself
+  (anchors, curve, profile or flat lock) to go back to. The lock is taken out of the document rather than hidden, so
+  nothing that walks the curves had to learn about hidden ones.
+- `convert.js` adds a mesh's vertices and faces to its group as kept (its faces say `{ mesh }`); `rig.js` gives it a
+  chain (kind `m`, `HairMesh_NN`, mirrored like the rest). Unbrushed, the line and half width are exactly the lock's,
+  so turning a lock into a mesh moves no vertex, skin or joint of the item; brushed, each point of the line moves with
+  its row's mean.
+- The brushes (sculpt.js) work on anchors; `brushDoc` answers a mesh vertex's key (`m:<mesh>:<index>`) as an anchor,
+  `meshNeighbours` gives smoothing the faces' edges, and the editor's `setAnchors` sends those keys to the mesh. A
+  brushed vertex is kept to a micrometre (undo keeps whole snapshots); a mesh made from a lock keeps its positions
+  exact.
+- Checked when read (indices in range, a row and column for each vertex, finite points, sizes: 8,000 vertices a mesh,
+  40,000 in all, 200 meshes), removed with the selection, moved between groups, and copied reflected by Bake Mirror
+  (that copy has no lock to go back to).
+
+**Checked** on 5185, the sample: Profile 2 (rooted on the crown) selected; a real click on Editable mesh made "Profile
+2 mesh" (28 vertices), selected, with its panel; the strand lit in Walls mode. The Brush tool, Move: a real drag on its
+tip moved 6 vertices up to 32 mm ("Move Brush"), the root row not at all; Mesh mode showed the item's look with the
+strand bent, and a click on it there selected the mesh. A real click on Back to the lock put Profile 2 back ("Back to
+the Lock"), selected; two undos gave the unbrushed mesh again, exactly.
+
+**Tests.** `tests/meshItem.test.js` (8): the item unchanged by turning a profile or a flat lock (every vertex with its
+skin's joints, joints, springs, triangles); back to the lock gives the same item, a flat lock's per-anchor settings on
+the new anchors; a brush stroke reaches the item and moves its chain's last joint, the root row held, smoothing along
+the faces, kept through text; in a mirrored group the brushed vertex and its chain on both sides, the item passing
+checkItem and opening again with the mesh; a baked mirror's reflected copy without a lock; refusals (walled locks, bare
+curves, a fork past the root, a guide) and removal; a lock rooted on the crown; the checks when read; bone controls
+carried and set on a mesh. 508 tests in all; vue-tsc 13; the sample hashes unchanged.
+
+**Not done.** Walled locks (their meshes are welded across walls and forks), loops, braids, locks sharing anchors past
+their root or crossed by guides, and flat locks started between two anchors; editing a mesh's vertices one by one with
+Select (only the brushes); a mesh in an element or a saved hairstyle part (element.js leaves meshes out); a baked
+mirror's copy going back to a lock; a mesh's vertex count and triangles in the per-lock budget (H2-22).
 
 ### Running the challenge
 
@@ -3470,8 +3526,8 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-26 | Partly | Bone controls per lock (2026-12-05): swing Free, Stiff (a stiffer spring, standing in for angle limits the engine doesn't read) or Fixed (no chain), and a root hold of the lock's own, on one lock or many. Forks (child chains) and B7's clumps (chains across curves) were there already. Not a chain shared by several locks, real rotation limits, weights shown or a pose preview |
 | H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21); an outline as wide as Spec's (B22); a shadow line set for the hairstyle (B23); lines along open sheets' free edges (B24); a preview light that stays put, as a scene's sun does (B25); the line thinner at the tips and lighter by group (2026-12-05), which stands in for silhouette and overlap thickness. Not yet: a line per lock, or one that thickens at the silhouette as the view turns (MToon can't); a shade colour per group is B6's (done) |
 | H2-28 | Done (2026-12-05) | Import Head (VRM); the scalp cover's hairline as 12 points dragged on the head; the root area painted with Paint Roots (R), from the hairline, mirrored, kept in the hairstyle, a warning when a lock is drawn outside it and Select Locks Rooted Outside. A guide only: nothing stops or moves a lock |
-| H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line, lying flat on the head (B20). No lock turned into an editable mesh |
-| H2-30 | Done (2026-12-05) | Help tab (22 topics with Bones, searched, Show me and Use); a first walkthrough of eight steps, offered once, pointing at the controls; a tool's settings at the pointer while its key is held; radial menus for the tools (Q) and the views (E). Not radial menus for other commands, or a tour per tool |
+| H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line, lying flat on the head (B20). A profile or flat lock turned into an editable mesh (2026-12-05), shaped with the brushes, in the item as shaped, with the lock kept inside it to go back to. Not walled locks, loops or braids, and no vertex-by-vertex editing with Select |
+| H2-30 | Done (2026-12-05) | Help tab (23 topics, with Bones and editable meshes, searched, Show me and Use); a first walkthrough of eight steps, offered once, pointing at the controls; a tool's settings at the pointer while its key is held; radial menus for the tools (Q) and the views (E). Not radial menus for other commands, or a tour per tool |
 | H2-31 | Done (2026-12-05) | The Sketch tool (K): freehand strokes on the plane of the side the view looks from (six sides), each shown from its side; eraser, colours, widths; kept with the project, never in the hairstyle; Trace into locks makes a lock of each stroke seen, in one step. Not on the head's surface, and no picking one stroke |
 | H2-32 | Done | Open, see-through or solid or wires, draw on it, fit, brushes, export it edited. **But see A1: the fit is wrong** |
 | H2-33 | Done | Each chain becomes profile locks, in groups marked "(generated)": a lock per strand of its cards (B17, the default) or one along its joints |

@@ -157,6 +157,14 @@ export const HELP_TOPICS = [
     show: 'try-on',
   },
   {
+    id: 'meshlock', title: 'A lock as an editable mesh', words: 'mesh editable vertices vertex lock to mesh back to the lock brush shape freeze',
+    body: [
+      'A profile or flat lock can become a mesh you shape vertex by vertex: Editable mesh in its panel, or Curves › Make Editable Mesh. The Brush tool\'s Move, Smooth and Inflate then act on its vertices; its root row stays on the head, and it goes into the item as shaped.',
+      'Back to the lock puts the lock back as it was before; the brushing on the mesh is lost (Undo brings it back). Walled locks, loops, braids and locks that share anchors with others can\'t be made into a mesh yet.',
+    ],
+    show: 'curvesMenuToggle',
+  },
+  {
     id: 'bones', title: 'Bones: how each lock swings', words: 'bones swing stiff fixed free hold root physics chain spring per lock',
     body: [
       'Select a lock (or several) and open Bones on the Main tab. Free swings with the hairstyle\'s springs; Stiff swings less and comes back sooner; Fixed has no spring chain and moves with the head.',

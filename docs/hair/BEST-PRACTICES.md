@@ -482,6 +482,9 @@ How to add a note:
   separately.*
 - **Expect no colliders in a generated hair.** HairDeck writes none and Spec has none, so the hair passes through the
   body in motion. The VRMX-A editor must supply colliders for a body without them. *Seen; by design.*
+- **Make a lock an editable mesh last, for the shape no lock setting gives.** The mesh keeps no link to the lock's
+  settings: profile, tips, waves or length changed afterwards need Back to the lock, which drops the brushing. A lock
+  rooted on the crown's anchor can be made a mesh; a fork or weld past the root can't. *Rule (H2-29, 2026-12-05).*
 - **Don't write VRMC_springBone_limit into an item yet.** The engine's three-vrm (3.5.5) doesn't read it, so a cone or
   hinge limit would change nothing in Try On or the game. To keep a lock from swinging far, set it Stiff (a stiffer
   spring) or Fixed (no chain), or give it a larger root hold. *Seen (no reader in three-vrm's springbone package or

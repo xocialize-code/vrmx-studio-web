@@ -21,6 +21,7 @@ import CurtainPanel from './components/CurtainPanel.vue';
 import AlongPanel from './components/AlongPanel.vue';
 import Fold from './components/Fold.vue';
 import BonesPanel from './components/BonesPanel.vue';
+import { getMesh, meshWhy, lockWhy } from './core/meshItem.js';
 import HelpPanel from './components/HelpPanel.vue';
 import Walkthrough from './components/Walkthrough.vue';
 import RadialMenu from './components/RadialMenu.vue';
@@ -1161,7 +1162,12 @@ const groups = computed<any[]>(() => { const d = live(); return d.groups.map((g:
   ...g,
   curves: d.curves.filter((c: any) => c.group === g.id && (c.id !== ed.ui.drawing || c.id === ed.ui.extending)), // a new curve shows once drawn; one carried on stays listed
   walls: d.walls.filter((w: any) => w.group === g.id),
+  meshes: (d.meshes || []).filter((k: any) => k.group === g.id), // locks turned into meshes (H2-29)
 })); });
+// locks turned into meshes (H2-29): the selected ones, and why a selected lock can't become one
+const meshSel = computed<any>(() => { const d = live(); if (ed.sel.curves.length || !ed.sel.meshes.length) return null; const ks = ed.sel.meshes.map((id: string) => getMesh(d, id)).filter(Boolean); return ks.length ? { list: ks, ids: ks.map((k: any) => k.id), verts: ks.reduce((n: number, k: any) => n + k.pos.length, 0), why: ks.map((k: any) => lockWhy(d, k.id)).find(Boolean) || '' } : null; });
+const meshWhyNow = computed(() => { const d = live(); return curve.value ? meshWhy(d, curve.value.id) : ''; });
+const meshable = computed(() => { const d = live(); return ed.sel.curves.filter((id: string) => !meshWhy(d, id)); });
 const curve = computed<any>(() => { const d = live(); const c = ed.sel.curves.length === 1 ? getCurve(d, ed.sel.curves[0]) : null; return c && { ...c }; });
 const tube = computed<any>(() => { const d = live(); const u = curve.value ? tubeOfCurve(d, curve.value.id) : null; return u && structuredClone(u); });
 const curveWalled = computed(() => { const d = live(); return !!curve.value && curveTaken(d, curve.value.id); });
@@ -1235,9 +1241,9 @@ async function remeasureScalp(id: string) {
   await new Promise((r) => setTimeout(r, 30));
   try { ed.remeasureScalp(id, view.value?.scalpField()); } finally { busy.value = false; }
 }
-const selCount = computed(() => ed.sel.curves.length + ed.sel.walls.length + ed.sel.anchors.length + ed.sel.guides.length + (ed.sel.group ? 1 : 0) + (guideSelected.value ? 1 : 0));
-const showGuidePanel = computed(() => guideSelected.value && !!guide.value && !curve.value && !many.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length); // selected locks come first (B10)
-const nothingSelected = computed(() => !curve.value && !many.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length && !showGuidePanel.value);
+const selCount = computed(() => ed.sel.curves.length + ed.sel.walls.length + ed.sel.anchors.length + ed.sel.guides.length + ed.sel.meshes.length + (ed.sel.group ? 1 : 0) + (guideSelected.value ? 1 : 0));
+const showGuidePanel = computed(() => guideSelected.value && !!guide.value && !curve.value && !many.value && !meshSel.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length); // selected locks come first (B10)
+const nothingSelected = computed(() => !curve.value && !many.value && !meshSel.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length && !showGuidePanel.value);
 function toggleGroup(id: string) { openGroups[id] = !openGroups[id]; hover.value = null; } // its rows go: nothing stays lit
 // the outliner row under the pointer, lit in the viewport (B16)
 const hover = ref<{ kind: string; id: string } | null>(null);
@@ -1404,7 +1410,7 @@ const menus = computed<Menu[]>(() => {
     { id: 'edit', label: 'Edit', items: [
       { label: meshUndo.length && onHair() ? 'Undo Hair Change' : ed.ui.undoName ? `Undo ${ed.ui.undoName}` : 'Undo', key: '⌘Z', disabled: !(ed.ui.undoName || (onHair() && meshUndo.length)), action: undo },
       { label: ed.ui.redoName ? `Redo ${ed.ui.redoName}` : 'Redo', key: '⇧⌘Z', disabled: !(ed.ui.redoName || (onHair() && meshRedo.length)), action: redo },
-      { label: 'Delete', key: '⌫', disabled: !sel.curves.length && !sel.walls.length && !sel.anchors.length && !sel.guides.length, action: () => ed.deleteSelected() },
+      { label: 'Delete', key: '⌫', disabled: !sel.curves.length && !sel.walls.length && !sel.anchors.length && !sel.guides.length && !sel.meshes.length, action: () => ed.deleteSelected() },
       { sep: true },
       { label: 'Select None', key: 'Esc', action: () => { ed.clearSelection(); guideSelected.value = false; } },
     ] },
@@ -1418,6 +1424,8 @@ const menus = computed<Menu[]>(() => {
       { label: 'Make Flat Lock', disabled: !curve.value || curveWalled.value || !!tube.value || !!ribbon.value, action: () => ed.makeFlatLock() },
       { label: 'Make Curtain', id: 'make-curtain-menu', disabled: sel.anchors.length < 2 && !curve.value, action: makeCurtain },
       { label: 'Lattice Around Selection', id: 'lattice-menu', disabled: !sel.curves.length && !sel.walls.length, action: startLattice },
+      { label: 'Make Editable Mesh', id: 'make-mesh-menu', disabled: !meshable.value.length, action: () => ed.makeMeshes(meshable.value) },
+      { label: 'Back to the Lock', id: 'back-to-lock-menu', disabled: !meshSel.value || !!meshSel.value.why, action: () => ed.backToLocks(meshSel.value.ids) },
       { sep: true },
       { label: 'Paint Roots', key: 'R', action: () => pickTool('roots') },
       { label: 'Select Locks Rooted Outside', id: 'roots-outside-menu', disabled: !rootInfo.value.cells, action: () => ed.selectRootsOutside() },
@@ -1777,7 +1785,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
           <Slider :id="sculptTarget === 'locks' ? 'lock-brush-strength' : 'brush-strength-mesh'" class="bar" name="Strength" :value="sculpt.strength" :min="0.05" :max="1" :step="0.05" :display="pct(sculpt.strength)" @update:value="(v: number) => (sculpt.strength = v)" />
           <label v-if="sculptTarget === 'locks'" class="hs-check" title="Each lock's first anchor stays where it is, so its root stays on the scalp"><input id="lock-brush-roots" type="checkbox" :checked="sculpt.holdRoots" @change="sculpt.holdRoots = ($event.target as HTMLInputElement).checked" />Hold the roots</label>
         </template>
-        <span class="hs-opt-note">{{ sculptTarget === 'guide' ? 'On the generated hair' : ed.sel.curves.length ? `On the ${ed.sel.curves.length} selected lock${ed.sel.curves.length === 1 ? '' : 's'}` : 'On every lock under the brush' }}</span>
+        <span class="hs-opt-note">{{ sculptTarget === 'guide' ? 'On the generated hair' : ed.sel.curves.length + ed.sel.meshes.length ? `On the ${ed.sel.curves.length + ed.sel.meshes.length} selected lock${ed.sel.curves.length + ed.sel.meshes.length === 1 ? '' : 's'}` : 'On every lock under the brush' }}</span>
       </template>
       <template v-else-if="tool === 'twist'">
         <Slider id="brush-strength" class="bar" name="Weight" :value="brush.strength" :min="0.05" :max="1" :step="0.05" :display="pct(brush.strength)" @update:value="(v: number) => (brush.strength = v)" />
@@ -1873,7 +1881,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
                 <div class="hs-group-row">
                   <button type="button" :class="['hs-disclose', { open: openGroups[g.id] }]" :aria-label="`Show the locks in ${g.name}`" :aria-expanded="!!openGroups[g.id]" @click="toggleGroup(g.id)"><Icon name="chevron-right" /></button>
                   <button type="button" class="hs-eye" :aria-label="g.sym ? `Stop mirroring ${g.name}` : `Mirror ${g.name}`" :title="g.sym ? 'Mirrored across the head: click to stop' : 'Mirror across the head'" :style="{ opacity: g.sym ? 1 : 0.45 }" @click="toggleSym(g)"><Icon name="flip-horizontal-2" /></button>
-                  <button :id="`group-${g.id}`" type="button" class="hs-group-name" @click="selectGroup(g.id)" @mouseenter="hoverOn('group', g.id)" @mouseleave="hover = null" @focus="hoverOn('group', g.id)" @blur="hover = null"><span>{{ g.name }}</span><i class="hs-swatch" :style="{ background: g.color }" :title="`Hair colour ${g.color}`"></i><span class="hs-count">{{ g.curves.length }}</span></button>
+                  <button :id="`group-${g.id}`" type="button" class="hs-group-name" @click="selectGroup(g.id)" @mouseenter="hoverOn('group', g.id)" @mouseleave="hover = null" @focus="hoverOn('group', g.id)" @blur="hover = null"><span>{{ g.name }}</span><i class="hs-swatch" :style="{ background: g.color }" :title="`Hair colour ${g.color}`"></i><span class="hs-count">{{ g.curves.length + g.meshes.length }}</span></button>
                 </div>
                 <div v-if="openGroups[g.id]" class="hs-items">
                   <template v-for="l in LAYERS" :key="l.id">
@@ -1888,7 +1896,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
                   <button v-for="w in g.walls" :id="`row-${w.id}`" :key="w.id" type="button" :class="['hs-item', { on: ed.sel.walls.includes(w.id) }]" @click="selectItem('wall', w.id, $event)" @mouseenter="hoverOn('wall', w.id)" @mouseleave="hover = null" @focus="hoverOn('wall', w.id)" @blur="hover = null">
                     <Icon name="layers" /><span>{{ w.name }}</span><span class="cap">wall</span>
                   </button>
-                  <div v-if="!g.curves.length && !g.walls.length" class="hs-item empty">No locks yet: draw on the head (D)</div>
+                  <button v-for="k in g.meshes" :id="`row-${k.id}`" :key="k.id" type="button" :class="['hs-item', { on: ed.sel.meshes.includes(k.id) }]" @click="selectItem('mesh', k.id, $event)" @mouseenter="hoverOn('mesh', k.id)" @mouseleave="hover = null" @focus="hoverOn('mesh', k.id)" @blur="hover = null">
+                    <Icon name="box" /><span>{{ k.name }}</span><span class="cap">mesh</span>
+                  </button>
+                  <div v-if="!g.curves.length && !g.walls.length && !g.meshes.length" class="hs-item empty">No locks yet: draw on the head (D)</div>
                 </div>
               </div>
             </div>
@@ -2069,6 +2080,22 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
               </Fold>
             </section>
 
+            <section v-else-if="meshSel" id="mesh-panel" class="hs-section">
+              <h2>{{ meshSel.list.length === 1 ? meshSel.list[0].name : `${meshSel.list.length} meshes selected` }}</h2>
+              <div class="caption">{{ fmt(meshSel.verts) }} vertices · {{ meshSel.list.length === 1 ? `made from a ${meshSel.list[0].from === 'tube' ? 'profile' : 'flat'} lock` : 'locks made into meshes' }}</div>
+              <p class="caption" style="margin-top: 8px; line-height: 1.5">Shape it with the Brush (B): Move, Smooth and Inflate act on its vertices; its root row stays on the head. It goes into the item as it is shaped.</p>
+              <BonesPanel :editor="ed" :ids="meshSel.ids" prefix="mesh" :trying-on="tryOn.on" />
+              <label class="hs-flabel" for="mesh-group">Group</label>
+              <select id="mesh-group" class="hs-field" :value="meshSel.list[0].group" @change="ed.moveToGroup(($event.target as HTMLSelectElement).value)">
+                <option v-for="g in doc.groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+              </select>
+              <div class="hs-row">
+                <button id="back-to-lock" type="button" class="hs-btn grow" :disabled="!!meshSel.why" :title="meshSel.why || 'Put the lock back as it was before it was made into a mesh: the brushing done on the mesh is lost (Undo brings it back)'" @click="ed.backToLocks(meshSel.ids)"><Icon name="undo-2" />Back to the lock</button>
+                <button id="mesh-delete" type="button" class="hs-btn" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>
+              </div>
+              <p v-if="meshSel.why" class="caption">{{ meshSel.why }}.</p>
+            </section>
+
             <section v-else-if="many" class="hs-section">
               <h2>{{ many.count }} curves selected</h2>
               <div class="caption">{{ [many.tips.count && `${many.tips.count} profile lock${many.tips.count === 1 ? '' : 's'}`, many.flat && `${many.flat} flat`, many.other && `${many.other} other`].filter(Boolean).join(' · ') }}</div>
@@ -2111,6 +2138,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
                 <Slider id="many-length-from" class="mt-2" name="From" :value="lengthFrom" :min="LENGTH_LIMITS.from[0]" :max="LENGTH_LIMITS.from[1]" :step="0.05" :reset-to="LENGTH_DEFAULTS.from" :display="pct(lengthFrom)" title="Where along each lock the change starts, as a share of its length: the part before it stays as it is" @update:value="(v: number) => (lengthFrom = v)" />
               </Fold>
               <BonesPanel :editor="ed" :ids="many.ids" prefix="many" :trying-on="tryOn.on" />
+              <div v-if="many.tips.count || many.flat" class="hs-row" style="margin-top: 8px">
+                <button id="many-make-mesh" type="button" class="hs-btn grow" :disabled="!meshable.length" :title="meshable.length ? 'Turn the selected profile and flat locks into meshes to shape with the brushes; each keeps its lock to go back to' : 'None of them can be made into a mesh'" @click="ed.makeMeshes(meshable)"><Icon name="box" />Editable meshes{{ meshable.length ? ` (${meshable.length})` : '' }}</button>
+              </div>
               <label class="hs-flabel" for="many-group">Group</label>
               <select id="many-group" class="hs-field" value="" @change="ed.moveToGroup(($event.target as HTMLSelectElement).value); ($event.target as HTMLSelectElement).value = ''">
                 <option value="" disabled>Move to a group…</option>
@@ -2255,6 +2285,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
                 <button id="add-braid" type="button" class="hs-btn grow" :title="BRAID_TITLE" @click="ed.makeBraid()"><Icon name="merge" />Braid</button>
               </div>
               <CurtainPanel v-if="!curveWalled && !tube && !ribbon && curve.anchors.length >= 2" :settings="ed.ui.curtain" :roots="curve.anchors.length" @make="makeCurtain" />
+              <div v-if="tube || ribbon" class="hs-row">
+                <button id="make-mesh" type="button" class="hs-btn grow" :disabled="!!meshWhyNow" :title="meshWhyNow || 'Turn this lock into a mesh to shape vertex by vertex with the brushes; the lock is kept inside it to go back to'" @click="ed.makeMeshes([curve.id])"><Icon name="box" />Editable mesh</button>
+              </div>
+              <p v-if="(tube || ribbon) && meshWhyNow" id="make-mesh-why" class="caption">Editable mesh: {{ meshWhyNow }}.</p>
               <div class="hs-row">
                 <button id="delete" type="button" class="hs-btn grow" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>
               </div>

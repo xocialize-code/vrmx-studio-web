@@ -232,6 +232,21 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
         }
         parts.push(overlay.segments(edges, { color: on ? sel.accent : '#ffffff', opacity: on ? 0.8 : 0.3 }));
       }
+      // locks turned into meshes (H2-29): their surface and edges, picked by their id
+      const selMeshes = new Set(selection.meshes || []);
+      for (const k of doc.meshes || []) {
+        const g = doc.groups.find((x) => x.id === k.group), on = selMeshes.has(k.id);
+        const mm = overlay.mesh(k.pos, k.faces, { color: color.get(k.group) || '#6b4a3a', opacity: wallOpacity, emissive: on ? sel.accent : 0x000000 });
+        mm.object.userData.meshItem = k.id;
+        parts.push(mm);
+        if (g?.sym) parts.push(overlay.mesh(mirrorPts(k.pos), k.faces.map((f) => f.slice().reverse()), { color: color.get(k.group) || '#6b4a3a', opacity: 0.45 }));
+        const seen = new Set(), edges = [];
+        for (const f of k.faces) for (let q = 0; q < f.length; q++) {
+          const a = f[q], b = f[(q + 1) % f.length], key = a < b ? `${a},${b}` : `${b},${a}`;
+          if (!seen.has(key)) { seen.add(key); edges.push([k.pos[a], k.pos[b]]); }
+        }
+        parts.push(overlay.segments(edges, { color: on ? sel.accent : '#ffffff', opacity: on ? 0.8 : 0.3 }));
+      }
       // a mirrored group: its walls and curves shown faint on the other side of the head (V1's live mirror)
       const mirrored = new Set(doc.groups.filter((g) => g.sym).map((g) => g.id));
       for (const w of walls) if (mirrored.has(w.group)) parts.push(overlay.mesh(mirrorPts(w.pos), w.faces.map((f) => f.slice().reverse()), { color: color.get(w.group) || '#6b4a3a', opacity: 0.45 }));

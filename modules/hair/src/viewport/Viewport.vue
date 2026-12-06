@@ -35,6 +35,7 @@ import { maskPlaces } from '../core/tube.js';
 import { scalpField, headSurface, outlinePoints, outlineCurve, outlineAngle } from '../core/scalp.js';
 import { areaPoints } from '../core/roots.js';
 import { brushable, brushCentre, brushWeights, moveDab, smoothDab, inflateDab, neighbours, keepOff } from '../core/sculpt.js';
+import { brushDoc, meshBrushable, meshNeighbours } from '../core/meshItem.js';
 import { proportionalWeights, proportionalMove, onMirrorPlane } from '../core/proportional.js';
 import { between, outsidePath, outsideCurve } from '../core/body.js';
 import { fixedLightDirection } from '../studio/stage/framing.js';
@@ -210,13 +211,20 @@ function rayInHead(e) {
   const k = 1 / (headBone.getWorldScale(new THREE.Vector3()).x || 1);
   return { o: [o.x, o.y, o.z], d: [d.x, d.y, d.z], k };
 }
+// the brushes work on the anchors and on the vertices of locks turned into meshes (H2-29: brushDoc names them as anchors)
+// with a selection, only the selected locks' and meshes'; without, everything
+const allNeighbours = (doc) => meshNeighbours(doc, neighbours(doc));
 function lockBrushBegin(e) {
-  const d = ed.document, { kind, radius: R, strength, holdRoots = true } = props.sculpt;
-  const allowed = brushable(d, { curveIds: ed.sel.curves, holdRoots });
+  const doc = ed.document, d = brushDoc(doc), { kind, radius: R, strength, holdRoots = true } = props.sculpt;
+  const picked = ed.sel.curves.length || ed.sel.meshes.length;
+  const allowed = new Set([
+    ...(picked && !ed.sel.curves.length ? [] : brushable(doc, { curveIds: ed.sel.curves, holdRoots })),
+    ...(picked && !ed.sel.meshes.length ? [] : meshBrushable(doc, { meshIds: ed.sel.meshes.length ? ed.sel.meshes : null, holdRoots })),
+  ]);
   const { o, d: dir, k } = rayInHead(e), radius = R * k;
   const c = brushCentre(d, o, dir, radius, allowed);
   if (!c) return null;
-  const st = { kind, allowed, radius, strength, head: headSurfaceNow(), before: new Map(), nb: kind === 'smooth' ? neighbours(d) : null, from: c, normal: dir, weights: null, start: null };
+  const st = { kind, allowed, radius, strength, head: headSurfaceNow(), before: new Map(), nb: kind === 'smooth' ? allNeighbours(doc) : null, from: c, normal: dir, weights: null, start: null };
   if (kind === 'move') {
     st.weights = brushWeights(d, c, radius, allowed);
     st.start = new Map(st.weights.map(([id]) => [id, d.anchors[id].slice()]));
@@ -225,7 +233,7 @@ function lockBrushBegin(e) {
   return st;
 }
 function lockBrushDab(e, st) {
-  const d = ed.document, { o, d: dir } = rayInHead(e);
+  const doc = ed.document, d = brushDoc(doc), { o, d: dir } = rayInHead(e);
   let out;
   if (st.kind === 'move') {
     // the pointer on the plane through where the stroke began, facing the view
@@ -239,7 +247,7 @@ function lockBrushDab(e, st) {
     if (!c) return;
     const w = brushWeights(d, c, st.radius, st.allowed);
     // Shift with Inflate smooths, as item-scene-tools' sculptor does with any brush
-    out = st.kind === 'smooth' || e.shiftKey ? smoothDab(d, w, st.strength, st.nb || (st.nb = neighbours(d))) : inflateDab(d, w, { centre: st.head?.centre || head?.center || [0, 0.09, 0], strength: st.strength, radius: st.radius, inward: e.altKey || e.metaKey || e.ctrlKey });
+    out = st.kind === 'smooth' || e.shiftKey ? smoothDab(d, w, st.strength, st.nb || (st.nb = allNeighbours(doc))) : inflateDab(d, w, { centre: st.head?.centre || head?.center || [0, 0.09, 0], strength: st.strength, radius: st.radius, inward: e.altKey || e.metaKey || e.ctrlKey });
   }
   // kept off the head, but never pushed out past where an anchor was when the stroke began
   if (out.length) ed.setAnchors(keepOff(out, st.head, undefined, (id) => st.before.get(id) || d.anchors[id]));
@@ -561,6 +569,9 @@ function pick(e, add) {
   if (c) return ed.select('curve', c.id, { add });
   const w = wallAt(e);
   if (w) return ed.select('wall', w, { add });
+  // a lock turned into a mesh (H2-29)
+  const mi = rayAt(e).intersectObjects(overlay.root.children.filter((o) => o.userData.meshItem), false)[0]?.object.userData.meshItem;
+  if (mi) return ed.select('mesh', mi, { add });
   if (!add) { ed.clearSelection(); ed.sel.group = null; }
 }
 function rayAt(e) {
@@ -684,7 +695,7 @@ watch(() => props.tool, (t, old) => {
   if (old === 'roots') view?.setRing(null);
 });
 watch(() => [props.outline, props.roots?.shown], () => decorate(), { deep: true });
-watch(() => [ed.ui.revision, ed.sel.curves, ed.sel.walls, ed.sel.anchors, ed.sel.guides, props.showWalls, props.mode], render, { deep: true });
+watch(() => [ed.ui.revision, ed.sel.curves, ed.sel.walls, ed.sel.anchors, ed.sel.guides, ed.sel.meshes, props.showWalls, props.mode], render, { deep: true });
 watch(() => props.headLook, (v) => stage.value?.setHeadLook(v));
 watch(() => ed.ui.lattice, (c) => view?.setCage(c), { deep: true });
 const lightDir = (l) => (l?.fixed ? fixedLightDirection(l) : null);

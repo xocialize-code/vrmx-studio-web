@@ -9,6 +9,7 @@ import { getWall } from './document.js';
 export function selectionOfSource(groupId, src) {
   if (src?.wall) return { kind: 'wall', id: src.wall };
   if (src?.curve) return { kind: 'curve', id: src.curve };
+  if (src?.mesh) return { kind: 'mesh', id: src.mesh }; // a lock turned into a mesh (H2-29)
   return { kind: 'group', id: groupId };
 }
 
@@ -17,6 +18,7 @@ export function sourceMatches(doc, groupId, src, target) {
   if (!target || !src) return false;
   if (target.kind === 'group') return groupId === target.id;
   if (target.kind === 'wall') return src.wall === target.id;
+  if (target.kind === 'mesh') return src.mesh === target.id;
   if (target.kind === 'curve') {
     if (src.curve === target.id) return true;
     if (src.wall) { const w = getWall(doc, src.wall); return !!w && (w.a === target.id || w.b === target.id); }
@@ -29,7 +31,7 @@ export function sourceMatches(doc, groupId, src, target) {
  * group isn't lost among the rest). → [{ kind, id }]
  */
 export function selectionTargets(sel) {
-  const t = [...(sel.curves || []).map((id) => ({ kind: 'curve', id })), ...(sel.walls || []).map((id) => ({ kind: 'wall', id }))];
+  const t = [...(sel.curves || []).map((id) => ({ kind: 'curve', id })), ...(sel.walls || []).map((id) => ({ kind: 'wall', id })), ...(sel.meshes || []).map((id) => ({ kind: 'mesh', id }))];
   if (!t.length && sel.group) t.push({ kind: 'group', id: sel.group });
   return t;
 }

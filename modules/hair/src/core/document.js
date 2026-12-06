@@ -29,6 +29,10 @@
 //                                                       a branch starts between; split: { n, len, spread } split tips
 //                                                       (B9), absent without
 //     scalps:  [{ id, group, name, gap, front, side, back, line?, field }],   a cover over the scalp under the locks (scalp.js);
+//     meshes:  [{ id, group, name, from, rows, cols, pos, faces, vrow, vcol, cent, base, radius, lock, … }],   locks turned
+//                                                       into editable meshes (H2-29, meshItem.js): the mesh kept vertex
+//                                                       by vertex, the lock inside it to go back to; written only when
+//                                                       there is one
 //     rootArea: { centre, rows, cols, on },   where hair may root, painted (roots.js, H2-28); a guide only
 //                                                       written only when there is one
 //     look:    { shine, rim, outline?, outlineTone?, shadeShift?, shadeToony?, edgeLines?, strandLines?, strandDepth? }, the toon look the item's
@@ -40,14 +44,16 @@
 //              springs.js; hair-locks' ranges 0–4, 0–2, 0–1); absent, hair-locks' defaults and the item as before
 //     nextId }
 //
-// Anchors are the only stored geometry: curves, walls and meshes are worked out from them. The one exception is a
-// scalp cover's field, the head's shape measured from the stage and kept so the cover rebuilds without it. Every default is written
+// Anchors are the only stored geometry: curves, walls and meshes are worked out from them. The exceptions are a scalp
+// cover's field, the head's shape measured from the stage and kept so the cover rebuilds without it, and the mesh items
+// (H2-29), whose vertices are what is edited. Every default is written
 // out (fillDefaults), so a stored document rebuilds the same way whatever the defaults later become.
 // The curve defaults (roundness 60 %, smoothing 50 %) and the wall's (bulge 0.15, one segment) are V1's
 // (Stylized HairMesh Creator 1.0.3 by catarackta: NEW_CURVE, makeSurface).
 import { EDITOR_VERSION } from './version.js';
 import { CONV_DEFAULTS } from './rows.js';
 import { SCALP_DEFAULTS, scalpProblem } from './scalp.js';
+import { meshProblems, mirrorMesh } from './meshItem.js';
 import { rootAreaProblem } from './roots.js';
 import { TUBE_DEFAULTS, LIFT_LIMITS, TWIST_DEFAULTS, TWIST_MAX, MASK_N, profilesOf, autoRadius, CURL_DEFAULTS, WAVE_DEFAULTS } from './tube.js';
 import { RIBBON_DEFAULTS, SPLIT_LIMITS, ribbonEdges } from './ribbon.js';
@@ -219,7 +225,7 @@ export const groupColours = (g) => ({ color: g.color, ...(g.root ? { root: g.roo
 
 /** The first group with hair in it (not a scalp cover's), or null. */
 function hairGroup(doc) {
-  const used = new Set([...doc.curves.map((c) => c.group), ...(doc.tubes || []).map((u) => u.group), ...(doc.ribbons || []).map((r) => r.group)]);
+  const used = new Set([...doc.curves.map((c) => c.group), ...(doc.tubes || []).map((u) => u.group), ...(doc.ribbons || []).map((r) => r.group), ...(doc.meshes || []).map((k) => k.group)]);
   return doc.groups.find((g) => used.has(g.id) && !(doc.scalps || []).some((k) => k.group === g.id)) || null;
 }
 /** The hairstyle's colour: that of the first group with hair in it (not a scalp cover's), or null. */
@@ -385,6 +391,8 @@ export function bakeMirror(doc, groupId) {
       // its graphs along it (H2-17): the twist the other way round
       ...(r.along ? { along: Object.fromEntries(Object.entries(r.along).map(([k2, g2]) => [k2, g2.map(([t, v]) => [t, k2 === 'twist' ? -v : v])])) } : {}) });
   }
+  // meshes (H2-29): reflected, without a lock to go back to
+  for (const k of (doc.meshes || []).filter((x) => x.group === g.id)) doc.meshes.push(mirrorMesh(k, newId(doc, 'm'), m.id, `${k.name} mirror`.slice(0, LIMITS.name)));
   g.sym = false;
   return m;
 }
@@ -548,6 +556,7 @@ export function removeItems(doc, ids) {
     return true;
   });
   if (doc.scalps) doc.scalps = doc.scalps.filter((k) => { if (want.has(k.id)) { gone.push(k.id); return false; } return true; });
+  if (doc.meshes) { doc.meshes = doc.meshes.filter((k) => { if (want.has(k.id)) { gone.push(k.id); return false; } return true; }); if (!doc.meshes.length) delete doc.meshes; }
   doc.ribbons = (doc.ribbons || []).filter((r) => {
     if (want.has(r.id) || dead.has(r.curve)) { gone.push(r.id); return false; }
     if (r.ends && r.ends.some((a) => want.has(a))) r.ends = null; // a branch whose end anchors went is a plain flat lock
@@ -596,6 +605,7 @@ export function fillDefaults(doc) {
   out.crowns = out.crowns || [];
   if (out.scalps?.length) out.scalps = out.scalps.map((k) => ({ ...SCALP_DEFAULTS, ...k })); else delete out.scalps;
   out.ribbons = (out.ribbons || []).map((r) => ({ ...RIBBON_DEFAULTS, ends: null, ...r }));
+  if (out.meshes && !out.meshes.length) delete out.meshes;
   out.tubes = (out.tubes || []).map((u) => ({ ...TUBE_DEFAULTS, twist: null, curl: null, wave: null, ...u, rot: u.rot || [...TUBE_DEFAULTS.rot] }));
   return out;
 }
@@ -825,6 +835,7 @@ export function validateDocument(doc) {
     if (u.radius !== undefined && (!isNum(u.radius) || u.radius < 0 || u.radius > 50)) err(`${p}.radius`, 'is not 0–50 loop steps');
     if (u.blend !== undefined && (!isNum(u.blend) || u.blend < 0 || u.blend > 1)) err(`${p}.blend`, 'is not 0–1');
   });
+  for (const [path, message] of meshProblems(doc, groups)) err(path, message);
   return { ok: errors.length === 0, errors };
 }
 
