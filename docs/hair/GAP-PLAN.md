@@ -1852,7 +1852,7 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
     radii, settles the sample entirely and the curtain's middle, but the outer clumps still swing 12–13 cm.
 
 **Later (P3, and anything the challenge doesn't ask for):** closed loops (H2-9), flat curls (H2-8), the profile
-library and hair cards (H2-18), ~~braids (H2-20)~~ (done 2026-12-05), the lattice (H2-21), accessories (H2-14), bone controls (H2-26), the scalp
+library and hair cards (H2-18), ~~braids (H2-20)~~ (done 2026-12-05), the lattice (H2-21), ~~accessories (H2-14)~~ (done 2026-12-05), bone controls (H2-26), the scalp
 outline (H2-28), V1's Fill holes (a surface between a group's wall curves, which B4's cover is not), lock ↔ mesh
 (H2-29), the guide (H2-30), and sketching (H2-31).
 
@@ -2055,7 +2055,7 @@ anchors, 5 cm apart).
     (stiffness 0.6, no gravity, drag 0.4, hit radius 2 cm) and no colliders;
   - the tie is a separate ring of 384 triangles.
 - **Not done:**
-  - **The tie** itself: a band or ribbon (H2-14, accessories).
+  - **The tie** itself: a band or ribbon (H2-14, accessories; done 2026-12-05: the library's hair tie, scrunchie and bows).
   - **A plait lying on the head is centred on its curve:** draw the curve above the hair by half the plait's depth.
     Run 3's strands stand about 22 mm off the head, so the crown curve sits 26 mm out, and the plait's underside comes
     to about 18 mm.
@@ -3567,13 +3567,17 @@ ribbons, hair pins…), and go out as an item of their own, as H2-14's second ch
 **Checked** on 5185 with real clicks, on the sample hair: Ribbon bow from the library, a click on the hair top ("Add
 Ribbon bow", selected, on the surface); a real drag slid it across ("Move Ribbon bow"); Pair across the head drew the
 faint mirror copy; Spin typed as 45 ("Spin accessory"); Try On showed the bow on the head in its own red, the lines
-hidden; Stop brought every line back. File › Export Accessories Item… opened its dialog (cancelled: the download needs
-the user's Save). No console errors from the page.
+hidden; Stop brought every line back. File › Export Accessories Item… and its Export button: the file the button made
+(caught in the page before the browser's Save, 7,654 bytes) passes vrmx-core's `checkItem` with no findings, type
+`x-xocialize.hairAccessory`, slot `accessory`, attach `head`, the bow under Spec's head node (1.372 m up). A bun ball put
+at the back of the head is hidden from the front and shows from the back. No console errors from the page.
 
-**Tests.** `tests/accessory.test.js` (5): every library shape finite, its indices valid, the right size and on the
+**Tests.** `tests/accessory.test.js` (6): every library shape finite, its indices valid, the right size and on the
 surface; the frame faces out and spin turns about it; validation and the mirror copy; the exported item passes
 `checkItem` with no findings; on a body whose head is moved and turned, the head node carries the transform and the
-vertices are the document's. The help topic is checked by `tests/help.test.js`. 523 tests in all; vue-tsc 13; the
+vertices are the document's; saved and opened in another editor, through Delete, Undo and Redo, and inside the hair
+item's document they come back the same, while the hair item's model has no accessory in it. The help topic is checked
+by `tests/help.test.js`. 524 tests in all; vue-tsc 13; the
 sample hashes unchanged.
 
 **Not done.** Accessories follow the head, not a lock: one placed on a swinging tail stays where it was put while the

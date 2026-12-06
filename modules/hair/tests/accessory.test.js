@@ -7,6 +7,14 @@ import { accessoryItem, accessoryGlb } from '../src/core/accessoryItem.js';
 import { checkItem } from '@vrmxa-core/checker.js';
 import { readItem } from '@vrmxa-core/vrmxw.js';
 import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { serializeDocument, parseDocument } from '../src/core/document.js';
+import { createEditor } from '../src/editor.js';
+import { hairItem, documentFromItem } from '../src/core/export.js';
+
+const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
+const sampleText = () => readFileSync(path.resolve(__dirname, '../src/samples/sample-hair.json'), 'utf8');
 
 const META = { authors: ['Hair Editor tests'], licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' };
 const docWith = (...entries) => {
@@ -83,5 +91,43 @@ describe('hair accessories', () => {
     // the vertices are the document's own (head-bone space), not moved again
     const P = readAccessor(json, bin, json.meshes[0].primitives[0].attributes.POSITION), want = accessoryMeshes(doc)[0].pos;
     for (let i = 0; i < 30; i++) expect(P[i]).toBeCloseTo(want[i], 6);
+  });
+
+  it('keeps the accessories through saving, undo and redo, and the hair item\'s document', async () => {
+    const ed = createEditor({ storage: memory(), key: 'accessory-test' });
+    ed.open(sampleText());
+    const a = ed.addAccessory('bow-ribbon', [0.04, 0.17, 0.07], [0, 0.4, 1]);
+    expect(ed.ui.undoName).toBe('Add Ribbon bow');
+    ed.setAccessory(a.id, { spin: 30, mirror: true, colour: '#336699' }, 'Spin accessory');
+    const kept = JSON.parse(JSON.stringify(ed.document.accessories));
+    expect(kept[0]).toMatchObject({ kind: 'bow', spin: 30, mirror: true, colour: '#336699' });
+    // saved and opened again, in another editor
+    const ed2 = createEditor({ storage: memory(), key: 'accessory-test-2' });
+    ed2.open(ed.saveText());
+    expect(ed2.document.accessories).toEqual(kept);
+    expect(parseDocument(serializeDocument(ed.document)).document.accessories).toEqual(kept);
+    // Delete, then Undo and Redo
+    ed.select('accessory', a.id);
+    ed.deleteSelected();
+    expect(ed.document.accessories).toBeUndefined();
+    ed.undo();
+    expect(ed.document.accessories).toEqual(kept);
+    ed.redo();
+    expect(ed.document.accessories).toBeUndefined();
+    ed.undo(); ed.undo();
+    expect(ed.document.accessories[0].spin).toBe(0);
+    ed.undo();
+    expect(ed.document.accessories).toBeUndefined();
+    ed.redo(); ed.redo();
+    expect(ed.document.accessories).toEqual(kept);
+    // the hair item carries the document with them, so opening it brings them back to edit; the item stays hair only
+    const { bytes } = await hairItem(ed.document, { name: 'Hair with a bow', meta: META });
+    const back = await documentFromItem(bytes);
+    expect(back.ok).toBe(true);
+    expect(back.document.accessories).toEqual(kept);
+    const hair = await readItem(bytes);
+    const model = parseGlb(hair.entries.get(hair.manifest.model?.file || 'model.glb')).json;
+    expect(model.meshes.length).toBeGreaterThan(0);
+    expect(model.meshes.some((m) => /ribbon bow/i.test(m.name || ''))).toBe(false);
   });
 });
