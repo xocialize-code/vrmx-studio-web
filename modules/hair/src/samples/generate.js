@@ -70,7 +70,7 @@ export function generateSample(view) {
   if (right.length) {
     const ring = grow(sides, right[right.length - 1].id, [0.2, -1, -0.15], { steps: 7, seg: 0.028 });
     const t = addTube(doc, ring.id, { profile: 'Circle', radius: 0.0045, samples: samples() });
-    if (t) { const cu = addCurl(doc, t.id); cu.r = [0.007, 0.007, 0.007, 0.007]; cu.d = [1.25, 1.25, 1.25, 1.25]; }
+    if (t) { const cu = addCurl(doc, t.id); cu.r = [0.007, 0.007, 0.007, 0.007]; cu.d = [1.25, 1.25, 1.25, 1.25]; delete cu.flat; } // the sample's ringlet as made before H2-8
   }
   // a small upturned strand at the crown, from the parting line's middle
   const top = part.anchors[Math.floor(part.anchors.length / 2)];

@@ -203,19 +203,46 @@ export const isDrillTwist = (tw) => !!tw?.smooth && tw.mask.every((v, i) => Math
 export const twistTurns = (tw) => (tw ? (Math.abs(tw.deg) * Math.max(0, ...tw.mask.map(Math.abs))) / 360 : 0);
 
 // ---- curls and waves (V1's Curls and Noise extras, hair-modeler.html 9652–9750) -----------------------------------
-// curl: { r: [4 coil radii, m], d: [4 turns per quarter], phase (degrees), follow } — the centre line winds round its
+// curl: { r: [4 coil radii, m], d: [4 turns per quarter], phase (degrees), follow, flat } — the centre line winds round its
 // path: r and d at the root, 1/3, 2/3 and the tip, smooth between (V1's four); with follow the profile turns with it.
 // wave: { amp (m), freq (waves over the lock), rot (degrees: the plane it waves in, turned about the line), pure (0…1:
 // from V1's irregular mix of waves to one clean sine), seed } — the centre line waves to and fro in one plane.
-export const CURL_DEFAULTS = Object.freeze({ d: [1.5, 1.5, 1.5, 1.5], phase: 0, follow: false }); // r: 1.5 × the radius
+// curl.flat (H2-8): the profile lies flat round the coil, its depth out from the coil's axis and its width along the
+// coil, as a ribbon wound round a rod, instead of carried on the line's own frames (where a flat profile turns every
+// way round the coil and stands out like a frill); `follow` then has nothing to add. New curls lie flat; a curl saved
+// without `flat` keeps its old shape.
+export const CURL_DEFAULTS = Object.freeze({ d: [1.5, 1.5, 1.5, 1.5], phase: 0, follow: false, flat: true }); // r: 1.5 × the radius
 export const WAVE_DEFAULTS = Object.freeze({ freq: 3, rot: 0, pure: 1, seed: 1 }); // amp: the radius
 const four = (v, t) => { const u = clamp(t, 0, 1) * 3, k = Math.min(Math.floor(u), 2), s = ease(u - k); return v[k] + (v[k + 1] - v[k]) * s; };
 const rootIn = (t) => ease(clamp(t / 0.08, 0, 1)); // the root stays where it is
 export const curlTurns = (c) => c.d.reduce((s, v) => s + v, 0);
 
 // the centre line displaced by the curl and wave, and the extra turn of the profile: V1's applyExtras (curl, noise)
+/**
+ * The turn that lays the profile flat round its coil (H2-8): at each sample, the angle about the line from the carried
+ * frame's normal to the direction out from the coil's axis, unwound so it never jumps a whole turn, and eased in as the
+ * coil opens: none where its radius is 0 (the root, or a place set to 0, so the profile doesn't spin where nothing
+ * coils), all of it once the radius is the lock's own.
+ */
+function flatTurn(tube, F, out, coilR) {
+  const n = F.length, turn = new Array(n).fill(0);
+  let prev = 0;
+  for (let i = 0; i < n; i++) {
+    const f = F[i], o = sub(out[i], scale(f.T, dot(out[i], f.T)));
+    if (lengthSq(o) < 1e-12) { turn[i] = i ? turn[i - 1] : 0; continue; }
+    let a = Math.atan2(dot(cross(f.N, o), f.T), dot(f.N, o));
+    while (a - prev > Math.PI) a -= 2 * Math.PI;
+    while (a - prev < -Math.PI) a += 2 * Math.PI;
+    prev = a;
+    const rad = Math.max(tubeRadius(tube, i / (n - 1)), 1e-6);
+    turn[i] = -a * ease(clamp(coilR[i] / rad, 0, 1)); // the rings turn from N towards B = N × T, the other way about T
+  }
+  return turn;
+}
+
 export function applyCurlWave(tube, F) {
   const n = F.length, off = F.map(() => [0, 0, 0]), turn = new Array(n).fill(0);
+  let out = null, coilR = null; // with curl.flat: out from the coil's axis at each sample, and the coil's radius there
   const w = tube.wave;
   if (w && w.amp > 0) {
     const seed = (w.seed ?? 1) * 12.9898, ph = (k) => (Math.sin(seed * (k + 1) * 78.233) * 43758.5453) % (2 * Math.PI);
@@ -235,10 +262,11 @@ export function applyCurlWave(tube, F) {
       if (i) th += (2 * Math.PI * four(c.d, t) * 4) / (n - 1); // d turns per quarter of the lock
       const R = four(c.r, t) * rootIn(t), f = F[i];
       off[i] = add(off[i], add(scale(f.N, R * Math.cos(th)), scale(f.B, R * Math.sin(th))));
-      if (c.follow) turn[i] += th;
+      if (c.flat) { (out ||= [])[i] = add(scale(f.N, Math.cos(th)), scale(f.B, Math.sin(th))); (coilR ||= [])[i] = R; }
+      else if (c.follow) turn[i] += th;
     }
   }
-  return { P: F.map((f, i) => add(f.p, off[i])), turn };
+  return { P: F.map((f, i) => add(f.p, off[i])), turn, ...(out ? { out, coilR } : {}) };
 }
 
 /**
@@ -258,7 +286,12 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
   const P0 = resample(line, n);
   const outward = tube.face === 'head';
   let F = framesAlong(P0, center, { outward, closed: loop }), turn = null;
-  if (!loop && (tube.curl || tube.wave?.amp > 0)) { const r = applyCurlWave(tube, F); F = framesAlong(r.P, center, { outward }); turn = r.turn; }
+  if (!loop && (tube.curl || tube.wave?.amp > 0)) {
+    const r = applyCurlWave(tube, F);
+    F = framesAlong(r.P, center, { outward });
+    turn = r.turn;
+    if (r.out) turn = flatTurn(tube, F, r.out, r.coilR);
+  }
   const P = F.map((f) => f.p);
   const L = [0];
   for (let i = 1; i < n; i++) L.push(L[i - 1] + dist(P[i], P[i - 1]));

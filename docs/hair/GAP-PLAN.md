@@ -2983,6 +2983,56 @@ The full checks: vitest 447 passed, vue-tsc 13, `npm run check` with no false ch
 - A loop that swings: it is fixed to the head, as a bun is; a ring hanging off the head would need chains.
 - Drawing a loop in one go: draw the curve, then close it.
 
+### Curls that lie flat (H2-8, 2026-12-05)
+
+**What.** Curls gain **Lie flat round the coil** (on for new curls): the profile lies flat round the coil, its width
+along the coil and its depth out from the coil's middle, as a ribbon wound round a rod. A flat ribbon can coil without
+standing out like a frill. One undo step ("Curl lies flat", "Curl not flat"). While it's on, "Profile turns with the
+coil" is greyed out: lying flat already turns the profile with the coil.
+
+**Why.** H2-8 asks for curls that keep a flat profile's width along the lock. The walkthrough's first drill was a flat
+profile on a plain curl, rejected as a frill (gap 12, under B11), and a first try then was taken out unseen.
+
+**Finding.** On a straight 29 cm lock with a Quad profile and a 15 mm coil, the profile's width lay on average 0.62
+along the coil's radius and 0.58 along its axis without "turns with the coil", 0.63 and 0.57 with it (B11 had 0.55 to
+0.6 along the axis): the line's own frames, carried along the coiled path, turn the profile every way round. Lying
+flat, 0.001 along the radius and 0.89 along the axis (the rest is the coil's pitch).
+
+**How.** `applyCurlWave` returns, with `curl.flat`, the direction out from the coil's axis at each sample (the base
+frame's N and B turned by the coil's angle) and the coil's radius there. `flatTurn` gives each sample the angle about
+the line from the carried frame's normal to that direction, unwound so it never jumps a whole turn, eased in by the
+coil's radius against the lock's own (none at radius 0, all of it from the lock's radius up). `tubeRings` adds it as it
+added "turns with the coil", so rotation, twist and the along graphs still turn the profile on top. Where the coil's
+radius is 0 (the root before the coil opens, or a place set to 0) the profile isn't turned at all, so it doesn't spin
+where nothing coils. The coil's path and the profile's size are unchanged. A curl saved without `flat` keeps its old shape, so the
+sample (whose ringlet has a curl) and run 2's items hash the same; the offset is worked out in the same order as before,
+since regrouping it changed the sample's floats.
+
+**Checked** on 5185, a flat ribbon lock (9 mm Quad, 16 mm coil, five turns) beside the head in Mesh mode: lying flat,
+the ribbon winds evenly round the coil; turned off ("Curl not flat"), it turns edge-on in places and its width comes
+and goes. The follow switch is greyed out at 45 % while it lies flat. With Start and a third set to radius 0, the top
+third hangs as a plain flat ribbon, unturned, and the coil below lies flat.
+
+**Tests.** `tests/flatCurls.test.js` (7):
+- the width along the coil (under 0.005 along its radius, over 0.85 along its axis) where a plain curl and a following
+  one stand out (over 0.5);
+- no turn where the coil's radius is 0 (those rings are the plain curl's), flat once it has opened;
+- the depth out from the coil's axis, the profile's top side outside;
+- the same path and profile size, only the facing changed;
+- on for new curls, and a curl saved without it the same as one with it off;
+- validation, saving, a baked mirror, and an item VRMX Core passes;
+- the editor's switch, one undo step.
+
+`src/samples/generate.js` (Remake the Sample) makes the sample's ringlet without `flat`, as it was made, so the remade
+sample matches the one shipped.
+
+The full checks: vitest 454 passed, vue-tsc 13, `npm run check` with no false checks, the sample hashes unchanged
+(39ad51481be06810 and 23867ee918cc472c).
+
+**Not done.**
+- Flat waves: a wave stays on the line's frames.
+- A ribbon wider than the coil's pitch overlaps itself; nothing warns of it.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -3005,7 +3055,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-5 | Done | Met by our own scalp cover (B4, 2026-12-04), not a port of V1's "skin" fill: a cap under the locks, from the measured head, with its own hairline and gap. Strands made from a generated hair lie flat on it (B20) |
 | H2-6 | Done (B11) | Drill ringlet: a flat Quad ribbon twisted evenly to eight turns (Twist › Turns, up to twelve), wide at the root and narrowing, smooth wraps; on a curve or a profile lock, one step |
 | H2-7 | Done (B11) | Curls › Per place: the coil radius and turns at Start, a third, two thirds and the tip; the whole-lock sliders scale them together |
-| H2-8 | Missing | |
+| H2-8 | Done (2026-12-05) | Curls › Lie flat round the coil (on for new curls): a flat profile's width along the coil and its depth out from it, with no frill. Not for waves |
 | H2-9 | Done (2026-12-05) | Close the loop on a curve: a profile lock round it with no seam and no ends, on the head without a chain. Not for wall or flat locks, braids, curls or waves |
 | H2-10 | Done | A tip colour per group, and a root colour and a shade colour of its own when chosen (B6), written into the item's colour and shade textures |
 | H2-11 | Partly | Strand lines in the colour and shade textures, opt in (2026-12-05: Materials › Toon look › Strand lines); the highlight band as a matcap set per group (B12), not a second UV set, since a band along each lock can't make a ring. No clump or nape shading: MToon 1.0 ignores vertex colours, and the band atlas has no place per lock to bake it |

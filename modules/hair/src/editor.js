@@ -501,9 +501,9 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     /**
      * Curl settings, live, for the whole lock: `radius` the coil's radius at the root and `turns` the turns over the
      * lock, the four places keeping their proportions (B11: equal places stay equal, exactly as before); `way` −1 winds
-     * it the other way round.
+     * it the other way round; `flat` lays the profile flat round the coil (H2-8).
      */
-    setCurl(tubeId, { radius, turns, way, phase, follow } = {}) {
+    setCurl(tubeId, { radius, turns, way, phase, follow, flat } = {}) {
       const t = getTube(doc.value, tubeId);
       if (!t?.curl) return;
       const c = t.curl;
@@ -522,6 +522,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       }
       if (phase !== undefined) c.phase = phase;
       if (follow !== undefined) c.follow = follow;
+      if (flat !== undefined) c.flat = flat; // H2-8: lying flat round the coil
       changed();
     },
     /**

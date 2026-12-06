@@ -279,10 +279,14 @@ How to add a note:
 - **Keep each point at least 1.3 mm wide where it splits** (the lock's width over the number of points). Narrower, the
   welds close the lower part of each point into a line: on a 4 mm lock, six points closed over their last 43 %, three
   only over their last 14 %. *Measured (B9).*
-- **For a drill ringlet, use Drill ringlet on its curve, not curls.** A flat profile on a curl turns every way round
-  the coil and stands out like a frill (the walkthrough's first drill); twisted about a straight-ish curve, the ribbon
-  wraps. Draw the curve where the drill hangs, then set Turns (eight for a drill to the waist). *Seen (the
-  walkthrough's two tries); B11 measured the twist.*
+- **For a drill ringlet, use Drill ringlet on its curve; for an open, springy coil, a curl that lies flat.** A drill
+  twists a ribbon about a straight-ish curve, so it wraps round itself with no hollow: draw the curve where the drill
+  hangs, then set Turns (eight for a drill to the waist). *Seen (the walkthrough's two tries); B11 measured the twist.*
+- **Keep Lie flat round the coil on for a flat profile on a curl** (on for new curls). Off, the profile is carried on
+  the line's own frames and its width lies about 0.6 along the coil's radius, turning edge-on and back, so it stands
+  out like a frill (the walkthrough's first drill), with "turns with the coil" or without; on, its width lies along
+  the coil (0.001 along the radius) and the ribbon winds round it evenly, as a ribbon round a rod. Curls saved before
+  it keep their old shape until it's turned on. *Measured (H2-8, a 29 cm lock, 15 mm coil); seen on 5185.*
 - **Keep Smooth wraps on for a strong twist** (a drill has it on). Without it the
   loops follow the line's spacing, and eight turns on a 25 cm lock came to 103° a loop, which shows as facets; with it,
   under 30°, at about four times the loops. *Measured (B11).*

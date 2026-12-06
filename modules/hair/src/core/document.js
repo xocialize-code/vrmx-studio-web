@@ -19,7 +19,7 @@
 //     tubes:   [{ id, group, name, curve, profs, r, rot, collapse, tipLen, twist, curl, wave, face, seg }],   a lock swept along
 //                                                       one curve (a profile modifier, tube.js); twist: { deg, mask, smooth? }
 //                                                       (deg to ±4320, twelve turns, since B11; smooth: more loops so none turns over 30°),
-//                                                       curl: { r, d, phase, follow }, wave: { amp, freq, rot, pure, seed }, or null;
+//                                                       curl: { r, d, phase, follow, flat }, wave: { amp, freq, rot, pure, seed }, or null;
 //                                                       braid: { tight, depth, tail, hand } makes it a plait (H2-20, braid.js), absent otherwise;
 //                                                       face: "head" lies flat on the head with its root closed (B20),
 //                                                       absent keeps V1's frames and open root; along: { width, depth,
@@ -507,7 +507,7 @@ export function addCurl(doc, tubeId) {
   const t = getTube(doc, tubeId);
   if (!t) return null;
   const r = t.r[0] * 1.5;
-  t.curl ||= { r: [r, r, r, r], d: [...CURL_DEFAULTS.d], phase: CURL_DEFAULTS.phase, follow: CURL_DEFAULTS.follow };
+  t.curl ||= { r: [r, r, r, r], d: [...CURL_DEFAULTS.d], phase: CURL_DEFAULTS.phase, follow: CURL_DEFAULTS.follow, flat: CURL_DEFAULTS.flat };
   return t.curl;
 }
 /** Waves on a tube: one clean sine in one plane, as deep as the lock's start radius, three over its length. */
@@ -753,6 +753,7 @@ export function validateDocument(doc) {
       if (!four(c.d, -8, 8)) err(`${p}.curl.d`, 'is not four turns a quarter, −8–8');
       if (!isNum(c.phase) || Math.abs(c.phase) > 720) err(`${p}.curl.phase`, 'is not −720–720°');
       if (typeof c.follow !== 'boolean') err(`${p}.curl.follow`, 'is not true or false');
+      if (c.flat !== undefined && typeof c.flat !== 'boolean') err(`${p}.curl.flat`, 'is not true or false');
     }
     if (u.braid != null && closedCurves.has(u.curve)) err(`${p}.braid`, 'is on a closed curve (a braid needs ends)');
     if (u.braid != null) { // H2-20: a plait of three strands
