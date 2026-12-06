@@ -3695,6 +3695,41 @@ check` passes; the sample hashes unchanged.
 last seen). The accessory item's picture is framed on the accessories alone, so one small ball fills it. Flat locks'
 waves are not followed (flat locks have none so far).
 
+### Inside VRMX Studio for the web, and on vrmx-core (2026-12-06)
+
+**What.** The hair designer moved into the shell, the one app at the repository's root (phase 1 step 2 of
+`vrmx-studio/Docs/plans/AVATAR-EDITOR-PHASE-1-PLAN.md`), and reads vrmx-core by path in place of its vendored copy.
+Nothing it does changed, with one exception: opening a `.vrmxw` now runs vrmx-core's full item checker.
+
+**How.**
+- **The shell** (root `src/`, `vite.config.ts`, `package.json`): an npm workspace over `modules/*`, at the hair module's
+  exact versions and with its `overrides`; one build into the root's `dist/` with this module's engine, one-copy check
+  and Spec. `src/module.ts` is this module's entry for the shell (`main.ts` stays its page when built alone).
+- **The title gives way to the module selector** inside the shell (`inject('vrmx-studio-shell')`; `.hs-modules` in
+  `studio.css`). Built alone, the title is as before. The About panel still carries the credit.
+- **vrmx-core by path.** The vendored files were identical to vrmx-core's, except the checker, which was a stand-in
+  (a ZIP with a manifest). App files that plain Node also runs in `npm run check` (`generated.js`, `project.js`,
+  `fromGenerated.js`) import vrmx-core by relative path; the rest by the `@vrmxa-core` alias, now
+  `../../../vrmx-core/src`. `fflate` is deduped. `src/vendor/` is gone.
+- **Storage:** no names changed (`projectStore.js`, `presetStore.js`, the `vrmxa-hair-editor:*` keys), so a project
+  kept on 127.0.0.1:5180 is still there when the shell is served on the same address.
+
+**Checked.** Before and after, from `modules/hair`: vitest 536 passed; vue-tsc 13; `npm run check` exit 0 with output
+identical line for line; the sample hash `39ad51481be06810`. The shell's build bundles the same engine packages from the
+engine, one copy each, and the same files plus the module's own chunk; the shell's own type check adds no errors. On
+5187 (the shell's `dist/`): the sample opens, Try On swings, the selector shows in the top row, and a `.vrmxw` exported
+from the sample opens through File › Open (4 groups, 33 curves), loading the checker chunk then (156 KB, with its
+schema check; no sql.js). No console errors. Built alone into a scratch folder, the module still builds.
+
+**Tests.** The four tests that call `checkItem` now get vrmx-core's real checker. Three find nothing, as before. The
+accessory item gets one info note, `item.type-vendor` (its type `x-xocialize.hairAccessory` read as an accessory, VRMX-W
+W15): `tests/accessory.test.js` now expects exactly that note.
+
+**Not done.** The engine's pin is still `modules/hair/vrmxg.json`, and the shell shares `src/studio` from here; both
+move to the shell when the Avatar Editor needs them. A module behind another keeps its window key handlers; the shell
+offers `active` for that, and this module doesn't read it yet (it is the only module so far). Not checked by me: the
+operator's own project on 5180, which shows once the launch entry is restarted.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
