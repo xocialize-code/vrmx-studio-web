@@ -134,6 +134,18 @@ gizmo (section 6).
 - **The dock's head** has the panel's name and **Reset**. Reset puts back only that panel's own edits, as one undo step.
   The Edit menu has a reset for each panel too.
 
+**Built (step 5): Eyes** (`modules/avatar/src/panels/EyesPanel.vue`, over `modules/avatar/src/eyes/`).
+- **The rail:** Body, Face, Skin, Eyes, then Character.
+- **"Same preset for both eyes"** at the top, off by default. Off, the panel has a section for each eye, the right eye
+  first ("Right eye", "Seen on your left"); on, one section for both.
+- **Each section:** five round tiles (Spec and Preset 1 to 4, each drawn as its eye on Spec's eye white), then the
+  iris colour and the Shading and Highlight strengths. A preset with no highlight of its own says the eye shows Spec's.
+- **Size:** the iris size (the edit document's `face.bones.iris`) under both.
+- **A file's own eyes:** no tile is shown chosen, and a note says a preset replaces its default eyes and keeps its
+  other states. A locked document says why, and the tiles are off.
+- **Reset** puts both eyes back to Spec's and the iris size back, as one step.
+- **The eyebrow and eyeline colours stay on Skin** and tint the preset's art, as they tint Spec's.
+
 ## 5. The stage
 
 The stage shows Spec, with the edits live (`createLiveEdits`), on the studio's stage gradient, with a faint floor.

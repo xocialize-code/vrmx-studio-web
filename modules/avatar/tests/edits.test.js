@@ -60,9 +60,10 @@ describe('the look table', () => {
     const sets = LOOK_PANELS.map((p) => new Set(panelPaths(p.id, morphs)));
     for (let i = 0; i < sets.length; i++) for (let j = i + 1; j < sets.length; j++) expect([...sets[i]].filter((x) => sets[j].has(x))).toEqual([]);
     expect(panelPaths('face', morphs)).toContain('face.morphs.EYE_Joy');
-    // the eyes' colours and size wait for the Eyes panel
+    // the eyes' colours are the presets' (plan §4), not the edit document's tints
     const all = sets.flatMap((s) => [...s]);
-    for (const p of ['face.colors.irisL', 'face.colors.irisR', 'face.colors.eyeWhite', 'face.bones.iris', 'face.colors.hair']) expect(all).not.toContain(p);
+    for (const p of ['face.colors.irisL', 'face.colors.irisR', 'face.colors.eyeWhite', 'face.colors.hair']) expect(all).not.toContain(p);
+    expect(panelPaths('eyes')).toEqual(['face.bones.iris']);
   });
 
   it('reads values, defaults and colours', () => {

@@ -5,13 +5,13 @@ edits: its body and face, skin, eyes and hair. It is saved as a `.vrmxa` that vr
 `vrmx-studio/Docs/plans/AVATAR-EDITOR-PHASE-1-PLAN.md`, and the design is `docs/avatar/DESIGN.md` at this repository's
 root.
 
-**How far it is:** phase 1 step 4, the look's first panels (2026-12-06), on the step 3 frame. It has:
+**How far it is:** phase 1 step 5, the eyes (2026-12-06), on the step 3 frame. It has:
 
 - the stage with the character and its appear animation;
-- the Body, Face and Skin panels, with undo and redo;
+- the Body, Face, Skin and Eyes panels, with undo and redo;
 - the Character panel, New / Open / Save, and the session handle.
 
-Eyes come next (step 5), then Hair (step 6), then the thumbnail, measurements and Export VRM on Save (step 7).
+Hair comes next (step 6), then the thumbnail, measurements and Export VRM on Save (step 7).
 
 ## Build and test
 
@@ -28,6 +28,8 @@ The tests run in Node:
 - the store's New, Open and Save on the specification's own fixtures (`VRMX/vrmx-specification/fixtures`);
 - editing, undo and redo, and Save after editing;
 - the look table: every control is an edit vrmx-core takes, and each panel owns only its own;
+- the eyes: each bundled preset drawn as the Mac's Eye Designer drew it (its finished textures are the reference),
+  a different preset on each eye, Save, undo, and a file's own eye states kept;
 - the stage's plain parts.
 
 The drawing is checked in a browser.
@@ -40,7 +42,11 @@ The drawing is checked in a browser.
 | `src/App.vue` | The frame: the top row with the menus and the module selector, the options row (view, expression, Blink, Appear), the rail, the stage, the dock's edge, the dock (the panel in front) and the status bar |
 | `src/character/store.js` | The open character: New (a copy of Spec), Open (vrmx-core's `readBundle`; a broken file is refused whole, with the checker's reason), Save, and the edit document changed with undo and redo. Runs in Node as in the browser |
 | `src/character/look.js` | The look panels' table: the body sliders in groups, the starting figures, the head shapes, the face's groups, the resting face, the skin's colours, and the paths each panel owns. Plain data, so a native panel can be built from it too (DESIGN §8). Ported from the old studio's `look.js` |
-| `src/panels/` | `BodyPanel`, `FacePanel`, `SkinPanel`, and `Group` (a group that folds away under its heading, remembered on this computer) |
+| `src/panels/` | `BodyPanel`, `FacePanel`, `SkinPanel`, `EyesPanel`, and `Group` (a group that folds away under its heading, remembered on this computer) |
+| `src/eyes/eyes.js` | The eyes from presets (plan §4): a preset's template made into the eyes document's layers, each eye its own and seamed at the texture's middle, read back per eye, and each eye's settings changed. Plain functions, in Node as in the browser |
+| `src/eyes/presets.js`, `presets-browser.js` | The bundled presets, each loaded once when first chosen; in the browser from the build's URLs |
+| `src/eyes/show.js` | What the stage puts on the eye materials for the eyes' default state, each texture flattened again only when its layers change |
+| `scripts/make-eye-preset.mjs` | Bundles a design made in the Mac app's Eye Designer as a preset: its template and pictures (no metadata), a pick picture, and the Mac's finished textures as the test's reference |
 | `src/character/sqljs.js` | sql.js for a bundle's `character.sqlite`, from vrmx-core's own copy, in the browser only |
 | `src/stage/stage.js` | The stage on the VRMXG engine's render host: Spec with the edits live (vrmx-core `createLiveEdits`), the key light from the camera, floor rings, the views, expressions and Blink, the appear animation (`@xocialize/stage-effects`), GPU-loss recovery. Ported from VRMXA Avatar Studio's stage, cut down |
 | `src/stage/views.js` | The stage's plain parts: the views and their framings, the expressions menu, the appear animation's look |
@@ -82,9 +88,27 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
     and can't be edited, so Save keeps that document byte for byte.
   - **After a change of the body's or the head's size,** the stage measures the figure again once the change rests and
     frames it again, unless the view was turned or zoomed. The floor rings follow.
+- **The eyes** come from bundled presets, the four first ones as Preset 1 to 4 (`src/assets/library/eyes/` at the
+  repository's root). Each is a template from the Mac app's Eye Designer: the iris colour, the iris shading, the
+  overlays, and the finished brow, eyeline and eyelash. Each eye takes its own preset (or one for both), its own iris
+  colour and the strength of its shading and highlight.
+  - **In the file** they are the eyes document's `default` state (`appearance/eyes/eyes.json`): the iris colour a fill
+    masked by the preset's picture, the shading a multiply layer, the overlays image layers, each layer marked with its
+    eye and its preset (`source`); the finished pictures are seamed at the middle (the character's left eye is the
+    texture's right half) and kept in `baked`. A texture no preset makes stays Spec's.
+  - **The pictures go in only on Save,** so a preset chosen and undone leaves the file as it was. Save puts them in,
+    makes the finished textures again (vrmx-core `refreshBakedEyes`), draws `avatar.vrm` again (vrmx-core can't tell
+    a change of the eyes, so the store does), and takes out pictures nothing names any more.
+  - **A file's own eyes** (made elsewhere) show as they are. A preset replaces only their `default` state; their other
+    states (`confused`, `squint` and so on) stay.
+  - **The eye tints** (`face.colors.irisL`, `irisR`, `eyeWhite`) go back to white in the same step as a preset: with
+    layered eyes the colour is the preset's. The eyebrow and eyeline colours stay the person's, and tint the preset's
+    art as they tint Spec's.
+  - **Locked:** an eyes document newer than vrmx-core reads, or one whose textures aren't the presets' sizes, opens
+    as it is, can't take a preset, and is saved back byte for byte.
 - **New and Open ask first** when they would lose unsaved work: a saved character changed since, or a new one edited.
   The handle's commands never ask.
-- **What it carries without editing yet:** the closet (worn hair and items), eyes, mouth, skin layers, animations,
+- **What it carries without editing yet:** the closet (worn hair and items), mouth, skin layers, animations,
   voices and the database. They are kept as they are. The stage doesn't show worn hair and clothes yet. It does show
   the edit document's drawn hair, which live edits draw.
 - **Inside the shell** it takes keys only while it is in front, and its stage draws nothing while hidden.
@@ -114,6 +138,9 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
     `body.height`, `face.shapes.noseSize`, `face.colors.skin`, `face.headShape`, `face.morphs.KEY`. A value of null
     puts the edit back to Spec's;
   - `undo()`, `redo()`, `bodyPreset(id)`, `resetPanel(id)`, `showPanel(id)`;
+  - `eyePreset(side, id)`: `'left'`, `'right'` or `'both'`, a preset id (`store.presets.list`) or null for Spec's own;
+  - `eyeSettings(side, { colour: [r, g, b], overlay, highlight })`, the strengths from 0 to 1. `state.eyes` reads
+    each eye back (`kind`: `spec`, `presets` or `own`);
   - `setView`, `setExpression`, `blink`, `appear`.
 
 ## Not yet
@@ -129,9 +156,11 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   cut node materials, so the drawn hair shows whole while the figure builds up. On WebGL it is cut. To settle with the
   Hair step (6).
 - **Not built yet:**
-  - the Eyes and Hair panels, and the work kept in the browser between visits;
+  - the Hair panel, and the work kept in the browser between visits;
   - Export VRM;
   - worn hair and clothes on the stage;
-  - the eyes' and skin's layered textures on the stage.
+  - the skin's layered textures on the stage, and the eyes' states other than `default` (an expression shows the
+    default eyes);
+  - a template with a sclera colour role (none of the four has one), which the script refuses.
 - **The shell's look switch:** the studio is dark only for now (the shell sets it), as the hair designer is.
 - **The view box** at the stage's top right (DESIGN §5) isn't there yet; the view's name is.

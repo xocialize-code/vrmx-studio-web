@@ -2,15 +2,18 @@
 // The Avatar Editor's frame (docs/avatar/DESIGN.md §1–§5): the hair designer's regions at its sizes, so switching modules
 // never moves the frame (the top row with the menus and the module selector, the options row, the rail, the stage, the
 // dock's edge, the dock and the status bar), drawn with the hair designer's frame stylesheet. Phase 1 steps 3 and 4: the
-// stage with the character and its appear animation; the Body, Face and Skin panels with undo and redo; the Character
-// panel, New / Open / Save; and the handle. The Eyes and Hair panels are added to the rail when they are built (steps 5
-// and 6): none is drawn before.
+// stage with the character and its appear animation; the Body, Face, Skin and Eyes panels with undo and redo; the
+// Character panel, New / Open / Save; and the handle. The Hair panel is added to the rail when it is built (step 6):
+// none is drawn before.
 import { computed, inject, markRaw, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch, type Component } from 'vue';
 import MenuBar from '@hair/components/MenuBar.vue';
 import Icon from '@/components/Icon.vue';
 import BodyPanel from './panels/BodyPanel.vue';
 import FacePanel from './panels/FacePanel.vue';
 import SkinPanel from './panels/SkinPanel.vue';
+import EyesPanel from './panels/EyesPanel.vue';
+import { browserPresets, thumbOf } from './eyes/presets-browser.js';
+import { createEyeShow } from './eyes/show.js';
 import { createCharacterStore, editsSummary } from './character/store.js';
 import * as lookTable from './character/look.js';
 import { LOOK_PANELS, panelPaths } from './character/look.js';
@@ -40,7 +43,7 @@ function offerDownload(bytes: Uint8Array, name: string) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
-const store = createCharacterStore({ spec: fetchSpec, download: offerDownload });
+const store = createCharacterStore({ spec: fetchSpec, download: offerDownload, presets: browserPresets() });
 const ch = store.state;
 
 // ---- the stage -----------------------------------------------------------------------------------------------------
@@ -56,6 +59,7 @@ async function showCharacter({ appear = true } = {}) {
   const s = stage.value;
   if (!s?.model) return;
   s.applyEdits(ch.edits);
+  showEyes();
   if (appear) await s.appear();
 }
 
@@ -77,6 +81,7 @@ async function startStage() {
     await made;
     markReady();
     s.applyEdits(ch.edits);
+    showEyes();
     ui.expressions = s.expressions;
     ui.loading = '';
     await shown?.ready;
@@ -95,6 +100,19 @@ watch(() => ch.edits, () => {
   if (applyQueued || !stage.value?.model) return;
   applyQueued = true;
   requestAnimationFrame(() => { applyQueued = false; stage.value?.applyEdits(ch.edits); });
+});
+
+// the eyes' default state on the stage: each eye texture flattened again only when its layers or fills change
+const eyeShow = createEyeShow((path: string) => store.eyePicture(path));
+let eyesQueued = false;
+function showEyes() {
+  if (!stage.value?.model) return;
+  try { stage.value.showTextures(eyeShow(store.eyesDoc())); } catch (e: any) { ch.error = `The eyes couldn't be shown: ${e?.message || e}`; }
+}
+watch(() => ch.eyes, () => {
+  if (eyesQueued) return;
+  eyesQueued = true;
+  requestAnimationFrame(() => { eyesQueued = false; showEyes(); });
 });
 
 function setView(v: string) { ui.view = stage.value?.setView(v) ?? v; }
@@ -144,16 +162,33 @@ function setEdits(changes: [string, any][], label?: string) {
   try { ch.error = ''; return store.setEdits(changes, label); } catch (e) { return failed(e); }
 }
 const act = { edit: setEdit, editMany: setEdits };
+// the eyes: a preset loads its pictures the first time it is chosen
+const eyeBusy = ref('');
+async function eyePreset(side: string, id: string | null) {
+  ch.error = '';
+  eyeBusy.value = id ? 'Loading the preset…' : '';
+  try { return await store.setEyePreset(side, id); } catch (e) { return failed(e); } finally { eyeBusy.value = ''; }
+}
+function eyeSettings(side: string, changes: Record<string, any>) {
+  try { ch.error = ''; return store.setEyeSettings(side, changes); } catch (e) { return failed(e); }
+}
+const eyeAct = { preset: eyePreset, settings: eyeSettings, edit: setEdit };
 function undo() { return store.undo(); }
 function redo() { return store.redo(); }
 /** Put a panel's own edits back to Spec's (never another panel's). */
 function resetPanel(id: string) {
   const p = LOOK_PANELS.find((x) => x.id === id);
   if (!p) return false;
+  // the eyes: Spec's own on both, and the iris size, as one step
+  if (id === 'eyes') {
+    const also = panelPaths('eyes').map((path: string) => [path, null] as [string, any]);
+    return store.setEyePreset('both', null, { also, label: 'Reset eyes to Spec' }).catch(failed);
+  }
   return setEdits(panelPaths(id, ch.morphs).map((path: string) => [path, null] as [string, any]), `Reset ${p.name.toLowerCase()} to Spec`);
 }
 const canEdit = computed(() => ch.open && !ch.refusal && !ch.busy);
 const panelEdited = (id: string) => {
+  if (id === 'eyes' && ch.eyes.kind !== 'spec' && !ch.eyesLock) return true;
   const paths = panelPaths(id, ch.morphs);
   return paths.some((path: string) => (path === 'face.headShape' ? (ch.edits as any)?.face?.headShape !== 'spec' : lookTable.valueOf(ch.edits, path, undefined) !== undefined));
 };
@@ -270,6 +305,8 @@ onMounted(() => {
         return store.setEdits(lookTable.presetChanges(p), `Body: ${p.name}`);
       },
       resetPanel: async (id: string) => { await ready; return resetPanel(id); },
+      eyePreset: async (side: string, id: string | null) => { await ready; return store.setEyePreset(side, id); },
+      eyeSettings: async (side: string, changes: Record<string, any>) => { await ready; return store.setEyeSettings(side, changes); },
       showPanel,
       blink: () => stage.value?.blink(),
       appear: (o = {}) => stage.value?.appear(o),
@@ -332,6 +369,7 @@ onBeforeUnmount(() => {
             <BodyPanel v-if="panel === 'body'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
             <FacePanel v-else-if="panel === 'face'" :edits="ch.edits" :morphs="ch.morphs" :disabled="!canEdit" :act="act" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
+            <EyesPanel v-else-if="panel === 'eyes'" :eyes="ch.eyes" :lock="ch.eyesLock" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :act="eyeAct" />
             <template v-else>
             <section class="hs-section">
               <h2 id="av-name">{{ ch.open ? ch.name : 'No character' }}</h2>

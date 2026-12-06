@@ -160,6 +160,9 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     buildRings();
     lightExtent();
   }
+  // the finished textures the layered editors give (the eyes, step 5), by material name: kept, so a model loaded again
+  // takes them too
+  let shownTextures = {};
   // after a change of the body's size or the head's, measured again once the change rests (not on every frame of a
   // drag), and framed again unless the person has turned or zoomed the view
   let remeasureTimer = 0;
@@ -387,6 +390,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         try { state.live = createLiveEdits(vrm, parseGlb(u8)); } catch (e) { console.info('[avatar stage] live edits unavailable:', e?.message || e); }
       }
       if (edits && state.live) state.live.apply(edits, { lift: 0 });
+      if (state.live && Object.keys(shownTextures).length) state.live.textures(shownTextures);
       setExpression(state.expression);
       measure();
       sizeKey = edits ? JSON.stringify([edits.body, edits.face?.headShape, edits.face?.shapes]) : '';
@@ -426,6 +430,19 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       state.live.apply(edits, { lift: 0 });
       refreshSkins();
       remeasureSoon(edits);
+      return true;
+    },
+
+    /**
+     * Put finished textures on the model's materials, by material name (the eyes' default state, VRMX-A §6.1): each
+     * replaces the picture its material's base colour uses, and the shade's where it is the same picture. An empty
+     * set puts Spec's own back. Never reloads the model.
+     */
+    showTextures(pictures = {}) {
+      shownTextures = pictures || {};
+      if (!state.live) return false;
+      state.live.textures(shownTextures);
+      refreshSkins();
       return true;
     },
 

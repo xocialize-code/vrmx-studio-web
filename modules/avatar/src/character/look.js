@@ -4,9 +4,9 @@
 //
 // Ported from VRMXA Avatar Studio's look table (app/src/character/look.js: FACE_WORK, HEAD_PICKS, BODY_WORK,
 // BODY_PRESETS), split into the design's panels: Body; Face (head shape, the face's shapes, the resting face); Skin (skin
-// tone, blush, the colours of eyebrows, eyeline and mouth). The eyes' colours and the iris size go to the Eyes panel
-// (phase 1 step 5); the measurements to Save (step 7).
-import { FACE_SHAPES, BODY_SLIDERS } from '@vrmxa-core/edit/index.js';
+// tone, blush, the colours of eyebrows, eyeline and mouth); Eyes (the iris size here; the presets and their colours are
+// the eyes document's, eyes/eyes.js). The measurements go to Save (step 7).
+import { FACE_SHAPES, BODY_SLIDERS, BONE_ROLES } from '@vrmxa-core/edit/index.js';
 
 const shape = (key, label) => {
   const s = FACE_SHAPES[key];
@@ -84,11 +84,15 @@ export const SKIN_COLOURS = [colour('skin', 'Skin tone')];
 export const BLUSH = { colour: colour('cheek', 'Blush colour', 'White is no blush'), strength: shape('blush', 'Blush strength') };
 export const FACE_COLOURS = [colour('brow', 'Eyebrows'), colour('eyeline', 'Eyeline'), colour('mouth', 'Mouth')];
 
+/** The iris size (the edit document's `face.bones.iris`), on the Eyes panel. The eyes' colours are the presets' (plan §4). */
+export const IRIS_SIZE = { key: 'iris', path: 'face.bones.iris', label: 'Iris size', min: BONE_ROLES.iris.min, max: BONE_ROLES.iris.max, def: BONE_ROLES.iris.def, centred: true };
+
 /** The rail's look panels in order, with their icons and the view each opens with (DESIGN §3, §4). */
 export const LOOK_PANELS = [
   { id: 'body', name: 'Body', icon: 'person-standing', view: 'front', title: 'Body: starting figures and the body sliders' },
   { id: 'face', name: 'Face', icon: 'scan-face', view: 'face', title: 'Face: head shape, the face\'s shapes, the resting face' },
   { id: 'skin', name: 'Skin', icon: 'droplet', view: 'face', title: 'Skin: skin tone, blush, and the face\'s colours' },
+  { id: 'eyes', name: 'Eyes', icon: 'eye', view: 'face', title: 'Eyes: a preset for each eye, its colour and strengths, the iris size' },
 ];
 
 /**
@@ -99,6 +103,7 @@ export function panelPaths(panel, morphs = []) {
   if (panel === 'body') return BODY_GROUPS.flatMap((g) => g.sliders.map((s) => s.path));
   if (panel === 'face') return ['face.headShape', ...FACE_GROUPS.flatMap((g) => g.sliders.map((s) => s.path)), ...morphs.map((m) => `face.morphs.${m.key}`)];
   if (panel === 'skin') return [...SKIN_COLOURS, BLUSH.colour, BLUSH.strength, ...FACE_COLOURS].map((c) => c.path);
+  if (panel === 'eyes') return [IRIS_SIZE.path];
   return [];
 }
 

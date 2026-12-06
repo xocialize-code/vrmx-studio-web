@@ -1,8 +1,9 @@
 // The open character: a .vrmxa bundle (VRMX-A) and its edit document, for the Avatar Editor's File menu and its handle.
 // Ported from VRMXA Avatar Studio's character store (app/src/character/store.js: newCharacter, openCharacter,
-// saveCharacter, setEdit, setEdits, undo, redo), cut down to phase 1 step 4: New (a copy of Spec), Open, Save, and the
-// edit document changed with undo and redo. The closet, the eyes, the layers and the database are carried as they are;
-// editing them comes in later steps (5: eyes; 6: hair; 7: the thumbnail and measurements on Save, Export VRM).
+// saveCharacter, setEdit, setEdits, undo, redo), cut down to phase 1 step 5: New (a copy of Spec), Open, Save, the
+// edit document changed with undo and redo, and the eyes from bundled presets, each eye its own (plan §4). The closet,
+// the mouth, the skin layers and the database are carried as they are; editing them comes in later steps (6: hair; 7:
+// the thumbnail and measurements on Save, Export VRM).
 //
 // It runs in a browser and in plain Node (the tests): Spec's bytes come from the caller (`spec()`), and sql.js from
 // vrmx-core's own loader unless the page sets one (sqljs.js).
@@ -14,9 +15,13 @@
 //   store.setEdit('body.height', 0.4);               one step on the undo list (a drag of one control is one step)
 //   store.setEdits([[path, value], …], 'Body: Tall'); several as one step
 //   store.undo(); store.redo();                      → the step's label, or null
+//   await store.setEyePreset('left', 'preset-2');    a preset on one eye ('both' for both; null: Spec's own eye)
+//   store.setEyeSettings('left', { colour: [r, g, b], overlay, highlight });   one eye's settings
 //   store.state                                      what the screens show (reactive)
 import { reactive, markRaw } from 'vue';
-import { readBundle, writeBundle, checkBundle, createBundle, setDocument, touchBundle, standardBase, sha256, RefusedError } from '@vrmxa-core/index.js';
+import { readBundle, writeBundle, checkBundle, createBundle, setDocument, setEntry, touchBundle, standardBase, sha256, RefusedError } from '@vrmxa-core/index.js';
+import { refreshBakedEyes } from '@vrmxa-core/layers/index.js';
+import { baseEyes, presetState, withPresetState, readEyes, withSideSettings, presetDefaults, presetProblem, picturesNamed, SIDES } from '../eyes/eyes.js';
 import { newEdits, readEdits, editsForSave, editsHash, editsChangeLook, changedPaths, bakeAvatar, setEdit as setDocEdit, setEdits as setDocEdits, editLabel, faceInfo } from '@vrmxa-core/edit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import * as closetOps from '@vrmxa-core/closet/index.js';
@@ -63,6 +68,10 @@ const blank = () => ({
   edits: {}, ignored: [], refusal: null,
   /** the edit document differs from the one opened or last saved (by identity: an edit undone is not a change) */
   dirty: false,
+  /** the eyes: readEyes' view of the eyes document (which preset each eye shows, and its settings), and why they can't
+   * be changed here, if they can't */
+  eyes: /** @type {any} */ ({ kind: 'spec', left: null, right: null, states: [] }),
+  eyesLock: /** @type {string | null} */ (null),
   /** the undo and redo lists' labels, the next step last */
   history: { undo: /** @type {string[]} */ ([]), redo: /** @type {string[]} */ ([]) },
   notice: '', error: '', busy: '',
@@ -78,17 +87,22 @@ export const COALESCE_MS = 1000;
 export const UNDO_LIMIT = 200;
 
 /**
- * @param {{ spec: () => Promise<Uint8Array>, download?: (bytes: Uint8Array, name: string) => void, now?: () => number }} io
+ * @param {{ spec: () => Promise<Uint8Array>, download?: (bytes: Uint8Array, name: string) => void, now?: () => number, presets?: any }} io
  *   spec: Spec's bytes (the browser fetches models/spec.vrm; the tests read the specification's copy);
  *   download: hands a saved file to the person (the browser's download), skipped when absent;
- *   now: the clock the undo list joins drags by (the tests give their own)
+ *   now: the clock the undo list joins drags by (the tests give their own);
+ *   presets: the eye presets (eyes/presets.js createPresetLibrary), none when absent
  */
-export function createCharacterStore({ spec, download = null, now = Date.now } = {}) {
+export function createCharacterStore({ spec, download = null, now = Date.now, presets = null } = {}) {
   const state = reactive({ ...blank(), /** the face shapes Spec offers for the resting face: [{ key, group, label }] */ morphs: [] });
-  // history entries hold the edit document (documents are never changed in place, so an entry is the document itself);
-  // steps 5 and 6 add the eyes' and the closet's state beside it
-  /** @type {{ bundle: any, doc: any, savedDoc: any, skippedEdits: string | null, spec: Uint8Array | null, specSha: string | null, undo: { label: string, key: string | null, at: number, doc: any }[], redo: { label: string, key: string | null, at: number, doc: any }[] }} */
-  const raw = { bundle: null, doc: null, savedDoc: null, spec: null, specSha: null, undo: [], redo: [], skippedEdits: null };
+  // history entries hold the edit document and the eyes document (documents are never changed in place, so an entry is
+  // the documents themselves); step 6 adds the closet's state beside them. The pictures the eyes name stay out of the
+  // bundle until Save (eyesPictures), so a preset chosen and undone leaves the file as it was.
+  /** @typedef {{ label: string, key: string | null, at: number, doc: any, eyes: any }} Step */
+  /** @type {{ bundle: any, doc: any, savedDoc: any, skippedEdits: string | null, eyesDoc: any, savedEyesDoc: any, eyesPictures: Map<string, Uint8Array>, base: any, spec: Uint8Array | null, specSha: string | null, undo: Step[], redo: Step[] }} */
+  const raw = { bundle: null, doc: null, savedDoc: null, spec: null, specSha: null, undo: [], redo: [], skippedEdits: null, eyesDoc: null, savedEyesDoc: null, eyesPictures: new Map(), base: null };
+  /** the presets loaded so far (readEyes reads each layer's own strength from them) */
+  let loadedPresets = [];
 
   async function specBytes() {
     if (!raw.spec) {
@@ -107,7 +121,20 @@ export function createCharacterStore({ spec, download = null, now = Date.now } =
     state.ignored = r.ignored;
     // an edit document vrmx-core skipped (newer than it reads) is kept in the file as it is; nothing may replace it
     state.refusal = r.refused || raw.skippedEdits;
-    state.dirty = state.revision === 0 || raw.doc !== raw.savedDoc;
+    showDirty();
+  }
+  function showDirty() {
+    state.dirty = state.revision === 0 || raw.doc !== raw.savedDoc || raw.eyesDoc !== raw.savedEyesDoc;
+  }
+  function takeEyes(eyes) {
+    raw.eyesDoc = eyes;
+    state.eyes = readEyes(eyes, loadedPresets);
+    showDirty();
+  }
+  /** The base's eye targets and art (from Spec), measured once. */
+  async function base() {
+    if (!raw.base) raw.base = baseEyes(await specBytes());
+    return raw.base;
   }
 
   function resetHistory() {
@@ -143,6 +170,10 @@ export function createCharacterStore({ spec, download = null, now = Date.now } =
       describe(raw.bundle);
       raw.savedDoc = null;
       raw.skippedEdits = null;
+      raw.savedEyesDoc = null;
+      raw.eyesPictures = new Map();
+      state.eyesLock = null;
+      takeEyes(null);
       takeDoc(doc);
       resetHistory();
       return { id: state.id, name };
@@ -178,6 +209,13 @@ export function createCharacterStore({ spec, download = null, now = Date.now } =
       const skipped = (bundle.skipped || []).find((x) => x.section === 'edits' || x.section === 'appearance');
       raw.skippedEdits = skipped ? `${skipped.reason}; the character opens without its edits, which stay in the file as they are` : null;
       raw.savedDoc = doc;
+      // the eyes: a document vrmx-core skipped (newer than it reads, or in a newer appearance section) stays as it is
+      const skippedEyes = (bundle.skipped || []).find((x) => x.section === 'eyes' || x.section === 'appearance');
+      raw.savedEyesDoc = bundle.docs.eyes || null;
+      raw.eyesPictures = new Map();
+      state.eyesLock = skippedEyes ? `${skippedEyes.reason}; its eyes stay in the file as they are`
+        : (raw.savedEyesDoc && presetProblem(raw.savedEyesDoc)) ? `presets can't go on its eyes: ${presetProblem(raw.savedEyesDoc)}` : null;
+      takeEyes(raw.savedEyesDoc);
       takeDoc(doc);
       resetHistory();
       const notes = [];
@@ -210,10 +248,29 @@ export function createCharacterStore({ spec, download = null, now = Date.now } =
       // The edit document is written only when it was edited here (or is new): editsForSave stamps this editor's name
       // in it, so writing an unedited one back changes its hash, which avatar.of and measurements.of record, and the
       // file would come back with avatar.vrm drawn again and its measurements stale for nothing.
-      if (!refused && state.dirty && (b.docs.edits || editsChangeLook(state.edits) || state.revision === 0)) {
+      const editsDirty = state.revision === 0 || raw.doc !== raw.savedDoc;
+      if (!refused && editsDirty && (b.docs.edits || editsChangeLook(state.edits) || state.revision === 0)) {
         setDocument(b, 'edits', editsForSave(raw.doc, { editor: GENERATOR, madeOn: raw.specSha }));
       }
-      const lookChanged = state.revision === 0 || !(await closetOps.avatarIsCurrent(b));
+      // the eyes, when changed here: the pictures they name go in, the finished textures are made again, and those the
+      // old document named that nothing names now come out (avatar.of has no hash for the eyes, so the store tells)
+      const eyesChanged = !state.eyesLock && raw.eyesDoc !== raw.savedEyesDoc;
+      if (eyesChanged) {
+        const before = picturesNamed(b.docs.eyes);
+        if (raw.eyesDoc) {
+          for (const p of picturesNamed(raw.eyesDoc)) {
+            if (b.entries.has(p)) continue;
+            const bytes = raw.eyesPictures.get(p);
+            if (!bytes) throw new Error(`the eyes name a picture this file doesn't have: ${p}`);
+            setEntry(b, p, bytes);
+          }
+          setDocument(b, 'eyes', raw.eyesDoc);
+          await refreshBakedEyes(b);
+        } else setDocument(b, 'eyes', null);
+        const used = new Set(['eyes', 'mouth', 'skin'].flatMap((r) => [...picturesNamed(b.docs[r])]));
+        for (const p of before) if (!used.has(p)) setEntry(b, p, null);
+      }
+      const lookChanged = state.revision === 0 || eyesChanged || !(await closetOps.avatarIsCurrent(b));
       if (lookChanged) await closetOps.redrawAvatar(b, { spec: s, meta: { name: state.name } });
       // permissions never chosen and taken over from Spec are written as shown: nothing allowed (VRMX-A §5.3)
       writeShownPermissions(b);
@@ -226,6 +283,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now } =
         problems: problems.map(({ severity, code, message, where }) => ({ severity, code, message, where })),
       };
       raw.savedDoc = raw.doc;
+      if (eyesChanged) { raw.savedEyesDoc = b.docs.eyes || null; takeEyes(raw.savedEyesDoc); }
       Object.assign(state, { revision: b.manifest.revision, dirty: false, fileName, notice: `Saved ${fileName} (revision ${b.manifest.revision}).` });
       state.lastSave = { fileName, size: result.size, sha256: result.sha256, problems: result.problems };
       if (give && download) download(bytes, fileName);
@@ -249,16 +307,17 @@ export function createCharacterStore({ spec, download = null, now = Date.now } =
     const t = now();
     const last = raw.undo[raw.undo.length - 1];
     if (last && key && last.key === key && t - last.at < COALESCE_MS && !raw.redo.length) { last.at = t; return; }
-    raw.undo.push({ label, key, at: t, doc: raw.doc });
+    raw.undo.push({ label, key, at: t, doc: raw.doc, eyes: raw.eyesDoc });
     if (raw.undo.length > UNDO_LIMIT) raw.undo.shift();
     raw.redo = [];
     showHistory();
   }
 
-  function take(doc, label, key) {
-    if (JSON.stringify(doc) === JSON.stringify(raw.doc)) return false;
+  function take(doc, label, key, eyes = raw.eyesDoc) {
+    if (JSON.stringify(doc) === JSON.stringify(raw.doc) && JSON.stringify(eyes) === JSON.stringify(raw.eyesDoc)) return false;
     record(label, key);
-    takeDoc(doc);
+    if (eyes !== raw.eyesDoc) takeEyes(eyes);
+    if (doc !== raw.doc) takeDoc(doc);
     return true;
   }
 
@@ -285,7 +344,8 @@ export function createCharacterStore({ spec, download = null, now = Date.now } =
   function undo() {
     const e = raw.undo.pop();
     if (!e) return null;
-    raw.redo.push({ label: e.label, key: null, at: 0, doc: raw.doc });
+    raw.redo.push({ label: e.label, key: null, at: 0, doc: raw.doc, eyes: raw.eyesDoc });
+    takeEyes(e.eyes);
     takeDoc(e.doc);
     showHistory();
     return e.label;
@@ -295,16 +355,81 @@ export function createCharacterStore({ spec, download = null, now = Date.now } =
   function redo() {
     const e = raw.redo.pop();
     if (!e) return null;
-    raw.undo.push({ label: e.label, key: null, at: 0, doc: raw.doc });
+    raw.undo.push({ label: e.label, key: null, at: 0, doc: raw.doc, eyes: raw.eyesDoc });
+    takeEyes(e.eyes);
     takeDoc(e.doc);
     showHistory();
     return e.label;
+  }
+
+  // ---- the eyes (plan §4) ----------------------------------------------------------------------------------------
+  function canEditEyes() {
+    if (!state.open) throw new Error('no character is open');
+    if (state.eyesLock) throw new Error(`its eyes can't be changed here: ${state.eyesLock}`);
+  }
+  const sidesOf = (side) => (side === 'both' ? SIDES : SIDES.includes(side) ? [side] : (() => { throw new Error(`an eye is left, right or both, not ${side}`); })());
+  const presetName = (id) => presets?.list.find((p) => p.id === id)?.name || id;
+
+  /**
+   * Put a bundled preset on an eye ('left', 'right' or 'both'), or Spec's own eye (null). The eye takes the preset's
+   * colour and its overlays at full strength; the other eye keeps what it has. The edit document's iris and eye-white
+   * tints go back to white in the same step (with layered eyes the colour is the preset's, plan §4). One undo step.
+   * @param {string} side
+   * @param {string | null} id
+   * @param {{ also?: [string, any][], label?: string | null }} [opts]
+   * → whether anything changed
+   */
+  async function setEyePreset(side, id, { also = [], label = null } = {}) {
+    canEditEyes();
+    if (id != null && !presets) throw new Error('no eye presets in this build');
+    const sides = sidesOf(side);
+    const now = readEyes(raw.eyesDoc, loadedPresets);
+    const choice = {};
+    for (const s of SIDES) {
+      const pick = sides.includes(s) ? id : now[s]?.preset ?? null;
+      if (pick == null) { choice[s] = null; continue; }
+      const p = await presets.load(pick);
+      if (!loadedPresets.includes(p)) loadedPresets = [...loadedPresets, p];
+      choice[s] = { preset: p, ...(sides.includes(s) ? presetDefaults(p) : { colour: now[s].colour, overlay: now[s].overlay ?? 1, highlight: now[s].highlight ?? 1 }) };
+    }
+    const b = await base();
+    const made = await presetState(choice, b);
+    for (const [path, bytes] of made?.pictures || []) raw.eyesPictures.set(path, bytes);
+    canEditEyes(); // a file opened meanwhile
+    const eyes = withPresetState(raw.eyesDoc, made, b);
+    // the tints the layered colour replaces
+    let doc = raw.doc;
+    if (made && !state.refusal) for (const role of ['irisL', 'irisR', 'eyeWhite']) if (doc?.face?.colors?.[role]) doc = setDocEdit(doc, `face.colors.${role}`, null);
+    // edits that go with it in the same step (the Eyes panel's reset puts the iris size back too)
+    if (also.length) { if (state.refusal) throw new Error(`its edits can't be changed: ${state.refusal}`); doc = setDocEdits(doc, also); }
+    const who = side === 'both' ? 'Eyes' : side === 'left' ? 'Left eye' : 'Right eye';
+    return take(doc, label || `${who}: ${id == null ? 'Spec' : presetName(id)}`, null, eyes);
+  }
+
+  /**
+   * Change an eye's settings ('left', 'right' or 'both'): { colour: [r, g, b], overlay: 0 … 1, highlight: 0 … 1 }. One
+   * undo step; the same setting changed again within a second joins it (one drag). → whether anything changed
+   */
+  function setEyeSettings(side, changes, { label, coalesce } = {}) {
+    canEditEyes();
+    let eyes = raw.eyesDoc;
+    if (!eyes) throw new Error('the eyes are Spec\'s own: choose a preset first');
+    for (const s of sidesOf(side)) eyes = withSideSettings(eyes, s, changes, loadedPresets);
+    const what = Object.keys(changes)[0];
+    const name = { colour: 'iris colour', overlay: 'shading strength', highlight: 'highlight strength' }[what] || what;
+    const who = side === 'both' ? 'Eyes' : side === 'left' ? 'Left eye' : 'Right eye';
+    return take(raw.doc, label || `${who}: ${name}`, coalesce === undefined ? `eyes.${side}.${Object.keys(changes).join(',')}` : coalesce || null, eyes);
   }
 
   return {
     state,
     newCharacter, openCharacter, saveCharacter,
     setEdit, setEdits, undo, redo,
+    setEyePreset, setEyeSettings,
+    /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */
+    eyesDoc: () => raw.eyesDoc,
+    eyePicture: (path) => raw.eyesPictures.get(path) || raw.bundle?.entries.get(path) || null,
+    presets,
     /** Spec's bytes (loaded once) and their sha256. */
     specBytes, specSha: () => raw.specSha,
     /** The bundle as it stands (for the stage, the tests and the handle). */

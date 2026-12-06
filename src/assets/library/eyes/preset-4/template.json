@@ -1,0 +1,55 @@
+{
+  "finished": [
+    {
+      "file": "brow.png",
+      "image": "_07",
+      "texture": "brow"
+    },
+    {
+      "file": "eyeline.png",
+      "image": "_09",
+      "texture": "eyeline"
+    },
+    {
+      "file": "eyelash.png",
+      "image": "Eyelash_blank",
+      "texture": "eyelash"
+    }
+  ],
+  "format": "vrmx-studio-eye-template",
+  "textures": [
+    {
+      "image": "_02",
+      "layers": [
+        {
+          "blend": "normal",
+          "colour": "#4F2EB7",
+          "file": "irisColour.png",
+          "fill": true,
+          "opacity": 1,
+          "role": "irisColour"
+        },
+        {
+          "blend": "multiply",
+          "file": "irisShading.png",
+          "opacity": 1,
+          "role": "irisShading"
+        }
+      ],
+      "texture": "iris"
+    },
+    {
+      "image": "_03",
+      "layers": [
+        {
+          "blend": "normal",
+          "file": "highlightOverlay.png",
+          "opacity": 1,
+          "role": "highlightOverlay"
+        }
+      ],
+      "texture": "highlight"
+    }
+  ],
+  "version": 1
+}
