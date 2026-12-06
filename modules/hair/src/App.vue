@@ -864,7 +864,7 @@ async function startTryOn() {
     if (headLook.value === 'bust') headLook.value = 'textured'; // the whole body moves: shown whole, in its own materials
     tryOn.motion = (await view.value.playMotion(tryOn.motion)) || tryOn.motion;
     if (tool.value === 'place' || tool.value === 'sculpt') tool.value = 'select';
-    ed.ui.message = `Trying on: ${tryOn.springs} spring chains, ${tryOn.joints} joints, ${tryOn.colliders ? `${tryOn.colliders} colliders on the head, neck, shoulders and arms` : 'no colliders'}`;
+    ed.ui.message = `Trying on: ${tryOn.springs} spring chains, ${tryOn.joints} joints, ${tryOn.colliders ? `${tryOn.colliders} colliders on the head, eyes, neck, shoulders and arms` : 'no colliders'}`;
   } catch (e: any) {
     ed.ui.message = /no hair to export/.test(String(e?.message)) ? 'Nothing to try on yet: make some locks first (wall two curves, add a profile, or make locks from a generated hair)' : `Try on: ${e?.message || e}`;
   } finally { tryOn.busy = false; }
@@ -1561,7 +1561,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
               <button id="try-on-shake" type="button" class="hs-btn" title="Shake the head once, side to side, to see the hair swing and settle" @click="view?.shake()"><Icon name="waves" />Shake</button>
               <button id="try-on-head" type="button" :class="['hs-btn', { on: tryOn.head }]" :aria-pressed="tryOn.head" title="Drag in the view to turn the head; let go and it turns back (Alt + drag still turns the view)" @click="tryOn.head = !tryOn.head"><Icon name="hand" />Turn head</button>
               <button id="try-on-springs" type="button" class="hs-btn" title="The hair's spring settings: stiffness, gravity and drag, written into the item" @click="openSprings"><Icon name="sliders-horizontal" />Springs</button>
-              <button id="try-on-colliders" type="button" :class="['hs-btn', { on: useColliders }]" title="Spring colliders on the head, neck, shoulders and arms" @click="setColliders(!useColliders)"><Icon name="shield-check" />Colliders</button>
+              <button id="try-on-colliders" type="button" :class="['hs-btn', { on: useColliders }]" title="Spring colliders on the head, eyes, neck, shoulders and arms" @click="setColliders(!useColliders)"><Icon name="shield-check" />Colliders</button>
               <button type="button" :class="['hs-btn', { on: tryOn.show }]" :disabled="!useColliders" title="Show the colliders as wire shapes" @click="tryOn.show = !tryOn.show; view?.showColliders(tryOn.show)"><Icon name="eye" /></button>
               <button id="try-on-stop" type="button" class="hs-btn primary" @click="endTryOn"><Icon name="x" />Stop</button>
             </div>
@@ -2279,7 +2279,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
           <input id="export-author" v-model="exportForm.author" class="hs-field" placeholder="Your name or handle" />
           <label class="hs-flabel" for="export-licence">Licence</label>
           <select id="export-licence" v-model="exportForm.licence" class="hs-field"><option v-for="l in LICENCES" :key="l.url" :value="l.url">{{ l.name }}</option></select>
-          <div class="hs-setting" style="margin-top: 10px"><span>Spring colliders on the head, neck, shoulders and arms</span><Toggle :model-value="useColliders" label="Spring colliders" @update:model-value="setColliders" /></div>
+          <div class="hs-setting" style="margin-top: 10px"><span>Spring colliders on the head, eyes, neck, shoulders and arms</span><Toggle :model-value="useColliders" label="Spring colliders" @update:model-value="setColliders" /></div>
           <div v-if="exportError" class="hs-note" style="margin-top: 10px">{{ exportError }}</div>
         </div>
         <div class="df">

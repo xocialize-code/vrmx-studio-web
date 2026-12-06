@@ -18,6 +18,12 @@
 // the back (the back from 67 mm behind the upper chest at the shoulder blades to 25 mm at the waist), the shoulders
 // 35 mm under their top and inside the back, the upper arms 20 mm (30 mm thick at the shoulder, 19 mm at the elbow).
 // The head's spheres were inside already. And a joint's hit radius is kept to the room it has at rest (hitRoom).
+//
+// The eyes (2026-12-05): a short capsule lying in each eye opening, so a lock that swings across the face is kept out of
+// the eye rather than through it. Fitted on Spec (EYE_CAPSULE): 12 mm round, its axis 34 to 52 mm out from the middle
+// at the opening's height, sloping back as the face does, so it fills the visible eye and its surface stays inside the
+// skin around it (hair 2 mm off the skin is outside it). Springs only move hair: hair already in an eye at rest is the
+// eye check's (Meshes › Check Hair in the Eyes), and a joint left in a capsule at rest is pushed out of it when worn.
 
 const qmul = (a, b) => [
   a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
@@ -36,6 +42,10 @@ const r4 = (v) => v.map((x) => Math.round(x * 1e4) / 1e4);
 
 // Spec's head, measured the way the viewport measures any head (see App.vue): the reference the sizes scale from
 export const SPEC_HEAD_BOX = Object.freeze({ min: [-0.1088, -0.0199, -0.1097], max: [0.1088, 0.2064, 0.1137] });
+// The left eye's capsule on Spec, in head-bone space (metres): the opening's inner and outer ends of its axis, and its
+// radius; the right eye's is its mirror. Measured from Spec's eye white and the face skin round it (the opening from
+// 1.418 to 1.442 m up, the white 0 to 3 mm behind the lids, the face turning back 11 mm across the eye).
+export const EYE_CAPSULE = Object.freeze({ inner: Object.freeze([0.034, 0.0592, 0.0741]), outer: Object.freeze([0.052, 0.0591, 0.0631]), radius: 0.012 });
 
 /** The rest places of a VRM 1.0 body's humanoid bones: { role: { name, t, r } } in the body's coordinates. */
 export function restBones(json) {
@@ -61,7 +71,7 @@ export function restBones(json) {
  * { capsule: { offset, radius, tail } }] }]. `headBox`: the head's box in head-bone space (metres), else Spec's.
  * A body with no humanoid but a head (the clay head's stand-in) gets the head's colliders only.
  */
-export function fitColliders(json, { headBox = SPEC_HEAD_BOX } = {}) {
+export function fitColliders(json, { headBox = SPEC_HEAD_BOX, eyes = true } = {}) {
   const B = restBones(json);
   if (!B.head) return [];
   const ext = [0, 1, 2].map((k) => headBox.max[k] - headBox.min[k]);
@@ -73,10 +83,16 @@ export function fitColliders(json, { headBox = SPEC_HEAD_BOX } = {}) {
 
   // the head: the cranium (inside the scalp, so roots aren't pushed off it) and the jaw
   const minE = Math.min(...ext);
-  add('head', [
+  const head = [
     { sphere: { offset: r4([0, headBox.min[1] + 0.62 * ext[1], mid[2] - 0.008]), radius: +(0.36 * minE).toFixed(4) } },
     { sphere: { offset: r4([0, headBox.min[1] + 0.3 * ext[1], mid[2] + 0.006]), radius: +(0.27 * minE).toFixed(4) } },
-  ]);
+  ];
+  // the eyes: Spec's capsule, carried to this head by its box (each axis in step with the head's size along it)
+  if (eyes) {
+    const S = SPEC_HEAD_BOX, onHead = (p, side) => r4([side * p[0] * (ext[0] / (S.max[0] - S.min[0])), headBox.min[1] + (p[1] - S.min[1]) * (ext[1] / (S.max[1] - S.min[1])), headBox.min[2] + (p[2] - S.min[2]) * (ext[2] / (S.max[2] - S.min[2]))]);
+    for (const side of [1, -1]) head.push({ capsule: { offset: onHead(EYE_CAPSULE.inner, side), tail: onHead(EYE_CAPSULE.outer, side), radius: +(EYE_CAPSULE.radius * size).toFixed(4) } });
+  }
+  add('head', head);
   // the neck: a capsule from its bone to the head's
   if (B.neck) add('neck', [{ capsule: { offset: [0, 0, 0], tail: r4(local('neck', B.head.t)), radius: +(0.028 * size).toFixed(4) } }]);
   // the upper body: a torso capsule down the back, leaning as the back does, and one across the shoulders under their

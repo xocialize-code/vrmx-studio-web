@@ -4,11 +4,13 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { fitColliders, colliderShapes, outside, hitRoom, HIT_ROOM, RELAXED_ARMS } from '../src/core/colliders.js';
+import { fitColliders, colliderShapes, outside, hitRoom, HIT_ROOM, RELAXED_ARMS, EYE_CAPSULE, SPEC_HEAD_BOX } from '../src/core/colliders.js';
 import { parseDocument } from '../src/core/document.js';
 import { hairGlb } from '../src/core/export.js';
 import { headOf } from '../src/hair-locks/body.js';
-import { parseGlb } from '@vrmxa-core/glb.js';
+import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
+import { checkItem } from '@vrmxa-core/checker.js';
+import { hairItem } from '../src/core/export.js';
 
 const specPath = process.env.VRMXA_SPEC_VRM || path.resolve(__dirname, '../../../../vrmx-specification/assets/spec/spec.vrm');
 const spec = () => parseGlb(new Uint8Array(readFileSync(specPath))).json;
@@ -55,6 +57,80 @@ describe('the colliders', () => {
     expect(shoulders.a[1] + 0.035).toBeLessThan(1.289);
     expect(shoulders.a[2] - 0.035).toBeGreaterThan(-0.064);
     expect(by(0.02)).toHaveLength(2); // the upper arms: 30 mm thick at the shoulder, 19 at the elbow
+  });
+});
+
+// Spec's face: the vertices (and normals) of the materials named `re`, in the body's coordinates
+function specFace(re) {
+  const { json, bin } = parseGlb(new Uint8Array(readFileSync(specPath)));
+  const out = [];
+  for (const m of json.meshes) for (const p of m.primitives) {
+    if (!re.test(json.materials[p.material]?.name || '')) continue;
+    const P = readAccessor(json, bin, p.attributes.POSITION), N = readAccessor(json, bin, p.attributes.NORMAL), I = readAccessor(json, bin, p.indices);
+    for (const v of new Set(I)) out.push({ p: [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]], n: [N[v * 3], N[v * 3 + 1], N[v * 3 + 2]] });
+  }
+  return out;
+}
+const along = (v, d) => v.p.map((x, k) => x + v.n[k] * d);
+const eyesOf = (cols) => colliderShapes(cols.filter((c) => c.role === 'head')).filter((s) => Math.abs(s.r - EYE_CAPSULE.radius) < 1e-9 || s.a[0] !== s.b[0]);
+
+describe('the eyes\' colliders', () => {
+  it('lies a short capsule in each eye, mirrored, on the head; none when asked', () => {
+    const cols = fitColliders(bonesOnly());
+    const head = cols.find((c) => c.role === 'head').shapes.filter((x) => x.capsule);
+    expect(head).toHaveLength(2);
+    const [l, r] = head.map((x) => x.capsule);
+    expect(l.offset).toEqual(EYE_CAPSULE.inner.map((v) => +v.toFixed(4)));
+    expect(r.offset).toEqual([-l.offset[0], l.offset[1], l.offset[2]]);
+    expect(r.tail).toEqual([-l.tail[0], l.tail[1], l.tail[2]]);
+    expect(Math.hypot(...l.offset.map((v, k) => v - l.tail[k]))).toBeLessThan(0.025); // short: 21 mm between its ends
+    expect(fitColliders(bonesOnly(), { eyes: false }).find((c) => c.role === 'head').shapes.some((x) => x.capsule)).toBe(false);
+  });
+
+  it('follows a bigger head by its box', () => {
+    const S = SPEC_HEAD_BOX, big = { min: S.min.map((v) => v * 1.2), max: S.max.map((v) => v * 1.2) };
+    const a = fitColliders(bonesOnly()).find((c) => c.role === 'head').shapes.find((x) => x.capsule).capsule;
+    const b = fitColliders(bonesOnly(), { headBox: big }).find((c) => c.role === 'head').shapes.find((x) => x.capsule).capsule;
+    for (let k = 0; k < 3; k++) expect(b.offset[k]).toBeCloseTo(a.offset[k] * 1.2, 3);
+    expect(b.radius).toBeCloseTo(a.radius * 1.2, 3);
+  });
+
+  it.skipIf(!existsSync(specPath))('fills Spec\'s eye openings and stays inside the skin round them', () => {
+    const eyes = eyesOf(fitColliders(spec()));
+    expect(eyes).toHaveLength(2);
+    const near = (v) => Math.abs(v.p[0]) > 0.005 && v.p[1] > 1.38 && v.p[1] < 1.48 && v.p[2] > 0;
+    const skin = specFace(/Face_00_SKIN/).filter(near);
+    // hair 2 mm off the face, anywhere round the eyes, is outside both capsules
+    expect(Math.min(...skin.map((v) => Math.min(...eyes.map((e) => outside(along(v, 0.002), e)))))).toBeGreaterThanOrEqual(0);
+    // hair 3 mm in front of the eye white, in the middle of each opening, is inside one
+    const white = specFace(/EyeWhite/);
+    for (const side of [1, -1]) {
+      const mid = white.filter((v) => Math.abs(v.p[0] - side * 0.043) < 0.004 && Math.abs(v.p[1] - 1.43) < 0.004);
+      expect(mid.length).toBeGreaterThan(0);
+      for (const v of mid) expect(Math.min(...eyes.map((e) => outside(along(v, 0.003), e)))).toBeLessThan(0);
+    }
+  });
+
+  it('narrows a joint resting in the eye, and leaves a fringe 15 mm in front alone', () => {
+    const cols = fitColliders(bonesOnly()), head = cols.find((c) => c.role === 'head');
+    const e = colliderShapes([head]).find((s) => s.a[0] > 0 && s.a[0] !== s.b[0]);
+    const mid = e.a.map((v, k) => (v + e.b[k]) / 2), toHead = (p) => p.map((v, k) => v - head.t[k]); // head bone unturned here
+    const rigAt = (z) => ({ joints: [{ position: toHead([mid[0], mid[1] + 0.03, mid[2] + z]) }, { position: toHead([mid[0], mid[1], mid[2] + z]) }], springs: [{ joints: [{ joint: 0, hitRadius: 0.004 }, { joint: 1 }] }] });
+    const inEye = rigAt(0.012 - 0.002), fringe = rigAt(0.012 + 0.015);
+    const at = { headTranslation: head.t, headRotation: head.r };
+    hitRoom(inEye, cols, at); hitRoom(fringe, cols, at);
+    expect(inEye.springs[0].joints[0].hitRadius).toBe(HIT_ROOM.least);
+    expect(fringe.springs[0].joints[0].hitRadius).toBe(0.004);
+  });
+
+  it.skipIf(!existsSync(specPath))('goes into the item on the head\'s collider set, which VRMX Core passes', async () => {
+    const { bytes } = await hairItem(sample(), { body: spec(), name: 'Eyes', meta: { authors: ['test'], licenseUrl: 'https://vrm.dev/licenses/1.0/' } });
+    expect((await checkItem(bytes)).filter((p) => p.severity === 'error')).toEqual([]);
+    const { json } = parseGlb(hairGlb(sample(), { body: spec() }).glb);
+    const sb = json.extensions.VRMC_springBone, headNode = json.nodes.findIndex((n) => n.name === 'J_Bip_C_Head');
+    const onHead = sb.colliders.filter((c) => c.node === headNode && c.shape.capsule);
+    expect(onHead).toHaveLength(2);
+    expect(sb.colliderGroups.flatMap((g) => g.colliders)).toEqual(expect.arrayContaining(sb.colliders.map((_, i) => i)));
   });
 });
 

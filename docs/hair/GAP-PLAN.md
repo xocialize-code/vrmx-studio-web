@@ -2764,6 +2764,50 @@ new), the sample hashes unchanged.
 - A line that thickens at the silhouette as the view turns: not something MToon carries.
 - A starting weight per group (lighter for a fringe by default), and a line weight per layer (H2-15).
 
+### Colliders in the eyes (H2-12, 2026-12-05)
+
+**What.** The spring colliders gain a short capsule lying in each eye opening, on the head's collider set, so a lock that
+swings across the face is pushed off the eye rather than through it. Try On reads 9 colliders where it read 7; the
+Colliders button and the Export dialog's switch turn them on and off with the rest.
+
+**Why.** The user asked for one after the eye check (above). Springs only move hair, so the check and Move clear deal
+with hair that rests in an eye; the capsules are for hair that swings there.
+
+**How.**
+- `EYE_CAPSULE` in `src/core/colliders.js`: Spec's left eye in head-bone space, the axis from 34 to 52 mm out at the
+  opening's height (1.430 m up worn), sloping 11 mm back as the face turns, 12 mm round; the right eye's is its mirror.
+- Fitted by a search over the axis and radius on Spec's mesh (the eye white and the face skin round the eyes): the
+  widest capsule for which hair 2 mm off the skin, anywhere round the eyes, stays outside it. It covers the middle of the
+  opening (1.418–1.442 m), and points 3 mm in front of the white there are inside it. The corners are left to each
+  joint's own hit radius (2–6 mm on a lock), which adds to the capsule's.
+- Another head takes it by its box, each axis scaled with the head along it, as the head's spheres are.
+- `hitRoom` already counts every collider, so a joint resting in an eye has its radius cut to the least (2 mm) and is
+  pushed out of the capsule when worn. Clear the eyes first.
+
+**Checked.**
+- Try On on 5185, held still: the two capsules are where they were fitted, (±34, 1430, 50) to (±52, 1430, 39) mm,
+  12 mm round, read back from three-vrm's own colliders. They sit inside the face, so Show Colliders draws nothing
+  visible there.
+- The sample and run 2's bob worn on Spec: no joint inside an eye capsule (the nearest 27.1 and 9.7 mm off it), and
+  none of their hit radii set by the eyes.
+- Bytes: the sample's export changes only by the two colliders. With `eyes: false` it is byte for byte as before
+  (85afd55a6e9973e9 and faae8408c96325a1). With the eyes it is 39ad51481be06810 and 23867ee918cc472c, 220 bytes more.
+
+**Tests.** `tests/colliders.test.js` (5 more):
+- two capsules on the head, mirrored, short, none with `eyes: false`;
+- a bigger head's box carries them with it;
+- on Spec, hair 2 mm off the face is outside both, and 3 mm in front of the middle of each eye white is inside one;
+- a joint resting in an eye narrowed to the least, a fringe 15 mm in front left alone;
+- in the item on the head node, every spring colliding with them, and VRMX Core's `checkItem` passing it.
+
+The full checks: vitest 422 passed, vue-tsc 13, `npm run check` with no false checks.
+
+**Not done.**
+- Fitted on Spec and scaled by the head's box: a head whose eyes sit otherwise (wider, higher, rounder) isn't measured,
+  though the eye check's own eye parts could place them.
+- Swinging hair kept out of the eyes wasn't measured in Try On; three-vrm's capsule collision is taken as it is.
+- A setting to leave the eyes out on their own (hair meant to swing across the eyes).
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -2790,7 +2834,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-9 | Missing | |
 | H2-10 | Done | A tip colour per group, and a root colour and a shade colour of its own when chosen (B6), written into the item's colour and shade textures |
 | H2-11 | Partly | Strand lines in the colour and shade textures, opt in (2026-12-05: Materials › Toon look › Strand lines); the highlight band as a matcap set per group (B12), not a second UV set, since a band along each lock can't make a ring. No clump or nape shading: MToon 1.0 ignores vertex colours, and the band atlas has no place per lock to bake it |
-| H2-12 | Done | Colliders fitted to the body inside its skin, and each joint's hit radius kept to its room at rest (2026-12-05), written into the item, used in Try on |
+| H2-12 | Done | Colliders fitted to the body inside its skin, and each joint's hit radius kept to its room at rest (2026-12-05), written into the item, used in Try on; a capsule in each eye (2026-12-05) |
 | H2-13 | Done | Curves per spring chain (B7, 2026-12-04): a wide lock in one line of walls gets a chain per few curves, blended between them; a curtain starts at 3. Locks from a generated hair's chains: a strand of cards each, on its own chain (B17) |
 | H2-14 | Missing | |
 | H2-15 | Done | Bottom, Mid, Top and Accent layers |

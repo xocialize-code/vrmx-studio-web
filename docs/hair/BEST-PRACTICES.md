@@ -210,6 +210,10 @@ How to add a note:
   nothing visible in front of the eyes (one ray at −40°), but pushed part of both locks up to 6 mm behind the eye whites'
   outer corners, inside the head: hidden, yet hair inside the eyeball, which the check counts (5–27 rays at 0°, ±25° and
   ±40°). *Measured (run 2's bob, 2026-12-05).*
+- **Clear the eyes before Try On, because the eye colliders only keep swinging hair out.** Each eye's capsule fills the
+  opening's middle and stays inside the skin round it (hair 2 mm off the face is outside it). A joint resting inside
+  one at export is pushed out when worn. The sample and run 2's bob had none closer than 9.7 mm. *Measured (Spec,
+  2026-12-05).*
 - **Look before keeping a fit on a hair that already cleared the head.** The fit can make it worse (1 % → 9 % inside).
   *Measured, one case.*
 - **Fit to head before Fit to scalp.** Fit to scalp pushes single vertices out and leaves anything deeper than 30 mm
