@@ -28,11 +28,14 @@ export const BLUSH_COLOUR = Object.freeze([1, 0.6, 0.7]);
 
 /**
  * Which eye state a state's `eyes` asks for, in an eyes document (§6.4 `eyes`): a name, `{ kind }` (the first state of
- * that kind; an alias's kind falls back to `else`), or the state's own art `{ baked, hide }`.
- * → { name } (a state of the eyes document other than `default`), { baked, hide } (own art), or null (the default eyes)
+ * that kind; an alias's kind falls back to `else`), the state's own eyes document (`{ file, document }`, D43), or the
+ * state's own art `{ baked, hide }`.
+ * → { name } (a state of the eyes document other than `default`), { doc, file } (its own eyes document), { baked, hide }
+ *   (own art), or null (the default eyes)
  */
 export function resolveEyes(eyes, eyesDoc) {
   if (eyes == null) return null;
+  if (typeof eyes === 'object' && typeof eyes.file === 'string') return eyes.document ? { doc: eyes.document, file: eyes.file } : null;
   if (typeof eyes === 'string') return eyes !== 'default' && findEyeState(eyesDoc, { name: eyes }) ? { name: eyes } : null;
   if (typeof eyes === 'object' && eyes.baked) return { baked: eyes.baked, hide: Array.isArray(eyes.hide) ? eyes.hide : [] };
   if (typeof eyes === 'object' && typeof eyes.kind === 'string') {
@@ -69,6 +72,7 @@ export function stateShow(state, intensity, { doc = null, json, eyesDoc = null, 
   const extra = {};
   const add = (morphs) => { for (const [k, v] of Object.entries(morphs || {})) if (Number.isFinite(v)) extra[k] = (extra[k] || 0) + v; };
   if (eyes?.name) add(findEyeState(eyesDoc, { name: eyes.name })?.morphs);
+  if (eyes?.doc) add(eyes.doc.states?.[0]?.morphs);
   if (mouth?.shown && mouth.shapes) add((mouthDoc.states.find((s) => s.name === mouth.name) || {}).morphs);
   const parts = Object.keys(extra).length ? faceBinds({ morphs: extra }, json) : { binds: [], missing: [] };
   return { look, binds: face.binds, parts: parts.binds, missing: [...face.missing, ...parts.missing], eyes, mouth, blush: look.blush };
@@ -93,14 +97,24 @@ export function createStateEyes(read) {
   };
   let cacheDoc = null;
   const cache = new Map();
+  const own = new WeakMap(); // a state's own eyes document → its textures (documents are never changed in place)
   /**
    * @param {any} eyesDoc  the eyes document (null: Spec's own eyes)
-   * @param {{ name?: string, baked?: Record<string, string>, hide?: string[] } | null} eyes  resolveEyes' answer
+   * @param {{ name?: string, doc?: any, baked?: Record<string, string>, hide?: string[] } | null} eyes  resolveEyes' answer
    * @param {Record<string, { material: string }>} baseTargets  the base's eye targets, for own art when there is no eyes document
    * → { pictures: { [material]: picture }, hide: [material] }; empty for the default eyes
    */
   return function stateEyes(eyesDoc, eyes, baseTargets = {}) {
     if (!eyes) return { pictures: {}, hide: [] };
+    if (eyes.doc) {
+      // the state's own eyes document (D43): its default flattened; a target it leaves out keeps the character's
+      if (!own.has(eyes.doc)) {
+        const flat = flattenEyes(eyes.doc, load, { states: ['default'] });
+        own.set(eyes.doc, eyeStateTextures(eyes.doc, flat, 'default'));
+      }
+      const t = own.get(eyes.doc);
+      return { pictures: { ...t.pictures }, hide: [...t.hide] };
+    }
     if (cacheDoc !== eyesDoc) { cacheDoc = eyesDoc; cache.clear(); }
     if (eyes.name) {
       if (!cache.has(eyes.name)) {

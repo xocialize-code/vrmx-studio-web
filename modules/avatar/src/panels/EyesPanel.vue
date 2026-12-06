@@ -5,6 +5,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import ColourRow from '@/components/ColourRow.vue';
+import Icon from '@/components/Icon.vue';
 import Slider from '@/components/Slider.vue';
 import Toggle from '@/components/Toggle.vue';
 import { SIDE_NAMES } from '../eyes/eyes.js';
@@ -19,10 +20,13 @@ const props = defineProps<{
   edits: any;
   busy?: string;
   disabled?: boolean;
+  /** an expression state the panel edits (VRMX-A §6.4, D43): its name, whether it has eyes of its own yet, and their file */
+  context?: { name: string; own: boolean; file: string | null } | null;
   act: {
     preset: (side: string, id: string | null) => void;
     settings: (side: string, changes: Record<string, any>) => void;
     edit: (path: string, value: any) => void;
+    reset?: () => void;
   };
 }>();
 
@@ -41,6 +45,10 @@ const s = IRIS_SIZE;
 
 <template>
   <section class="hs-section av-look av-eyes">
+    <div v-if="context" class="av-eyes-context" role="status">
+      <p><strong>Editing {{ context.name }}'s eyes.</strong> {{ context.own ? `Saved into the state's folder (${context.file?.split('/').pop()}).` : 'It shows the character\'s eyes now: a change here gives it eyes of its own, saved into its folder.' }}</p>
+      <button v-if="context.own" id="av-eyes-context-reset" type="button" class="av-reset" :disabled="off" @click="act.reset?.()"><Icon name="rotate-ccw" />As the character</button>
+    </div>
     <p v-if="lock" class="hs-note" role="alert">{{ lock }}</p>
     <p v-else-if="eyes.kind === 'own'" class="caption">This character's eyes are its own, from the file. A preset replaces its default eyes{{ others.length ? '; its other eye states stay' : '' }}.</p>
     <label class="av-switch-row"><span>Same preset for both eyes</span><Toggle id="av-eyes-same" v-model="same" label="Same preset for both eyes" /></label>
@@ -64,9 +72,12 @@ const s = IRIS_SIZE;
       </template>
     </div>
 
+    <template v-if="!context">
     <h3>Size</h3>
     <Slider :id="`av-${s.path.replace(/\./g, '-')}`" :name="s.label" :value="valueOf(edits, s.path, s.def)" :min="s.min" :max="s.max" :centred="s.centred" :reset-to="s.def"
       :changed="isChanged(edits, s)" :display="valueOf(edits, s.path, s.def).toFixed(2)" @update:value="(v: number) => act.edit(s.path, sliderValue(s, v))" />
+    </template>
+    <p v-else class="caption">The iris size is the character's, in every state.</p>
     <p v-if="busy" class="caption">{{ busy }}</p>
     <p class="caption av-later">Painting eyes is in the Mac app's Eye Designer. More presets come as they are made.</p>
   </section>

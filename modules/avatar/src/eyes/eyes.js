@@ -284,75 +284,54 @@ export function picturesNamed(doc) {
   return out;
 }
 
-// ---- eye states from presets (expression states plan, step 3's gap) ------------------------------------------------
-// An expression state (VRMX-A §6.4) may show its eyes from a bundled preset: the editor makes a named eye state in the
-// eyes document (§6.1) from the preset on both eyes and the state names it. It carries the iris and the highlight only
-// (the brow, eyeline and eyelash stay the character's own), hides the highlight when the preset has none, and has a
-// fill of its own (`<name>-irisColour`), so changing the default eyes never changes it. Its layers' `source` says which
-// expression state it was made for, so the editor can tell its own from a file's.
 
-/** The eye state's fill. */
-export const stateFillName = (name) => `${name}-irisColour`;
+// ---- a state's own eyes (VRMX-A §6.4, D43) ------------------------------------------------------------------------
+// The Eyes panel edits a state's eyes as it edits the character's: the same documents, made by the same functions. A
+// state's eyes document holds one state, `default`, and every picture it names sits in the state's folder
+// (`appearance/states/<state>/<sha12>.png`, named by content as the shared store names them).
 
-/** Whether an eye state was made by the editor from a preset for an expression state (and which: `source.state`). */
-export function presetEyeStateOf(eyeState) {
-  const l = (eyeState?.layers || []).find((x) => x.source?.kind === 'preset' && typeof x.source.state === 'string');
-  return l ? { preset: l.source.preset, name: l.source.name, state: l.source.state, band: l.source.band || null } : null;
-}
+/** The file a state's own eyes go in: `eyes.json` for the state itself, `eyes-<band>.json` for a band. */
+export const stateEyesFile = (state, band = null) => `appearance/states/${state}/${band ? `eyes-${band}` : 'eyes'}.json`;
 
 /**
- * A named eye state from a preset on both eyes.
- *   preset: a prepared preset; colour: [r, g, b] or null (the preset's own)
- *   o: { name, kind (or null), state, band (or null) }
- * → { state, fills, pictures: Map(path → PNG bytes) }
+ * A state's eyes document to start from: the character's own eyes (its default state, fills, targets), so an eye the
+ * state doesn't change shows as the character's. With no eyes document, one on the base's targets with a bare default.
  */
-export async function presetEyeState(preset, colour, base, { name, kind = null, state, band = null }) {
-  const side = { preset, ...presetDefaults(preset), ...(colour ? { colour } : {}) };
-  const made = await presetState({ left: side, right: side }, base);
-  const fill = stateFillName(name);
-  const layers = made.state.layers
-    .filter((l) => l.source?.kind === 'preset')
-    .map((l) => {
-      const out = { ...l, source: { ...l.source, state, ...(band ? { band } : {}) } };
-      if (out.kind === 'fill') out.fill = fill;
-      return out;
-    });
-  const colourOf = Object.values(made.fills)[0];
-  const pictures = new Map([...made.pictures].filter(([p]) => layers.some((l) => l.image === p || l.mask === p)));
-  const hide = layers.some((l) => l.target === 'highlight') ? [] : ['highlight'];
-  const s = { name, ...(kind ? { kind } : {}), layers, ...(hide.length ? { hide } : {}) };
-  return { state: s, fills: colourOf ? { [fill]: colourOf } : {}, pictures };
-}
-
-/**
- * The eyes document with an eye state put in (replacing one of the same name) or taken out (`made` null, by `name`),
- * and its fill with it. With no document, one is made on the base's targets with a bare `default`. A document left
- * with only a bare `default` and no fills goes (null), as withPresetState's does.
- */
-export function withEyeState(doc, made, base, name = made?.state.name) {
-  const next = doc ? clone(doc) : { format: 'vrmxa-eyes', version: 1, size: base.size, targets: clone(base.targets), eyes: clone(base.eyes), states: [{ name: 'default' }] };
-  const at = next.states.findIndex((s) => s.name === name);
-  const fills = { ...(next.fills || {}) };
-  delete fills[stateFillName(name)];
-  if (made) {
-    if (at > 0) next.states[at] = made.state; else next.states.push(made.state);
-    Object.assign(fills, made.fills);
-  } else if (at > 0) next.states.splice(at, 1);
-  if (Object.keys(fills).length) next.fills = fills; else delete next.fills;
-  const def = next.states[0];
-  if (next.states.length === 1 && !next.fills && !def.layers?.length && !def.baked && !def.hide && !def.morphs) return null;
+export function stateEyesStart(charEyes, base) {
+  if (!charEyes) return { format: 'vrmxa-eyes', version: 1, size: base.size, targets: clone(base.targets), eyes: clone(base.eyes), states: [{ name: 'default' }] };
+  const next = clone(charEyes);
+  next.states = [next.states.find((s) => s.name === 'default') || { name: 'default' }];
   return next;
 }
 
-/** A free name for an eye state: `want`, or `want-2`, `want-3` … when the document has a state of that name the editor didn't make for `owner`. */
-export function freeEyeStateName(doc, want, owner) {
-  const taken = (n) => {
-    const s = (doc?.states || []).find((x) => x.name === n);
-    if (!s) return false;
-    const o = presetEyeStateOf(s);
-    return !(o && o.state === owner.state && (o.band || null) === (owner.band || null));
+/**
+ * The eyes document with every picture moved into a state's folder (the same content name), and the pictures under
+ * their new paths. `read` gives a picture's bytes by its path.
+ * → { doc, pictures: Map(path → PNG bytes) }
+ */
+export function intoStateFolder(doc, state, read) {
+  const folder = `appearance/states/${state}/`;
+  const pictures = new Map();
+  const move = (p) => {
+    if (typeof p !== 'string' || p.startsWith(folder)) return p;
+    const name = p.split('/').pop();
+    const to = `${folder}${name}`;
+    if (!pictures.has(to)) {
+      const bytes = read(p);
+      if (!bytes) throw new Error(`picture not found: ${p}`);
+      pictures.set(to, bytes);
+    }
+    return to;
   };
-  let n = want, i = 2;
-  while (taken(n)) n = `${want}-${i++}`;
-  return n;
+  const next = clone(doc);
+  for (const s of next.states || []) {
+    for (const l of s.layers || []) {
+      if (l.image) l.image = move(l.image);
+      if (l.mask) l.mask = move(l.mask);
+      for (const k of Object.keys(l.images || {})) l.images[k] = move(l.images[k]);
+      for (const k of Object.keys(l.masks || {})) l.masks[k] = move(l.masks[k]);
+    }
+    for (const k of Object.keys(s.baked || {})) if (k !== 'of') s.baked[k] = move(s.baked[k]);
+  }
+  return { doc: next, pictures };
 }

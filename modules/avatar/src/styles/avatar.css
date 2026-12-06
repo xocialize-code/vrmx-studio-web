@@ -76,3 +76,7 @@
 .av-states .av-link:disabled { opacity: .4; }
 .av-states #av-state-reset { margin-top: 14px; }
 .av-states .hs-note { margin-top: 8px; }
+/* the Eyes panel editing an expression state's own eyes (VRMX-A §6.4, D43) */
+.av-eyes-context { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; margin-bottom: 8px; border-radius: 6px; background: var(--hs-accent-soft, rgba(90, 140, 255, 0.12)); }
+.av-eyes-context p { margin: 0; font-size: 12px; line-height: 1.4; }
+.av-state-edit { margin-top: 6px; align-self: flex-start; }
