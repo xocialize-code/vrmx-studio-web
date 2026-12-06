@@ -1,6 +1,6 @@
 // The stage's plain parts: the views, the expressions menu and the appear animation's look.
 import { describe, it, expect } from 'vitest';
-import { VIEWS, framingOf, expressionMenu, revealLook, rendererChoice } from '../src/stage/views.js';
+import { VIEWS, framingOf, expressionMenu, stateOfValue, revealLook, rendererChoice } from '../src/stage/views.js';
 import { FRAMINGS } from '@/stage/framing.js';
 
 describe('views', () => {
@@ -17,13 +17,15 @@ describe('views', () => {
 });
 
 describe('the expressions menu', () => {
-  it('lists Neutral first, the presets the character has in order, then its own, and never Blink', () => {
-    const m = expressionMenu(['blink', 'sad', 'happy', 'aa', 'wink_custom', 'neutral']);
-    expect(m.map((x) => x.value)).toEqual(['neutral', 'happy', 'sad', 'aa', 'wink_custom']);
-    expect(m[0].label).toBe('Neutral');
+  it('lists the seven states first, then the shapes the character has for checking, then its own, and never Blink', () => {
+    const m = expressionMenu(['blink', 'sad', 'happy', 'aa', 'wink_custom', 'neutral', 'love', 'blinkLeft']);
+    expect(m.map((x) => x.value)).toEqual(['state:default', 'state:happy', 'state:angry', 'state:sad', 'state:confused', 'state:love', 'state:scared', 'aa', 'blinkLeft', 'wink_custom']);
+    expect(m[0]).toEqual({ value: 'state:default', label: 'Default', group: 'States' });
+    expect(stateOfValue('state:love')).toBe('love');
+    expect(stateOfValue('aa')).toBe(null);
   });
-  it('has Neutral alone for a model without expressions', () => {
-    expect(expressionMenu([])).toEqual([{ value: 'neutral', label: 'Neutral' }]);
+  it('has the seven states for a model without expressions', () => {
+    expect(expressionMenu([]).map((x) => x.label)).toEqual(['Default', 'Happy', 'Angry', 'Sad', 'Confused', 'Love', 'Scared']);
   });
 });
 

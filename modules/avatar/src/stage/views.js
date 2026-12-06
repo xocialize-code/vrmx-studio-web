@@ -28,23 +28,34 @@ export function revealLook({ dark, wire, band }) {
   return { wireColor: wire || (dark ? '#8fb4ff' : '#2f6fed'), bandColor: band || (dark ? '#e3edff' : '#1d4fd0'), blending: dark ? 'additive' : 'normal' };
 }
 
-// VRM 1.0's preset expressions, in the order the menu shows them (the eyes' and the mouth's presets last), and their
-// names in our words. A character's custom expressions follow, by their own names.
-const PRESETS = [
-  ['neutral', 'Neutral'], ['happy', 'Happy'], ['angry', 'Angry'], ['sad', 'Sad'], ['relaxed', 'Relaxed'], ['surprised', 'Surprised'],
+// The options row's Expression menu (expression states plan step 3): the seven expression states first (VRMX-A §6.4),
+// then VRM's mouth, blink and gaze shapes for checking the model, then a character's own custom expressions. VRM's
+// emotion presets are not offered on their own: each is a state's face now (neutral default, happy, angry, sad; relaxed
+// and surprised are aliases of default and scared). A state's value is `state:<name>`.
+export const STATE_ITEMS = [['default', 'Default'], ['happy', 'Happy'], ['angry', 'Angry'], ['sad', 'Sad'], ['confused', 'Confused'], ['love', 'Love'], ['scared', 'Scared']];
+const EMOTION_PRESETS = new Set(['neutral', 'happy', 'angry', 'sad', 'relaxed', 'surprised']);
+const SHAPES = [
   ['aa', 'Mouth: aa'], ['ih', 'Mouth: ih'], ['ou', 'Mouth: ou'], ['ee', 'Mouth: ee'], ['oh', 'Mouth: oh'],
   ['blinkLeft', 'Blink left'], ['blinkRight', 'Blink right'],
   ['lookUp', 'Look up'], ['lookDown', 'Look down'], ['lookLeft', 'Look left'], ['lookRight', 'Look right'],
 ];
-// driven by the stage itself (Blink, the gaze), so not offered as a held face
-const NOT_HELD = new Set(['blink']);
+// driven by the stage itself (Blink, the gaze), so not offered as a held face; the states' own (stage) and avatar.vrm's
+// state faces (written from the states) are not shapes to check
+const NOT_HELD = new Set(['blink', 'vrmxa-state-face', 'vrmxa-state-parts', 'confused', 'love', 'scared']);
 
-/** The expressions menu for a character's expression names: [{ value, label }], Neutral first. */
+/** The value a state has in the Expression menu, and the state a menu value names (or null for a shape). */
+export const stateValue = (name) => `state:${name}`;
+export const stateOfValue = (value) => (typeof value === 'string' && value.startsWith('state:') ? value.slice(6) : null);
+
+/**
+ * The Expression menu for a character's expression names: [{ value, label, group }], the seven states first (always:
+ * a state's fallback face is made of VRM's presets), then the shapes the character has, then its own expressions.
+ */
 export function expressionMenu(names = []) {
   const have = new Set(names);
-  const out = [{ value: 'neutral', label: 'Neutral' }];
-  for (const [value, label] of PRESETS) if (value !== 'neutral' && have.has(value)) out.push({ value, label });
-  const known = new Set(PRESETS.map(([v]) => v));
-  for (const n of names) if (!known.has(n) && !NOT_HELD.has(n)) out.push({ value: n, label: n });
+  const out = STATE_ITEMS.map(([v, label]) => ({ value: stateValue(v), label, group: 'States' }));
+  for (const [value, label] of SHAPES) if (have.has(value)) out.push({ value, label, group: 'Shapes, for checking' });
+  const known = new Set(SHAPES.map(([v]) => v));
+  for (const n of names) if (!known.has(n) && !NOT_HELD.has(n) && !EMOTION_PRESETS.has(n)) out.push({ value: n, label: n, group: 'Its own' });
   return out;
 }

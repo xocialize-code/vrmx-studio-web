@@ -53,3 +53,26 @@
 .av-look .av-measures th[scope="row"], .av-look .av-measures thead th:first-child { text-align: left; color: var(--hs-heading); }
 .av-look .av-measures thead th { font-weight: 700; color: var(--hs-label); }
 .av-look .av-measures tr.changed td:nth-child(2) { color: var(--c-accent); font-weight: 700; }
+/* the States panel (expression states plan step 3) */
+.av-states .av-state-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+.av-states .av-state { position: relative; height: 30px; border-radius: 6px; background: var(--hs-tool); border: 1px solid #ffffff08; color: #d8d8d8; font-size: 11px; font-weight: 600; }
+.av-states .av-state:hover { background: #444444; }
+.av-states .av-state.on { background: var(--hs-tool-on); color: var(--hs-tool-on-text); border-color: var(--c-accent); }
+.av-states .av-state-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--c-accent); }
+.av-states .av-state.on .av-state-dot { background: currentColor; }
+.av-states h3 { display: flex; align-items: center; }
+.av-states h3 .av-reset { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: 4px; font-size: 10px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--hs-tab); }
+.av-states h3 .av-reset:hover:not(:disabled) { color: var(--hs-tab-on); background: #ffffff10; }
+.av-states h3 .av-reset .ico { width: 11px; height: 11px; }
+.av-states .av-state-row { display: flex; align-items: center; gap: 4px; }
+.av-states .av-state-row > :first-child { flex: 1; min-width: 0; }
+.av-states .av-state-x { width: 22px; height: 22px; flex: none; }
+.av-states .av-state-x .ico { width: 12px; height: 12px; }
+.av-states .av-state-add { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 4px; }
+.av-states .av-state-add .hs-select, .av-states .av-state-select { width: 100%; }
+.av-states .av-state-select { display: flex; margin-bottom: 4px; }
+.av-states .av-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--hs-heading); margin: 2px 0 6px; }
+.av-states .av-link { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--c-accent); }
+.av-states .av-link:disabled { opacity: .4; }
+.av-states #av-state-reset { margin-top: 14px; }
+.av-states .hs-note { margin-top: 8px; }

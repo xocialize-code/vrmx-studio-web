@@ -1,0 +1,122 @@
+// What the stage shows for an expression state (VRMX-A 0.40 §6.4): the state's face as VRM morph binds on the model the
+// stage loaded, the eye state to show, the mouth state and whether the stage can show it, and the blush. Plain
+// functions over vrmx-core's states module, so they run in Node (the tests) as in the browser.
+//
+//   stateShow('angry', 0.8, { doc, json, eyesDoc, mouthDoc }) →
+//     { look, binds, parts, missing, eyes, mouth, blush }
+//   createStateEyes(read) → (eyesDoc, eyes, baseTargets) → { pictures, hide } for an eye state other than the default
+import { stateLook, faceBinds, STATES, STATE_TABLE, DEFAULT_INTENSITY, BANDS, bandOf, ALIASES } from '@vrmxa-core/states/index.js';
+import { EYE_STATE_KINDS } from '@vrmxa-core/layers/documents.js';
+import { ANIMATION_SLOTS } from '@vrmxa-core/vocab.js';
+import { findEyeState, flattenEyes, eyeStateTextures } from '@vrmxa-core/layers/index.js';
+import { decodePng } from '@vrmxa-core/edit/png.js';
+
+export { STATES, STATE_TABLE, DEFAULT_INTENSITY, BANDS, bandOf };
+
+/** The states in our words, for menus and the panel. */
+export const STATE_NAMES = Object.freeze({ default: 'Default', happy: 'Happy', angry: 'Angry', sad: 'Sad', confused: 'Confused', love: 'Love', scared: 'Scared' });
+
+/** Voice labels for the panel: the table's and the alias table's (the audio profile's emotion labels they use). */
+export const VOICE_LABELS = Object.freeze([...new Set([...Object.values(STATE_TABLE).map((t) => t.voice?.label), ...Object.values(ALIASES).map((a) => a.voice)].filter(Boolean))].sort());
+/** Voice styles offered (any other may be typed): the table's `warm`, and the audio profile's common ones. */
+export const VOICE_STYLES = Object.freeze(['warm', 'calm', 'serious', 'soft', 'whisper', 'excited', 'cold']);
+/** Eye state kinds (VRMX-A §6.1, D39), and the animation slots a state may play (§8.2). */
+export { EYE_STATE_KINDS, ANIMATION_SLOTS };
+
+/** The blush colour the stage uses for a state when the character's edit document gives none (white is no blush). */
+export const BLUSH_COLOUR = Object.freeze([1, 0.6, 0.7]);
+
+/**
+ * Which eye state a state's `eyes` asks for, in an eyes document (§6.4 `eyes`): a name, `{ kind }` (the first state of
+ * that kind; an alias's kind falls back to `else`), or the state's own art `{ baked, hide }`.
+ * → { name } (a state of the eyes document other than `default`), { baked, hide } (own art), or null (the default eyes)
+ */
+export function resolveEyes(eyes, eyesDoc) {
+  if (eyes == null) return null;
+  if (typeof eyes === 'string') return eyes !== 'default' && findEyeState(eyesDoc, { name: eyes }) ? { name: eyes } : null;
+  if (typeof eyes === 'object' && eyes.baked) return { baked: eyes.baked, hide: Array.isArray(eyes.hide) ? eyes.hide : [] };
+  if (typeof eyes === 'object' && typeof eyes.kind === 'string') {
+    const s = findEyeState(eyesDoc, { kind: eyes.kind });
+    if (s) return s.name === 'default' ? null : { name: s.name };
+    return 'else' in eyes ? resolveEyes(eyes.else, eyesDoc) : null;
+  }
+  return null;
+}
+
+/**
+ * What showing a state at an intensity puts on the stage.
+ * - `binds`: the face (VRM morph binds on `json`, the model the stage loaded), at full weight: the stage shows them at
+ *   the intensity, as VRM shows an expression at its weight.
+ * - `parts`: the eye state's face shapes and the mouth state's shapes, shown whole while they are switched on (above
+ *   0.5, or within a band that names them).
+ * - `eyes`: the eye state to show (`resolveEyes`), only while switched on.
+ * - `mouth`: { name, shown, found, shapes } — `shapes` is false for a mouth state made of offsets, which the stage
+ *   can't show yet.
+ * - `blush`: 0 … 1 (already scaled by the intensity), or null for the character's own.
+ * @param {string} state
+ * @param {number} intensity
+ * @param {{ doc?: any, json: any, eyesDoc?: any, mouthDoc?: any }} o
+ */
+export function stateShow(state, intensity, { doc = null, json, eyesDoc = null, mouthDoc = null }) {
+  const look = stateLook(state, intensity, { doc });
+  let mouth = null;
+  if (look.mouth) {
+    const m = (mouthDoc?.states || []).find((s) => s.name === look.mouth) || null;
+    mouth = { name: look.mouth, shown: look.showMouth && !!m, found: !!m, shapes: !!m && !m.offsets && !!m.morphs };
+  }
+  const face = faceBinds(look.face, json, { mouthFree: look.mouthFree });
+  const eyes = look.showEyes ? resolveEyes(look.eyes, eyesDoc) : null;
+  const extra = {};
+  const add = (morphs) => { for (const [k, v] of Object.entries(morphs || {})) if (Number.isFinite(v)) extra[k] = (extra[k] || 0) + v; };
+  if (eyes?.name) add(findEyeState(eyesDoc, { name: eyes.name })?.morphs);
+  if (mouth?.shown && mouth.shapes) add((mouthDoc.states.find((s) => s.name === mouth.name) || {}).morphs);
+  const parts = Object.keys(extra).length ? faceBinds({ morphs: extra }, json) : { binds: [], missing: [] };
+  return { look, binds: face.binds, parts: parts.binds, missing: [...face.missing, ...parts.missing], eyes, mouth, blush: look.blush };
+}
+
+/**
+ * The finished textures for an eye state other than the default, by material name, and the materials it hides (§6.1
+ * "Showing a state"): a state of the eyes document flattened by vrmx-core, or a state's own art (`baked`, pictures in
+ * the state's folder or not yet saved), each target it leaves out as in `default`. Flattened once per document and
+ * state (documents are never changed in place, so the document itself is the key).
+ * @param {(path: string) => Uint8Array | null} read  a picture's PNG bytes by its path
+ */
+export function createStateEyes(read) {
+  const decoded = new Map();
+  const load = (path) => {
+    if (!decoded.has(path)) {
+      const bytes = read(path);
+      if (!bytes) throw new Error(`picture not found: ${path}`);
+      decoded.set(path, decodePng(bytes));
+    }
+    return decoded.get(path);
+  };
+  let cacheDoc = null;
+  const cache = new Map();
+  /**
+   * @param {any} eyesDoc  the eyes document (null: Spec's own eyes)
+   * @param {{ name?: string, baked?: Record<string, string>, hide?: string[] } | null} eyes  resolveEyes' answer
+   * @param {Record<string, { material: string }>} baseTargets  the base's eye targets, for own art when there is no eyes document
+   * → { pictures: { [material]: picture }, hide: [material] }; empty for the default eyes
+   */
+  return function stateEyes(eyesDoc, eyes, baseTargets = {}) {
+    if (!eyes) return { pictures: {}, hide: [] };
+    if (cacheDoc !== eyesDoc) { cacheDoc = eyesDoc; cache.clear(); }
+    if (eyes.name) {
+      if (!cache.has(eyes.name)) {
+        const flat = flattenEyes(eyesDoc, load, { states: eyes.name === 'default' ? ['default'] : ['default', eyes.name] });
+        cache.set(eyes.name, eyeStateTextures(eyesDoc, flat, eyes.name));
+      }
+      const t = cache.get(eyes.name);
+      return { pictures: { ...t.pictures }, hide: [...t.hide] };
+    }
+    const targets = eyesDoc?.targets || baseTargets;
+    const pictures = {};
+    for (const [t, path] of Object.entries(eyes.baked || {})) {
+      const material = targets[t]?.material;
+      if (material && typeof path === 'string') pictures[material] = load(path);
+    }
+    const hide = (eyes.hide || []).map((t) => targets[t]?.material).filter(Boolean);
+    return { pictures, hide };
+  };
+}

@@ -21,6 +21,8 @@
 //   await store.takeOffHair();                       no hair
 //   await store.hairClearance();                    how much of the worn hair is inside the head; pushHairOut() fixes it
 //   await store.shownModel();                        what the stage loads: Spec with the hair (and pinned items) merged
+//   store.editState('angry', { mouth: 'scowl' }, { band: 'high' });   an expression state's keys (VRMX-A §6.4), one step
+//   store.setStateDoc('love', null);                 a state back to its fallback (nothing written for it)
 //   store.state                                      what the screens show (reactive)
 import { reactive, markRaw } from 'vue';
 import { readBundle, writeBundle, checkBundle, createBundle, setDocument, setEntry, touchBundle, standardBase, sha256, RefusedError } from '@vrmxa-core/index.js';
@@ -32,6 +34,26 @@ import * as closetOps from '@vrmxa-core/closet/index.js';
 import { newCharacterMeta, writeShownPermissions, exportVrm as exportVrmOf, copyBundle, vrmLeavesOut } from '@vrmxa-core/character/index.js';
 import { drawThumbnail } from '@vrmxa-core/character/thumbnail.js';
 import { measureEdits } from '@vrmxa-core/edit/measure.js';
+import { STATES, statesOf, setState, STATE_VERSION } from '@vrmxa-core/states/index.js';
+
+/**
+ * A state's document as the store keeps it (VRMX-A §6.4): without `format`, `version` and `state` (setState writes
+ * them), and without empty parts (an empty band, an empty face). → the document, or null when nothing is left (the
+ * state is its fallback, and nothing is written for it).
+ */
+export function normalizeState(doc) {
+  if (!doc || typeof doc !== 'object') return null;
+  const d = JSON.parse(JSON.stringify(doc));
+  delete d.format; delete d.version; delete d.state;
+  const emptyObj = (v) => v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length;
+  if (d.face) { for (const k of ['expressions', 'morphs']) if (emptyObj(d.face[k])) delete d.face[k]; if (emptyObj(d.face)) delete d.face; }
+  if (d.voice && emptyObj(d.voice)) delete d.voice;
+  if (d.bands) {
+    for (const k of Object.keys(d.bands)) { if (d.bands[k]?.voice && emptyObj(d.bands[k].voice)) delete d.bands[k].voice; if (emptyObj(d.bands[k])) delete d.bands[k]; }
+    if (emptyObj(d.bands)) delete d.bands;
+  }
+  return Object.keys(d).length ? d : null;
+}
 
 /** Who a new character's VRM names as its author, and the bundle's generator (VRMX-A §4.1). */
 export const AUTHOR = 'VRMX Studio';
@@ -102,6 +124,10 @@ const blank = () => ({
    * be changed here, if they can't */
   eyes: /** @type {any} */ ({ kind: 'spec', left: null, right: null, states: [] }),
   eyesLock: /** @type {string | null} */ (null),
+  /** the expression states (VRMX-A §6.4) as edited: { [state]: document } for those that differ from their fallback,
+   * and why they can't be changed here, if they can't */
+  states: /** @type {Record<string, any>} */ ({}),
+  statesLock: /** @type {string | null} */ (null),
   /** the undo and redo lists' labels, the next step last */
   history: { undo: /** @type {string[]} */ ([]), redo: /** @type {string[]} */ ([]) },
   notice: '', error: '', busy: '',
@@ -137,9 +163,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   // bundle until Save (eyesPictures), so a preset chosen and undone leaves the file as it was.
   // The closet is changed in the bundle itself by vrmx-core's operations (each all or nothing), so an entry keeps the
   // closet's snapshot (closetSnapshot: its documents and files, shared bytes) and undo puts it back (restoreCloset).
-  /** @typedef {{ label: string, key: string | null, at: number, doc: any, eyes: any, closet: any }} Step */
+  /** @typedef {{ label: string, key: string | null, at: number, doc: any, eyes: any, closet: any, states: any }} Step */
   /** @type {{ bundle: any, doc: any, savedDoc: any, skippedEdits: string | null, eyesDoc: any, savedEyesDoc: any, eyesPictures: Map<string, Uint8Array>, base: any, spec: Uint8Array | null, specSha: string | null, undo: Step[], redo: Step[], closet: any, savedCloset: any, addedHere: Set<string> }} */
-  const raw = { bundle: null, doc: null, savedDoc: null, spec: null, specSha: null, undo: [], redo: [], skippedEdits: null, eyesDoc: null, savedEyesDoc: null, eyesPictures: new Map(), base: null, closet: null, savedCloset: null, addedHere: new Set() };
+  const raw = { bundle: null, doc: null, savedDoc: null, spec: null, specSha: null, undo: [], redo: [], skippedEdits: null, eyesDoc: null, savedEyesDoc: null, eyesPictures: new Map(), base: null, closet: null, savedCloset: null, addedHere: new Set(), statesDoc: {}, savedStates: {} };
   /** the presets loaded so far (readEyes reads each layer's own strength from them) */
   let loadedPresets = [];
 
@@ -164,7 +190,13 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     remeasureSoon();
   }
   function showDirty() {
-    state.dirty = state.revision === 0 || raw.doc !== raw.savedDoc || raw.eyesDoc !== raw.savedEyesDoc || raw.closet !== raw.savedCloset;
+    state.dirty = state.revision === 0 || raw.doc !== raw.savedDoc || raw.eyesDoc !== raw.savedEyesDoc || raw.closet !== raw.savedCloset || raw.statesDoc !== raw.savedStates;
+  }
+  /** The expression states as now edited (documents never changed in place). */
+  function takeStates(states) {
+    raw.statesDoc = states;
+    state.states = states;
+    showDirty();
   }
   /** The closet as it now stands in the bundle (after a closet operation, an undo, an open). */
   function takeCloset(snap) {
@@ -231,6 +263,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       raw.eyesPictures = new Map();
       state.eyesLock = null;
       takeEyes(null);
+      raw.savedStates = {};
+      state.statesLock = null;
+      takeStates(raw.savedStates);
       takeDoc(doc);
       resetHistory();
       return { id: state.id, name };
@@ -277,6 +312,15 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       state.eyesLock = skippedEyes ? `${skippedEyes.reason}; its eyes stay in the file as they are`
         : (raw.savedEyesDoc && presetProblem(raw.savedEyesDoc)) ? `presets can't go on its eyes: ${presetProblem(raw.savedEyesDoc)}` : null;
       takeEyes(raw.savedEyesDoc);
+      // the expression states: kept as the file has them; one newer than vrmx-core reads locks them all, saved back as
+      // they are
+      const files = statesOf(bundle);
+      const newer = Object.entries(files).find(([, d]) => Number.isInteger(d?.version) && d.version > STATE_VERSION);
+      const skippedLook = (bundle.skipped || []).find((x) => x.section === 'appearance');
+      state.statesLock = skippedLook ? `${skippedLook.reason}; its expression states stay in the file as they are`
+        : newer ? `the ${newer[0]} state is version ${newer[1].version}, newer than this app reads; the states stay in the file as they are` : null;
+      raw.savedStates = Object.fromEntries(Object.entries(files).map(([k, d]) => [k, normalizeState(d)]).filter(([, d]) => d));
+      takeStates(raw.savedStates);
       takeDoc(doc);
       resetHistory();
       const notes = [];
@@ -324,9 +368,20 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       const used = new Set(['eyes', 'mouth', 'skin'].flatMap((r) => [...picturesNamed(b.docs[r])]));
       for (const p of before) if (!used.has(p)) setEntry(b, p, null);
     }
-    const lookChanged = state.revision === 0 || eyesChanged || !(await closetOps.avatarIsCurrent(b));
+    // the expression states changed here: each one written, or taken out when it is back to its fallback. avatar.of has
+    // no hash for them (their faces are in avatar.vrm), so the store tells that avatar.vrm must be drawn again
+    let statesChanged = false;
+    if (!state.statesLock && raw.statesDoc !== raw.savedStates) {
+      for (const st of STATES) {
+        const now = raw.statesDoc[st] ?? null, was = raw.savedStates[st] ?? null;
+        if (JSON.stringify(now) === JSON.stringify(was)) continue;
+        await setState(b, st, now);
+        statesChanged = true;
+      }
+    }
+    const lookChanged = state.revision === 0 || eyesChanged || statesChanged || !(await closetOps.avatarIsCurrent(b));
     if (lookChanged) await closetOps.redrawAvatar(b, { spec: s, meta: { name: state.name } });
-    return { lookChanged, eyesChanged };
+    return { lookChanged, eyesChanged, statesChanged };
   }
 
   // ---- the body's measurements (VRMX-A §6, FITTING.md §4) --------------------------------------------------------------
@@ -411,6 +466,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
         problems: problems.map(({ severity, code, message, where }) => ({ severity, code, message, where })),
       };
       raw.savedDoc = raw.doc;
+      raw.savedStates = raw.statesDoc;
       // Save may change what the closet's snapshot holds (corrections moved into the clips' fields): the closet as
       // saved is the bundle's now, and the steps before keep theirs
       raw.closet = raw.savedCloset = closetOps.closetSnapshot(b);
@@ -467,15 +523,16 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     const t = now();
     const last = raw.undo[raw.undo.length - 1];
     if (last && key && last.key === key && t - last.at < COALESCE_MS && !raw.redo.length) { last.at = t; return; }
-    raw.undo.push({ label, key, at: t, doc: raw.doc, eyes: raw.eyesDoc, closet: raw.closet });
+    raw.undo.push({ label, key, at: t, doc: raw.doc, eyes: raw.eyesDoc, closet: raw.closet, states: raw.statesDoc });
     if (raw.undo.length > UNDO_LIMIT) raw.undo.shift();
     raw.redo = [];
     showHistory();
   }
 
-  function take(doc, label, key, eyes = raw.eyesDoc) {
-    if (JSON.stringify(doc) === JSON.stringify(raw.doc) && JSON.stringify(eyes) === JSON.stringify(raw.eyesDoc)) return false;
+  function take(doc, label, key, eyes = raw.eyesDoc, states = raw.statesDoc) {
+    if (JSON.stringify(doc) === JSON.stringify(raw.doc) && JSON.stringify(eyes) === JSON.stringify(raw.eyesDoc) && JSON.stringify(states) === JSON.stringify(raw.statesDoc)) return false;
     record(label, key);
+    if (states !== raw.statesDoc) takeStates(states);
     if (eyes !== raw.eyesDoc) takeEyes(eyes);
     if (doc !== raw.doc) takeDoc(doc);
     return true;
@@ -504,6 +561,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   function goTo(e) {
     if (e.closet !== raw.closet) { closetOps.restoreCloset(raw.bundle, e.closet); takeCloset(e.closet); }
     takeEyes(e.eyes);
+    takeStates(e.states);
     takeDoc(e.doc);
   }
 
@@ -511,7 +569,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   function undo() {
     const e = raw.undo.pop();
     if (!e) return null;
-    raw.redo.push({ label: e.label, key: null, at: 0, doc: raw.doc, eyes: raw.eyesDoc, closet: raw.closet });
+    raw.redo.push({ label: e.label, key: null, at: 0, doc: raw.doc, eyes: raw.eyesDoc, closet: raw.closet, states: raw.statesDoc });
     goTo(e);
     showHistory();
     return e.label;
@@ -521,7 +579,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   function redo() {
     const e = raw.redo.pop();
     if (!e) return null;
-    raw.undo.push({ label: e.label, key: null, at: 0, doc: raw.doc, eyes: raw.eyesDoc, closet: raw.closet });
+    raw.undo.push({ label: e.label, key: null, at: 0, doc: raw.doc, eyes: raw.eyesDoc, closet: raw.closet, states: raw.statesDoc });
     goTo(e);
     showHistory();
     return e.label;
@@ -584,6 +642,59 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     const name = { colour: 'iris colour', overlay: 'shading strength', highlight: 'highlight strength' }[what] || what;
     const who = side === 'both' ? 'Eyes' : side === 'left' ? 'Left eye' : 'Right eye';
     return take(raw.doc, label || `${who}: ${name}`, coalesce === undefined ? `eyes.${side}.${Object.keys(changes).join(',')}` : coalesce || null, eyes);
+  }
+
+  // ---- the expression states (VRMX-A §6.4; the plan's step 3) ------------------------------------------------------
+  // Each state's document beside the bundle until Save, as the eyes are: only the states that differ from their
+  // fallback are kept, and Save writes those changed here (vrmx-core setState) and takes out those set back.
+  function canEditStates() {
+    if (!state.open) throw new Error('no character is open');
+    if (state.statesLock) throw new Error(`its expression states can't be changed here: ${state.statesLock}`);
+  }
+  const stateWord = (name) => name.charAt(0).toUpperCase() + name.slice(1);
+  function checkState(name) { if (!STATES.includes(name)) throw new Error(`"${name}" is not one of the seven expression states (${STATES.join(', ')})`); }
+
+  /**
+   * Replace a state's whole document (null: back to its fallback). One undo step; the same key within a second joins
+   * it. → whether anything changed
+   * @param {string} name
+   * @param {any} doc
+   * @param {{ label?: string, coalesce?: string | false | null }} [opts]
+   */
+  function setStateDoc(name, doc, { label, coalesce } = {}) {
+    canEditStates();
+    checkState(name);
+    const d = normalizeState(doc);
+    const states = { ...raw.statesDoc };
+    if (d) states[name] = d; else delete states[name];
+    const ordered = Object.fromEntries(STATES.filter((x) => x in states).map((x) => [x, states[x]]));
+    return take(raw.doc, label || `${stateWord(name)}: ${d ? 'changed' : 'back to its fallback'}`, coalesce === undefined ? null : coalesce || null, raw.eyesDoc, ordered);
+  }
+
+  /**
+   * Change some of a state's keys (`face`, `eyes`, `mouth`, `blush`, `voice`, `slot`), its own or a band's ('low',
+   * 'high'): a value sets the key, `undefined` takes it out (the state's own: the fallback's; a band's: the state's
+   * own), and `null`, in a band only, removes the part within the band. One undo step; the same keys changed again
+   * within a second join it (one drag). → whether anything changed
+   * @param {string} name
+   * @param {Record<string, any>} changes
+   * @param {{ band?: string | null, label?: string, coalesce?: string | false | null }} [opts]
+   */
+  function editState(name, changes, { band = null, label, coalesce } = {}) {
+    canEditStates();
+    checkState(name);
+    if (band != null && band !== 'low' && band !== 'high') throw new Error(`a band is low or high, not ${band}`);
+    const d = JSON.parse(JSON.stringify(raw.statesDoc[name] || {}));
+    const target = band ? ((d.bands ||= {})[band] ||= {}) : d;
+    for (const [k, v] of Object.entries(changes || {})) {
+      if (!['face', 'eyes', 'mouth', 'blush', 'voice', 'slot'].includes(k)) throw new Error(`a state has no key "${k}"`);
+      if (v === undefined) delete target[k];
+      else if (v === null && !band) throw new Error(`null removes a part within a band only; take ${k} out with undefined`);
+      else target[k] = JSON.parse(JSON.stringify(v));
+    }
+    const keys = Object.keys(changes || {}).join(',');
+    const what = `${stateWord(name)}${band ? ` (${band} band)` : ''}: ${keys.split(",").join(", ")}`;
+    return setStateDoc(name, d, { label: label || what, coalesce: coalesce === undefined ? `state.${name}.${band || ''}.${keys}` : coalesce });
   }
 
   // ---- the hair (plan §5) --------------------------------------------------------------------------------------
@@ -897,6 +1008,12 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     newCharacter, openCharacter, saveCharacter, exportVrm, measureNow,
     setEdit, setEdits, undo, redo,
     setEyePreset, setEyeSettings,
+    editState, setStateDoc,
+    /** The expression states as they stand ({ [state]: document }), and the mouth document (the states name its states). */
+    statesDoc: () => raw.statesDoc,
+    mouthDoc: () => raw.bundle?.docs?.mouth || null,
+    /** The base's eye targets ({ [target]: { material } }), for a state's own eye art when the eyes are Spec's own. */
+    baseEyeTargets: async () => (await base()).targets,
     wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts,
     /** A closet entry's thumbnail (PNG bytes), by its path in the bundle. */
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),

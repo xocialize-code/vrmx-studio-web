@@ -13,6 +13,9 @@ import FacePanel from './panels/FacePanel.vue';
 import SkinPanel from './panels/SkinPanel.vue';
 import EyesPanel from './panels/EyesPanel.vue';
 import HairPanel from './panels/HairPanel.vue';
+import StatesPanel from './panels/StatesPanel.vue';
+import { stateShow, createStateEyes, DEFAULT_INTENSITY } from './states/show.js';
+import { stateKind } from '@vrmxa-core/layers/documents.js';
 import { browserPresets, thumbOf } from './eyes/presets-browser.js';
 import { createEyeShow } from './eyes/show.js';
 import { createCharacterStore, editsSummary, shownEntries } from './character/store.js';
@@ -20,7 +23,7 @@ import { closetOf } from '@vrmxa-core/closet/index.js';
 import * as lookTable from './character/look.js';
 import { LOOK_PANELS, panelPaths } from './character/look.js';
 import { createStage } from './stage/stage.js';
-import { VIEWS, VIEW_NAMES, expressionMenu, revealLook } from './stage/views.js';
+import { VIEWS, VIEW_NAMES, expressionMenu, revealLook, stateValue, stateOfValue } from './stage/views.js';
 import { installHandle } from './handle.js';
 import { HAIR_PRESETS, readHairPreset } from './hair/presets-browser.js';
 
@@ -65,7 +68,9 @@ const ch = store.state;
 // ---- the stage -----------------------------------------------------------------------------------------------------
 const stageHost = ref<HTMLElement | null>(null);
 const stage = shallowRef<any>(null);
-const ui = reactive({ view: 'front', expression: 'neutral', expressions: [] as string[], loading: 'Loading Spec…', failed: '', backend: '' });
+const ui = reactive({ view: 'front', expression: stateValue('default'), expressions: [] as string[], loading: 'Loading Spec…', failed: '', backend: '',
+  /** the expression state the States panel shows and edits, its intensity, and what the controls edit (the state or a band) */
+  statePick: 'happy', intensity: DEFAULT_INTENSITY, stateBand: 'state' });
 const darkLook = () => document.documentElement.classList.contains('dark');
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const look = () => revealLook({ dark: darkLook(), wire: cssVar('--c-reveal-wire'), band: cssVar('--c-reveal-band') });
@@ -82,6 +87,7 @@ async function showCharacter({ appear = true } = {}) {
   s.applyEdits(ch.edits);
   s.applyFitting(store.shownAdjusts());
   showEyes();
+  showMood();
   if (appear) await s.appear();
 }
 // the model for what the closet shows, loaded with its build-up; an older load that finishes after a newer one is dropped
@@ -102,6 +108,7 @@ async function loadShown() {
     if (!shown || token !== loadToken) return;
     shownHairId = hairId;
     showEyes();
+    showMood();
     ui.expressions = s.expressions;
     await shown.ready;
   } catch (e: any) {
@@ -132,6 +139,7 @@ async function startStage() {
     markReady();
     s.applyEdits(ch.edits);
     showEyes();
+    showMood();
     ui.expressions = s.expressions;
     ui.loading = '';
     await shown?.ready;
@@ -166,8 +174,56 @@ watch(() => ch.eyes, () => {
 });
 
 function setView(v: string) { ui.view = stage.value?.setView(v) ?? v; }
-function setExpression(name: string) { ui.expression = name; stage.value?.setExpression(name); }
+/** The Expression menu: an expression state (`state:<name>`, shown at the panel's intensity) or a VRM shape to check. */
+function setExpression(name: string) {
+  ui.expression = name;
+  const st = stateOfValue(name);
+  if (st) { ui.statePick = st; stage.value?.setExpression('neutral'); showMood(); return; }
+  stage.value?.showState(null);
+  moodShown.value = null;
+  stage.value?.setExpression(name);
+}
 const expressions = computed(() => expressionMenu(ui.expressions));
+
+// ---- the expression state on the stage (VRMX-A §6.4; expression states plan step 3) --------------------------------
+// The state picked in the Expression menu or the States panel, at the panel's intensity: its face as an expression of
+// the stage's own, its eye state's textures, the mouth state's shapes and its blush (src/states/show.js), worked out
+// again when the state, its document, the intensity, the eyes or the model change.
+const stateEyes = createStateEyes((path: string) => store.eyePicture(path));
+let baseTargets: Record<string, any> = {};
+store.baseEyeTargets().then((t: any) => { baseTargets = t || {}; }).catch(() => {});
+const moodShown = shallowRef<any>(null);
+const shownStateName = computed(() => stateOfValue(ui.expression));
+function showMood() {
+  const s = stage.value;
+  if (!s?.model) return;
+  const name = shownStateName.value;
+  if (!name || !s.json) { s.showState(null); moodShown.value = null; return; }
+  try {
+    const r = stateShow(name, ui.intensity, { doc: store.statesDoc()[name] || null, json: s.json, eyesDoc: store.eyesDoc(), mouthDoc: store.mouthDoc() });
+    const t = r.eyes ? stateEyes(store.eyesDoc(), r.eyes, baseTargets) : { pictures: {}, hide: [] };
+    s.showState({ binds: r.binds, parts: r.parts, weight: r.look.intensity, pictures: t.pictures, hide: t.hide, blush: r.blush });
+    moodShown.value = markRaw({ state: name, intensity: r.look.intensity, mouth: r.mouth, eyes: r.eyes, missing: r.missing, blush: r.blush, voice: r.look.voice, slot: r.look.slot });
+  } catch (e: any) {
+    ch.error = `The ${name} state couldn't be shown: ${e?.message || e}`;
+  }
+}
+let moodQueued = false;
+watch(() => [ui.expression, ui.intensity, ch.states, ch.eyes], () => {
+  if (moodQueued) return;
+  moodQueued = true;
+  requestAnimationFrame(() => { moodQueued = false; showMood(); });
+});
+// the panel's lists: the eye states (name and kind) and mouth states the character has
+const eyeStates = computed(() => { void ch.eyes; return ((store.eyesDoc() as any)?.states || []).map((x: any) => ({ name: x.name, kind: stateKind(x) })); });
+const mouthStates = computed(() => { void ch.opened; void ch.revision; return ((store.mouthDoc() as any)?.states || []).map((x: any) => ({ name: x.name, shapes: !x.offsets && !!x.morphs })); });
+const statesAct = {
+  pick: (name: string) => setExpression(stateValue(name)),
+  intensity: (k: number) => { ui.intensity = Math.max(0, Math.min(1, k)); },
+  band: (b: string) => { ui.stateBand = b; },
+  edit: (name: string, changes: Record<string, any>, o: { band?: string | null } = {}) => { try { store.editState(name, changes, o); } catch (e: any) { failed(e); } },
+  reset: (name: string) => { try { store.setStateDoc(name, null, { label: `${name.charAt(0).toUpperCase() + name.slice(1)}: back to its fallback` }); } catch (e: any) { failed(e); } },
+};
 
 // ---- files ---------------------------------------------------------------------------------------------------------
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -469,7 +525,9 @@ const panelEdited = (id: string) => {
 };
 
 // ---- the rail's panels ---------------------------------------------------------------------------------------------
-const PANELS = [...LOOK_PANELS, { id: 'character', name: 'Character', icon: 'id-card', view: null, title: 'Character: the file, its name and what it holds' }];
+const PANELS = [...LOOK_PANELS,
+  { id: 'states', name: 'States', icon: 'smile', view: 'face', title: 'States: the seven expression states, each shown on the stage and set for this character' },
+  { id: 'character', name: 'Character', icon: 'id-card', view: null, title: 'Character: the file, its name and what it holds' }];
 const panel = ref('body');
 // the fit is the Hair panel's: another panel ends it
 watch(() => panel.value, (id) => { if (id !== 'hair') endFit(); });
@@ -483,6 +541,9 @@ function showPanel(id: string) {
   if (!p) return false;
   panel.value = id;
   if (p.view) setView(p.view);
+  // the States panel shows the state it edits
+  if (id === 'states' && !shownStateName.value) setExpression(stateValue(ui.statePick));
+  else if (id === 'states' && shownStateName.value) ui.statePick = shownStateName.value;
   return true;
 }
 const undoLabel = computed(() => ch.history.undo[ch.history.undo.length - 1] || '');
@@ -614,6 +675,15 @@ onMounted(() => {
       pushHairOut: async () => { await ready; return pushOut(); },
       showWhere: async () => { await ready; await checkClearance(); return showWhere(); },
       showPanel,
+      showState: async (name: string | null, intensity?: number) => {
+        await ready;
+        if (Number.isFinite(intensity)) ui.intensity = Math.max(0, Math.min(1, intensity as number));
+        setExpression(stateValue(name || 'default'));
+        showMood();
+        return moodShown.value;
+      },
+      editState: async (name: string, changes: Record<string, any>, o: { band?: string | null; label?: string } = {}) => { await ready; return store.editState(name, changes, o); },
+      setStateDoc: async (name: string, doc: any) => { await ready; return store.setStateDoc(name, doc); },
       blink: () => stage.value?.blink(),
       appear: (o = {}) => stage.value?.appear(o),
     },
@@ -672,7 +742,7 @@ onBeforeUnmount(() => {
         <div class="hs-panel hs-right">
           <div class="hs-tabs av-dock-head">
             <button type="button" class="on">{{ panelName }}</button>
-            <button v-if="panel !== 'character'" id="av-reset-panel" type="button" class="av-reset" :disabled="!canEdit || !panelEdited(panel)" :title="`Put the ${panelName.toLowerCase()} back to Spec's (one undo step)`" @click="resetPanel(panel)"><Icon name="rotate-ccw" />Reset</button>
+            <button v-if="panel !== 'character' && panel !== 'states'" id="av-reset-panel" type="button" class="av-reset" :disabled="!canEdit || !panelEdited(panel)" :title="`Put the ${panelName.toLowerCase()} back to Spec's (one undo step)`" @click="resetPanel(panel)"><Icon name="rotate-ccw" />Reset</button>
           </div>
           <div class="hs-panel-body">
             <p v-if="ch.refusal && panel !== 'character'" class="hs-note av-refused" role="alert">This character's edits can't be changed here: {{ ch.refusal }}</p>
@@ -680,6 +750,7 @@ onBeforeUnmount(() => {
             <FacePanel v-else-if="panel === 'face'" :edits="ch.edits" :morphs="ch.morphs" :disabled="!canEdit" :act="act" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
             <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
+            <StatesPanel v-else-if="panel === 'states'" :states="ch.states" :pick="shownStateName || ui.statePick" :intensity="ui.intensity" :band="ui.stateBand" :expressions="ui.expressions" :morphs="ch.morphs" :eye-states="eyeStates" :mouth-states="mouthStates" :shown="moodShown" :lock="ch.statesLock" :disabled="!ch.open || !!ch.busy" :act="statesAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ch.eyes" :lock="ch.eyesLock" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :act="eyeAct" />
             <template v-else>
             <section class="hs-section">

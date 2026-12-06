@@ -11,12 +11,13 @@
 //
 //   createStage(host, { onFrame, renderer, onLost, look }) →
 //     { load(bytes, { reveal }), applyEdits(edits), setView(view), view, setExpression(name), expressions, blink(),
+//       showState({ binds, parts, weight, pictures, hide, blush } | null) (an expression state, VRMX-A §6.4),
 //       appear(o), reveal(obj, o), compile(), backend, frames, model, renderer, scene, camera, controls, dispose() }
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { VRMLoaderPlugin, MToonMaterialLoaderPlugin, VRMUtils } from '@vrmxg/three-vrm';
+import { VRMLoaderPlugin, MToonMaterialLoaderPlugin, VRMUtils, VRMExpression, VRMExpressionMorphTargetBind } from '@vrmxg/three-vrm';
 import { RenderHost } from '@vrmxg/render';
 import { SceneTree } from '@vrmxg/core';
 import { m0Registry } from '@vrmxg/registry/m0';
@@ -28,6 +29,13 @@ import { FIT_CONTROLS, adjustValue } from '@vrmxa-core/closet/fit.js';
 import { STAGE_FOV, cameraFor, ringRadii, keyLightOffset } from '@/stage/framing.js';
 import { untone } from '@/stage/tonemap.js';
 import { VIEWS, RELAXED, COMPILE_WAIT_MS, rendererChoice, framingOf } from './views.js';
+import { BLUSH_COLOUR } from '../states/show.js';
+
+// The expression state shown (VRMX-A §6.4) is two expressions of the stage's own, registered on the model while a state
+// is shown: its face at the state's weight, and the eye and mouth states' shapes at 1. Never written to a file.
+const STATE_FACE = 'vrmxa-state-face';
+const STATE_PARTS = 'vrmxa-state-parts';
+const STATE_EXPRESSIONS = new Set([STATE_FACE, STATE_PARTS]);
 
 export { VIEWS, rendererChoice };
 
@@ -113,7 +121,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
 
   let disposed = false;
   let loadSeq = 0; // each load's number: an older one that finishes parsing after a newer one began is dropped
-  const state = { vrm: null, root: null, box: null, head: null, view: 'front', live: null, lost: null, reveal: null, ready: null, expression: 'neutral', restHead: null };
+  const state = { vrm: null, root: null, box: null, head: null, view: 'front', live: null, lost: null, reveal: null, ready: null, expression: 'neutral', restHead: null, json: null };
   const blinking = { t: -1 };
   const BLINK_TIME = 0.22;
   const v3 = new THREE.Vector3();
@@ -167,6 +175,23 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
   // the finished textures the layered editors give (the eyes, step 5), by material name: kept, so a model loaded again
   // takes them too
   let shownTextures = {};
+  // the expression state shown: its eye textures over the eyes' own (hiding what it hides), its blush over the edit
+  // document's, and its two expressions; the edits as last given, so the blush can be laid over them
+  const mood = { on: false, binds: [], parts: [], weight: 0, pictures: {}, hide: [], blush: null };
+  let lastEdits = null;
+  function withBlush(edits, blush = mood.blush) {
+    if (blush == null || !edits) return edits;
+    const face = { ...(edits.face || {}) };
+    face.shapes = { ...(face.shapes || {}), blush };
+    const c = face.colors?.cheek;
+    // white is no blush: a state's blush shows in a soft pink when the character has no blush colour of its own
+    if (!c || c.every((v) => Math.abs(v - 1) < 1e-3)) face.colors = { ...(face.colors || {}), cheek: [...BLUSH_COLOUR] };
+    return { ...edits, face };
+  }
+  function liveTextures(withState = true) {
+    if (!state.live) return;
+    state.live.textures(withState ? { ...shownTextures, ...mood.pictures } : shownTextures, { hide: withState ? mood.hide : [] });
+  }
   // after a change of the body's size or the head's, measured again once the change rests (not on every frame of a
   // drag), and framed again unless the person has turned or zoomed the view
   let remeasureTimer = 0;
@@ -338,9 +363,40 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     const em = state.vrm?.expressionManager;
     state.expression = name || 'neutral';
     if (!em) return false;
-    for (const e of em.expressions) if (e.expressionName !== 'blink') em.setValue(e.expressionName, 0);
+    for (const e of em.expressions) if (e.expressionName !== 'blink' && !STATE_EXPRESSIONS.has(e.expressionName)) em.setValue(e.expressionName, 0);
     if (state.expression !== 'neutral') em.setValue(state.expression, 1);
     return true;
+  }
+
+  // the file nodes' objects, for an expression's binds (a node's primitives: the mesh, or a group's meshes, as
+  // three-vrm's own loader finds them)
+  let nodeObjects = new Map();
+  function primitivesOf(node) {
+    const o = nodeObjects.get(node);
+    if (!o) return [];
+    return o.isMesh ? [o] : o.children.filter((c) => c.isMesh);
+  }
+  /** Register one of the state's expressions on the model (replacing the one before), or take it away (no binds). */
+  function stateExpression(name, binds) {
+    const vrm = state.vrm, em = vrm?.expressionManager;
+    if (!em) return false;
+    const old = em.getExpression(name);
+    if (old) { em.setValue(name, 0); old.clearAppliedWeight?.(); em.unregisterExpression(old); old.removeFromParent(); }
+    if (!binds?.length) return false;
+    const e = new VRMExpression(name);
+    for (const b of binds) {
+      const primitives = primitivesOf(b.node);
+      if (primitives.length) e.addBind(new VRMExpressionMorphTargetBind({ primitives, index: b.index, weight: b.weight }));
+    }
+    vrm.scene.add(e);
+    em.registerExpression(e);
+    return true;
+  }
+  function applyStateFace() {
+    const em = state.vrm?.expressionManager;
+    stateExpression(STATE_FACE, mood.on ? mood.binds : null);
+    stateExpression(STATE_PARTS, mood.on ? mood.parts : null);
+    if (em && mood.on) { em.setValue(STATE_FACE, mood.weight); em.setValue(STATE_PARTS, 1); }
   }
 
   // ---- the fit gizmo (phase 1 plan §5: Move, Size and Turn over the worn hair's `fitting.adjust`, VRMX-A §7.5) -----
@@ -477,25 +533,32 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         root = vrm.scene;
       }
       // which primitive of the file each mesh draws, and which file node each object is (live edits find them so)
+      const nodes = new Map();
       root.traverse((o) => {
         const a = gltf.parser.associations.get(o);
         if (o.isMesh && a && a.meshes !== undefined) o.userData.piece = `${a.meshes}/${a.primitives ?? 0}`;
-        if (a && a.nodes !== undefined) o.userData.node = a.nodes;
+        if (a && a.nodes !== undefined) { o.userData.node = a.nodes; if (!nodes.has(a.nodes)) nodes.set(a.nodes, o); }
         // as the engine draws a character: never culled (skinned bounds lag the pose), casting and taking shadows
         if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; }
       });
       stage.add(root);
       root.updateMatrixWorld(true);
+      nodeObjects = nodes;
+      // a state's binds name the old model's nodes: the caller shows the state again on this one (showState)
+      mood.binds = [];
+      mood.parts = [];
       state.vrm = vrm;
       state.root = root;
       if (vrm) {
         const parsedFile = parseGlb(u8);
+        state.json = parsedFile.json;
         try { state.live = createLiveEdits(vrm, parsedFile); } catch (e) { console.info('[avatar stage] live edits unavailable:', e?.message || e); }
         state.restHead = restHeadOf(parsedFile.json);
       }
-      if (edits && state.live) state.live.apply(edits, { lift: 0 });
+      if (edits) lastEdits = edits;
+      if (edits && state.live) state.live.apply(withBlush(edits), { lift: 0 });
       if (adjusts && state.live) state.live.fit(adjusts);
-      if (state.live && Object.keys(shownTextures).length) state.live.textures(shownTextures);
+      if (state.live && (Object.keys(shownTextures).length || Object.keys(mood.pictures).length || mood.hide.length)) liveTextures();
       setExpression(state.expression);
       measure();
       sizeKey = edits ? JSON.stringify([edits.body, edits.face?.headShape, edits.face?.shapes]) : '';
@@ -632,7 +695,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       marks.mesh = mesh;
       return true;
     },
-    /** How many marks are shown. */
+    /** How many marks are mood. */
     get marks() { return marks.mesh?.count || 0; },
 
     /**
@@ -650,6 +713,12 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         for (const [o] of hide) o.visible = false;
         setExpression('neutral');
         em?.setValue('blink', 0);
+        // the character as it is, not the expression state shown: no state face, the eyes' own textures, its own blush
+        if (mood.on) {
+          em?.setValue(STATE_FACE, 0); em?.setValue(STATE_PARTS, 0);
+          liveTextures(false);
+          if (mood.blush != null && lastEdits) state.live?.apply(lastEdits, { lift: 0 });
+        }
         state.vrm?.update(0);
         const c = cameraFor({ box: state.box, head: state.head }, 'bust', 'front', camera.fov);
         camera.position.fromArray(c.position);
@@ -675,6 +744,11 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         for (const [o, v] of hide) o.visible = v;
         setExpression(was.expression);
         em?.setValue('blink', was.blink);
+        if (mood.on) {
+          em?.setValue(STATE_FACE, mood.weight); em?.setValue(STATE_PARTS, 1);
+          liveTextures();
+          if (mood.blush != null && lastEdits) state.live?.apply(withBlush(lastEdits), { lift: 0 });
+        }
         camera.position.copy(was.pos);
         controls.target.copy(was.target);
         camera.near = was.near;
@@ -693,10 +767,11 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       return true;
     },
 
-    /** Apply a character's edits (readEdits(doc).edits) to the model shown. Never reloads it. */
+    /** Apply a character's edits (readEdits(doc).edits) to the model mood. Never reloads it. */
     applyEdits(edits) {
+      if (edits) lastEdits = edits;
       if (!state.live || !edits) return false;
-      state.live.apply(edits, { lift: 0 });
+      state.live.apply(withBlush(edits), { lift: 0 });
       refreshSkins();
       remeasureSoon(edits);
       return true;
@@ -710,10 +785,32 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     showTextures(pictures = {}) {
       shownTextures = pictures || {};
       if (!state.live) return false;
-      state.live.textures(shownTextures);
+      liveTextures();
       refreshSkins();
       return true;
     },
+
+    /**
+     * Show an expression state (VRMX-A §6.4), or none (null): `binds` its face (VRM morph binds on the model shown:
+     * src/states/show.js stateShow) at `weight`, `parts` the eye and mouth states' shapes at 1, `pictures` and `hide`
+     * its eye state's textures by material name over the eyes' own, `blush` its strength (null: the character's).
+     * Only the shown model's look changes; never reloads, and nothing goes into the file.
+     */
+    showState(s = null) {
+      const blushWas = mood.blush;
+      if (!s) Object.assign(mood, { on: false, binds: [], parts: [], weight: 0, pictures: {}, hide: [], blush: null });
+      else Object.assign(mood, { on: true, binds: s.binds || [], parts: s.parts || [], weight: Math.max(0, Math.min(1, s.weight ?? 0)), pictures: s.pictures || {}, hide: s.hide || [], blush: Number.isFinite(s.blush) ? s.blush : null });
+      applyStateFace();
+      liveTextures();
+      if (mood.blush !== blushWas && state.live && lastEdits) state.live.apply(withBlush(lastEdits), { lift: 0 });
+      state.vrm?.update(0);
+      refreshSkins();
+      return mood.on;
+    },
+    /** The glTF JSON of the model shown (for a state's binds), or null. */
+    get json() { return state.json; },
+    /** The expression state shown: { weight, binds, parts, blush } or null. */
+    get shownState() { return mood.on ? { weight: mood.weight, binds: mood.binds.length, parts: mood.parts.length, blush: mood.blush, pictures: Object.keys(mood.pictures), hide: [...mood.hide] } : null; },
 
     /**
      * The appear animation again on the model shown (the options row's Appear). `autoplay: false` gives the handle

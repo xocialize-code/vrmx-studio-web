@@ -21,6 +21,7 @@ root.
 | Skin | **Colours that tint Spec's art**: skin, blush and its strength, eyebrows, eyeline, mouth |
 | Eyes | **A preset on each eye, or one for both**: Preset 1–4 (the Mac Eye Designer's first four designs), the iris colour, shading and highlight, the iris size; seamed into Spec's eye textures on Save |
 | Hair | **A hair item worn from the closet**: four presets of our own, the hair designer's hair (Use on Avatar there, or Wear the Hair Designer's Hair here), a `.vrmxw` file, the closet's other hair; Edit in Hair Designer (a preset's hair comes back as a new item with the preset's fit); one colour for the whole hair (a new item); the hair follows the head's shape |
+| States | **The seven expression states** (VRMX-A §6.4: default, happy, angry, sad, confused, love, scared), each shown on the stage at an intensity from the panel or the Expression menu. Each state's face (VRM presets and face shapes with weights), eyes (an eye state or a kind), mouth, blush, voice and moment, for the state itself or its low or high band; each change is one Undo step. Save writes only the states that differ from their fallback |
 | The fit | **Move, Size and Turn** (`fitting.adjust`, VRMX-A §7.5), a gizmo on the stage and exact sliders, each drag one Undo step. **The clearance check**: a warning when hair is more than 1 mm inside the head, Push It Out (the least change that clears, keeping the hair's size where it can) and Show Where |
 | Undo and Redo | **Every change is one step** (⌘Z, ⇧⌘Z, Edit menu), named in the status bar; each panel's Reset puts only its own edits back |
 | The handle | **`window.__avatarEditor`** for sessions, the stand-in for the Mac app's MCP (below) |
@@ -54,12 +55,13 @@ The drawing is checked in a browser.
 | `src/App.vue` | The frame: the top row with the menus and the module selector, the options row (view, expression, Blink, Appear), the rail, the stage, the dock's edge, the dock (the panel in front) and the status bar |
 | `src/character/store.js` | The open character: New (a copy of Spec), Open (vrmx-core's `readBundle`; a broken file is refused whole, with the checker's reason), Save, and the edit document changed with undo and redo. Runs in Node as in the browser |
 | `src/character/look.js` | The look panels' table: the body sliders in groups, the starting figures, the head shapes, the face's groups, the resting face, the skin's colours, and the paths each panel owns. Plain data, so a native panel can be built from it too (DESIGN §8). Ported from the old studio's `look.js` |
-| `src/panels/` | `BodyPanel`, `FacePanel`, `SkinPanel`, `EyesPanel`, `HairPanel`, and `Group` (a group that folds away under its heading, remembered on this computer) |
+| `src/panels/` | `BodyPanel`, `FacePanel`, `SkinPanel`, `EyesPanel`, `HairPanel`, `StatesPanel`, and `Group` (a group that folds away under its heading, remembered on this computer) |
 | `src/eyes/eyes.js` | The eyes from presets (plan §4): a preset's template made into the eyes document's layers, each eye its own and seamed at the texture's middle, read back per eye, and each eye's settings changed. Plain functions, in Node as in the browser |
 | `src/eyes/presets.js`, `presets-browser.js` | The bundled presets, each loaded once when first chosen; in the browser from the build's URLs |
 | `src/eyes/show.js` | What the stage puts on the eye materials for the eyes' default state, each texture flattened again only when its layers change |
 | `scripts/make-eye-preset.mjs` | Bundles a design made in the Mac app's Eye Designer as a preset: its template and pictures (no metadata), a pick picture, and the Mac's finished textures as the test's reference |
 | `src/character/sqljs.js` | sql.js for a bundle's `character.sqlite`, from vrmx-core's own copy, in the browser only |
+| `src/states/show.js` | What the stage shows of a state at an intensity, over vrmx-core's `states` module: the face as morph binds on the model shown, the eye state (by name, by kind, or the state's own art) and its finished textures, the mouth state, the blush. Plain functions, in Node as in the browser |
 | `src/stage/stage.js` | The stage on the VRMXG engine's render host: Spec with the edits live (vrmx-core `createLiveEdits`), the key light from the camera, floor rings, the views, expressions and Blink, the appear animation (`@xocialize/stage-effects`), GPU-loss recovery. Ported from VRMXA Avatar Studio's stage, cut down |
 | `src/stage/views.js` | The stage's plain parts: the views and their framings, the expressions menu, the appear animation's look |
 | `src/handle.js` | `window.__avatarEditor` |
@@ -195,6 +197,16 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
 - **What it carries without editing yet:** the closet (worn hair and items), mouth, skin layers, animations,
   voices and the database. They are kept as they are. The stage doesn't show worn hair and clothes yet. It does show
   the edit document's drawn hair, which live edits draw.
+- **An expression state is shown, never baked.** The stage loads Spec, not `avatar.vrm`, so a state's face is two
+  runtime VRM expressions of the stage's own, registered on the model only while a state is shown: the face at the
+  intensity, and the eye and mouth states' shapes at 1 while they are switched on (above 0.5, or within a band that
+  names them; VRM's `isBinary`). A mouth state takes the mouth: the face's mouth shapes are dropped and `Fcl_ALL_*` is
+  split into its brow and eye parts (vrmx-core `faceBinds`). The eye state's finished textures go over the eyes' own,
+  and the blush over the edit document's (a pink when the character has no blush colour). The thumbnail drops all of
+  it, so the saved picture is the neutral face.
+- **A state keeps what the file had.** A state the editor didn't touch is written back byte for byte; an edit of one
+  key keeps the pictures the state still names (its own eye art). A state set back to its fallback is taken out of the
+  file. A file whose states are newer than version 1, or opened without its appearance section, keeps them locked.
 - **Inside the shell** it takes keys only while it is in front, and its stage draws nothing while hidden.
 
 | Keys | |
@@ -232,6 +244,10 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
     `editHairInDesigner()`, `hairColour()`, `recolourHair('#rrggbb')`, `setHairFit(adjust)`, `startHairFit(mode)`
     (`'translate'`, `'scale'`, `'rotate'`), `endHairFit()`. `state.hair` is the hair worn (with the
     accessories worn with it and `recolourOf`), `state.hairs` the closet's hair pieces;
+  - `showState(name, intensity)` shows a state (null: none) and returns what it shows; `setExpression('state:NAME')`
+    does the same from the Expression menu;
+  - `editState(name, { face, eyes, mouth, blush, voice, slot }, { band: 'low' | 'high' })`: `undefined` takes a key out,
+    `null` removes a part within a band; `setStateDoc(name, doc)`, null for the fallback. `state.states` reads them;
   - `setView`, `setExpression`, `blink`, `appear`.
 
 ## Save and Export VRM (step 7)
@@ -267,8 +283,11 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
 - **Not built yet:**
   - the work kept in the browser between visits;
   - clothes and other worn items on the stage (the hair and what is pinned to the head are shown);
-  - the skin's layered textures on the stage, and the eyes' states other than `default` (an expression shows the
-    default eyes);
+  - the skin's layered textures on the stage;
+  - **mouth states on the stage when they are made of offsets** (the panel lists them and says so), and starter mouth
+    states (vrmx-core has none, so a new character has no mouth state to pick);
+  - **named eye states from the bundled presets:** a new character has only its default eyes, so a state that asks for
+    eyes by kind shows the default eyes until the character has eye states of its own (the panel says so);
   - a template with a sclera colour role (none of the four has one), which the script refuses.
 - **The shell's look switch:** the studio is dark only for now (the shell sets it), as the hair designer is.
 - **The view box** at the stage's top right (DESIGN §5) isn't there yet; the view's name is.
