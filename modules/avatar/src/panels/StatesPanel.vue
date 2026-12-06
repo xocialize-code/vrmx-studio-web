@@ -8,6 +8,8 @@ import { computed } from 'vue';
 import Icon from '@/components/Icon.vue';
 import Slider from '@/components/Slider.vue';
 import Segmented from '@/components/Segmented.vue';
+import ColourRow from '@/components/ColourRow.vue';
+import { toHex, fromHex } from '../character/look.js';
 import { STATES, STATE_NAMES as NAMES, STATE_TABLE, BANDS, bandOf, VOICE_LABELS, VOICE_STYLES, EYE_STATE_KINDS, ANIMATION_SLOTS } from '../states/show.js';
 
 type Act = {
@@ -16,6 +18,8 @@ type Act = {
   band: (b: string) => void;
   edit: (name: string, changes: Record<string, any>, opts?: { band?: string | null }) => void;
   reset: (name: string) => void;
+  eyesPreset: (name: string, id: string | null, band: string | null) => void;
+  eyesColour: (name: string, rgb: number[], band: string | null) => void;
 };
 const props = defineProps<{
   states: Record<string, any>;
@@ -24,7 +28,11 @@ const props = defineProps<{
   band: string; // 'state' | 'low' | 'high': what the controls edit
   expressions: string[]; // the VRM expressions the model has (its presets offer the face's expressions)
   morphs: { key: string; group: string; label: string }[];
-  eyeStates: { name: string; kind: string | null }[];
+  eyeStates: { name: string; kind: string | null; made?: boolean }[];
+  presets: { id: string; name: string }[]; // the bundled eye presets
+  eyesPreset: null | { preset: string; name: string; eyeState: string; colour: number[] | null }; // the eyes this scope shows from a preset
+  eyesLock: string | null;
+  busy?: string;
   mouthStates: { name: string; shapes: boolean }[];
   shown: null | { mouth?: any; missing?: string[] };
   lock: string | null;
@@ -76,6 +84,7 @@ const eyesValue = computed(() => {
   if (!has('eyes')) return '';
   const e = scopeDoc.value.eyes;
   if (e === null) return 'none';
+  if (props.eyesPreset && e === props.eyesPreset.eyeState) return `preset:${props.eyesPreset.preset}`;
   if (typeof e === 'string') return `name:${e}`;
   if (e?.kind) return `kind:${e.kind}`;
   return 'own';
@@ -88,12 +97,17 @@ const eyesInherited = computed(() => {
   return 'its own art';
 });
 function setEyes(v: string) {
-  if (v === '') edit({ eyes: undefined });
+  if (v.startsWith('preset:')) props.act.eyesPreset(props.pick, v.slice(7), scope());
+  else if (v === '') edit({ eyes: undefined });
   else if (v === 'none') edit({ eyes: null });
   else if (v.startsWith('name:')) edit({ eyes: v.slice(5) });
   else if (v.startsWith('kind:')) edit({ eyes: { kind: v.slice(5) } });
 }
-const namedEyes = computed(() => props.eyeStates.filter((s) => s.name !== 'default'));
+// the character's own eye states (not those the editor made from presets for a state, which show as their preset)
+const namedEyes = computed(() => props.eyeStates.filter((s) => s.name !== 'default' && !s.made));
+// presets are offered for every state but default (whose eyes are the Eyes panel's), unless the eyes are locked
+const offerPresets = computed(() => props.pick !== 'default' && props.presets.length > 0 && !props.eyesLock);
+function eyesColour(hex: string) { const rgb = fromHex(hex); if (rgb) props.act.eyesColour(props.pick, rgb, scope()); }
 
 // ---- the mouth ----
 const mouthValue = computed(() => (!has('mouth') ? '' : scopeDoc.value.mouth === null ? 'none' : `name:${scopeDoc.value.mouth}`));
@@ -150,10 +164,14 @@ const slots = ANIMATION_SLOTS.filter((s: string) => s.startsWith('emote.') || ['
       <option value="">{{ inBand ? 'As the state' : 'Fallback' }}: {{ eyesInherited }}</option>
       <option v-if="inBand" value="none">None in this band</option>
       <optgroup v-if="namedEyes.length" label="Its eye states"><option v-for="s in namedEyes" :key="s.name" :value="`name:${s.name}`">{{ s.name }}{{ s.kind ? ` (${KIND_NAMES[s.kind] || s.kind})` : '' }}</option></optgroup>
+      <optgroup v-if="offerPresets" label="From a preset"><option v-for="p in presets" :key="p.id" :value="`preset:${p.id}`">{{ p.name }}</option></optgroup>
       <optgroup label="By kind"><option v-for="k in EYE_STATE_KINDS" :key="k" :value="`kind:${k}`">{{ KIND_NAMES[k] || k }}</option></optgroup>
       <option v-if="eyesValue === 'own'" value="own">Its own art, from the file</option>
     </select><Icon name="chevron-down" class="chev" /></span>
-    <p class="caption">{{ namedEyes.length ? 'A kind shows the first eye state of that kind, or the default eyes when it has none.' : 'This character has only its default eyes: a kind shows them until it has eye states of its own.' }}</p>
+    <ColourRow v-if="eyesPreset?.colour" id="av-state-eyes-colour" name="Iris colour" :value="toHex(eyesPreset.colour)" :changed="false" @update:value="eyesColour($event)" @reset="act.eyesPreset(pick, eyesPreset.preset, scope())" />
+    <p v-if="busy" class="caption">{{ busy }}</p>
+    <p v-if="eyesPreset" class="caption">{{ eyesPreset.name }} on both eyes, as an eye state of this character ({{ eyesPreset.eyeState }}): its iris and highlight, with the character's own brows and lashes.</p>
+    <p v-else class="caption">{{ namedEyes.length ? 'A kind shows the first eye state of that kind, or the default eyes when it has none.' : 'This character has only its default eyes: a kind shows them until it has eye states of its own. A preset gives this state eyes of its own.' }}</p>
 
     <h3>Mouth</h3>
     <span class="hs-select av-state-select"><select id="av-state-mouth" :value="mouthValue" :disabled="off || (!mouthStates.length && !has('mouth'))" aria-label="Mouth" @change="setMouth(($event.target as HTMLSelectElement).value)">

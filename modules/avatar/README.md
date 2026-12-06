@@ -21,7 +21,7 @@ root.
 | Skin | **Colours that tint Spec's art**: skin, blush and its strength, eyebrows, eyeline, mouth |
 | Eyes | **A preset on each eye, or one for both**: Preset 1–4 (the Mac Eye Designer's first four designs), the iris colour, shading and highlight, the iris size; seamed into Spec's eye textures on Save |
 | Hair | **A hair item worn from the closet**: four presets of our own, the hair designer's hair (Use on Avatar there, or Wear the Hair Designer's Hair here), a `.vrmxw` file, the closet's other hair; Edit in Hair Designer (a preset's hair comes back as a new item with the preset's fit); one colour for the whole hair (a new item); the hair follows the head's shape |
-| States | **The seven expression states** (VRMX-A §6.4: default, happy, angry, sad, confused, love, scared), each shown on the stage at an intensity from the panel or the Expression menu. Each state's face (VRM presets and face shapes with weights), eyes (an eye state or a kind), mouth, blush, voice and moment, for the state itself or its low or high band; each change is one Undo step. Save writes only the states that differ from their fallback |
+| States | **The seven expression states** (VRMX-A §6.4: default, happy, angry, sad, confused, love, scared), each shown on the stage at an intensity from the panel or the Expression menu. Each state's face (VRM presets and face shapes with weights), eyes (an eye state, a kind, or one of the eye presets with an iris colour of its own), mouth, blush, voice and moment, for the state itself or its low or high band; each change is one Undo step. Save writes only the states that differ from their fallback |
 | The fit | **Move, Size and Turn** (`fitting.adjust`, VRMX-A §7.5), a gizmo on the stage and exact sliders, each drag one Undo step. **The clearance check**: a warning when hair is more than 1 mm inside the head, Push It Out (the least change that clears, keeping the hair's size where it can) and Show Where |
 | Undo and Redo | **Every change is one step** (⌘Z, ⇧⌘Z, Edit menu), named in the status bar; each panel's Reset puts only its own edits back |
 | The handle | **`window.__avatarEditor`** for sessions, the stand-in for the Mac app's MCP (below) |
@@ -204,6 +204,14 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   split into its brow and eye parts (vrmx-core `faceBinds`). The eye state's finished textures go over the eyes' own,
   and the blush over the edit document's (a pink when the character has no blush colour). The thumbnail drops all of
   it, so the saved picture is the neutral face.
+- **A state's eyes from a preset** are a named eye state in the eyes document (VRMX-A §6.1), made from the preset on
+  both eyes and named by the state: the state's name, or `<state>-low` / `<state>-high` for a band (`-2`, `-3` … when the
+  file already has an eye state of that name). It carries the preset's iris and highlight only (the brows, eyeline and
+  lashes stay the character's own), hides the highlight when the preset has none, and has a fill of its own
+  (`<name>-irisColour`), so changing the default eyes never changes it. Its colour starts at the one it replaces, else
+  the default eyes' colour, else the preset's own. The state's own eye state takes the table's kind (love, angry,
+  confused, surprised); a band's has none. Its layers' `source.state` marks it as the editor's: one no state names any
+  more is taken out with the state's eyes, and a file's own eye states never are. Save bakes it like the default.
 - **A state keeps what the file had.** A state the editor didn't touch is written back byte for byte; an edit of one
   key keeps the pictures the state still names (its own eye art). A state set back to its fallback is taken out of the
   file. A file whose states are newer than version 1, or opened without its appearance section, keeps them locked.
@@ -248,6 +256,8 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
     does the same from the Expression menu;
   - `editState(name, { face, eyes, mouth, blush, voice, slot }, { band: 'low' | 'high' })`: `undefined` takes a key out,
     `null` removes a part within a band; `setStateDoc(name, doc)`, null for the fallback. `state.states` reads them;
+  - `stateEyesPreset(name, presetId, { band })` (not `default`; null takes them out) and
+    `stateEyesColour(name, [r, g, b], { band })`; `store.stateEyesPreset(name, band)` reads them back;
   - `setView`, `setExpression`, `blink`, `appear`.
 
 ## Save and Export VRM (step 7)
@@ -286,8 +296,9 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   - the skin's layered textures on the stage;
   - **mouth states on the stage when they are made of offsets** (the panel lists them and says so), and starter mouth
     states (vrmx-core has none, so a new character has no mouth state to pick);
-  - **named eye states from the bundled presets:** a new character has only its default eyes, so a state that asks for
-    eyes by kind shows the default eyes until the character has eye states of its own (the panel says so);
+  - **eye states by drawing:** a state's eyes come from the four presets, a file's own eye states, or a kind. There
+    are no starter eye states of the kinds (a love or angry look), so a kind on a new character shows the default eyes
+    until a preset is picked (the panel says so);
   - a template with a sclera colour role (none of the four has one), which the script refuses.
 - **The shell's look switch:** the studio is dark only for now (the shell sets it), as the hair designer is.
 - **The view box** at the stage's top right (DESIGN §5) isn't there yet; the view's name is.

@@ -27,14 +27,14 @@
 import { reactive, markRaw } from 'vue';
 import { readBundle, writeBundle, checkBundle, createBundle, setDocument, setEntry, touchBundle, standardBase, sha256, RefusedError } from '@vrmxa-core/index.js';
 import { refreshBakedEyes } from '@vrmxa-core/layers/index.js';
-import { baseEyes, presetState, withPresetState, readEyes, withSideSettings, presetDefaults, presetProblem, picturesNamed, SIDES } from '../eyes/eyes.js';
+import { baseEyes, presetState, withPresetState, readEyes, withSideSettings, presetDefaults, presetProblem, picturesNamed, SIDES, presetEyeState, presetEyeStateOf, withEyeState, freeEyeStateName, stateFillName } from '../eyes/eyes.js';
 import { newEdits, readEdits, editsForSave, editsHash, editsChangeLook, changedPaths, bakeAvatar, setEdit as setDocEdit, setEdits as setDocEdits, editLabel, faceInfo } from '@vrmxa-core/edit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import * as closetOps from '@vrmxa-core/closet/index.js';
 import { newCharacterMeta, writeShownPermissions, exportVrm as exportVrmOf, copyBundle, vrmLeavesOut } from '@vrmxa-core/character/index.js';
 import { drawThumbnail } from '@vrmxa-core/character/thumbnail.js';
 import { measureEdits } from '@vrmxa-core/edit/measure.js';
-import { STATES, statesOf, setState, STATE_VERSION } from '@vrmxa-core/states/index.js';
+import { STATES, STATE_TABLE, statesOf, setState, STATE_VERSION } from '@vrmxa-core/states/index.js';
 
 /**
  * A state's document as the store keeps it (VRMX-A §6.4): without `format`, `version` and `state` (setState writes
@@ -665,10 +665,115 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     canEditStates();
     checkState(name);
     const d = normalizeState(doc);
+    const ordered = withStateDoc(name, d);
+    return take(raw.doc, label || `${stateWord(name)}: ${d ? 'changed' : 'back to its fallback'}`, coalesce === undefined ? null : coalesce || null, prunedEyes(raw.eyesDoc, ordered), ordered);
+  }
+
+  // the states with one state's (normalized) document put in, or taken out (null), in §6.4's order
+  function withStateDoc(name, d) {
     const states = { ...raw.statesDoc };
     if (d) states[name] = d; else delete states[name];
-    const ordered = Object.fromEntries(STATES.filter((x) => x in states).map((x) => [x, states[x]]));
-    return take(raw.doc, label || `${stateWord(name)}: ${d ? 'changed' : 'back to its fallback'}`, coalesce === undefined ? null : coalesce || null, raw.eyesDoc, ordered);
+    return Object.fromEntries(STATES.filter((x) => x in states).map((x) => [x, states[x]]));
+  }
+
+  // the eyes document without the eye states the editor made from presets that no expression state names any more
+  // (a file's own eye states are never taken out). The same document when nothing goes, so an untouched file's eyes
+  // stay as they are; and as it is while the eyes are locked.
+  function prunedEyes(eyes, states) {
+    if (state.eyesLock || !eyes) return eyes;
+    const named = new Set();
+    for (const d of Object.values(states)) for (const e of [d.eyes, d.bands?.low?.eyes, d.bands?.high?.eyes]) if (typeof e === 'string') named.add(e);
+    let next = eyes;
+    for (const s of eyes.states || []) {
+      if (!next) break;
+      if (presetEyeStateOf(s) && !named.has(s.name)) next = withEyeState(next, null, null, s.name);
+    }
+    return next;
+  }
+
+  /**
+   * The eye state the editor made for a state (or its band) that the state names, or null.
+   * @param {string} name
+   * @param {string | null | undefined} band
+   */
+  function ownEyeState(name, band) {
+    const d = raw.statesDoc[name];
+    const e = band ? d?.bands?.[band]?.eyes : d?.eyes;
+    if (typeof e !== 'string') return null;
+    const s = (raw.eyesDoc?.states || []).find((x) => x.name === e);
+    const o = presetEyeStateOf(s);
+    return o && o.state === name && (o.band || null) === (band || null) ? s : null;
+  }
+
+  /**
+   * Show a state's eyes (or its band's) from a bundled preset (null: take the state's eyes out, back to the fallback's):
+   * a named eye state in the eyes document, made from the preset on both eyes (eyes/eyes.js presetEyeState), which the
+   * state names. Its colour is the one it replaces, else the default eyes' colour, else the preset's own. The state
+   * itself's eye state takes the table's kind for the state (§6.4); a band's has none. One undo step for both
+   * documents. Not for `default`, whose eyes are the Eyes panel's. → whether anything changed
+   * @param {string} name
+   * @param {string | null} id
+   * @param {{ band?: string | null }} [opts]
+   */
+  async function setStateEyesPreset(name, id, { band = null } = {}) {
+    canEditStates();
+    checkState(name);
+    if (name === 'default') throw new Error('the default state shows the default eyes: change them in the Eyes panel');
+    if (band != null && band !== 'low' && band !== 'high') throw new Error(`a band is low or high, not ${band}`);
+    if (id == null) return editState(name, { eyes: undefined }, { band, label: `${stateWord(name)}${band ? ` (${band} band)` : ''}: eyes back to the fallback's`, coalesce: false });
+    canEditEyes();
+    if (!presets) throw new Error('no eye presets in this build');
+    const p = await presets.load(id);
+    if (!loadedPresets.includes(p)) loadedPresets = [...loadedPresets, p];
+    const b = await base();
+    canEditStates(); canEditEyes(); // a file opened meanwhile
+    const eyeName = freeEyeStateName(raw.eyesDoc, band ? `${name}-${band}` : name, { state: name, band });
+    const own = ownEyeState(name, band);
+    const def = readEyes(raw.eyesDoc, loadedPresets);
+    const colour = (own && raw.eyesDoc.fills?.[stateFillName(own.name)]?.color) || def.left?.colour || def.right?.colour || null;
+    const kind = band ? null : STATE_TABLE[name]?.eyes || null;
+    const made = await presetEyeState(p, colour, b, { name: eyeName, kind, state: name, band });
+    for (const [path, bytes] of made.pictures) raw.eyesPictures.set(path, bytes);
+    let eyes = own && own.name !== eyeName ? withEyeState(raw.eyesDoc, null, b, own.name) : raw.eyesDoc;
+    eyes = withEyeState(eyes, made, b);
+    const d = JSON.parse(JSON.stringify(raw.statesDoc[name] || {}));
+    (band ? ((d.bands ||= {})[band] ||= {}) : d).eyes = eyeName;
+    const ordered = withStateDoc(name, normalizeState(d));
+    return take(raw.doc, `${stateWord(name)}${band ? ` (${band} band)` : ''}: eyes from ${presetName(id)}`, null, prunedEyes(eyes, ordered), ordered);
+  }
+
+  /**
+   * The iris colour of the eye state the editor made from a preset for a state (or its band): [r, g, b], 0 … 1. One
+   * undo step; the same colour changed again within a second joins it (one drag). → whether anything changed
+   * @param {string} name
+   * @param {number[]} colour
+   * @param {{ band?: string | null, coalesce?: string | false | null }} [opts]
+   */
+  function setStateEyesColour(name, colour, { band = null, coalesce } = {}) {
+    canEditStates();
+    canEditEyes();
+    checkState(name);
+    const own = ownEyeState(name, band);
+    if (!own) throw new Error(`${stateWord(name)}${band ? `'s ${band} band` : ''} has no eyes from a preset to colour`);
+    if (!(Array.isArray(colour) && colour.length === 3 && colour.every((v) => Number.isFinite(v) && v >= 0 && v <= 1))) throw new Error('an iris colour is [r, g, b], each 0 to 1');
+    const fill = stateFillName(own.name);
+    if (!raw.eyesDoc.fills?.[fill]) throw new Error(`its preset has no iris colour`);
+    const eyes = JSON.parse(JSON.stringify(raw.eyesDoc));
+    eyes.fills[fill] = { type: 'solid', color: colour.map((v) => Math.round(v * 1000) / 1000) };
+    return take(raw.doc, `${stateWord(name)}${band ? ` (${band} band)` : ''}: eye colour`, coalesce === undefined ? `state.${name}.${band || ''}.eyeColour` : coalesce || null, eyes);
+  }
+
+  /**
+   * The panel's view of a state's eyes (or its band's) when the editor made them from a preset: { preset, name, eyeState,
+   * colour } or null.
+   * @param {string} name
+   * @param {string | null} [band]
+   */
+  function stateEyesPreset(name, band = null) {
+    const s = ownEyeState(name, band);
+    if (!s) return null;
+    const o = presetEyeStateOf(s);
+    return { preset: o.preset, name: o.name || presetName(o.preset), eyeState: s.name, colour: raw.eyesDoc.fills?.[stateFillName(s.name)]?.color || null };
   }
 
   /**
@@ -1008,7 +1113,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     newCharacter, openCharacter, saveCharacter, exportVrm, measureNow,
     setEdit, setEdits, undo, redo,
     setEyePreset, setEyeSettings,
-    editState, setStateDoc,
+    editState, setStateDoc, setStateEyesPreset, setStateEyesColour, stateEyesPreset,
     /** The expression states as they stand ({ [state]: document }), and the mouth document (the states name its states). */
     statesDoc: () => raw.statesDoc,
     mouthDoc: () => raw.bundle?.docs?.mouth || null,

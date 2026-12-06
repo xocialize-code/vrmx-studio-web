@@ -16,6 +16,7 @@ import HairPanel from './panels/HairPanel.vue';
 import StatesPanel from './panels/StatesPanel.vue';
 import { stateShow, createStateEyes, DEFAULT_INTENSITY } from './states/show.js';
 import { stateKind } from '@vrmxa-core/layers/documents.js';
+import { presetEyeStateOf } from './eyes/eyes.js';
 import { browserPresets, thumbOf } from './eyes/presets-browser.js';
 import { createEyeShow } from './eyes/show.js';
 import { createCharacterStore, editsSummary, shownEntries } from './character/store.js';
@@ -215,7 +216,9 @@ watch(() => [ui.expression, ui.intensity, ch.states, ch.eyes], () => {
   requestAnimationFrame(() => { moodQueued = false; showMood(); });
 });
 // the panel's lists: the eye states (name and kind) and mouth states the character has
-const eyeStates = computed(() => { void ch.eyes; return ((store.eyesDoc() as any)?.states || []).map((x: any) => ({ name: x.name, kind: stateKind(x) })); });
+const eyeStates = computed(() => { void ch.eyes; return ((store.eyesDoc() as any)?.states || []).map((x: any) => ({ name: x.name, kind: stateKind(x), made: !!presetEyeStateOf(x) })); });
+// the eyes the picked state (or the band the controls edit) shows from a preset, when the editor made them
+const stateEyesPreset = computed(() => { void ch.eyes; void ch.states; const pick = shownStateName.value || ui.statePick; return store.stateEyesPreset(pick, ui.stateBand === 'state' ? null : ui.stateBand); });
 const mouthStates = computed(() => { void ch.opened; void ch.revision; return ((store.mouthDoc() as any)?.states || []).map((x: any) => ({ name: x.name, shapes: !x.offsets && !!x.morphs })); });
 const statesAct = {
   pick: (name: string) => setExpression(stateValue(name)),
@@ -223,6 +226,11 @@ const statesAct = {
   band: (b: string) => { ui.stateBand = b; },
   edit: (name: string, changes: Record<string, any>, o: { band?: string | null } = {}) => { try { store.editState(name, changes, o); } catch (e: any) { failed(e); } },
   reset: (name: string) => { try { store.setStateDoc(name, null, { label: `${name.charAt(0).toUpperCase() + name.slice(1)}: back to its fallback` }); } catch (e: any) { failed(e); } },
+  eyesPreset: async (name: string, id: string | null, band: string | null) => {
+    eyeBusy.value = id ? 'Loading the preset…' : '';
+    try { await store.setStateEyesPreset(name, id, { band }); } catch (e: any) { failed(e); } finally { eyeBusy.value = ''; }
+  },
+  eyesColour: (name: string, rgb: number[], band: string | null) => { try { store.setStateEyesColour(name, rgb, { band }); } catch (e: any) { failed(e); } },
 };
 
 // ---- files ---------------------------------------------------------------------------------------------------------
@@ -684,6 +692,8 @@ onMounted(() => {
       },
       editState: async (name: string, changes: Record<string, any>, o: { band?: string | null; label?: string } = {}) => { await ready; return store.editState(name, changes, o); },
       setStateDoc: async (name: string, doc: any) => { await ready; return store.setStateDoc(name, doc); },
+      stateEyesPreset: async (name: string, id: string | null, o: { band?: string | null } = {}) => { await ready; return store.setStateEyesPreset(name, id, o); },
+      stateEyesColour: async (name: string, rgb: number[], o: { band?: string | null } = {}) => { await ready; return store.setStateEyesColour(name, rgb, o); },
       blink: () => stage.value?.blink(),
       appear: (o = {}) => stage.value?.appear(o),
     },
@@ -750,7 +760,7 @@ onBeforeUnmount(() => {
             <FacePanel v-else-if="panel === 'face'" :edits="ch.edits" :morphs="ch.morphs" :disabled="!canEdit" :act="act" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
             <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
-            <StatesPanel v-else-if="panel === 'states'" :states="ch.states" :pick="shownStateName || ui.statePick" :intensity="ui.intensity" :band="ui.stateBand" :expressions="ui.expressions" :morphs="ch.morphs" :eye-states="eyeStates" :mouth-states="mouthStates" :shown="moodShown" :lock="ch.statesLock" :disabled="!ch.open || !!ch.busy" :act="statesAct" />
+            <StatesPanel v-else-if="panel === 'states'" :states="ch.states" :pick="shownStateName || ui.statePick" :intensity="ui.intensity" :band="ui.stateBand" :expressions="ui.expressions" :morphs="ch.morphs" :eye-states="eyeStates" :presets="store.presets?.list || []" :eyes-preset="stateEyesPreset" :eyes-lock="ch.eyesLock" :busy="eyeBusy" :mouth-states="mouthStates" :shown="moodShown" :lock="ch.statesLock" :disabled="!ch.open || !!ch.busy" :act="statesAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ch.eyes" :lock="ch.eyesLock" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :act="eyeAct" />
             <template v-else>
             <section class="hs-section">
