@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VRMX Studio: Avatar Editor, design pass 1 (mockup)</title>
+<!-- A static mockup for docs/avatar/DESIGN.md. Built by make-mockup.mjs: edit mockup.template.html, not mockup.html.
+     Links: ?panel=body|face|skin|eyes|hair  &look=dark  &gizmo=move|turn|size  &noappear=1  &t=0.55 (one frame of the appear) -->
+<style>
+/* VRMXA Avatar Studio: design tokens.
+   The colours are the testing-ground app's own two looks (src/theme.css), kept as they are.
+   Scale, type and sizes follow the fleet's Mac vocabulary (DesignScaffold): 13 px body, 11 px
+   caption, a 4-8-12-16-24-32 spacing scale, 6 px controls and 12 px containers.
+   `html.dark` switches the look; with neither class set, the system setting decides. */
+:root {
+  color-scheme: light;
+  /* surfaces */
+  --c-bg: #f6f7fa;
+  --c-panel: #f9fafc;
+  --c-surface: #ffffff;
+  --c-hover: #f0f3f8;
+  --c-pressed: #e6eaf2;
+  /* lines */
+  --c-border: #e3e6ec;
+  --c-border-strong: #d5dae3;
+  --c-border-soft: #eceef2;
+  /* text */
+  --c-text: #1f2430;
+  --c-text-2: #3a4150;
+  --c-muted: #7a8090;
+  --c-faint: #a3a9b6;
+  /* the one accent */
+  --c-accent: #2f6fed;
+  --c-accent-hover: #2861d6;
+  --c-accent-soft: #e9f1ff;
+  --c-accent-border: #c4d8fb;
+  --c-on-accent: #ffffff;
+  --c-focus: #2f6fed33;
+  /* the 3D stage */
+  --c-stage-top: #eef1f6;
+  --c-stage-bottom: #d9dfe8;
+  --c-stage-line: #c3cad6;
+  /* the build-up reveal (DES-10): drawn in the accent on the light stage, blended normally */
+  --c-reveal-wire: #2f6fed;
+  --c-reveal-band: #1d4fd0;
+  /* states */
+  --c-ok: #1e9e6a;
+  --c-ok-bg: #e8f7f0;
+  --c-ok-border: #a9dfc6;
+  --c-warn-bg: #fffaf0;
+  --c-warn-border: #f3d79c;
+  --c-warn-text: #9a3412;
+  --c-error-bg: #fff1f1;
+  --c-error-border: #f3b4b4;
+  --c-error-text: #9b1c1c;
+  --c-danger: #b42318;
+  /* what a thing is: one colour each, used for tags and nowhere else */
+  --c-tag-clothing: #e9f1ff;  --c-tag-clothing-text: #2f6fed;
+  --c-tag-accessory: #fff6e5; --c-tag-accessory-text: #a35f00;
+  --c-tag-hair: #f3ecff;      --c-tag-hair-text: #7a3fd6;
+  --c-tag-body: #e6f7f5;      --c-tag-body-text: #0f7a6c;
+  --c-tag-motion: #fdeef5;    --c-tag-motion-text: #b4236c;
+  /* floating things */
+  --c-scrim: #1f243059;
+  --c-toast-bg: #1f2430;
+  --c-toast-text: #ffffff;
+  --shadow-float: 0 1px 2px #1f24301a, 0 8px 24px #1f24301f;
+  --shadow-pop: 0 2px 6px #1f24301f, 0 16px 40px #1f243029;
+
+  /* type */
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --f-caption: 11px;
+  --f-small: 12px;
+  --f-body: 13px;
+  --f-title: 15px;
+  --f-heading: 18px;
+  --f-screen: 22px;
+
+  /* space */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+
+  /* shape */
+  --r-control: 6px;
+  --r-card: 10px;
+  --r-panel: 12px;
+  --r-pill: 999px;
+
+  /* sizes */
+  --h-control-sm: 22px;
+  --h-control: 28px;
+  --h-control-lg: 32px;
+  --h-bar: 52px;
+  --h-row: 40px;
+  --w-rail: 68px;
+  --w-left: 272px;
+  --w-right: 320px;
+  --w-drawer: 380px;
+  --w-form: 680px;
+  --w-dialog: 328px;
+  --h-timeline: 190px;
+}
+
+html.dark {
+  color-scheme: dark;
+  --c-bg: #15171c;
+  --c-panel: #191c22;
+  --c-surface: #20242b;
+  --c-hover: #2a2f38;
+  --c-pressed: #323844;
+  --c-border: #2c313a;
+  --c-border-strong: #3a414d;
+  --c-border-soft: #262b33;
+  --c-text: #e7e9ee;
+  --c-text-2: #c4c9d2;
+  --c-muted: #8d94a3;
+  --c-faint: #646b79;
+  --c-accent: #4c84f5;
+  --c-accent-hover: #6396f7;
+  --c-accent-soft: #1d2a47;
+  --c-accent-border: #34528f;
+  --c-on-accent: #ffffff;
+  --c-focus: #4c84f555;
+  --c-stage-top: #22262e;
+  --c-stage-bottom: #16181d;
+  --c-stage-line: #333a46;
+  /* the reveal glows on the dark stage (additive blending) */
+  --c-reveal-wire: #8fb4ff;
+  --c-reveal-band: #e3edff;
+  --c-ok: #4cc493;
+  --c-ok-bg: #143025;
+  --c-ok-border: #23604a;
+  --c-warn-bg: #2b2416;
+  --c-warn-border: #6a5422;
+  --c-warn-text: #f3c089;
+  --c-error-bg: #361d20;
+  --c-error-border: #763338;
+  --c-error-text: #f4b7b7;
+  --c-danger: #f08a80;
+  --c-tag-clothing: #1d2a47;  --c-tag-clothing-text: #8fb4ff;
+  --c-tag-accessory: #3a2a10; --c-tag-accessory-text: #f2bd63;
+  --c-tag-hair: #2b2142;      --c-tag-hair-text: #c3a3ff;
+  --c-tag-body: #143331;      --c-tag-body-text: #6fd6c6;
+  --c-tag-motion: #3a1a2a;    --c-tag-motion-text: #f59ac5;
+  --c-scrim: #0b0d1199;
+  --c-toast-bg: #e7e9ee;
+  --c-toast-text: #15171c;
+  --shadow-float: 0 1px 2px #0006, 0 8px 24px #0007;
+  --shadow-pop: 0 2px 6px #0007, 0 16px 40px #0009;
+}
+
+
+/* ---- the frame: the hair designer's regions, so switching modules never moves them ---- */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: var(--f-body)/1.4 var(--font); color: var(--c-text); background: var(--c-bg); -webkit-font-smoothing: antialiased; }
+.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.i.sm { width: 14px; height: 14px; }
+button { font: inherit; color: inherit; }
+.app { display: grid; height: 100vh; min-height: 560px;
+  grid-template-columns: 44px minmax(0, 1fr) 5px var(--dock, 300px);
+  grid-template-rows: 36px 38px minmax(0, 1fr) 24px;
+  grid-template-areas: 'top top top top' 'opts opts opts opts' 'rail stage edge dock' 'status status status status'; }
+
+/* top row: the module's menus, the module selector (the NavBar), the shell's own buttons */
+.top { grid-area: top; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 var(--s-2);
+  background: var(--c-panel); border-bottom: 1px solid var(--c-border); }
+.menus { display: flex; gap: 2px; }
+.menus button { border: 0; background: none; padding: 3px 8px; border-radius: var(--r-control); font-weight: 500; }
+.menus button:hover { background: var(--c-hover); }
+.modules { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--r-control); background: var(--c-bg); border: 1px solid var(--c-border); }
+.mod { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border: 0; border-radius: 5px; background: none; color: var(--c-muted); cursor: pointer; }
+.mod:hover { color: var(--c-text); background: var(--c-hover); }
+.mod span { display: none; font-weight: 600; font-size: var(--f-small); }
+.mod.on { background: var(--c-surface); color: var(--c-accent); box-shadow: 0 1px 2px #0000001f; }
+.mod.on span { display: inline; color: var(--c-text); }
+.brand { display: flex; align-items: center; gap: 8px; margin-right: 10px; font-weight: 600; font-size: var(--f-small); color: var(--c-text-2); }
+.brand b { width: 18px; height: 18px; border-radius: 5px; background: var(--c-accent); display: grid; place-items: center; color: var(--c-on-accent); font-size: 10px; }
+.top-right { display: flex; justify-content: flex-end; gap: 2px; }
+.icon-btn { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: var(--r-control); background: none; color: var(--c-muted); cursor: pointer; }
+.icon-btn:hover { background: var(--c-hover); color: var(--c-text); }
+
+/* tool options row: what the stage shows, and the fit gizmo when the Hair panel is in front */
+.opts { grid-area: opts; display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-3); background: var(--c-surface); border-bottom: 1px solid var(--c-border); white-space: nowrap; overflow: hidden; }
+.opt-title { display: flex; align-items: center; gap: 6px; font-weight: 600; min-width: 84px; }
+.sep { width: 1px; height: 18px; background: var(--c-border); }
+.lbl { color: var(--c-muted); font-size: var(--f-small); }
+.seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-control); background: var(--c-bg); border: 1px solid var(--c-border); }
+.seg button { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border: 0; border-radius: 4px; background: none; color: var(--c-text-2); font-size: var(--f-small); cursor: pointer; }
+.seg button.on { background: var(--c-surface); color: var(--c-text); box-shadow: 0 1px 2px #0000001f; font-weight: 600; }
+.seg .key { font: 10px var(--font-mono); color: var(--c-faint); }
+.select { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 1px solid var(--c-border); border-radius: var(--r-control); background: var(--c-surface); font-size: var(--f-small); }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--c-border); border-radius: var(--r-control); background: var(--c-surface); font-size: var(--f-small); cursor: pointer; }
+.btn:hover { background: var(--c-hover); }
+.btn.primary { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); }
+.btn.primary:hover { background: var(--c-accent-hover); }
+.btn.wide { width: 100%; justify-content: center; height: var(--h-control); }
+.only-hair { display: none; }
+.app[data-panel="hair"] .only-hair { display: inline-flex; }
+.planned { font-size: 10px; font-weight: 600; letter-spacing: .02em; padding: 1px 6px; border-radius: var(--r-pill); border: 1px dashed var(--c-warn-border); color: var(--c-warn-text); background: var(--c-warn-bg); }
+
+/* rail: one icon per panel */
+.rail { grid-area: rail; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: var(--s-2); background: var(--c-panel); border-right: 1px solid var(--c-border); }
+.rail button { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--c-muted); cursor: pointer; }
+.rail button:hover { background: var(--c-hover); color: var(--c-text); }
+.rail button.on { background: var(--c-accent-soft); color: var(--c-accent); }
+.rail button.on::before { content: ''; position: absolute; left: -5px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--c-accent); }
+.rail .i { width: 18px; height: 18px; }
+
+/* the stage */
+.stage { grid-area: stage; position: relative; overflow: hidden; background: linear-gradient(var(--c-stage-top), var(--c-stage-bottom)); }
+.floor { position: absolute; left: 0; right: 0; bottom: 0; height: 28%; background:
+  repeating-linear-gradient(90deg, transparent 0 59px, var(--c-stage-line) 59px 60px); opacity: .35;
+  transform: perspective(300px) rotateX(62deg); transform-origin: bottom; mask-image: linear-gradient(transparent, #000 60%); }
+.figure { position: absolute; left: 50%; bottom: 7%; height: 82%; aspect-ratio: 200 / 520; transform: translateX(-50%); }
+.figure { transition: height .35s ease, bottom .35s ease; }
+.stage[data-view="2"] .figure { height: 210%; bottom: -135%; }
+.stage[data-view="1"] .figure { transform: translateX(-50%) scaleX(.55); }
+.figure svg, .figure .band { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.solid { --body-fill: var(--fig-fill); --body-stroke: var(--fig-line); --hair-fill: var(--hair); --hair-stroke: var(--hair-line); }
+.wire { --body-fill: none; --body-stroke: var(--c-reveal-wire); --hair-fill: none; --hair-stroke: var(--c-reveal-wire); }
+.wire use { stroke-dasharray: 3 3; }
+.band { pointer-events: none; }
+.band i { position: absolute; left: -12%; right: -12%; height: 2px; background: var(--c-reveal-band); box-shadow: 0 0 12px 3px var(--c-reveal-wire); border-radius: 2px; opacity: 0; }
+:root { --fig-fill: #e9ecf2; --fig-line: #b4bccb; --hair: #6d5340; --hair-line: #4d3a2c; }
+html.dark { --fig-fill: #4a515e; --fig-line: #5e6676; --hair: #6d5340; --hair-line: #8a6b55; }
+.gizmo { display: none; }
+.app[data-panel="hair"][data-gizmo-on="1"] .gizmo { display: block; }
+.gizmo g { display: none; }
+.app[data-gizmo="move"] .gizmo .g-move, .app[data-gizmo="turn"] .gizmo .g-turn, .app[data-gizmo="size"] .gizmo .g-size { display: inline; }
+.gx { stroke: #e5484d; fill: #e5484d; } .gy { stroke: #30a46c; fill: #30a46c; } .gz { stroke: #3e63dd; fill: #3e63dd; }
+.hud { position: absolute; display: flex; align-items: center; gap: 6px; font-size: var(--f-caption); color: var(--c-muted); }
+.hud.tl { left: 12px; top: 10px; } .hud.bl { left: 12px; bottom: 10px; } .hud.tr { right: 12px; top: 10px; }
+.chip { padding: 3px 8px; border-radius: var(--r-pill); background: var(--c-surface); border: 1px solid var(--c-border); color: var(--c-text-2); box-shadow: var(--shadow-float); }
+.viewbox { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--c-border); background: var(--c-surface); font: 600 9px var(--font); letter-spacing: .06em; color: var(--c-accent); box-shadow: var(--shadow-float); }
+.fit-hint { display: none; }
+.app[data-panel="hair"][data-gizmo-on="1"] .fit-hint { display: flex; }
+
+/* the dock: the panel in front */
+.edge { grid-area: edge; background: var(--c-border-soft); cursor: col-resize; border-left: 1px solid var(--c-border); }
+.dock { grid-area: dock; display: flex; flex-direction: column; min-height: 0; background: var(--c-panel); }
+.dock-head { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 var(--s-3); border-bottom: 1px solid var(--c-border); }
+.dock-head h2 { margin: 0; font-size: var(--f-title); font-weight: 600; flex: 1; }
+.dock-body { flex: 1; overflow: auto; padding: var(--s-3); }
+.panel { display: none; }
+.app[data-panel="body"] .p-body, .app[data-panel="face"] .p-face, .app[data-panel="skin"] .p-skin,
+.app[data-panel="eyes"] .p-eyes, .app[data-panel="hair"] .p-hair { display: block; }
+.gt { display: flex; align-items: center; gap: 6px; margin: var(--s-4) 0 var(--s-2); font-size: var(--f-caption); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--c-muted); }
+.gt:first-child { margin-top: 0; }
+.gt .grow { flex: 1; }
+.card { padding: var(--s-3); border-radius: var(--r-card); background: var(--c-surface); border: 1px solid var(--c-border); }
+.card + .card { margin-top: var(--s-2); }
+.sl { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; margin: 0 0 10px; }
+.sl:last-child { margin-bottom: 0; }
+.sl label { color: var(--c-text-2); }
+.sl output { font: var(--f-small) var(--font-mono); color: var(--c-muted); }
+.sl input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--c-accent); height: 16px; }
+.collapsed { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 var(--s-3); border-radius: var(--r-card); background: var(--c-surface); border: 1px solid var(--c-border); color: var(--c-text-2); margin-top: var(--s-2); }
+.collapsed .n { margin-left: auto; font-size: var(--f-caption); color: var(--c-faint); }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.tile { display: grid; justify-items: center; gap: 4px; padding: 8px 4px 6px; border-radius: 8px; border: 1px solid var(--c-border); background: var(--c-surface); font-size: var(--f-caption); color: var(--c-text-2); cursor: pointer; }
+.tile svg { width: 34px; height: 34px; fill: var(--c-hover); stroke: var(--c-text-2); stroke-width: 3; }
+.tile.on { border-color: var(--c-accent); background: var(--c-accent-soft); color: var(--c-accent); font-weight: 600; }
+.tile.on svg { stroke: var(--c-accent); fill: var(--c-surface); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips span { padding: 3px 10px; border-radius: var(--r-pill); border: 1px solid var(--c-border); background: var(--c-surface); font-size: var(--f-small); color: var(--c-text-2); }
+.chips span.on { border-color: var(--c-accent-border); background: var(--c-accent-soft); color: var(--c-accent); font-weight: 600; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: var(--f-small); }
+.kv dt { color: var(--c-muted); } .kv dd { margin: 0; font-family: var(--font-mono); color: var(--c-text-2); }
+.colour { display: flex; align-items: center; gap: 10px; height: 32px; }
+.colour i { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--c-border-strong); }
+.colour span { flex: 1; color: var(--c-text-2); }
+.colour small { font: var(--f-caption) var(--font-mono); color: var(--c-faint); }
+.toggle { display: flex; align-items: center; gap: 10px; height: 30px; color: var(--c-text-2); }
+.toggle b { margin-left: auto; width: 30px; height: 18px; border-radius: 9px; background: var(--c-border-strong); position: relative; }
+.toggle b::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; }
+.toggle b.on { background: var(--c-accent); } .toggle b.on::after { left: 14px; }
+.eyes-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.eye-card { padding: 8px; border-radius: 8px; border: 1px solid var(--c-border); background: var(--c-surface); }
+.eye-card h4 { margin: 0 0 6px; font-size: var(--f-small); font-weight: 600; }
+.eye-card small { display: block; color: var(--c-faint); font-size: var(--f-caption); margin-top: -4px; margin-bottom: 6px; }
+.presets4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.presets4 span { aspect-ratio: 1; border-radius: 6px; border: 1px solid var(--c-border); display: grid; place-items: center; }
+.presets4 span.on { border: 2px solid var(--c-accent); }
+.presets4 span i { width: 60%; aspect-ratio: 1; border-radius: 50%; }
+.hair-list { display: grid; gap: 6px; }
+.hair-row { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 8px; border: 1px solid var(--c-border); background: var(--c-surface); }
+.hair-row.on { border-color: var(--c-accent); background: var(--c-accent-soft); }
+.hair-row .th { width: 36px; height: 36px; border-radius: 6px; background: linear-gradient(160deg, #8a6b55, #4d3a2c); flex: none; }
+.hair-row div { flex: 1; min-width: 0; }
+.hair-row b { display: block; font-size: var(--f-small); }
+.hair-row small { color: var(--c-muted); font-size: var(--f-caption); }
+.tag { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: var(--r-pill); background: var(--c-tag-hair); color: var(--c-tag-hair-text); }
+.note { display: flex; gap: 8px; padding: 8px 10px; border-radius: 8px; font-size: var(--f-small); line-height: 1.35; }
+.note.ok { background: var(--c-ok-bg); border: 1px solid var(--c-ok-border); }
+.note.ok .i { color: var(--c-ok); }
+.note.warn { background: var(--c-warn-bg); border: 1px solid var(--c-warn-border); color: var(--c-warn-text); }
+.row2 { display: flex; gap: 6px; margin-top: var(--s-2); }
+.row2 .btn { flex: 1; justify-content: center; white-space: nowrap; }
+.row2 .btn.icon { flex: none; width: 28px; padding: 0; }
+.turn { opacity: .55; }
+.turn-head { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; color: var(--c-text-2); font-size: var(--f-small); font-weight: 600; }
+
+.status { grid-area: status; display: flex; align-items: center; gap: var(--s-4); padding: 0 var(--s-3); font-size: var(--f-caption); color: var(--c-muted); background: var(--c-panel); border-top: 1px solid var(--c-border); }
+.status .right { margin-left: auto; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--c-ok); display: inline-block; margin-right: 6px; }
+
+/* narrow windows: the dock floats over the stage instead of squeezing it (DESIGN.md, Sizes) */
+@media (max-width: 900px) {
+  .app { grid-template-columns: 44px minmax(0, 1fr) 0 0; }
+  .dock { position: fixed; right: 8px; top: 82px; bottom: 32px; width: min(300px, calc(100vw - 60px)); border: 1px solid var(--c-border); border-radius: var(--r-panel); box-shadow: var(--shadow-pop); z-index: 2; }
+  .edge { display: none; }
+  .menus button:nth-child(n+3) { display: none; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol><symbol id="i-droplet" viewBox="0 0 24 24"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol><symbol id="i-keyboard" viewBox="0 0 24 24"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol><symbol id="i-move-3d" viewBox="0 0 24 24"><path d="M5 3v16h16"/><path d="m5 19 6-6"/><path d="m2 6 3-3 3 3"/><path d="m18 16 3 3-3 3"/></symbol><symbol id="i-pen-tool" viewBox="0 0 24 24"><path d="M15.707 21.293a1 1 0 0 1-1.414 0l-1.586-1.586a1 1 0 0 1 0-1.414l5.586-5.586a1 1 0 0 1 1.414 0l1.586 1.586a1 1 0 0 1 0 1.414z"/><path d="m18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18"/><path d="m2.3 2.3 7.286 7.286"/><circle cx="11" cy="11" r="2"/></symbol><symbol id="i-person-standing" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><path d="m9 20 3-6 3 6"/><path d="m6 8 6 2 6-2"/><path d="M12 10v4"/></symbol><symbol id="i-redo-2" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></symbol><symbol id="i-rotate-3d" viewBox="0 0 24 24"><path d="M16.466 7.5C15.643 4.237 13.952 2 12 2 9.239 2 7 6.477 7 12s2.239 10 5 10c.342 0 .677-.069 1-.2"/><path d="m15.194 13.707 3.814 1.86-1.86 3.814"/><path d="M19 15.57c-1.804.885-4.274 1.43-7 1.43-5.523 0-10-2.239-10-5s4.477-5 10-5c4.838 0 8.873 1.718 9.8 4"/></symbol><symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol><symbol id="i-ruler" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></symbol><symbol id="i-scale-3d" viewBox="0 0 24 24"><path d="M5 7v11a1 1 0 0 0 1 1h11"/><path d="M5.293 18.707 11 13"/><circle cx="19" cy="19" r="2"/><circle cx="5" cy="5" r="2"/></symbol><symbol id="i-scan-face" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01"/><path d="M15 9h.01"/></symbol><symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/></symbol><symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol><symbol id="i-spline" viewBox="0 0 24 24"><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><path d="M5 17A12 12 0 0 1 17 5"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol><symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol><symbol id="i-undo-2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol><symbol id="i-user-round" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol><symbol id="i-wand-sparkles" viewBox="0 0 24 24"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/></symbol><symbol id="i-waves" viewBox="0 0 24 24"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="fig" stroke-width="1.6" stroke-linejoin="round">
+      <g style="fill: var(--body-fill); stroke: var(--body-stroke)">
+        <path d="M60 122 Q46 128 44 156 L38 248 Q36 264 45 266 Q52 264 53 250 L62 170 Z"/>
+        <path d="M140 122 Q154 128 156 156 L162 248 Q164 264 155 266 Q148 264 147 250 L138 170 Z"/>
+        <path d="M63 254 L99 254 L95 468 Q95 484 83 488 L72 488 Q67 476 70 458 Q62 340 63 254 Z"/>
+        <path d="M137 254 L101 254 L105 468 Q105 484 117 488 L128 488 Q133 476 130 458 Q138 340 137 254 Z"/>
+        <path d="M66 116 Q100 106 134 116 Q146 122 144 150 L137 196 Q133 220 140 246 L141 262 L59 262 L60 246 Q67 220 63 196 L56 150 Q54 122 66 116 Z"/>
+        <rect x="90" y="88" width="20" height="24" rx="7"/>
+        <ellipse cx="100" cy="60" rx="28" ry="34"/>
+      </g>
+      <path style="fill: var(--hair-fill); stroke: var(--hair-stroke)" d="M68 66 Q64 20 100 18 Q136 20 132 66 Q134 96 128 112 L124 74 Q118 46 100 44 Q82 46 76 74 L72 112 Q66 96 68 66 Z"/>
+    </g>
+  </defs>
+</svg>
+
+<div class="app" id="app" data-panel="face" data-gizmo="move" data-gizmo-on="1">
+  <header class="top">
+    <nav class="menus" aria-label="Menus">
+      <button>File</button><button>Edit</button><button>View</button><button>Character</button><button>Help</button>
+    </nav>
+    <div style="display:flex;align-items:center">
+      <span class="brand"><b>V</b>VRMX Studio</span>
+      <div class="modules" role="tablist" aria-label="Modules">
+        <button class="mod" role="tab" title="Hair Designer (⌥1)"><svg class="i"><use href="#i-spline"/></svg><span>Hair</span></button>
+        <button class="mod on" role="tab" aria-selected="true" title="Avatar Editor (⌥2)"><svg class="i"><use href="#i-user-round"/></svg><span>Avatar</span></button>
+      </div>
+    </div>
+    <div class="top-right">
+      <button class="icon-btn" title="Undo"><svg class="i"><use href="#i-undo-2"/></svg></button>
+      <button class="icon-btn" title="Redo"><svg class="i"><use href="#i-redo-2"/></svg></button>
+      <button class="icon-btn" id="look" title="Light or dark look"><svg class="i"><use href="#i-moon"/></svg></button>
+      <button class="icon-btn" title="Keyboard shortcuts"><svg class="i"><use href="#i-keyboard"/></svg></button>
+      <button class="icon-btn" title="About"><svg class="i"><use href="#i-info"/></svg></button>
+    </div>
+  </header>
+
+  <div class="opts" role="toolbar" aria-label="Stage options">
+    <span class="opt-title"><svg class="i" id="opt-icon"><use href="#i-scan-face"/></svg><span id="opt-name">Face</span></span>
+    <span class="lbl">View</span>
+    <span class="seg" id="views"><button>Front</button><button>Side</button><button class="on">Face</button></span>
+    <span class="select"><svg class="i sm"><use href="#i-smile"/></svg>Neutral<svg class="i sm"><use href="#i-chevron-down"/></svg></span>
+    <button class="btn" title="Blink once"><svg class="i sm"><use href="#i-eye-off"/></svg>Blink</button>
+    <button class="btn" id="replay" title="Play the appear animation again"><svg class="i sm"><use href="#i-sparkles"/></svg>Appear</button>
+    <span class="sep only-hair"></span>
+    <span class="lbl only-hair">Fit</span>
+    <span class="seg only-hair" id="gizmo-modes">
+      <button data-g="move" class="on"><svg class="i sm"><use href="#i-move-3d"/></svg>Move <span class="key">W</span></button>
+      <button data-g="turn"><svg class="i sm"><use href="#i-rotate-3d"/></svg>Turn <span class="key">E</span></button>
+      <button data-g="size"><svg class="i sm"><use href="#i-scale-3d"/></svg>Size <span class="key">R</span></button>
+    </span>
+  </div>
+
+  <nav class="rail" aria-label="Panels">
+    <button data-p="body" title="Body"><svg class="i"><use href="#i-person-standing"/></svg></button>
+    <button data-p="face" title="Face" class="on"><svg class="i"><use href="#i-scan-face"/></svg></button>
+    <button data-p="skin" title="Skin"><svg class="i"><use href="#i-droplet"/></svg></button>
+    <button data-p="eyes" title="Eyes"><svg class="i"><use href="#i-eye"/></svg></button>
+    <button data-p="hair" title="Hair"><svg class="i"><use href="#i-waves"/></svg></button>
+  </nav>
+
+  <main class="stage" aria-label="Stage">
+    <div class="floor"></div>
+    <div class="figure" id="figure">
+      <svg class="wire" viewBox="0 0 200 520" id="wire"><use href="#fig"/></svg>
+      <svg class="solid" viewBox="0 0 200 520" id="solid"><use href="#fig"/></svg>
+      <div class="band" id="band"><i></i></div>
+      <svg class="gizmo" viewBox="0 0 200 520" aria-label="Fit gizmo" stroke-width="2" stroke-linecap="round">
+        <rect x="62" y="12" width="76" height="104" rx="4" fill="none" stroke="var(--c-accent)" stroke-dasharray="4 3" stroke-width="1.2"/>
+        <g class="g-move">
+          <line class="gx" x1="100" y1="62" x2="150" y2="62"/><path class="gx" d="M150 57 L160 62 L150 67 Z" stroke="none"/>
+          <line class="gy" x1="100" y1="62" x2="100" y2="2"/><path class="gy" d="M95 4 L100 -6 L105 4 Z" stroke="none"/>
+          <line class="gz" x1="100" y1="62" x2="72" y2="96"/><path class="gz" d="M68 90 L66 103 L77 97 Z" stroke="none"/>
+          <circle cx="100" cy="62" r="4" fill="#fff" stroke="var(--c-accent)"/>
+        </g>
+        <g class="g-turn" fill="none">
+          <ellipse class="gx" cx="100" cy="62" rx="10" ry="46" style="fill:none"/>
+          <ellipse class="gy" cx="100" cy="62" rx="46" ry="12" style="fill:none"/>
+          <circle class="gz" cx="100" cy="62" r="46" style="fill:none"/>
+        </g>
+        <g class="g-size">
+          <line class="gx" x1="100" y1="62" x2="152" y2="62"/><rect class="gx" x="150" y="57" width="10" height="10" stroke="none"/>
+          <line class="gy" x1="100" y1="62" x2="100" y2="4"/><rect class="gy" x="95" y="-4" width="10" height="10" stroke="none"/>
+          <line class="gz" x1="100" y1="62" x2="72" y2="96"/><rect class="gz" x="64" y="94" width="10" height="10" stroke="none"/>
+          <rect x="94" y="56" width="12" height="12" fill="#fff" stroke="var(--c-accent)"/>
+        </g>
+      </svg>
+    </div>
+    <div class="hud tl"><span class="chip" id="view-chip">Face close-up</span></div>
+    <div class="hud tr"><span class="viewbox">FRONT</span></div>
+    <div class="hud bl fit-hint"><span class="chip">Drag a handle · <b>W</b> move · <b>E</b> turn · <b>R</b> size · Esc ends the fit</span><span class="planned" id="turn-flag" hidden>Turn needs fitting.adjust.turn (planned)</span></div>
+  </main>
+  <div class="edge" title="Drag to resize the panel"></div>
+
+  <aside class="dock" aria-label="Panel">
+    <div class="dock-head"><h2 id="dock-title">Face</h2><button class="icon-btn" title="Back to Spec's values"><svg class="i"><use href="#i-rotate-ccw"/></svg></button></div>
+    <div class="dock-body">
+
+      <section class="panel p-body">
+        <div class="gt">Presets</div>
+        <div class="chips"><span class="on">Neutral</span><span>Female</span><span>Male</span><span>Slender</span><span>Tall</span><span>Petite</span></div>
+        <div class="gt">Height and build</div>
+        <div class="card">
+          <div class="sl"><label>Height</label><output>0.00</output><input type="range" min="-1" max="1" step=".01" value="0"></div>
+          <div class="sl"><label>Female / male physique</label><output>0.00</output><input type="range" min="-1" max="1" step=".01" value="0"></div>
+          <div class="sl"><label>Slender</label><output>0.00</output><input type="range" min="-1" max="1" step=".01" value="0"></div>
+        </div>
+        <div class="gt">Head and neck</div>
+        <div class="card">
+          <div class="sl"><label>Head size</label><output>+0.20</output><input type="range" min="-1" max="1" step=".01" value=".2"></div>
+          <div class="sl"><label>Head narrow / wide</label><output>0.00</output><input type="range" min="-1" max="1" step=".01" value="0"></div>
+          <div class="sl"><label>Neck length</label><output>0.00</output><input type="range" min="-1" max="1" step=".01" value="0"></div>
+          <div class="sl"><label>Neck width</label><output>0.00</output><input type="range" min="-1" max="1" step=".01" value="0"></div>
+        </div>
+        <div class="collapsed"><svg class="i sm"><use href="#i-chevron-right"/></svg>Shoulders and arms<span class="n">3</span></div>
+        <div class="collapsed"><svg class="i sm"><use href="#i-chevron-right"/></svg>Chest and waist<span class="n">5</span></div>
+        <div class="collapsed"><svg class="i sm"><use href="#i-chevron-right"/></svg>Hips and legs<span class="n">2</span></div>
+        <div class="gt"><svg class="i sm"><use href="#i-ruler"/></svg>Measurements<span class="grow"></span></div>
+        <div class="card"><dl class="kv">
+          <dt>Height</dt><dd>— m</dd><dt>Head height</dt><dd>— cm</dd><dt>Shoulders</dt><dd>— cm</dd><dt>Leg length</dt><dd>— cm</dd>
+        </dl></div>
+      </section>
+
+      <section class="panel p-face">
+        <div class="gt">Head shape</div>
+        <div class="tiles">
+          <span class="tile"><svg viewBox="0 0 100 100"><path d="M50 8C74 8 86 28 86 50C86 74 70 92 50 92C30 92 14 74 14 50C14 28 26 8 50 8Z"/></svg>Spec</span>
+          <span class="tile"><svg viewBox="0 0 100 100"><path d="M50 6C72 6 84 30 84 52C84 76 68 94 50 94C32 94 16 76 16 52C16 30 28 6 50 6Z"/></svg>Blank egg</span>
+          <span class="tile on"><svg viewBox="0 0 100 100"><path d="M50 10C76 10 90 30 90 52C90 76 72 90 50 90C28 90 10 76 10 52C10 30 24 10 50 10Z"/></svg>Round</span>
+          <span class="tile"><svg viewBox="0 0 100 100"><path d="M50 4C70 4 80 28 80 50C80 78 66 96 50 96C34 96 20 78 20 50C20 28 30 4 50 4Z"/></svg>Oval</span>
+          <span class="tile"><svg viewBox="0 0 100 100"><path d="M50 8C76 8 88 26 88 46C88 66 66 94 50 94C34 94 12 66 12 46C12 26 24 8 50 8Z"/></svg>Heart</span>
+          <span class="tile"><svg viewBox="0 0 100 100"><path d="M50 8C76 8 86 24 86 46C86 72 80 90 50 90C20 90 14 72 14 46C14 24 24 8 50 8Z"/></svg>Square</span>
+        </div>
+        <div class="gt">Head</div>
+        <div class="card">
+          <div class="sl"><label>Head width</label><output>+0.30</output><input type="range" min="-1" max="1" step=".01" value=".3"></div>
+          <div class="sl"><label>Head height</label><output>0.00</output><input type="range" min="-1" max="1" step=".01" value="0"></div>
+          <div class="sl"><label>Head depth</label><output>0.00</output><input type="range" min="-1" max="1" step=".01" value="0"></div>
+          <div class="sl"><label>Forehead</label><output>0.00</output><input type="range" min="-1" max="1" step=".01" value="0"></div>
+        </div>
+        <div class="gt">Lower face</div>
+        <div class="card">
+          <div class="sl"><label>Cheekbone width</label><output>0.00</output><input type="range" min="-1" max="1" step=".01" value="0"></div>
+          <div class="sl"><label>Jaw size</label><output>−0.15</output><input type="range" min="-1" max="1" step=".01" value="-.15"></div>
+          <div class="sl"><label>Chin slim</label><output>0.00</output><input type="range" min="-1" max="1" step=".01" value="0"></div>
+          <div class="sl"><label>Chin length</label><output>0.00</output><input type="range" min="-1" max="1" step=".01" value="0"></div>
+        </div>
+        <div class="collapsed"><svg class="i sm"><use href="#i-chevron-right"/></svg>Nose<span class="n">6</span></div>
+        <div class="collapsed"><svg class="i sm"><use href="#i-chevron-right"/></svg>Cheeks<span class="n">2</span></div>
+        <div class="collapsed"><svg class="i sm"><use href="#i-chevron-right"/></svg>Resting face<span class="n">shapes</span></div>
+        <div class="note ok" style="margin-top:var(--s-3)"><svg class="i sm"><use href="#i-shield-check"/></svg><span>The worn hair follows the head's shape (VRMX-W W35).</span></div>
+      </section>
+
+      <section class="panel p-skin">
+        <div class="gt">Skin</div>
+        <div class="card">
+          <div class="colour"><i style="background:#f1d3c2"></i><span>Skin tone</span><small>#F1D3C2</small></div>
+        </div>
+        <div class="gt">Blush</div>
+        <div class="card">
+          <div class="colour"><i style="background:#f2a7a7"></i><span>Blush colour</span><small>#F2A7A7</small></div>
+          <div class="sl" style="margin-top:6px"><label>Blush strength</label><output>0.35</output><input type="range" min="0" max="1" step=".01" value=".35"></div>
+        </div>
+        <div class="gt">Details</div>
+        <div class="card">
+          <div class="colour"><i style="background:#5b4636"></i><span>Eyebrows</span><small>#5B4636</small></div>
+          <div class="colour"><i style="background:#2b2320"></i><span>Eyeline</span><small>#2B2320</small></div>
+          <div class="colour"><i style="background:#d98b86"></i><span>Mouth</span><small>#D98B86</small></div>
+        </div>
+      </section>
+
+      <section class="panel p-eyes">
+        <div class="card"><div class="toggle">Same preset for both eyes<b></b></div></div>
+        <div class="gt">Preset, each eye</div>
+        <div class="eyes-pair">
+          <div class="eye-card"><h4>Right eye</h4><small>Seen on your left</small>
+            <div class="presets4"><span class="on"><i style="background:radial-gradient(#3d7bd9,#1d3a73)"></i></span><span><i style="background:radial-gradient(#3fae7a,#1c5a3d)"></i></span><span><i style="background:radial-gradient(#b07a3a,#5a3a16)"></i></span><span><i style="background:radial-gradient(#9b6bd6,#4b2a7a)"></i></span></div>
+          </div>
+          <div class="eye-card"><h4>Left eye</h4><small>Seen on your right</small>
+            <div class="presets4"><span><i style="background:radial-gradient(#3d7bd9,#1d3a73)"></i></span><span class="on"><i style="background:radial-gradient(#3fae7a,#1c5a3d)"></i></span><span><i style="background:radial-gradient(#b07a3a,#5a3a16)"></i></span><span><i style="background:radial-gradient(#9b6bd6,#4b2a7a)"></i></span></div>
+          </div>
+        </div>
+        <div class="gt">Colours</div>
+        <div class="card">
+          <div class="colour"><i style="background:#3d7bd9"></i><span>Iris, right eye</span><small>Preset 1</small></div>
+          <div class="colour"><i style="background:#3fae7a"></i><span>Iris, left eye</span><small>Preset 2</small></div>
+        </div>
+        <div class="gt">Strength</div>
+        <div class="card">
+          <div class="sl"><label>Shading</label><output>1.00</output><input type="range" min="0" max="1" step=".01" value="1"></div>
+          <div class="sl"><label>Highlight</label><output>0.80</output><input type="range" min="0" max="1" step=".01" value=".8"></div>
+        </div>
+        <div class="note warn" style="margin-top:var(--s-3)"><svg class="i sm"><use href="#i-info"/></svg><span>Pixel editing of eyes is in VRMX Studio for the Mac (the Eye Designer).</span></div>
+      </section>
+
+      <section class="panel p-hair">
+        <div class="gt">Worn hair</div>
+        <div class="hair-list">
+          <div class="hair-row on"><span class="th"></span><div><b>Bob with bangs</b><small>Preset · 2 accessories</small></div><span class="tag">hair</span></div>
+        </div>
+        <div class="row2">
+          <button class="btn"><svg class="i sm"><use href="#i-pen-tool"/></svg>Edit in Hair Designer</button>
+          <button class="btn icon" title="Take the hair off"><svg class="i sm"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="gt">Change hair</div>
+        <div class="chips"><span class="on">Presets</span><span>Hair Designer's project</span><span>From a file…</span></div>
+        <div class="gt">Colour</div>
+        <div class="card"><div class="colour"><i style="background:#6d5340"></i><span>Hair colour</span><small>shade worked out</small></div></div>
+        <div class="gt">Fit<span class="grow"></span><button class="btn" style="height:22px" title="Back to the automatic fit"><svg class="i sm"><use href="#i-rotate-ccw"/></svg>Reset</button></div>
+        <div class="card">
+          <div class="note ok" style="margin-bottom:10px"><svg class="i sm"><use href="#i-wand-sparkles"/></svg><span><b>Automatic:</b> on the head, following its size and shape.</span></div>
+          <div class="sl"><label>Loose / Tight</label><output>0.0 mm</output><input type="range" min="-5" max="20" step=".5" value="0"></div>
+          <div class="sl"><label>Size</label><output>1.02 ×</output><input type="range" min=".9" max="1.15" step=".005" value="1.02"></div>
+          <div class="sl"><label>Up / Down</label><output>+2 mm</output><input type="range" min="-30" max="30" step="1" value="2"></div>
+          <div class="sl"><label>Forward / Back</label><output>0 mm</output><input type="range" min="-30" max="30" step="1" value="0"></div>
+          <div class="sl"><label>Left / Right</label><output>0 mm</output><input type="range" min="-30" max="30" step="1" value="0"></div>
+          <div class="turn">
+            <div class="turn-head">Turn<span class="planned">planned: fitting.adjust.turn</span></div>
+            <div class="sl"><label>Tilt (pitch)</label><output>0°</output><input type="range" min="-15" max="15" value="0" disabled></div>
+            <div class="sl"><label>Turn (yaw)</label><output>0°</output><input type="range" min="-15" max="15" value="0" disabled></div>
+            <div class="sl"><label>Lean (roll)</label><output>0°</output><input type="range" min="-15" max="15" value="0" disabled></div>
+          </div>
+        </div>
+        <div class="gt">Clearance</div>
+        <div class="note warn"><svg class="i sm"><use href="#i-triangle-alert"/></svg><span>Some hair sits inside the skin after the fit. <b>Push it out</b> moves it to 1 mm outside.</span></div>
+        <div class="row2"><button class="btn primary"><svg class="i sm"><use href="#i-shield-check"/></svg>Push out</button><button class="btn">Show where</button></div>
+      </section>
+
+    </div>
+  </aside>
+
+  <footer class="status">
+    <span><span class="dot"></span>Kept in this browser</span>
+    <span>Avatar · Spec · 3 edits</span>
+    <span class="right">Hair: Bob with bangs (preset) · Eyes: Preset 1 / Preset 2</span>
+  </footer>
+</div>
+
+<script>
+// The mockup's own behaviour: panels, look, gizmo modes, the appear animation. Nothing here is the app's code.
+const app = document.getElementById('app');
+const q = new URLSearchParams(location.search);
+const names = { body: ['Body', 'person-standing'], face: ['Face', 'scan-face'], skin: ['Skin', 'droplet'], eyes: ['Eyes', 'eye'], hair: ['Hair', 'waves'] };
+const views = { body: 0, face: 2, skin: 2, eyes: 2, hair: 2 };
+const viewNames = ['Full figure', 'Side', 'Face close-up'];
+function panel(p) {
+  app.dataset.panel = p;
+  document.querySelectorAll('.rail button').forEach((b) => b.classList.toggle('on', b.dataset.p === p));
+  document.getElementById('dock-title').textContent = names[p][0];
+  document.getElementById('opt-name').textContent = names[p][0];
+  document.querySelector('#opt-icon use').setAttribute('href', '#i-' + names[p][1]);
+  document.querySelectorAll('#views button').forEach((b, i) => b.classList.toggle('on', i === views[p]));
+  document.getElementById('view-chip').textContent = viewNames[views[p]];
+  document.querySelector('.stage').dataset.view = views[p];
+}
+function gizmo(g) {
+  app.dataset.gizmo = g;
+  document.querySelectorAll('#gizmo-modes button').forEach((b) => b.classList.toggle('on', b.dataset.g === g));
+  document.getElementById('turn-flag').hidden = g !== 'turn';
+}
+function look(dark) {
+  document.documentElement.classList.toggle('dark', dark);
+  document.querySelector('#look use').setAttribute('href', dark ? '#i-sun' : '#i-moon');
+}
+document.querySelectorAll('.rail button').forEach((b) => b.addEventListener('click', () => panel(b.dataset.p)));
+document.querySelectorAll('#views button').forEach((b, i) => b.addEventListener('click', () => {
+  document.querySelectorAll('#views button').forEach((c, j) => c.classList.toggle('on', i === j));
+  document.querySelector('.stage').dataset.view = i; document.getElementById('view-chip').textContent = viewNames[i];
+}));
+document.querySelectorAll('#gizmo-modes button').forEach((b) => b.addEventListener('click', () => gizmo(b.dataset.g)));
+document.getElementById('look').addEventListener('click', () => look(!document.documentElement.classList.contains('dark')));
+document.addEventListener('keydown', (e) => { const g = { w: 'move', e: 'turn', r: 'size' }[e.key]; if (g && app.dataset.panel === 'hair') gizmo(g); });
+
+// The build-up reveal, drawn the way @xocialize/stage-effects times it: the wire climbs in [0, 0.5],
+// the solid model in [0.2, 0.92] with a bright band at its edge, and the wire fades in [0.8, 1].
+const wire = document.getElementById('wire'), solid = document.getElementById('solid'), band = document.querySelector('#band i');
+const ease = (t) => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+const win = (t, a, b) => ease((t - a) / (b - a));
+function frame(t) {
+  const w = win(t, 0, 0.5), s = win(t, 0.2, 0.92), f = win(t, 0.8, 1);
+  wire.style.clipPath = `inset(${(1 - w) * 100}% 0 0 0)`;
+  wire.style.opacity = String(1 - f);
+  solid.style.clipPath = `inset(${(1 - s) * 100}% 0 0 0)`;
+  band.style.top = `${(1 - s) * 100}%`;
+  band.style.opacity = s > 0 && s < 1 ? '1' : '0';
+}
+function appear(ms = 2200) {
+  const t0 = performance.now();
+  const step = (now) => { const t = Math.min(1, (now - t0) / ms); frame(t); if (t < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+document.getElementById('replay').addEventListener('click', () => appear());
+
+panel(names[q.get('panel')] ? q.get('panel') : 'face');
+gizmo(['move', 'turn', 'size'].includes(q.get('gizmo')) ? q.get('gizmo') : 'move');
+look(q.get('look') === 'dark');
+if (q.get('t')) frame(Number(q.get('t'))); else if (q.get('noappear')) frame(1); else appear();
+</script>
+</body>
+</html>

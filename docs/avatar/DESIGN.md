@@ -1,0 +1,191 @@
+# Avatar Editor: design pass 1
+
+2026-12-05. The first design pass for the Avatar Editor (VRMX-A), the second module of VRMX Studio for the web. The
+operator authorized it as "an initial design pass for something that will be suitable for eventual integration in the
+macOS app" (phase 1 plan, decision 13: `vrmx-studio/Docs/plans/AVATAR-EDITOR-PHASE-1-PLAN.md`). It is a proposal to
+build from in step 3 of that plan. Nothing here is built yet.
+
+- **The mockup:** `design/mockup.html`, a static page made with the studio's own tokens and icons. It opens from disk
+  with no server. Click the rail to change panels. The sun/moon button switches the look. **Appear** replays the
+  appear animation. With the Hair panel open, W, E and R change the gizmo's mode.
+- **Pictures:** `design/face-light.png`, `design/hair-fit-dark.png`, `design/body-appear-dark.png` and
+  `design/eyes-light.png`.
+- **Rebuilding the mockup:** edit `design/mockup.template.html`, then run `node docs/avatar/design/make-mockup.mjs`
+  from the repository root. It needs `npm install` in `modules/hair`, because it reads the tokens and the lucide icons
+  (ISC licence) from there. When the shell lands (plan step 2), the tokens move to the shell's `src/`, and the
+  script's path moves with them.
+- **The figure is a plain mannequin.** It is not Spec and not any character. The values on the panels are examples.
+
+![The Face panel, light look](design/face-light.png)
+
+## 1. The frame
+
+The Avatar Editor uses the **hair designer's regions at the hair designer's sizes**, so switching modules never moves
+the frame. The sizes below were measured from the hair designer's built page.
+
+| Region | Size | Avatar Editor | Hair designer today |
+|---|---|---|---|
+| Top row | 36 px tall | the module's menus · the module selector · the shell's buttons | menus · title · keys, about |
+| Options row | 38 px tall | what the stage shows, and the fit gizmo's modes | the tool's options |
+| Rail | 44 px wide | one icon per panel | one icon per tool |
+| Stage | the rest | Spec, live | the head and the hair |
+| Edge | 5 px | drags the dock's width | the same |
+| Dock | 300 px, resizable | the panel in front | the outliner and properties |
+| Status bar | 24 px tall | saved state, edits, the worn hair and eyes | selection, counts, hints |
+
+`tokens.css` still carries the old studio's `--w-rail: 68px`, `--w-left: 272px` and `--w-right: 320px`. The modules
+use 44 / 300 instead, with no left panel. Three panels (68 + 272 + 320) would leave only 140 px of stage in an 800 px
+window. The shell should change those tokens to what the modules use when it takes them over.
+
+**Narrow windows (under 900 px):** the dock floats over the stage as a card, the stage keeps the full width, and the
+menus shorten. The mockup does this.
+
+## 2. The top row is the NavBar
+
+The plan's NavBar (decision 8) is **the top row itself**, not a second row above it:
+
+- On the left are the module's own menus (File, Edit, View, Character, Help). They are the module's, and they change
+  when the module changes.
+- In the middle is **VRMX Studio** with the **module selector**: one icon per module. The module in front shows its
+  name; the others show only their icon, with the name in a tooltip.
+- On the right are undo and redo, the look, keyboard shortcuts and About. They are the shell's, and the same in every
+  module.
+
+**How the selector grows (decision 14).** Today there are two icons, Hair (`spline`) and Avatar (`user-round`).
+Voice, personality and the other modules after phase 1 are each added as an icon on the day they are built. Nothing
+is drawn for a module that doesn't exist yet: no greyed-out or "coming soon" icons. The order is the order the modules
+were built, so a person's habits keep. ⌥1, ⌥2 and so on switch modules, in that order. Switching keeps each module's
+work as it was.
+
+One row instead of two keeps the stage tall, and the frame stays the hair designer's (the 36 px top row). If the menus
+and the selector ever crowd each other, the fallback is a separate 36 px NavBar row above the module's menus. It costs
+36 px of stage.
+
+## 3. The options row
+
+The options row is always present:
+
+- **View:** Front (full figure), Side, Face (head and shoulders, close up).
+- **Expression:** a menu of the VRM expressions, Neutral first.
+- **Blink:** blinks once.
+- **Appear:** plays the appear animation again.
+
+Each panel sets the view it opens with: Body opens Front; Face, Skin, Eyes and Hair open Face. The person can change
+it, and the change holds until they pick another panel.
+
+With the Hair panel in front, the options row also has **Fit**, a choice of Move (W), Turn (E) and Size (R) for the
+gizmo (section 6).
+
+## 4. The rail and the panels
+
+| Panel | Icon | What it holds (plan §6; the groups are `look.js`'s) |
+|---|---|---|
+| Body | `person-standing` | presets (Neutral, Female, Male, Slender, Tall, Petite). Groups: Height and build; Head and neck; Shoulders and arms; Chest and waist; Hips and legs. Then measurements (`measureEdits`) |
+| Face | `scan-face` | head shape tiles (Spec, Blank egg, Round, Oval, Heart, Square). Groups: Head; Lower face; Nose; Cheeks. Then the resting face |
+| Skin | `droplet` | skin tone; blush colour and strength; the colours of eyebrows, eyeline and mouth |
+| Eyes | `eye` | "Same preset for both eyes" (off by default: each eye its own, as decided). A preset for each eye, the iris colour for each, and the strength of the shading and highlight |
+| Hair | `waves` | the worn hair (with its accessories), **Edit in Hair Designer**, take it off. Change hair from presets, the hair designer's project, or a file. Then colour, the fit, and the clearance check |
+
+- **The dock's head** shows the panel's name and a button that puts that panel back to Spec's values.
+- **Groups are cards.** The two most used are open; the rest are rows that open on a click, each showing how many
+  controls it holds.
+- **Sliders** follow the hair designer's: the name on the left, the value on the right in the mono face, the track
+  below. Typing into the value sets it exactly.
+- **Each eye is named twice:** by the character's side ("Right eye") and by where it appears ("Seen on your left").
+  The old studio did the same, because the two are easy to confuse.
+
+## 5. The stage
+
+The stage shows Spec, with the edits live (`createLiveEdits`), on the studio's stage gradient, with a faint floor.
+
+- **On the stage itself:** the view's name at the top left, and the view box (FRONT) at the top right, as in the hair
+  designer. At the bottom left are the gizmo's hints while a fit is being adjusted.
+- **The appear animation** (decision 15) plays when the character first shows, and in and out when the hair is
+  changed:
+  - A glowing wireframe climbs from the floor (the first half of the time).
+  - The solid model follows it, with a bright band at its edge (from 0.2 to 0.92).
+  - The wire fades (the last fifth).
+
+  That is `@xocialize/stage-effects`' own timeline. The mockup draws it in 2D with the reveal tokens
+  (`--c-reveal-wire` and `--c-reveal-band`): accent on the light stage, a glow on the dark one. In the module it is the
+  real package, brought over in step 3. It has **not been brought over yet**.
+
+![One frame of the appear animation, dark look](design/body-appear-dark.png)
+
+## 6. The fit gizmo
+
+![The Hair panel with the fit gizmo, dark look](design/hair-fit-dark.png)
+
+The hair's fit has two layers (decisions 11 and 12):
+
+1. **Automatic.** The hair follows the head's size and shape (vrmx-core `5800b7b`, VRMX-W W35). Nothing to do; the
+   panel says it is on.
+2. **By hand, on top.** The person adjusts the closet's `fitting.adjust` (VRMX-A §7.5) with the gizmo or with the
+   sliders in the dock. Both edit the same numbers, and the bake and the live view already apply them after the
+   automatic fit.
+
+| Gizmo | Handles | Edits | Range (vrmx-core `FIT_CONTROLS`) |
+|---|---|---|---|
+| Move (W) | three arrows: red left/right, green up/down, blue forward/back | `right`, `up`, `forward` | ±30 mm each |
+| Size (R) | three axis handles and a centre box; every handle scales evenly | `size` | 0.9–1.15 × |
+| Turn (E) | three rings | `turn` (**planned**) | to settle |
+| (dock only) | none | `loose` (Loose / Tight) | −5 to +20 mm |
+
+- **The handles are drawn in the stage page** (three.js, in the engine's scene), around the hair's bounds, centred on
+  its middle. The dock's sliders move as the handles are dragged, and the other way round. Each drag is one undo
+  step.
+- **Size has one value,** so all three size handles scale evenly. The axes only give the person a handle in any view.
+- **Turn is planned.** The closet's `adjust` has no rotation today. Its rings and sliders are shown but turned off
+  until `turn` is recorded in VRMX-A §7.5 and built in vrmx-core (plan §10, step 6). The mockup marks it with
+  "planned: fitting.adjust.turn".
+- **Reset** clears `adjust` and goes back to the automatic fit.
+- **The clearance check** runs after each fit change, with vrmx-core's measuring tools (`measure/meshIndex.js`). When
+  some hair is inside the skin, a warning offers **Push it out** (to 1 mm outside) and **Show where** (marks the
+  points on the stage). With nothing inside, it says nothing.
+- **Esc** ends the fit and hides the handles. Picking another panel does too.
+
+## 7. Looks
+
+Both looks come from `tokens.css` unchanged: the light and dark surfaces, the one accent, 13 px body and 11 px
+captions, the 4–32 spacing, and 6 / 10 / 12 px radii. `html.dark` switches the look; with no class set, the system
+decides. The gizmo's axis colours (red, green, blue) are the one exception to the one-accent rule, because every 3D
+tool uses them.
+
+## 8. On the Mac
+
+The Mac app is VRMX Studio (`vrmx-studio`). Its window has an Engine face (the web stage in `StageHost`) and a Pixel
+Editor face, switched in the window toolbar (⌥⌘1, ⌥⌘2). How the web modules go into it is **not decided**. This design
+keeps both ways open.
+
+| Way | What it means | For | Against |
+|---|---|---|---|
+| A. The web module whole, in `StageHost` | the Engine face shows the shell's page; the page's own top row is hidden, and the window toolbar takes its place | one code for both; fast | panels are web controls, not native |
+| B. Native panels around the web stage | the rail becomes a sidebar, the dock an `.inspector`, and the stage stays in `StageHost` | native feel; Mac-only panels are easy | two sets of panels to keep in step |
+
+Either way:
+
+- **The module selector moves to the window toolbar,** as a segmented control of icons beside Engine / Pixel Editor
+  (proposed: shown when the Engine face is in front). It grows by the same rule: an icon on the day a module is built.
+- **The menus move to the Mac menu bar,** and change with the module in front.
+- **The gizmo stays in the stage page,** because it is drawn in the 3D scene. On the Mac it is the same code.
+- **Everything a panel does goes through the module's handle** (the plan's session handle, like `window.__hairEditor`),
+  never through the panel itself. Way B's native panels call the same handle over the `StageHost` bridge, and the
+  Mac app's MCP later does too.
+- **The panels are data:** their groups, labels and ranges come from one table (ported from `look.js`). A native panel
+  can then be built from the same table as the web one.
+- **Mac-only features:** the disk Library, and pixel editing in the Eye Designer. On the web, the Eyes panel says that
+  pixel editing is in the Mac app. On the Mac, the same place opens the eye in the Eye Designer.
+
+## 9. Not in this pass, and open
+
+- **Which Mac way (A or B).** Decide when the hair designer goes into the Mac app, since it faces the same choice.
+- **`turn`'s range and order:** proposed ±15° for each angle, applied after Size and before the moves. Recorded in the
+  drafts when built.
+- **The module icons** (`spline` for Hair, `user-round` for Avatar) are lucide's, for now. A set of our own can come
+  later.
+- **The hair designer's top row** shows "VRMXA Hair Editor 2.0" where the selector goes. When it moves into the shell,
+  its title gives way to the selector.
+- **Not designed yet:** the File menu's dialogs (New, Open, Save `.vrmxa`, Export VRM), the empty state before Spec
+  has loaded, error states, and the measurements' layout once real values are in.
+- **Not covered by the mockup:** dragging the handles (the mockup's gizmo is a picture), the dock's resize, and
+  keyboard focus.
