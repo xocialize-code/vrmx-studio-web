@@ -174,6 +174,9 @@ const fileInput = ref<HTMLInputElement | null>(null);
 // work that a New or an Open would lose: a saved character changed since, or a new one edited (the handle never asks)
 const unsaved = () => ch.open && ch.dirty && (ch.revision > 0 || ch.history.undo.length > 0);
 const goOn = (what: string) => !unsaved() || confirm(`${ch.name} has changes that are not saved. ${what} anyway?`);
+// a reload or a closed tab would lose them too: the browser asks first (its own wording; the work isn't kept between visits)
+function onBeforeUnload(e: BeforeUnloadEvent) { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } }
+window.addEventListener('beforeunload', onBeforeUnload);
 async function newCharacter() {
   await ready;
   if (!goOn('Make a new character')) return;
@@ -610,6 +613,7 @@ onMounted(() => {
 });
 let takeBack: (() => void) | null = null;
 onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload);
   takeBack?.();
   window.removeEventListener('keydown', onKey);
   stage.value?.dispose();

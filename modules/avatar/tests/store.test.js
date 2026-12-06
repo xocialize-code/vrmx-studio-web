@@ -126,6 +126,10 @@ describe('New', () => {
     expect(b.manifest.base.sha256).toBe(standardBase('human').sha256);
     expect(b.docs.edits.editor).toBe(GENERATOR);
     expect(store.state.dirty).toBe(false);
+    // revision counts saves, from 1 (the hand test found the first save at 2)
+    expect(b.manifest.revision).toBe(1);
+    expect(store.state.revision).toBe(1);
+    expect((await readBundle((await store.saveCharacter({ download: false })).bytes)).manifest.revision).toBe(2);
   });
 });
 

@@ -400,6 +400,8 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       }
       // permissions never chosen and taken over from Spec are written as shown: nothing allowed (VRMX-A §5.3)
       writeShownPermissions(b);
+      // `revision` counts saves, from 1 (VRMX-A §4): a character never saved is at none yet (createBundle starts at 1)
+      if (state.revision === 0) b.manifest.revision = 0;
       touchBundle(b, { now: new Date(now()).toISOString() });
       const bytes = await writeBundle(b);
       const problems = await checkBundle(bytes);
