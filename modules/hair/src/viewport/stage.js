@@ -25,6 +25,7 @@ import { m0Registry } from '@vrmxg/registry/m0';
 import { cameraFor, keyLightOffset } from '../studio/stage/framing.js';
 import { hasGPU } from '../studio/stage/webgl.js';
 import { RELAXED_ARMS } from '../core/colliders.js';
+import { isRaised, liveStiffness } from '../core/bones.js';
 
 export const STAGE_FOV = 24;
 // how the head sits in the viewport: the head, neck and shoulders, as a sculpting bust is shown
@@ -508,11 +509,16 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
      * The hair's spring settings on the springs swinging now (B8): { stiffness, gravityPower, dragForce }, as the item
      * built from the document would carry them; each joint's hit radius and gravity direction stay its own.
      */
+    // A Stiff lock's joints (H2-26) were loaded stiffer than the hairstyle's: the first call (made as Try On starts, with
+    // the settings the item was built with) marks them, and they stay raised as the hairstyle's stiffness changes.
     setSprings(s) {
-      for (const j of state.tryOn?.manager?.joints || []) {
+      if (!state.tryOn) return;
+      const raised = (state.tryOn.raised ??= new WeakMap());
+      for (const j of state.tryOn.manager?.joints || []) {
         const set = j.settings;
         if (!set) continue;
-        for (const k of ['stiffness', 'gravityPower', 'dragForce']) if (Number.isFinite(s?.[k])) set[k] = s[k];
+        if (!raised.has(j)) raised.set(j, isRaised(set.stiffness, s?.stiffness));
+        for (const k of ['stiffness', 'gravityPower', 'dragForce']) if (Number.isFinite(s?.[k])) set[k] = k === 'stiffness' ? liveStiffness(raised.get(j), s[k]) : s[k];
       }
     },
     /** The springs' settings now, one entry per joint: { stiffness, gravityPower, dragForce, hitRadius, gravityDir } (for checks). */

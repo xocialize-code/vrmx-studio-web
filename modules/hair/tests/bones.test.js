@@ -2,9 +2,10 @@
 // walled locks (trunk, clumps, a fork's branch), profile and flat locks; the setter writing the whole lock; the fields
 // checked, kept out of documents that don't set them, and through an exported item.
 import { describe, it, expect } from 'vitest';
-import { newDocument, addCurve, addCurveFrom, appendAnchor, addWall, addTube, addRibbon, serializeDocument, parseDocument, validateDocument, splitWall, bakeMirror } from '../src/core/document.js';
+import { newDocument, addCurve, addCurveFrom, appendAnchor, addWall, addTube, addRibbon, serializeDocument, parseDocument, validateDocument, splitWall, bakeMirror, addCrown } from '../src/core/document.js';
+import { placeCrown } from '../src/core/crown.js';
 import { rigDocument } from '../src/core/rig.js';
-import { boneOf, chainSettings, setBones, boneWhy, bonesSummary, stiffOf, lockCurvesOf, STIFF } from '../src/core/bones.js';
+import { boneOf, chainSettings, setBones, boneWhy, bonesSummary, stiffOf, lockCurvesOf, STIFF, isRaised, liveStiffness } from '../src/core/bones.js';
 import { hairItem, documentFromItem } from '../src/core/export.js';
 import { checkItem } from '@vrmxa-core/checker.js';
 
@@ -68,6 +69,19 @@ describe('bone controls per lock', () => {
     expect(STIFF.least).toBe(2);
     doc.springs = { stiffness: 1 };
     expect(rigDocument(doc).rig.springs.map((s) => s.joints[0].stiffness).sort()).toEqual([1, 1, 1, 3]);
+  });
+
+  it('keep a Stiff lock raised in Try On as the hairstyle\'s stiffness changes (the item loaded it stiffer than the rest)', () => {
+    const { doc, a } = doc4();
+    setBones(doc, a, { swing: 'stiff' });
+    const loaded = rigDocument(doc).rig.springs.map((s) => s.joints[0].stiffness);
+    const raised = loaded.map((v) => isRaised(v, 0.6));
+    expect(raised.filter(Boolean).length).toBe(1);
+    // the slider moved to 1.2: the stiff chain to 3.6, the rest to 1.2
+    expect(loaded.map((v, i) => liveStiffness(raised[i], 1.2))).toEqual(loaded.map((v) => (v > 1 ? stiffOf(1.2) : 1.2)));
+    expect(liveStiffness(true, 1.2)).toBeCloseTo(3.6, 9);
+    expect(isRaised(0.6, 0.6)).toBe(false);
+    expect(isRaised(undefined, 0.6)).toBe(false);
   });
 
   it('a lock\'s own hold moves its first joint along it; 0 holds nothing; the largest hold among its curves governs', () => {
@@ -159,6 +173,9 @@ describe('bone controls per lock', () => {
     const loop = addCurve(doc, [[0.1, 0.1, 0.1], [0.12, 0.08, 0.1], [0.1, 0.06, 0.1], [0.08, 0.08, 0.1]]);
     loop.closed = true; addTube(doc, loop.id);
     expect(boneWhy(doc, loop.id)).toMatch(/loop/);
+    const { crown } = addCrown(doc, placeCrown({ scale: 0.0125, back: [0, 0.17, -0.1] }), { step: 0.0094 });
+    expect(boneWhy(doc, crown.part)).toMatch(/crown/);
+    expect(boneWhy(doc, doc.curves.find((c) => c.group === crown.group && c.id !== crown.part && c.id !== crown.low).id)).toMatch(/crown/);
     // a summary counts locks, not curves
     setBones(doc, [a[0]], { swing: 'stiff', hold: 0.3 });
     let s = bonesSummary(doc, [...a, ...b, bare.id]);

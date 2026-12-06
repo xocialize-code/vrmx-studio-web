@@ -3407,11 +3407,20 @@ starts, and that is what was built.
   real drag of the slider to 61 % was one undo step ("Root hold"); undo took it back to 30 %, again took the hold away,
   and again the Fixed.
 
-**Tests.** `tests/bones.test.js` (9): a document without the fields keeps its rig and writes no new fields; Fixed
+**Fixed after review** (the next commit):
+- Try On's spring sliders (B8) wrote one stiffness to every swinging joint, so a Stiff lock dropped to the
+  hairstyle's value the moment Try On started (the exported item kept it). The stage now marks the joints loaded
+  stiffer than the hairstyle's when Try On starts and keeps them at `stiffOf(the new value)`. Checked on 5185: one lock
+  Stiff, Try On read 0.6 on 43 joints and 2 on one; Stiffness set to 1.2 gave 1.2 and 3.6.
+- A crown's curves said "Not a lock yet"; they now say they are part of the crown, which moves with the head.
+- With the Back locks' hold at 0 (moving joints from the scalp), Try On had 44 joints; held Still, the sides and
+  hairline stayed as drawn from the front. The view can't be turned during Try On, so the back wasn't seen from behind.
+
+**Tests.** `tests/bones.test.js` (10; the tenth after review, Stiff kept raised as the hairstyle's stiffness changes): a document without the fields keeps its rig and writes no new fields; Fixed
 (no chain, its hair on the head, not counted for the budget, the neighbour still free); Stiff (2 from 0.6, 3 from 1,
 4 at most); a hold moves the first joint, 0 holds nothing, the largest governs, null takes it away; profile and flat
 locks; clumps; a fork (fixed branch, fixed host, a branch's own hold); why a loop or bare curve takes none, and the
-panel's summary; checking, a split wall, a baked mirror and an exported item (checkItem: no findings). 499 tests in all;
+panel's summary; checking, a split wall, a baked mirror and an exported item (checkItem: no findings). 500 tests in all;
 vue-tsc 13 (the baseline); the sample hashes unchanged (39ad51481be06810, 23867ee918cc472c).
 
 **Not done.** A chain shared by several locks (their mean path; B7's clumps do that inside one wide lock), child chains
@@ -3462,7 +3471,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21); an outline as wide as Spec's (B22); a shadow line set for the hairstyle (B23); lines along open sheets' free edges (B24); a preview light that stays put, as a scene's sun does (B25); the line thinner at the tips and lighter by group (2026-12-05), which stands in for silhouette and overlap thickness. Not yet: a line per lock, or one that thickens at the silhouette as the view turns (MToon can't); a shade colour per group is B6's (done) |
 | H2-28 | Done (2026-12-05) | Import Head (VRM); the scalp cover's hairline as 12 points dragged on the head; the root area painted with Paint Roots (R), from the hairline, mirrored, kept in the hairstyle, a warning when a lock is drawn outside it and Select Locks Rooted Outside. A guide only: nothing stops or moves a lock |
 | H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line, lying flat on the head (B20). No lock turned into an editable mesh |
-| H2-30 | Done (2026-12-05) | Help tab (21 topics, searched, Show me and Use); a first walkthrough of eight steps, offered once, pointing at the controls; a tool's settings at the pointer while its key is held; radial menus for the tools (Q) and the views (E). Not radial menus for other commands, or a tour per tool |
+| H2-30 | Done (2026-12-05) | Help tab (22 topics with Bones, searched, Show me and Use); a first walkthrough of eight steps, offered once, pointing at the controls; a tool's settings at the pointer while its key is held; radial menus for the tools (Q) and the views (E). Not radial menus for other commands, or a tour per tool |
 | H2-31 | Done (2026-12-05) | The Sketch tool (K): freehand strokes on the plane of the side the view looks from (six sides), each shown from its side; eraser, colours, widths; kept with the project, never in the hairstyle; Trace into locks makes a lock of each stroke seen, in one step. Not on the head's surface, and no picking one stroke |
 | H2-32 | Done | Open, see-through or solid or wires, draw on it, fit, brushes, export it edited. **But see A1: the fit is wrong** |
 | H2-33 | Done | Each chain becomes profile locks, in groups marked "(generated)": a lock per strand of its cards (B17, the default) or one along its joints |

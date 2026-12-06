@@ -54,12 +54,20 @@ export function stiffOf(stiffness = 0.6) {
   return Math.min(SPRING_LIMITS.stiffness[1], Math.max(STIFF.least, stiffness * STIFF.factor));
 }
 
+/**
+ * The stiffness a swinging joint takes when the hairstyle's changes while trying it on (B8's sliders): a joint the item
+ * loaded stiffer than the hairstyle's at load (a Stiff lock) stays raised, at stiffOf(the new value); the rest take it.
+ * `raised`: `loaded > base` when first seen.
+ */
+export const isRaised = (loaded, base) => Number.isFinite(loaded) && Number.isFinite(base) && loaded > base + 1e-6;
+export const liveStiffness = (raised, stiffness) => (raised ? stiffOf(stiffness) : stiffness);
+
 /** Every curve of the walled lock this curve is in, or the curve alone (a profile or flat lock, or no lock yet). */
 export function lockCurvesOf(doc, curveId) {
   return locksOf(doc).find((l) => l.curves.includes(curveId))?.curves || [curveId];
 }
 
-/** Why a curve takes no bone controls, or '' when it does: a loop stays on the head, a bare curve is no lock yet. */
+/** Why a curve takes no bone controls, or '' when it does: a loop and the crown stay on the head, a bare curve is no lock yet. */
 export function boneWhy(doc, curveId) {
   const c = getCurve(doc, curveId);
   if (!c) return 'No such curve';
@@ -67,6 +75,7 @@ export function boneWhy(doc, curveId) {
   if (tube && c.closed) return 'A loop stays on the head, with no spring chain';
   if (tube || (doc.ribbons || []).some((r) => r.curve === curveId)) return '';
   if (doc.walls.some((w) => w.a === curveId || w.b === curveId)) return '';
+  if ((doc.crowns || []).some((k) => k.part === curveId || k.low === curveId || k.group === c.group)) return 'Part of the crown, which moves with the head';
   return 'Not a lock yet: wall it to another curve, or give it a profile';
 }
 
