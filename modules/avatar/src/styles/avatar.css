@@ -47,3 +47,9 @@
 /* the clearance check's warning (DESIGN §6) */
 .av-hair .av-clearance { margin: 4px 0 8px; padding: 6px 8px 2px; border: 1px solid var(--c-warn-border); border-radius: 6px; background: var(--c-warn-bg); }
 .av-hair .av-clearance .caption { color: var(--c-warn-text); margin: 0 0 6px; }
+/* the Body panel's measurements: the character's figures beside Spec's, in cm */
+.av-look .av-measures { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; margin: 2px 0 6px; }
+.av-look .av-measures th, .av-look .av-measures td { padding: 3px 4px; text-align: right; border-bottom: 1px solid var(--hs-divider); color: var(--hs-para); font-weight: 500; }
+.av-look .av-measures th[scope="row"], .av-look .av-measures thead th:first-child { text-align: left; color: var(--hs-heading); }
+.av-look .av-measures thead th { font-weight: 700; color: var(--hs-label); }
+.av-look .av-measures tr.changed td:nth-child(2) { color: var(--c-accent); font-weight: 700; }

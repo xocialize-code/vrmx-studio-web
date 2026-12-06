@@ -126,7 +126,9 @@ gizmo (section 6).
 - **Groups** fold away under their headings, as the hair designer's do, rather than as cards. Each heading counts its
   controls ("5", or "1 of 5 changed"). Each fold is remembered on this computer.
 - **Body:** six tiles of the starting figures (a plain figure, drawn wider or taller per figure), then the five groups.
-  The measurements wait for step 7.
+  Then the measurements (built in step 7): a table of the character's figures beside Spec's in cm (stature, bust,
+  underbust, waist, hip, shoulder breadth, crotch height), changed ones in the accent colour, and "Measuring…" while
+  they are taken.
 - **Face:** the head shape tiles (the old studio's outlines), Head, Lower face, Nose, Cheeks, and Resting face (43
   of Spec's face shapes, in Eyebrows, Eyes, Mouth, Teeth and Whole face). The blush moved to Skin.
 - **Skin:** the skin tone, the blush's colour and strength (it shows once it has a colour), and the colours of the
@@ -256,7 +258,7 @@ Either way:
   later.
 - ~~**The hair designer's top row** shows "VRMXA Hair Editor 2.0" where the selector goes.~~ Done in step 2: inside the
   shell its title gives way to the selector.
-- **Not designed yet:** the File menu's dialogs (New, Open, Save `.vrmxa`, Export VRM), the empty state before Spec
-  has loaded, error states, and the measurements' layout once real values are in.
+- **Not designed yet:** the File menu's dialogs (New, Open, Save `.vrmxa`, Export VRM: each is the browser's file
+  picker or download for now), the empty state before Spec has loaded, and error states.
 - **Not covered by the mockup:** dragging the handles (the mockup's gizmo is a picture), the dock's resize, and
   keyboard focus.

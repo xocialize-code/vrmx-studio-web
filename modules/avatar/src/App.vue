@@ -15,7 +15,8 @@ import EyesPanel from './panels/EyesPanel.vue';
 import HairPanel from './panels/HairPanel.vue';
 import { browserPresets, thumbOf } from './eyes/presets-browser.js';
 import { createEyeShow } from './eyes/show.js';
-import { createCharacterStore, editsSummary } from './character/store.js';
+import { createCharacterStore, editsSummary, shownEntries } from './character/store.js';
+import { closetOf } from '@vrmxa-core/closet/index.js';
 import * as lookTable from './character/look.js';
 import { LOOK_PANELS, panelPaths } from './character/look.js';
 import { createStage } from './stage/stage.js';
@@ -34,8 +35,8 @@ async function fetchSpec() {
   if (!res.ok) throw new Error(`Spec (models/spec.vrm) is not in this build (${res.status})`);
   return new Uint8Array(await res.arrayBuffer());
 }
-function offerDownload(bytes: Uint8Array, name: string) {
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/zip' }));
+function offerDownload(bytes: Uint8Array, name: string, type = 'application/zip') {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
@@ -45,7 +46,17 @@ function offerDownload(bytes: Uint8Array, name: string) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
-const store = createCharacterStore({ spec: fetchSpec, download: offerDownload, presets: browserPresets() });
+// the saved character's picture: the stage's, when it shows everything the character wears (it shows the hair and what
+// is pinned to the head, not clothes yet); else vrmx-core draws it from avatar.vrm (the store's fallback)
+async function stageThumbnail() {
+  const s = stage.value, b = store.bundle();
+  if (!s || !b) return null;
+  const closet = closetOf(b);
+  const shown = new Set(shownEntries(closet).map((e: any) => e.id));
+  if ((closet.worn?.items || []).some((id: string) => !shown.has(id))) return null;
+  return s.thumbnail({ size: 512 });
+}
+const store = createCharacterStore({ spec: fetchSpec, download: offerDownload, presets: browserPresets(), thumbnail: stageThumbnail });
 const ch = store.state;
 
 // ---- the stage -----------------------------------------------------------------------------------------------------
@@ -187,6 +198,12 @@ async function save() {
   await ready;
   if (!ch.open || ch.busy) return null;
   try { return await store.saveCharacter(); } catch { return null; }
+}
+// a plain VRM of the character as it is now (VRMX-A §2 rule 8): nothing of the character changes
+async function exportVrm() {
+  await ready;
+  if (!ch.open || ch.busy) return null;
+  try { return await store.exportVrm(); } catch { return null; }
 }
 
 // ---- editing: every panel's change goes through these, as the handle's commands do (DESIGN §8) ------------------
@@ -460,6 +477,8 @@ const menus = computed(() => [
     { id: 'av-open', label: 'Open…', key: '⌘O', action: chooseFile },
     { sep: true },
     { id: 'av-save', label: 'Save', key: '⌘S', action: save, disabled: !ch.open || !!ch.busy },
+    { sep: true },
+    { id: 'av-export-vrm', label: 'Export VRM…', key: '⇧⌘E', action: exportVrm, disabled: !ch.open || !!ch.busy },
   ] },
   { id: 'avEdit', label: 'Edit', items: [
     { id: 'av-undo', label: undoLabel.value ? `Undo ${undoLabel.value}` : 'Undo', key: '⌘Z', action: undo, disabled: !undoLabel.value },
@@ -495,11 +514,15 @@ const savedState = computed(() => {
   if (ch.dirty) return ch.revision === 0 ? 'Not saved yet' : 'Changed since saved';
   return `Saved · revision ${ch.revision}`;
 });
-const wornText = computed(() => {
-  const parts = [];
-  if (ch.worn.hair) parts.push('hair');
-  if (ch.worn.items) parts.push(`${ch.worn.items} item${ch.worn.items === 1 ? '' : 's'}`);
-  return parts.join(' and ');
+// the worn items the stage doesn't show (clothes and other accessories wait for the Item Designer); the hair and what is
+// pinned to the head are shown (shownEntries)
+const hiddenWorn = computed(() => {
+  void ch.shownKey; void ch.worn.items; void ch.revision;
+  const b = store.bundle();
+  if (!b) return 0;
+  const closet = closetOf(b);
+  const shown = new Set(shownEntries(closet).map((e: any) => e.id));
+  return (closet.worn?.items || []).filter((id: string) => !shown.has(id)).length;
 });
 const findings = computed(() => ch.lastSave?.problems || []);
 const editsText = computed(() => {
@@ -519,6 +542,7 @@ function onKey(e: KeyboardEvent) {
   const k = e.key.toLowerCase();
   if (mod && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); save(); return; }
   if (mod && !e.shiftKey && !e.altKey && k === 'o') { e.preventDefault(); chooseFile(); return; }
+  if (mod && e.shiftKey && !e.altKey && k === 'e') { e.preventDefault(); exportVrm(); return; }
   // a text field keeps its own undo; a slider's or a colour's does not have one
   const typing = (e.target as HTMLElement)?.closest?.('textarea, select, input:not([type=range]):not([type=color]):not([type=checkbox]):not([type=radio])');
   if (mod && !e.altKey && k === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
@@ -540,6 +564,10 @@ onMounted(() => {
       newCharacter: async (o: { name?: string } = {}) => { await ready; const r = await store.newCharacter(o); await showCharacter(); return r; },
       open: (bytes: Uint8Array, name = 'character.vrmxa') => openBytes(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), name),
       save: async (o: { download?: boolean } = {}) => { await ready; return store.saveCharacter(o); },
+      exportVrm: async (o: { download?: boolean; forSharing?: boolean } = {}) => { await ready; return store.exportVrm(o); },
+      measure: async () => { await ready; return store.measureNow(); },
+      vrmLoads: async (bytes: Uint8Array) => (await import('./checks/plainVrm.js')).vrmLoads(bytes),
+      thumbnail: async () => { await ready; return stage.value?.thumbnail({ size: 512 }) ?? null; },
       setView, setExpression,
       setEdit: async (path: string, value: any, o?: { label?: string; coalesce?: string | false }) => { await ready; return store.setEdit(path, value, o); },
       setEdits: async (changes: [string, any][], label?: string) => { await ready; return store.setEdits(changes, label); },
@@ -630,7 +658,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="hs-panel-body">
             <p v-if="ch.refusal && panel !== 'character'" class="hs-note av-refused" role="alert">This character's edits can't be changed here: {{ ch.refusal }}</p>
-            <BodyPanel v-if="panel === 'body'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
+            <BodyPanel v-if="panel === 'body'" :edits="ch.edits" :disabled="!canEdit" :act="act" :measurements="ch.measurements" :specMeasurements="ch.specMeasurements" :measuring="ch.measuring" />
             <FacePanel v-else-if="panel === 'face'" :edits="ch.edits" :morphs="ch.morphs" :disabled="!canEdit" :act="act" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
             <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
@@ -646,7 +674,7 @@ onBeforeUnmount(() => {
                 <dt>Sections</dt><dd>{{ ch.sections.length ? ch.sections.join(', ') : 'none' }}</dd>
                 <dt>Database</dt><dd>{{ ch.database ? 'character.sqlite' : 'none' }}</dd>
               </dl>
-              <p v-if="wornText" class="hs-note info av-worn">It wears {{ wornText }}. They stay in the file as they are; the stage doesn't show worn hair and clothes yet.</p>
+              <p v-if="hiddenWorn" class="hs-note info av-worn">It wears {{ hiddenWorn }} item{{ hiddenWorn === 1 ? '' : 's' }} the stage doesn't show yet: clothes and other accessories wait for the Item Designer. They stay in the file as they are.</p>
               <div class="hs-row">
                 <button id="av-new-btn" type="button" class="hs-btn grow" :disabled="!!ch.busy" @click="newCharacter"><Icon name="plus" />New</button>
                 <button id="av-open-btn" type="button" class="hs-btn grow" :disabled="!!ch.busy" @click="chooseFile"><Icon name="folder-open" />Open…</button>

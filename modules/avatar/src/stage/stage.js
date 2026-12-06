@@ -635,6 +635,56 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     /** How many marks are shown. */
     get marks() { return marks.mesh?.count || 0; },
 
+    /**
+     * The character's thumbnail (VRMX-A §3.3): the bust from the front, as the old studio framed it, with the neutral face
+     * and eyes open, without the floor rings, the fit gizmo or marks, cropped square from the middle of the canvas, as a
+     * `size`-pixel PNG. Drawn and read in one task, then everything goes back as it was. null when the stage can't draw
+     * it now (hidden, lost, nothing loaded, or the build-up still playing).
+     */
+    async thumbnail({ size = 512 } = {}) {
+      if (disposed || rh.lost || hidden() || !state.root || !state.box || state.reveal) return null;
+      const em = state.vrm?.expressionManager;
+      const was = { pos: camera.position.clone(), target: controls.target.clone(), near: camera.near, far: camera.far, expression: state.expression, blink: em?.getValue('blink') ?? 0 };
+      const hide = [rings, fit.tc?.getHelper(), marks.mesh].filter(Boolean).map((o) => [o, o.visible]);
+      try {
+        for (const [o] of hide) o.visible = false;
+        setExpression('neutral');
+        em?.setValue('blink', 0);
+        state.vrm?.update(0);
+        const c = cameraFor({ box: state.box, head: state.head }, 'bust', 'front', camera.fov);
+        camera.position.fromArray(c.position);
+        controls.target.fromArray(c.target);
+        camera.near = Math.max(c.distance / 200, 0.005);
+        camera.far = c.distance * 40;
+        camera.lookAt(controls.target);
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld(true);
+        aimLight(controls.target, camera.position.clone().sub(controls.target).normalize());
+        rh.render(1, false);
+        const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+        if (!blob) return null;
+        const img = await createImageBitmap(blob), side = Math.min(img.width, img.height);
+        const out = new OffscreenCanvas(size, size), g = out.getContext('2d');
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+        img.close();
+        return new Uint8Array(await (await out.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      } catch {
+        return null;
+      } finally {
+        for (const [o, v] of hide) o.visible = v;
+        setExpression(was.expression);
+        em?.setValue('blink', was.blink);
+        camera.position.copy(was.pos);
+        controls.target.copy(was.target);
+        camera.near = was.near;
+        camera.far = was.far;
+        camera.lookAt(was.target);
+        camera.updateProjectionMatrix();
+        controls.update();
+      }
+    },
+
     /** The fine-tuning of the worn hair and pinned items ({ itemId: adjust }, VRMX-A §7.5), live. Never reloads. */
     applyFitting(adjusts) {
       if (!state.live) return false;

@@ -190,8 +190,8 @@ describe('Save after editing', () => {
     const edits = JSON.parse(JSON.stringify(store.state.edits));
     const r = await store.saveCharacter({ download: false });
     expect(r.redrawn).toBe(true);
-    // the measurements are taken again on Save from step 7; until then they are marked stale, as a reader expects (§6)
-    expect(r.problems.map((p) => `${p.severity} ${p.code}`)).toEqual(['info measurements.stale']);
+    // the measurements are taken again on Save (VRMX-A §6): none stale
+    expect(r.problems).toEqual([]);
     expect(store.state.dirty).toBe(false);
     const again = newStore().store;
     await again.openCharacter(r.bytes, r.fileName);
@@ -220,7 +220,7 @@ describe('Save after editing', () => {
     store.setEdits(presetChanges(BODY_PRESETS.find((p) => p.id === 'tall')), 'Body: Tall');
     const r = await store.saveCharacter({ download: false });
     expect(r.redrawn).toBe(true);
-    expect(r.problems.filter((p) => p.severity !== 'info').map((p) => p.code)).toEqual(['bundle.thumbnail']);
+    expect(r.problems).toEqual([]);
     const again = newStore().store;
     await again.openCharacter(r.bytes, r.fileName);
     expect(presetOf(again.state.edits.body)).toBe('tall');

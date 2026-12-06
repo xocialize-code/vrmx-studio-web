@@ -79,7 +79,7 @@ describe('Open and Save', () => {
 
   // Its permissions are Spec's, never chosen: Save writes them as shown, the strictest (vrmx-core writeShownPermissions,
   // the old studio's LIC-3), so the file never claims more than its parts. That is the one change inside avatar.vrm.
-  it('saves the minimal character without giving it an edit document, its permissions written as shown', async () => {
+  it('saves the minimal character without giving it an edit document, its permissions written as shown, with the measurements it lacked', async () => {
     const { store } = newStore();
     const min = fixture('characters/minimal.vrmxa');
     await store.openCharacter(min, 'minimal.vrmxa');
@@ -88,8 +88,10 @@ describe('Open and Save', () => {
     const names = [...(await entriesOf(r.bytes)).keys()];
     expect(names).not.toContain('edits.json');
     const was = await hashes(min), now = await hashes(r.bytes);
-    expect(Object.keys(now).sort()).toEqual(Object.keys(was).sort());
-    expect(Object.keys(now).filter((k) => now[k] !== was[k]).sort()).toEqual(['avatar.vrm', 'vrmxa.json']);
+    // it had no measurements: Save adds them; its thumbnail stays, as its look didn't change
+    expect(Object.keys(now).filter((k) => !(k in was)).sort()).toEqual(['appearance/measurements.json']);
+    expect(Object.keys(was).every((k) => k in now)).toBe(true);
+    expect(Object.keys(was).filter((k) => now[k] !== was[k]).sort()).toEqual(['avatar.vrm', 'vrmxa.json']);
     expect(r.redrawn).toBe(false);
     const meta = parseGlb((await readBundle(r.bytes)).entries.get('avatar.vrm')).json.extensions.VRMC_vrm.meta;
     expect(meta.avatarPermission).toBe('onlyAuthor');
@@ -108,8 +110,8 @@ describe('Open and Save', () => {
 });
 
 describe('New', () => {
-  // Its one warning is the missing thumbnail: Save makes the thumbnail from the stage in step 7 of the phase 1 plan.
-  it('makes a character from Spec that saves with no finding but the thumbnail\'s', async () => {
+  // Save draws the thumbnail (the stage's in the browser, vrmx-core's here) and measures the body: no findings at all.
+  it('makes a character from Spec that saves with no findings', async () => {
     const { store } = newStore();
     await store.newCharacter({ name: 'Test Figure' });
     expect(store.state.open).toBe(true);
@@ -117,7 +119,7 @@ describe('New', () => {
     expect(store.state.dirty).toBe(true);
     const r = await store.saveCharacter({ download: false });
     expect(r.redrawn).toBe(true);
-    expect(r.problems.filter((p) => p.severity !== 'info').map((p) => p.code)).toEqual(['bundle.thumbnail']);
+    expect(r.problems).toEqual([]);
     expect(r.fileName).toBe('Test Figure.vrmxa');
     const b = await readBundle(r.bytes);
     expect(b.manifest.generator).toBe(GENERATOR);

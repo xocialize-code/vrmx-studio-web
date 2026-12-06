@@ -5,13 +5,11 @@ edits: its body and face, skin, eyes and hair. It is saved as a `.vrmxa` that vr
 `vrmx-studio/Docs/plans/AVATAR-EDITOR-PHASE-1-PLAN.md`, and the design is `docs/avatar/DESIGN.md` at this repository's
 root.
 
-**How far it is:** phase 1 step 5, the eyes (2026-12-06), on the step 3 frame. It has:
+**How far it is:** phase 1 step 7, Save and Export VRM (2026-12-06), on the step 3 frame. It has:
 
 - the stage with the character and its appear animation;
-- the Body, Face, Skin and Eyes panels, with undo and redo;
-- the Character panel, New / Open / Save, and the session handle.
-
-The thumbnail, measurements and Export VRM on Save come next (step 7).
+- the Body (with its measurements), Face, Skin, Eyes and Hair panels, with undo and redo;
+- the Character panel, New / Open / Save (with the thumbnail and measurements), Export VRM, and the session handle.
 
 ## Build and test
 
@@ -203,6 +201,9 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   - `newCharacter({ name })`;
   - `open(bytes, fileName)`;
   - `save({ download: false })`, which returns the bytes and vrmx-core's findings without a download;
+  - `exportVrm({ download: false, forSharing })`, which returns `{ bytes, fileName, size, notes, leavesOut }`;
+    `vrmLoads(bytes)` loads a VRM in plain three-vrm; `measure()` measures the body now (`state.measurements`,
+    `state.specMeasurements`); `thumbnail()` is the stage's picture;
   - `setEdit(path, value, { label, coalesce })` and `setEdits([[path, value], …], label)`. Paths are
     `body.height`, `face.shapes.noseSize`, `face.colors.skin`, `face.headShape`, `face.morphs.KEY`. A value of null
     puts the edit back to Spec's;
@@ -216,12 +217,28 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
     accessories worn with it and `recolourOf`), `state.hairs` the closet's hair pieces;
   - `setView`, `setExpression`, `blink`, `appear`.
 
+## Save and Export VRM (step 7)
+
+- **Save** writes the look (the edits, when edited; the eyes), then:
+  - **the thumbnail,** when the look changed or the file has none: the stage's picture (a bust from the front, neutral,
+    eyes open, 512 px, the rings, gizmo and marks hidden) when the stage shows everything worn, is visible and isn't
+    building up; otherwise vrmx-core's `drawThumbnail` from `avatar.vrm` (plain JavaScript, also what the tests use). A
+    picture that fails never fails the Save;
+  - **the measurements** (`appearance/measurements.json`, vrmx-core `measureEdits`), when the file has none or theirs
+    are of another base or edit document (`of.edits` is the hash of the edit document as stored). Not for a locked
+    edit document or another base.
+  So a new or edited character saves with no findings. Same inputs give the same bytes: the tests write a scripted
+  character twice and compare.
+- **The Body panel's measurements** are Spec with these body edits, measured 0.6 s after the body changes (about
+  0.2 s), beside Spec's own: stature, bust, underbust, waist, hip, shoulder breadth and crotch height, in cm.
+- **Export VRM** (File, ⇧⌘E) writes a plain VRM of the character as it is now, unsaved edits included, through
+  vrmx-core's `exportVrm` on a copy of the bundle: the character, its revision, its undo list and whether it is saved
+  don't change. What a VRM leaves out (the eyes' and mouth's other states, the closet beyond what is worn) is listed in
+  the result. The handle's `vrmLoads(bytes)` loads it in plain three-vrm (GLTFLoader and VRMLoaderPlugin, no engine),
+  the plan's §7 check.
+
 ## Not yet
 
-- **A new character's Save has one warning,** `bundle.thumbnail`. The thumbnail is made from the stage in step 7.
-- **An edited character's Save notes `measurements.stale`** (info) when the file had measurements. They are taken
-  again on Save from step 7.
-- **The Body panel has no measurements yet** (DESIGN §4 puts them there). They come with step 7.
 - **The skin tone tints the lit skin.** In the dark look on WebGPU the shaded parts of the shoulders stayed pinker than
   the lit skin. Seen, not looked into yet.
 - **Drawn hair in the build-up, on WebGPU:** live edits draw a character's drawn hair (the edit document's
@@ -230,8 +247,7 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   Hair step (6).
 - **Not built yet:**
   - the work kept in the browser between visits;
-  - Export VRM;
-  - worn hair and clothes on the stage;
+  - clothes and other worn items on the stage (the hair and what is pinned to the head are shown);
   - the skin's layered textures on the stage, and the eyes' states other than `default` (an expression shows the
     default eyes);
   - a template with a sclera colour role (none of the four has one), which the script refuses.

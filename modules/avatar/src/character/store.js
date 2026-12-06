@@ -1,9 +1,9 @@
 // The open character: a .vrmxa bundle (VRMX-A) and its edit document, for the Avatar Editor's File menu and its handle.
 // Ported from VRMXA Avatar Studio's character store (app/src/character/store.js: newCharacter, openCharacter,
-// saveCharacter, setEdit, setEdits, undo, redo), cut down to phase 1 step 5: New (a copy of Spec), Open, Save, the
-// edit document changed with undo and redo, and the eyes from bundled presets, each eye its own (plan §4). The closet,
-// the mouth, the skin layers and the database are carried as they are; editing them comes in later steps (6: hair; 7:
-// the thumbnail and measurements on Save, Export VRM).
+// saveCharacter, setEdit, setEdits, undo, redo), cut down to phase 1: New (a copy of Spec), Open, Save (with the
+// thumbnail and the body's measurements), Export VRM, the edit document changed with undo and redo, the eyes from
+// bundled presets, each eye its own (plan §4), and the hair worn, fitted and recoloured (step 6). The mouth, the skin
+// layers, the closet's other items and the database are carried as they are.
 //
 // It runs in a browser and in plain Node (the tests): Spec's bytes come from the caller (`spec()`), and sql.js from
 // vrmx-core's own loader unless the page sets one (sqljs.js).
@@ -29,7 +29,9 @@ import { baseEyes, presetState, withPresetState, readEyes, withSideSettings, pre
 import { newEdits, readEdits, editsForSave, editsHash, editsChangeLook, changedPaths, bakeAvatar, setEdit as setDocEdit, setEdits as setDocEdits, editLabel, faceInfo } from '@vrmxa-core/edit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import * as closetOps from '@vrmxa-core/closet/index.js';
-import { newCharacterMeta, writeShownPermissions } from '@vrmxa-core/character/index.js';
+import { newCharacterMeta, writeShownPermissions, exportVrm as exportVrmOf, copyBundle, vrmLeavesOut } from '@vrmxa-core/character/index.js';
+import { drawThumbnail } from '@vrmxa-core/character/thumbnail.js';
+import { measureEdits } from '@vrmxa-core/edit/measure.js';
 
 /** Who a new character's VRM names as its author, and the bundle's generator (VRMX-A §4.1). */
 export const AUTHOR = 'VRMX Studio';
@@ -103,6 +105,11 @@ const blank = () => ({
   /** the undo and redo lists' labels, the next step last */
   history: { undo: /** @type {string[]} */ ([]), redo: /** @type {string[]} */ ([]) },
   notice: '', error: '', busy: '',
+  /** the body's measurements (vrmx-core measureEdits: the `vrm-body-measurements` document), Spec's beside them, and
+   * whether a measuring is under way */
+  measurements: /** @type {any} */ (null), specMeasurements: /** @type {any} */ (null), measuring: false,
+  /** the last export */
+  lastExport: /** @type {null | { fileName: string, size: number, notes: string[], leavesOut: string[] }} */ (null),
   /** the last save */
   lastSave: /** @type {null | { fileName: string, size: number, sha256: string, problems: { severity: string, code: string, message: string, where?: string }[] }} */ (null),
   /** counts each character shown, so the stage knows to load it again */
@@ -115,13 +122,15 @@ export const COALESCE_MS = 1000;
 export const UNDO_LIMIT = 200;
 
 /**
- * @param {{ spec: () => Promise<Uint8Array>, download?: (bytes: Uint8Array, name: string) => void, now?: () => number, presets?: any }} io
+ * @param {{ spec: () => Promise<Uint8Array>, download?: (bytes: Uint8Array, name: string, type?: string) => void, now?: () => number, presets?: any, thumbnail?: ((avatarVrm: Uint8Array) => Promise<Uint8Array | null>) | null }} io
  *   spec: Spec's bytes (the browser fetches models/spec.vrm; the tests read the specification's copy);
  *   download: hands a saved file to the person (the browser's download), skipped when absent;
  *   now: the clock the undo list joins drags by (the tests give their own);
- *   presets: the eye presets (eyes/presets.js createPresetLibrary), none when absent
+ *   presets: the eye presets (eyes/presets.js createPresetLibrary), none when absent;
+ *   thumbnail: draws the saved character's picture (the stage's, in the browser): async (avatarVrm bytes) → PNG bytes,
+ *   or null to have vrmx-core draw it (character/thumbnail.js, plain JavaScript: in Node, and when the stage can't)
  */
-export function createCharacterStore({ spec, download = null, now = Date.now, presets = null } = {}) {
+export function createCharacterStore({ spec, download = null, now = Date.now, presets = null, thumbnail = null } = {}) {
   const state = reactive({ ...blank(), /** the face shapes Spec offers for the resting face: [{ key, group, label }] */ morphs: [] });
   // history entries hold the edit document and the eyes document (documents are never changed in place, so an entry is
   // the documents themselves); step 6 adds the closet's state beside them. The pictures the eyes name stay out of the
@@ -152,6 +161,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     // an edit document vrmx-core skipped (newer than it reads) is kept in the file as it is; nothing may replace it
     state.refusal = r.refused || raw.skippedEdits;
     showDirty();
+    remeasureSoon();
   }
   function showDirty() {
     state.dirty = state.revision === 0 || raw.doc !== raw.savedDoc || raw.eyesDoc !== raw.savedEyesDoc || raw.closet !== raw.savedCloset;
@@ -206,7 +216,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       // a new character starts with nothing allowed until the person chooses it (as the old studio's did, LIC-3)
       const avatar = bakeAvatar(s, doc, { meta: newCharacterMeta({ name, authors: [AUTHOR] }), metaMode: 'replace' }).bytes;
       raw.bundle = markRaw(createBundle({ avatar, base: standardBase('human'), generator: GENERATOR }));
-      Object.assign(state, blank(), {
+      Object.assign(state, blank(), { specMeasurements: state.specMeasurements,
         open: true, id: raw.bundle.manifest.id, fileId: raw.bundle.manifest.fileId, name, revision: 0,
         base: { name: 'Spec', sha256: raw.specSha, known: true },
         dirty: true, notice: 'A new character, made from Spec. Nothing is saved yet.', opened: state.opened + 1,
@@ -245,7 +255,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       await specBytes();
       raw.bundle = markRaw(bundle);
       const baseSha = bundle.manifest.base?.sha256;
-      Object.assign(state, blank(), {
+      Object.assign(state, blank(), { specMeasurements: state.specMeasurements,
         open: true, id: bundle.manifest.id, fileId: bundle.manifest.fileId, name: bundle.manifest.title || 'Untitled', fileName,
         revision: bundle.manifest.revision,
         base: { name: bundle.manifest.base?.name || 'Spec', sha256: baseSha, known: baseSha === raw.specSha },
@@ -281,10 +291,89 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     }
   }
 
+  // ---- the look written into a bundle (Save, Export VRM) -------------------------------------------------------------
+  // Unsaved edits and eyes live beside the bundle (raw.doc, raw.eyesDoc, raw.eyesPictures) until Save: this writes them
+  // into `b` (the bundle itself on Save, a copy for an export) and draws avatar.vrm again when the look changed.
+  // → { lookChanged, eyesChanged }
+  async function writeLook(b) {
+    // corrections kept the pre-0.31 way move into the clips' fields (VRMX-A §8.4) before writing, as the old studio did
+    await (await import('@vrmxa-core/anim/index.js')).migrateCorrections(b);
+    const s = await specBytes();
+    // The edit document is written only when it was edited here (or is new): editsForSave stamps this editor's name
+    // in it, so writing an unedited one back changes its hash, which avatar.of and measurements.of record, and the
+    // file would come back with avatar.vrm drawn again and its measurements stale for nothing.
+    const editsDirty = state.revision === 0 || raw.doc !== raw.savedDoc;
+    if (!state.refusal && editsDirty && (b.docs.edits || editsChangeLook(state.edits) || state.revision === 0)) {
+      setDocument(b, 'edits', editsForSave(raw.doc, { editor: GENERATOR, madeOn: raw.specSha }));
+    }
+    // the eyes, when changed here: the pictures they name go in, the finished textures are made again, and those the
+    // old document named that nothing names now come out (avatar.of has no hash for the eyes, so the store tells)
+    const eyesChanged = !state.eyesLock && raw.eyesDoc !== raw.savedEyesDoc;
+    if (eyesChanged) {
+      const before = picturesNamed(b.docs.eyes);
+      if (raw.eyesDoc) {
+        for (const p of picturesNamed(raw.eyesDoc)) {
+          if (b.entries.has(p)) continue;
+          const bytes = raw.eyesPictures.get(p);
+          if (!bytes) throw new Error(`the eyes name a picture this file doesn't have: ${p}`);
+          setEntry(b, p, bytes);
+        }
+        setDocument(b, 'eyes', raw.eyesDoc);
+        await refreshBakedEyes(b);
+      } else setDocument(b, 'eyes', null);
+      const used = new Set(['eyes', 'mouth', 'skin'].flatMap((r) => [...picturesNamed(b.docs[r])]));
+      for (const p of before) if (!used.has(p)) setEntry(b, p, null);
+    }
+    const lookChanged = state.revision === 0 || eyesChanged || !(await closetOps.avatarIsCurrent(b));
+    if (lookChanged) await closetOps.redrawAvatar(b, { spec: s, meta: { name: state.name } });
+    return { lookChanged, eyesChanged };
+  }
+
+  // ---- the body's measurements (VRMX-A §6, FITTING.md §4) --------------------------------------------------------------
+  // Spec with the body's edits, measured by vrmx-core (about 0.2 s), again a moment after the body changes. On Save they
+  // go into the file when it has none or they are of another base or edit document; `of.edits` names the edit document
+  // as the bundle stores it. Not for a locked edit document or another base: measureEdits measures Spec.
+  let measureTimer = null, measureRun = 0, measuredDoc = null, measuredKey = null;
+  const canMeasure = () => state.open && !state.refusal && state.base?.known !== false;
+  const bodyKey = () => JSON.stringify(state.edits?.body || {});
+  function remeasureSoon(delay = 600) {
+    if (!canMeasure() || (bodyKey() === measuredKey && state.measurements)) return;
+    clearTimeout(measureTimer);
+    measureTimer = setTimeout(() => { measureNow().catch(() => {}); }, delay);
+  }
+  /** Measure the body now (the newest run wins). → the measurements document, or null */
+  async function measureNow() {
+    clearTimeout(measureTimer);
+    if (!canMeasure()) return null;
+    const run = ++measureRun;
+    const doc = raw.doc, key = bodyKey();
+    state.measuring = true;
+    try {
+      const s = await specBytes();
+      if (!state.specMeasurements) state.specMeasurements = markRaw(await measureEdits(s, null));
+      const m = await measureEdits(s, doc);
+      if (run !== measureRun) return state.measurements;
+      state.measurements = markRaw(m);
+      measuredDoc = doc;
+      measuredKey = key;
+      return m;
+    } finally {
+      if (run === measureRun) state.measuring = false;
+    }
+  }
+  // the measurements for a Save: those taken of this body, else taken now; with `of` naming what the file stores
+  async function measurementsFor(b) {
+    if (!canMeasure()) return null;
+    const m = measuredDoc === raw.doc && measuredKey === bodyKey() && state.measurements ? state.measurements : await measureNow();
+    if (!m) return null;
+    return { ...m, of: { base: raw.specSha, edits: b.docs.edits ? await editsHash(b.docs.edits) : null } };
+  }
+
   /**
    * Save the character as a .vrmxa: the edit document, avatar.vrm drawn again when the look changed (a new character,
-   * or one whose avatar.vrm no longer matches its edits and closet), the permissions as shown, a new revision; then
-   * vrmx-core's checker on the bytes written. → { bytes, fileName, size, sha256, problems }
+   * or one whose avatar.vrm no longer matches its edits and closet) with its thumbnail, the measurements when the file's
+   * are missing or of another body, the permissions as shown, a new revision; then vrmx-core's checker on the bytes
+   * written. → { bytes, fileName, size, sha256, problems }
    */
   async function saveCharacter({ download: give = true } = {}) {
     if (!state.open) throw new Error('no character is open');
@@ -292,40 +381,26 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     state.busy = 'Saving…';
     try {
       const b = raw.bundle;
-      // corrections kept the pre-0.31 way move into the clips' fields (VRMX-A §8.4) before writing, as the old studio did
-      await (await import('@vrmxa-core/anim/index.js')).migrateCorrections(b);
-      const s = await specBytes();
-      const refused = !!state.refusal;
-      // The edit document is written only when it was edited here (or is new): editsForSave stamps this editor's name
-      // in it, so writing an unedited one back changes its hash, which avatar.of and measurements.of record, and the
-      // file would come back with avatar.vrm drawn again and its measurements stale for nothing.
-      const editsDirty = state.revision === 0 || raw.doc !== raw.savedDoc;
-      if (!refused && editsDirty && (b.docs.edits || editsChangeLook(state.edits) || state.revision === 0)) {
-        setDocument(b, 'edits', editsForSave(raw.doc, { editor: GENERATOR, madeOn: raw.specSha }));
+      const { lookChanged, eyesChanged } = await writeLook(b);
+      // the thumbnail, when the look changed or the file has none (VRMX-A §3.3): the stage's picture where it shows the
+      // saved look, else vrmx-core's own drawing of avatar.vrm; a picture that can't be made never stops the Save
+      if (lookChanged || !b.entries.has(b.manifest.thumbnail || 'thumbnail.png')) {
+        const avatar = b.entries.get(b.manifest.avatar?.file || 'avatar.vrm');
+        let pic = null;
+        try { pic = (thumbnail && (await thumbnail(avatar))) || drawThumbnail(avatar, { size: 512 }); } catch { pic = null; }
+        if (!pic) { try { pic = drawThumbnail(avatar, { size: 512 }); } catch { pic = null; } }
+        if (pic) { setEntry(b, 'thumbnail.png', pic); b.manifest.thumbnail = 'thumbnail.png'; }
       }
-      // the eyes, when changed here: the pictures they name go in, the finished textures are made again, and those the
-      // old document named that nothing names now come out (avatar.of has no hash for the eyes, so the store tells)
-      const eyesChanged = !state.eyesLock && raw.eyesDoc !== raw.savedEyesDoc;
-      if (eyesChanged) {
-        const before = picturesNamed(b.docs.eyes);
-        if (raw.eyesDoc) {
-          for (const p of picturesNamed(raw.eyesDoc)) {
-            if (b.entries.has(p)) continue;
-            const bytes = raw.eyesPictures.get(p);
-            if (!bytes) throw new Error(`the eyes name a picture this file doesn't have: ${p}`);
-            setEntry(b, p, bytes);
-          }
-          setDocument(b, 'eyes', raw.eyesDoc);
-          await refreshBakedEyes(b);
-        } else setDocument(b, 'eyes', null);
-        const used = new Set(['eyes', 'mouth', 'skin'].flatMap((r) => [...picturesNamed(b.docs[r])]));
-        for (const p of before) if (!used.has(p)) setEntry(b, p, null);
+      // the measurements, when the file's are missing or not of this base and edit document
+      const had = b.docs.measurements;
+      const editsSha = b.docs.edits ? await editsHash(b.docs.edits) : null;
+      if (canMeasure() && !(had?.of?.base === raw.specSha && (had.of.edits ?? null) === editsSha)) {
+        const m = await measurementsFor(b);
+        if (m) setDocument(b, 'measurements', m);
       }
-      const lookChanged = state.revision === 0 || eyesChanged || !(await closetOps.avatarIsCurrent(b));
-      if (lookChanged) await closetOps.redrawAvatar(b, { spec: s, meta: { name: state.name } });
       // permissions never chosen and taken over from Spec are written as shown: nothing allowed (VRMX-A §5.3)
       writeShownPermissions(b);
-      touchBundle(b);
+      touchBundle(b, { now: new Date(now()).toISOString() });
       const bytes = await writeBundle(b);
       const problems = await checkBundle(bytes);
       const fileName = fileNameFor(state.name, state.fileName);
@@ -344,6 +419,35 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       return result;
     } catch (e) {
       state.error = `Not saved: ${e?.message || e}`;
+      throw e;
+    } finally {
+      state.busy = '';
+    }
+  }
+
+  /**
+   * Export a plain VRM 1.0 of the character as it is now, saved or not (VRMX-A §2 rule 8): its look written into a copy
+   * of the bundle and drawn (vrmx-core exportVrm, checked by its model checker). Nothing of the character changes: not
+   * its revision, its undo list or whether it is saved. forSharing leaves out the worn pieces that may not be passed on.
+   * → { bytes, fileName, size, notes (vrmx-core's: permissions, pieces left out), leavesOut (what a VRM can't carry) }
+   */
+  async function exportVrm({ forSharing = false, download: give = true } = {}) {
+    if (!state.open) throw new Error('no character is open');
+    state.error = '';
+    state.busy = 'Exporting a VRM…';
+    try {
+      const work = copyBundle(raw.bundle);
+      await writeLook(work);
+      const r = await exportVrmOf(work, { spec: await specBytes(), forSharing });
+      const fileName = fileNameFor(state.name, state.fileName).replace(/\.vrmxa$/i, '.vrm');
+      const leavesOut = vrmLeavesOut(work);
+      const notes = [...r.notes, ...r.leftOut.map((x) => `Left out: ${x.name} (${x.why}).`)];
+      state.lastExport = { fileName, size: r.bytes.length, notes, leavesOut };
+      state.notice = `Exported ${fileName}.${notes.length ? ` ${notes.join(' ')}` : ''}`;
+      if (give && download) download(r.bytes, fileName, 'model/gltf-binary');
+      return { bytes: r.bytes, fileName, size: r.bytes.length, notes, leavesOut };
+    } catch (e) {
+      state.error = `Not exported: ${e?.message || e}`;
       throw e;
     } finally {
       state.busy = '';
@@ -779,7 +883,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
 
   return {
     state,
-    newCharacter, openCharacter, saveCharacter,
+    newCharacter, openCharacter, saveCharacter, exportVrm, measureNow,
     setEdit, setEdits, undo, redo,
     setEyePreset, setEyeSettings,
     wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts,
