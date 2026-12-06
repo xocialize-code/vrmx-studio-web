@@ -127,3 +127,56 @@ export function tidy(channel, g) {
   for (let i = 1; i < pts.length - 1; i++) pts[i][0] = Math.min(Math.max(pts[i][0], pts[i - 1][0] + 0.01), 0.99);
   return pts.length >= 2 ? pts : [[0, ch.neutral], [1, ch.neutral]];
 }
+
+// Your own shapes (H2-17, 2026-12-05): a graph saved under a name, offered beside the built-in shapes of its channel.
+// { width: { name: graph }, depth: { … }, twist: { … } }, kept in this browser (ownShapes.js), not in the hairstyle.
+// A name the channel's built-in shapes use is refused, so a built-in shape always reads as itself; saving a name again
+// replaces that shape. Read back, anything that isn't a valid graph is dropped, not repaired.
+export const OWN_SHAPES = Object.freeze({ perChannel: 24, name: 40 });
+
+/** Your own shapes as read back from storage, kept to what is valid: → { width, depth, twist }, each { name: graph }. */
+export function cleanOwnShapes(raw) {
+  const out = { width: {}, depth: {}, twist: {} };
+  if (!raw || typeof raw !== 'object') return out;
+  for (const channel of Object.keys(out)) {
+    const list = raw[channel];
+    if (!list || typeof list !== 'object' || Array.isArray(list)) continue;
+    for (const [name, g] of Object.entries(list)) {
+      if (Object.keys(out[channel]).length >= OWN_SHAPES.perChannel) break;
+      if (ownNameProblem(channel, name) || graphProblem(channel, g)) continue;
+      out[channel][name] = g.map((p) => [p[0], p[1]]);
+    }
+  }
+  return out;
+}
+
+/** Whether `name` can be one of your own shapes for `channel`; → '' when it can, else why not. */
+export function ownNameProblem(channel, name) {
+  if (!ALONG_CHANNELS[channel]) return `${channel} is not width, depth or twist`;
+  if (typeof name !== 'string' || !name.trim()) return 'give the shape a name';
+  if (name !== name.trim()) return 'the name starts or ends with a space';
+  if (name.length > OWN_SHAPES.name) return `keep the name to ${OWN_SHAPES.name} letters`;
+  if (Object.hasOwn(ALONG_SHAPES[channel], name)) return `${name} is a built-in shape`;
+  return '';
+}
+
+/**
+ * Your own shapes with `g` saved as `name` in `channel` (a new object; `own` is left as it is). The graph is tidied as
+ * setAlong tidies it. → { own, replaced } or { error } (a bad name, a full channel, or nothing to save)
+ */
+export function withOwnShape(own, channel, name, g) {
+  const clean = cleanOwnShapes(own), why = ownNameProblem(channel, typeof name === 'string' ? name.trim() : name);
+  if (why) return { error: why };
+  const n = name.trim(), replaced = Object.hasOwn(clean[channel], n);
+  if (!Array.isArray(g) || g.length < 2) return { error: 'there is no graph to save' };
+  if (!replaced && Object.keys(clean[channel]).length >= OWN_SHAPES.perChannel) return { error: `you have ${OWN_SHAPES.perChannel} ${ALONG_CHANNELS[channel].label.toLowerCase()} shapes already: delete one first` };
+  clean[channel][n] = tidy(channel, g.map((p) => [p[0], p[1]]));
+  return { own: clean, replaced };
+}
+
+/** Your own shapes without `name` in `channel` (a new object). */
+export function withoutOwnShape(own, channel, name) {
+  const clean = cleanOwnShapes(own);
+  if (clean[channel]) delete clean[channel][name];
+  return clean;
+}

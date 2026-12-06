@@ -690,7 +690,13 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       for (const h of w.helpers) { h.removeFromParent(); h.dispose?.(); }
       w.helpers = [];
       if (!on || !w.manager) return;
-      for (const c of w.manager.colliders) { const h = new VRMSpringBoneColliderHelper(c); h.traverse((o) => { o.userData.overlay = true; }); stage.add(h); w.helpers.push(h); }
+      // drawn last (the transparent pass, above everything): the helpers' lines don't test depth, so drawn among the
+      // opaque meshes the head and body were drawn over them and Show Colliders showed nothing (found 2026-12-05)
+      for (const c of w.manager.colliders) {
+        const h = new VRMSpringBoneColliderHelper(c);
+        h.traverse((o) => { o.userData.overlay = true; if (o.material) { o.renderOrder = 1000; o.material.transparent = true; } });
+        stage.add(h); w.helpers.push(h);
+      }
     },
     /** 'clay' or 'textured'. */
     setHeadLook(look) { state.look = ['textured', 'clay'].includes(look) ? look : 'bust'; applyLook(); },

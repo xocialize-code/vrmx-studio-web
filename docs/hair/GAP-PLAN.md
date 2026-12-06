@@ -2786,8 +2786,10 @@ with hair that rests in an eye; the capsules are for hair that swings there.
 
 **Checked.**
 - Try On on 5185, held still: the two capsules are where they were fitted, (±34, 1430, 50) to (±52, 1430, 39) mm,
-  12 mm round, read back from three-vrm's own colliders. They sit inside the face, so Show Colliders draws nothing
-  visible there.
+  12 mm round, read back from three-vrm's own colliders. Show Colliders drew nothing at all, for any collider: its
+  wire lines don't test depth, and among the opaque meshes the head and body were drawn over them. They are now drawn
+  last (`stage.js` showColliders), and from the front each eye's capsule rings its eye (WebGPU and WebGL; 35,053 pixels
+  changed against the helpers hidden, on WebGL).
 - The sample and run 2's bob worn on Spec: no joint inside an eye capsule (the nearest 27.1 and 9.7 mm off it), and
   none of their hit radii set by the eyes.
 - Bytes: the sample's export changes only by the two colliders. With `eyes: false` it is byte for byte as before
@@ -2807,6 +2809,57 @@ The full checks: vitest 422 passed, vue-tsc 13, `npm run check` with no false ch
   though the eye check's own eye parts could place them.
 - Swinging hair kept out of the eyes wasn't measured in Try On; three-vrm's capsule collision is taken as it is.
 - A setting to leave the eyes out on their own (hair meant to swing across the eyes).
+
+### Graph shapes of your own (H2-17, 2026-12-05)
+
+**What.** Along the lock gains **Save Shape**, with a name box beside it, and **Delete Shape**. Save Shape keeps the
+graph shown (width, depth or twist) under a name. It is listed under **Your own**, below the built-in shapes of that
+channel, in every Along the lock panel: one lock's, several locks', and a flat lock's. Picking it puts it on the
+selected locks as one undo step ("Width: My clump"), as a built-in shape does. Delete Shape asks first and takes the
+shape shown away; locks that use it keep their graph.
+
+**Why.** H2-17 asks for "named shapes … to start from". The built-in ones were all there was, so a graph tuned on one
+lock had to be drawn again on the next hairstyle.
+
+**How.**
+- `core/along.js`: `withOwnShape`, `withoutOwnShape`, `cleanOwnShapes`, `ownNameProblem` and `OWN_SHAPES` (24 per
+  channel, names up to 40 letters). The shapes are kept as `{ width, depth, twist }`, each `{ name: graph }`.
+- A saved graph is tidied as `setAlong` tidies one. A name the channel's built-in shapes use is refused, so a built-in
+  shape always reads as itself. "Taper" is free for depth, since it is width's. Saving a name again replaces its shape.
+- `src/ownShapes.js` keeps them in this browser's local storage (`vrmxa-hair-editor:along-shapes`), shared by every
+  panel open. Read back, anything that isn't a valid graph or name is dropped, not repaired. Blocked storage keeps them
+  for the visit and says so.
+- They are kept apart from the hairstyle and the project, as your own presets are (B14). The item and the sample hash
+  as before.
+
+**Checked**, on 5185:
+- A four-point width graph on one lock saved as "Test clump": listed under Your own and shown as the lock's shape.
+- Picked on another lock: one undo step, "Width: Test clump", the same graph.
+- After a reload it was still listed. Picked again, then Delete Shape: gone from the list and from storage, while the
+  lock kept its graph.
+- Undo put the test project back.
+- Laid out at the panel's width: Even and Delete Shape on a row, the name box and Save Shape below.
+
+**Tests.** `tests/ownShapes.test.js` (6):
+- saved tidied, without changing what it was given;
+- replaced under the same name; built-in names, blanks, long names and unknown channels refused;
+- the number per channel, a replacement still allowed when full;
+- only valid shapes read back, and deleting by name;
+- put on a lock and kept there after the shape is deleted;
+- read back on the next visit, and kept for the visit when storage is blocked.
+
+The full checks: vitest 428 passed, vue-tsc 13, `npm run check` with no false checks, the sample hashes unchanged
+(39ad51481be06810 and 23867ee918cc472c, since the eye colliders).
+
+**Also fixed: Show Colliders** (H2-12) drew nothing. The helpers' lines don't test depth, so among the opaque meshes
+the head and body were drawn over them. They are now drawn last, in `stage.js` showColliders. See "Colliders in the
+eyes" above.
+
+**Not done.**
+- Your own shapes in the project's ZIP or the `Library/` folder, so they move between browsers and to the Mac app (as
+  B14's presets don't yet).
+- Renaming a shape (save it under the new name, then delete the old one).
+- Graphs on wall locks: their width is the gap between two curves, so a graph would move the curves (above).
 
 ### Running the challenge
 
@@ -2839,7 +2892,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-14 | Missing | |
 | H2-15 | Done | Bottom, Mid, Top and Accent layers |
 | H2-16 | Done (B14) | Whole hairstyles (Block out, the sample, Empty, from the example generated hair, your own) and seven built-in elements (fringe, side locks, back, ringlet, upturned strand, flat lock, bun) with pictures, added in one step; your own saved as hairstyles or elements in the browser. Not yet in the project's ZIP or shared between browsers |
-| H2-17 | Partly | Width, depth and twist graphs on profile locks, from named shapes (B10), and width and twist on flat locks (2026-12-05); not on wall locks, no saved shapes of your own |
+| H2-17 | Partly | Width, depth and twist graphs on profile locks, from named shapes (B10), and width and twist on flat locks (2026-12-05); graph shapes of your own, kept in this browser (2026-12-05); not on wall locks (a graph would move their curves) |
 | H2-18 | Partial | Five preset profiles, each editable point by point (the Profile editor: move, add on an edge, remove); no offset, saved profiles of your own or hair cards |
 | H2-19 | Done (B9) | Flat locks split into 2–6 points, with depth and spread. Not profile or walled locks |
 | H2-20 | Done | Braids (2026-12-05): three strands plaited along a curve, with tightness, width, depth and a tuft after the tie; mirrored; one spring chain. Not the tie itself, plaits of more strands or French plaits |
