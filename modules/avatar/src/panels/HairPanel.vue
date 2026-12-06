@@ -8,6 +8,9 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import Btn from '@/components/Btn.vue';
 import ListRow from '@/components/ListRow.vue';
 import ColourRow from '@/components/ColourRow.vue';
+import Slider from '@/components/Slider.vue';
+import Group from './Group.vue';
+import { FIT_CONTROLS } from '@vrmxa-core/closet/fit.js';
 import { HAIR_PRESETS, hairThumbOf } from '../hair/presets-browser.js';
 
 type Hair = { id: string; model?: string; name: string; thumbnail: string | null; designer: boolean; source: string | null; adjust: any; accessories?: string[]; recolourOf?: string | null };
@@ -24,7 +27,13 @@ const props = defineProps<{
   colour?: string | null;
   /** a recolour is being made: picks go on (the last one is made next) */
   recolouring?: boolean;
+  /** the fit gizmo's mode on the stage ('translate', 'scale', 'rotate'), or null when no fit is open */
+  fitMode?: string | null;
   act: {
+    fit: (mode: string | null) => void;
+    fitPreview: (key: string, value: number) => void;
+    fitCommit: (key: string, value: number, label: string) => void;
+    fitReset: () => void;
     colour: (hex: string) => void;
     resetColour: () => void;
     preset: (id: string) => void;
@@ -50,6 +59,16 @@ const off = computed(() => props.disabled || !!props.lock);
 const colourOff = computed(() => !!props.lock || (!!props.disabled && !props.recolouring));
 // (not the hair the worn one was recoloured from: its colour's Reset wears it again)
 const spares = computed(() => props.hairs.filter((h) => !h.worn && h.id !== props.hair?.recolourOf && !HAIR_PRESETS.some((p) => p.item === h.id)));
+// the fit: the gizmo's three modes, and a slider for each of vrmx-core's controls (VRMX-A §7.5)
+const FIT_MODES = [
+  { mode: 'translate', label: 'Move', icon: 'move', title: 'Move the hair on the head: drag the arrows on the stage' },
+  { mode: 'scale', label: 'Size', icon: 'maximize-2', title: 'Size the hair: drag a handle on the stage' },
+  { mode: 'rotate', label: 'Turn', icon: 'rotate-cw', title: 'Turn the hair on the head: drag a ring on the stage' },
+];
+const fitControls = FIT_CONTROLS;
+const fitValue = (key: string, def: number) => (props.hair?.adjust?.[key] ?? def);
+const fitShown = (c: any, v: number) => (c.unit === 'mm' ? `${(v * 1000).toFixed(1)} mm` : c.unit === '°' ? `${v.toFixed(1)}°` : `${v.toFixed(3)}×`);
+const fitChanged = computed(() => Object.keys(props.hair?.adjust || {}).length);
 const recoloured = computed(() => !!props.hair?.recolourOf && props.hairs.some((h) => h.id === props.hair?.recolourOf));
 const presets = HAIR_PRESETS;
 const input = ref<HTMLInputElement | null>(null);
@@ -76,6 +95,19 @@ async function onFile(e: Event) {
       <ColourRow id="av-hair-colour" :class="{ disabled: colourOff }" name="Hair colour" caption="One colour for the whole hair, its light and shade kept" :value="colour" :changed="recoloured" @update:value="!colourOff && act.colour($event)" @reset="!off && act.resetColour()" />
     </template>
     <p v-if="hair" class="caption">The hair follows the head's size and shape by itself.</p>
+    <template v-if="hair">
+      <h3>Fit</h3>
+      <div class="av-fit-modes" role="group" aria-label="Fit the hair on the stage">
+        <Btn v-for="m in FIT_MODES" :id="`av-hair-fit-mode-${m.label.toLowerCase()}`" :key="m.mode" size="xs" :icon="m.icon" :class="{ on: fitMode === m.mode }" :aria-pressed="fitMode === m.mode" :disabled="off" :title="m.title" @click="act.fit(fitMode === m.mode ? null : m.mode)">{{ m.label }}</Btn>
+        <Btn v-if="fitMode" id="av-hair-fit-done" size="xs" title="End the fit (Esc)" @click="act.fit(null)">Done</Btn>
+      </div>
+      <p class="caption">{{ fitMode ? 'Drag the handles on the stage; each drag is one undo step. Esc ends the fit.' : 'Move, size or turn the hair on this character, with its head accessories.' }}</p>
+      <Group k="hair-fit" title="Fit, exactly" :open="false" :count="fitControls.length" :changed="fitChanged">
+        <Slider v-for="c in fitControls" :id="`av-hair-fit-${c.key}`" :key="c.key" :name="c.label" :value="fitValue(c.key, c.def)" :min="c.min" :max="c.max" :step="c.step" :centred="c.def === 0 || c.key === 'size'" :reset-to="c.def"
+          :changed="hair.adjust?.[c.key] !== undefined" :display="fitShown(c, fitValue(c.key, c.def))" @update:value="(v: number) => !off && act.fitPreview(c.key, v)" @release="(v: number) => !off && act.fitCommit(c.key, v, c.label)" />
+        <Btn id="av-hair-fit-reset" size="xs" :disabled="off || !fitChanged" title="The hair back where the automatic fit puts it (one undo step)" @click="act.fitReset()">Reset the Fit</Btn>
+      </Group>
+    </template>
 
     <template v-if="presets.length">
       <h3>Presets</h3>

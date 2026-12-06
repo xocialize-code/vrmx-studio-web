@@ -42,3 +42,5 @@
 .av-hair .av-hair-tiles { grid-template-columns: repeat(2, 1fr); margin-bottom: 4px; }
 .av-hair .av-hair-tiles img, .av-hair .av-hair-swatch { width: 72px; height: 72px; border-radius: 6px; background: #e9e9e9; object-fit: cover; }
 .av-hair #av-hair-edit { margin-top: 6px; }
+.av-hair .av-fit-modes { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.av-hair .colour-row.disabled { opacity: 0.5; pointer-events: none; }

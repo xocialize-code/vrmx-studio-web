@@ -579,12 +579,15 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   }
 
   /** Wear one of the closet's own hair pieces again (by id). One undo step. → whether anything changed */
-  async function wearClosetHair(id) {
+  /** With `carryFit`, the worn hair's fit goes to it (a recolour's Reset: the same hair, where it sat). */
+  async function wearClosetHair(id, { carryFit = false } = {}) {
     canChangeCloset();
     const e = closetOps.closetOf(raw.bundle).items.find((x) => x.id === id && x.slot === 'hair');
     if (!e) throw new Error(`there is no hair piece ${id} in this character's closet`);
     return (await closetStep(`Hair: ${e.name}`, async (b) => {
       const was = closetOps.closetOf(b).hair;
+      const fit = carryFit && was ? closetOps.closetOf(b).items.find((x) => x.id === was)?.fitting : null;
+      if (carryFit && was !== id) await closetOps.setFitting(b, id, fit || null);
       await closetOps.changeHair(b, id);
       await swapLinked(b, was, id);
       if (was !== id) await dropIfOurs(b, was);
@@ -620,11 +623,59 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       const was = closetOps.closetOf(b).hair;
       await closetOps.addItem(b, made.bytes, { source: cur.source ?? null, spec: s });
       raw.addedHere.add(made.id);
+      // the fit is the character's, kept per item: the recolour sits where the hair did
+      if (cur.fitting) await closetOps.setFitting(b, made.id, cur.fitting);
       await closetOps.changeHair(b, made.id);
       await swapLinked(b, was, made.id);
       if (was !== baseId) await dropIfOurs(b, was);
     });
     return { id: made.id, changed };
+  }
+
+  // ---- the hair's fit (VRMX-A §7.5 `adjust`; plan §5: the gizmo's Move, Size and Turn) -----------------------------
+  // the head accessories worn with the hair (W36 origin.withHair, by the hair's id or the one it was recoloured from)
+  function accessoriesWith(c, hairId) {
+    const root = c.items.find((e) => e.id === hairId)?.origin?.recolourOf || hairId;
+    return c.items.filter((e) => (e.origin?.withHair === root || e.origin?.withHair === hairId) && c.worn.items.includes(e.id));
+  }
+  // an accessory takes the hair's moves only: it has its own centre, so the hair's size and turn would part them
+  const MOVES = ['up', 'forward', 'right'];
+  const movesOf = (adjust) => {
+    const m = Object.fromEntries(MOVES.filter((k) => Number.isFinite(adjust?.[k]) && adjust[k] !== 0).map((k) => [k, adjust[k]]));
+    return Object.keys(m).length ? m : null;
+  };
+  const withAdjust = (fitting, adjust) => {
+    const next = { ...(fitting || {}) };
+    if (adjust && Object.keys(adjust).length) next.adjust = adjust; else delete next.adjust;
+    return Object.keys(next).length ? next : null;
+  };
+
+  /**
+   * The worn hair's fit (`adjust`: loose, size, up, forward, right, tilt, turn, lean; null for none), as one undo step.
+   * Its head accessories take its moves (up, forward, right) in the same step, so they stay where they sit on it.
+   * Stored clamped by vrmx-core (cleanFitting). → whether it changed
+   */
+  async function setHairFit(adjust, { label = 'Hair fit' } = {}) {
+    canChangeCloset();
+    const c = closetOps.closetOf(raw.bundle);
+    if (!c.hair) throw new Error('no hair is worn');
+    return (await closetStep(label, async (b) => {
+      const cc = closetOps.closetOf(b);
+      const e = cc.items.find((x) => x.id === cc.hair);
+      await closetOps.setFitting(b, e.id, withAdjust(e.fitting, adjust));
+      for (const a of accessoriesWith(cc, e.id)) await closetOps.setFitting(b, a.id, withAdjust(a.fitting, movesOf(adjust)));
+    })).changed;
+  }
+
+  /** What the stage shows with the hair's fit at `adjust` (a drag in progress): shownAdjusts with the hair's and its accessories' replaced. */
+  function adjustsWithHairFit(adjust) {
+    const out = { ...shownAdjusts() };
+    if (!raw.bundle) return out;
+    const c = closetOps.closetOf(raw.bundle);
+    if (!c.hair) return out;
+    if (adjust) out[c.hair] = adjust; else delete out[c.hair];
+    for (const a of accessoriesWith(c, c.hair)) { const m = movesOf(adjust); if (m) out[a.id] = m; else delete out[a.id]; }
+    return out;
   }
 
   /** The colour (#rrggbb) of a hair in the closet (the worn hair by default), or null. @param {string | null} [id] */
@@ -674,7 +725,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     newCharacter, openCharacter, saveCharacter,
     setEdit, setEdits, undo, redo,
     setEyePreset, setEyeSettings,
-    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, wornHairForDesigner, shownModel, shownAdjusts,
+    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, wornHairForDesigner, shownModel, shownAdjusts,
     /** A closet entry's thumbnail (PNG bytes), by its path in the bundle. */
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),
     /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */

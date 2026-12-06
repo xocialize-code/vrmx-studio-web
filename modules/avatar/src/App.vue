@@ -322,12 +322,49 @@ async function resetColour() {
   const base = ch.hair?.recolourOf;
   if (!base || !ch.hairs.some((h: any) => h.id === base)) return false;
   quietLoad = true;
-  const r = await hairStep('Putting the hair\'s own colour back…', () => store.wearClosetHair(base));
+  const r = await hairStep('Putting the hair\'s own colour back…', () => store.wearClosetHair(base, { carryFit: true }));
   if (!r) quietLoad = false;
   return r;
 }
+// the hair's fit (plan §5): the gizmo on the stage (Move, Size, Turn) and the panel's sliders over the worn hair's
+// `fitting.adjust`. A drag or a slider shows live (the stage's applyFitting, the accessories taking its moves); its end
+// is one undo step (store.setHairFit). Esc ends the fit.
+const fitMode = ref<string | null>(null);
+const showFit = (adjust: Record<string, number> | null) => stage.value?.applyFitting(store.adjustsWithHairFit(adjust));
+async function commitFit(adjust: Record<string, number> | null, label = 'Hair fit') {
+  try { ch.error = ''; await store.setHairFit(adjust && Object.keys(adjust).length ? adjust : null, { label }); } catch (e) { failed(e); showFit(ch.hair?.adjust || null); }
+}
+function startFit(mode: string) {
+  const s = stage.value;
+  if (!s || !ch.hair) return false;
+  if (fitMode.value) { s.setFitMode(mode); fitMode.value = mode; return true; }
+  const ok = s.startFit({
+    item: ch.hair.id, adjust: ch.hair.adjust || {}, mode,
+    onChange: (a: Record<string, number>) => showFit(a),
+    onCommit: (a: Record<string, number>) => commitFit(a, fitMode.value === 'rotate' ? 'Hair fit: turn' : fitMode.value === 'scale' ? 'Hair fit: size' : 'Hair fit: move'),
+    onEnd: () => { fitMode.value = null; },
+  });
+  if (ok) fitMode.value = mode;
+  else ch.error = 'The hair can\'t be fitted on the stage: its head or its marks weren\'t found.';
+  return ok;
+}
+function endFit() { stage.value?.endFit(); }
+// the fit changed (a commit, undo, redo): the stage shows it, and the gizmo goes with it
+watch(() => JSON.stringify(ch.hair?.adjust || null), () => {
+  stage.value?.applyFitting(store.shownAdjusts());
+  stage.value?.syncFit(ch.hair?.adjust || {});
+});
+watch(() => ch.hair?.id, (id) => { if (fitMode.value && stage.value?.fitting?.item !== id) endFit(); });
+function fitDraft(key: string, value: number) {
+  const a = { ...(ch.hair?.adjust || {}), [key]: value };
+  return a;
+}
 const hairAct = {
   colour: (hex: string) => pickColour(hex),
+  fit: (mode: string | null) => (mode ? startFit(mode) : endFit()),
+  fitPreview: (key: string, value: number) => { const a = fitDraft(key, value); showFit(a); stage.value?.syncFit(a); },
+  fitCommit: (key: string, value: number, label: string) => commitFit(fitDraft(key, value), `Hair fit: ${label}`),
+  fitReset: () => commitFit(null, 'Hair fit: reset'),
   resetColour: () => resetColour(),
   preset: (id: string) => hairStep('Putting on the hair…', () => wearPreset(id)),
   fromDesigner: () => hairStep('Bringing the hair designer\'s hair…', fromDesigner),
@@ -359,6 +396,8 @@ const panelEdited = (id: string) => {
 // ---- the rail's panels ---------------------------------------------------------------------------------------------
 const PANELS = [...LOOK_PANELS, { id: 'character', name: 'Character', icon: 'id-card', view: null, title: 'Character: the file, its name and what it holds' }];
 const panel = ref('body');
+// the fit is the Hair panel's: another panel ends it
+watch(() => panel.value, (id) => { if (id !== 'hair') endFit(); });
 const panelName = computed(() => PANELS.find((p) => p.id === panel.value)?.name || '');
 /** Show a panel; each look panel opens with its own view, which holds until another panel is picked (DESIGN §3). */
 function showPanel(id: string) {
@@ -440,6 +479,7 @@ function onKey(e: KeyboardEvent) {
   const typing = (e.target as HTMLElement)?.closest?.('textarea, select, input:not([type=range]):not([type=color]):not([type=checkbox]):not([type=radio])');
   if (mod && !e.altKey && k === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
   if (mod && !e.shiftKey && !e.altKey && k === 'y' && !typing) { e.preventDefault(); redo(); return; }
+  if (e.key === 'Escape' && fitMode.value) { e.preventDefault(); endFit(); return; }
   if (mod || e.altKey || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
   const n = ['1', '2', '3'].indexOf(e.key);
   if (n >= 0) { e.preventDefault(); setView(VIEWS[n]); }
@@ -478,6 +518,9 @@ onMounted(() => {
       takeOffHair: async () => { await ready; return store.takeOffHair(); },
       hairColour: async () => { await ready; return store.hairColour(); },
       recolourHair: async (hex: string) => { await ready; return recolourNow(hex); },
+      setHairFit: async (adjust: Record<string, number> | null) => { await ready; return store.setHairFit(adjust); },
+      startHairFit: async (mode = 'translate') => { await ready; return startFit(mode); },
+      endHairFit: () => endFit(),
       showPanel,
       blink: () => stage.value?.blink(),
       appear: (o = {}) => stage.value?.appear(o),
@@ -543,7 +586,7 @@ onBeforeUnmount(() => {
             <BodyPanel v-if="panel === 'body'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
             <FacePanel v-else-if="panel === 'face'" :edits="ch.edits" :morphs="ch.morphs" :disabled="!canEdit" :act="act" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
-            <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :act="hairAct" />
+            <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :act="hairAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ch.eyes" :lock="ch.eyesLock" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :act="eyeAct" />
             <template v-else>
             <section class="hs-section">

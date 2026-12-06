@@ -14,6 +14,7 @@
 //       appear(o), reveal(obj, o), compile(), backend, frames, model, renderer, scene, camera, controls, dispose() }
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, MToonMaterialLoaderPlugin, VRMUtils } from '@vrmxg/three-vrm';
 import { RenderHost } from '@vrmxg/render';
@@ -22,6 +23,8 @@ import { m0Registry } from '@vrmxg/registry/m0';
 import { reveal as playReveal, revealDuration } from '@xocialize/stage-effects';
 import { createLiveEdits } from '@vrmxa-core/edit/three/live.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
+import { worldMatrix, parents } from '@vrmxa-core/math.js';
+import { FIT_CONTROLS, adjustValue } from '@vrmxa-core/closet/fit.js';
 import { STAGE_FOV, cameraFor, ringRadii, keyLightOffset } from '@/stage/framing.js';
 import { untone } from '@/stage/tonemap.js';
 import { VIEWS, RELAXED, COMPILE_WAIT_MS, rendererChoice, framingOf } from './views.js';
@@ -110,7 +113,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
 
   let disposed = false;
   let loadSeq = 0; // each load's number: an older one that finishes parsing after a newer one began is dropped
-  const state = { vrm: null, root: null, box: null, head: null, view: 'front', live: null, lost: null, reveal: null, ready: null, expression: 'neutral' };
+  const state = { vrm: null, root: null, box: null, head: null, view: 'front', live: null, lost: null, reveal: null, ready: null, expression: 'neutral', restHead: null };
   const blinking = { t: -1 };
   const BLINK_TIME = 0.22;
   const v3 = new THREE.Vector3();
@@ -339,6 +342,76 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     return true;
   }
 
+  // ---- the fit gizmo (phase 1 plan §5: Move, Size and Turn over the worn hair's `fitting.adjust`, VRMX-A §7.5) -----
+  // A proxy object at the fine-tuning's centre, as the hair is drawn now: the centre (vrmx-core's mark on the hair's
+  // meshes, extras.vrmxaFit, in the model's space) plus the move, carried by the head from where Spec's file has it to
+  // where the edits put it (headNow · headRest⁻¹), turned by the frame and the adjust's turn, sized by its size.
+  // TransformControls drags the proxy; each change is read back as an adjust (clamped, so the gizmo stops at a limit),
+  // shown live by the caller, and the drag's end commits it (one undo step there).
+  const D = Math.PI / 180;
+  const LIMIT = Object.fromEntries(FIT_CONTROLS.map((c) => [c.key, c]));
+  const fit = { tc: null, proxy: null, item: null, adjust: {}, mode: 'translate', M: null, Minv: null, q: null, centre: null, startSize: 1, on: {} };
+  function restHeadOf(json) {
+    const node = json.extensions?.VRMC_vrm?.humanoid?.humanBones?.head?.node;
+    return node == null ? null : new THREE.Matrix4().fromArray(worldMatrix(json.nodes, node, parents(json.nodes)));
+  }
+  function fitCentre(item) {
+    let c = null;
+    state.root?.traverse((o) => {
+      if (c || !o.isMesh) return;
+      let f = null;
+      for (let p = o; p && !f; p = p.parent) f = p.userData?.vrmxaFit || null;
+      if (f?.item === item && Array.isArray(f.centre)) c = f.centre;
+    });
+    return c;
+  }
+  const round = (k, v) => { const c = LIMIT[k]; const r = c.unit === '°' ? 10 : c.unit === '×' ? 1000 : 10000; return Math.round(Math.min(c.max, Math.max(c.min, v)) * r) / r; };
+  function cleanAdjust(a) {
+    const out = {};
+    for (const c of FIT_CONTROLS) { const v = round(c.key, adjustValue(a, c.key)); if (Math.abs(v - c.def) > 1e-9) out[c.key] = v; }
+    return out;
+  }
+  // put the proxy where the adjust puts the hair's centre; false when there is no hair or head to fit
+  function placeFit(adjust) {
+    const head = state.vrm?.humanoid?.getRawBoneNode('head');
+    fit.centre = fitCentre(fit.item);
+    if (!head || !state.restHead || !fit.centre) return false;
+    head.updateWorldMatrix(true, false);
+    fit.M = head.matrixWorld.clone().multiply(state.restHead.clone().invert());
+    fit.Minv = fit.M.clone().invert();
+    const pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    fit.M.decompose(pos, q, sc);
+    fit.q = q;
+    const c = fit.centre;
+    fit.proxy.position.set(c[0] - adjustValue(adjust, 'right'), c[1] + adjustValue(adjust, 'up'), c[2] + adjustValue(adjust, 'forward')).applyMatrix4(fit.M);
+    fit.proxy.quaternion.copy(q).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(adjustValue(adjust, 'tilt') * D, adjustValue(adjust, 'turn') * D, adjustValue(adjust, 'lean') * D, 'YXZ')));
+    fit.proxy.scale.setScalar(adjustValue(adjust, 'size'));
+    fit.proxy.updateMatrixWorld(true);
+    return true;
+  }
+  function readFit() {
+    const a = { ...fit.adjust };
+    const c = fit.centre;
+    if (fit.mode === 'translate') {
+      const p = fit.proxy.position.clone().applyMatrix4(fit.Minv);
+      a.right = -(p.x - c[0]); a.up = p.y - c[1]; a.forward = p.z - c[2];
+    } else if (fit.mode === 'rotate') {
+      const e = new THREE.Euler().setFromQuaternion(fit.q.clone().invert().multiply(fit.proxy.quaternion), 'YXZ');
+      a.tilt = e.x / D; a.turn = e.y / D; a.lean = e.z / D;
+    } else {
+      // one size: the axis dragged furthest from where the drag began, at a quarter of the handle's own rate (the
+      // range is 0.9 … 1.15, which the handle would cross in a few pixels)
+      const s = fit.proxy.scale;
+      const v = [s.x, s.y, s.z].reduce((best, x) => (Math.abs(x - fit.startSize) > Math.abs(best - fit.startSize) ? x : best), fit.startSize);
+      a.size = fit.startSize * (1 + (v / fit.startSize - 1) / 4);
+    }
+    return cleanAdjust(a);
+  }
+  function resyncFit() {
+    if (!fit.item) return;
+    if (!placeFit(fit.adjust)) api.endFit();
+  }
+
   const api = {
     get renderer() { return rh.renderer; },
     get scene() { return rh.scene; },
@@ -404,7 +477,9 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       state.vrm = vrm;
       state.root = root;
       if (vrm) {
-        try { state.live = createLiveEdits(vrm, parseGlb(u8)); } catch (e) { console.info('[avatar stage] live edits unavailable:', e?.message || e); }
+        const parsedFile = parseGlb(u8);
+        try { state.live = createLiveEdits(vrm, parsedFile); } catch (e) { console.info('[avatar stage] live edits unavailable:', e?.message || e); }
+        state.restHead = restHeadOf(parsedFile.json);
       }
       if (edits && state.live) state.live.apply(edits, { lift: 0 });
       if (adjusts && state.live) state.live.fit(adjusts);
@@ -430,6 +505,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         hiddenModel.restore();
         dropLeaving();
         refreshSkins();
+        resyncFit();
         r?.play();
         r?.finished.then(() => { if (state.reveal === r) state.reveal = null; });
         return { compileMs, revealCompileMs, reveal: r };
@@ -470,6 +546,56 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       });
       return n;
     },
+
+    /**
+     * The fit gizmo on a worn item (the hair): Move, Size or Turn (`mode`: 'translate', 'scale', 'rotate') over its
+     * `adjust`. onChange(adjust) on every move of a drag (show it live), onCommit(adjust) when a drag ends, onEnd() when
+     * the fit ends (endFit, or the item gone from the model). → false when the item can't be fitted here
+     */
+    startFit({ item, adjust = {}, mode = 'translate', onChange = () => {}, onCommit = () => {}, onEnd = () => {} }) {
+      api.endFit();
+      if (!fit.proxy) { fit.proxy = new THREE.Object3D(); fit.proxy.name = 'fit-gizmo-proxy'; }
+      Object.assign(fit, { item, adjust: cleanAdjust(adjust), mode, on: { onChange, onCommit, onEnd } });
+      stage.add(fit.proxy);
+      if (!placeFit(fit.adjust)) { fit.proxy.removeFromParent(); fit.item = null; return false; }
+      const tc = new TransformControls(camera, rh.renderer.domElement);
+      tc.setSpace('local');
+      tc.setMode(mode);
+      tc.setSize(0.8);
+      tc.attach(fit.proxy);
+      tc.addEventListener('dragging-changed', (e) => {
+        controls.enabled = !e.value;
+        if (e.value) { fit.startSize = adjustValue(fit.adjust, 'size'); placeFit(fit.adjust); return; }
+        fit.on.onCommit?.(fit.adjust);
+      });
+      tc.addEventListener('objectChange', () => {
+        if (!tc.dragging) return;
+        fit.adjust = readFit();
+        placeFit(fit.adjust); // a limit holds the gizmo where it stops
+        fit.on.onChange?.(fit.adjust);
+      });
+      fit.tc = tc;
+      // TransformControls is a Controls, not an Object3D (three r169): its gizmo is getHelper()
+      rh.scene.add(tc.getHelper());
+      return true;
+    },
+    setFitMode(mode) { fit.mode = mode; fit.tc?.setMode(mode); },
+    /** The adjust changed elsewhere (undo, a slider): the gizmo goes where it puts the item. */
+    syncFit(adjust) { if (!fit.item || fit.tc?.dragging) return; fit.adjust = cleanAdjust(adjust || {}); resyncFit(); },
+    endFit() {
+      if (!fit.item) return;
+      const onEnd = fit.on.onEnd;
+      fit.tc?.detach();
+      fit.tc?.getHelper().removeFromParent();
+      fit.tc?.dispose();
+      fit.tc = null;
+      fit.proxy?.removeFromParent();
+      fit.item = null;
+      fit.on = {};
+      controls.enabled = true;
+      onEnd?.();
+    },
+    get fitting() { return fit.item ? { item: fit.item, mode: fit.mode, adjust: fit.adjust } : null; },
 
     /** The fine-tuning of the worn hair and pinned items ({ itemId: adjust }, VRMX-A §7.5), live. Never reloads. */
     applyFitting(adjusts) {
@@ -532,6 +658,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     blink() { if (!state.vrm?.expressionManager) return false; blinking.t = 0; return true; },
 
     dispose() {
+      api.endFit();
       clearTimeout(remeasureTimer);
       disposed = true;
       cancelAnimationFrame(raf);

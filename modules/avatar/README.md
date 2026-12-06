@@ -143,6 +143,16 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
     that hair's id: a second colour starts from the same hair (colours never pile up), the recolour it replaces is
     dropped, the head accessories stay worn, and Reset wears the source again. Its picture is drawn by the hair
     designer's stage (its handle's `thumbnail`); outside the shell it has none.
+  - **The fit** (plan §5; decision 11): Move, Size and Turn for the worn hair, a gizmo on the stage
+    (`stage.startFit`, three's TransformControls on a proxy) and a slider for each control under "Fit, exactly". Both
+    edit the closet's `fitting.adjust` (VRMX-A §7.5: `loose`, `size`, `up`, `forward`, `right`, and the turn `tilt`,
+    `turn`, `lean` added for it, D41), which vrmx-core applies after the automatic fit in the bake and the live view
+    alike. The gizmo sits at the fine-tuning's centre (vrmx-core's `extras.vrmxaFit` mark, carried by the head from
+    Spec's rest to where the edits put it), so it turns and sizes about the point the formula does; for a very long hair
+    that is near the chin. A drag shows live (`applyFitting`, no reload) and its end is one undo step
+    (`store.setHairFit`), stopped at each control's limit; the size handle moves at a quarter of its own rate, as the
+    range is small. The head accessories take the hair's moves in the same step (not its size or turn: they have their
+    own centre). The fit stays with the hair through a recolour and its Reset. Esc, Done or another panel ends it.
   - **On the stage** the model is Spec with the hair merged (vrmx-core `mergeWorn`), loaded again only when what it
     shows changes, with the build-up. It shows the hair and items pinned to the head (the hair designer's
     accessories); clothes and other accessories stay in the file, not shown, until the Item Designer. The hair follows
@@ -186,7 +196,8 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   - `eyeSettings(side, { colour: [r, g, b], overlay, highlight })`, the strengths from 0 to 1. `state.eyes` reads
     each eye back (`kind`: `spec`, `presets` or `own`);
   - `wearHair(bytes, source)`, `wearClosetHair(id)`, `takeOffHair()`, `hairPreset(id)`, `hairFromDesigner()`,
-    `editHairInDesigner()`, `hairColour()`, `recolourHair('#rrggbb')`. `state.hair` is the hair worn (with the
+    `editHairInDesigner()`, `hairColour()`, `recolourHair('#rrggbb')`, `setHairFit(adjust)`, `startHairFit(mode)`
+    (`'translate'`, `'scale'`, `'rotate'`), `endHairFit()`. `state.hair` is the hair worn (with the
     accessories worn with it and `recolourOf`), `state.hairs` the closet's hair pieces;
   - `setView`, `setExpression`, `blink`, `appear`.
 
@@ -203,7 +214,7 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   cut node materials, so the drawn hair shows whole while the figure builds up. On WebGL it is cut. To settle with the
   Hair step (6).
 - **Not built yet:**
-  - the hair's fit and clearance (step 6, being built), and the work kept in the browser between visits;
+  - the hair's clearance check (step 6, being built), and the work kept in the browser between visits;
   - Export VRM;
   - worn hair and clothes on the stage;
   - the skin's layered textures on the stage, and the eyes' states other than `default` (an expression shows the
