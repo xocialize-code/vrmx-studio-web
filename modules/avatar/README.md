@@ -5,11 +5,25 @@ edits: its body and face, skin, eyes and hair. It is saved as a `.vrmxa` that vr
 `vrmx-studio/Docs/plans/AVATAR-EDITOR-PHASE-1-PLAN.md`, and the design is `docs/avatar/DESIGN.md` at this repository's
 root.
 
-**How far it is:** phase 1 step 7, Save and Export VRM (2026-12-06), on the step 3 frame. It has:
+**How far it is:** phase 1 built (steps 3–7, 2026-12-06); step 8's hand test is under way
+(`docs/avatar/HAND-TEST-PHASE-1.md`).
 
-- the stage with the character and its appear animation;
-- the Body (with its measurements), Face, Skin, Eyes and Hair panels, with undo and redo;
-- the Character panel, New / Open / Save (with the thumbnail and measurements), Export VRM, and the session handle.
+## What it does
+
+| Feature | What |
+|---|---|
+| The stage | **Spec with the character's edits, live**: Front, Side and Face views (1, 2, 3), the expressions, Blink, and the appear animation (the figure built up from the floor) on New, Open and Appear. Shows the worn hair and what is pinned to the head; clothes wait for the Item Designer. WebGPU, or WebGL with `?renderer=webgl` |
+| New, Open, Save | **A character as a `.vrmxa`**: New makes one from Spec; Open… (⌘O) takes a file vrmx-core's checker passes and refuses any other whole, saying why, with the open character kept; Save (⌘S) downloads it with no findings. New, Open and a reload ask first when there is unsaved work |
+| The thumbnail | **The character's picture, on Save**: the stage's (a 512 px bust, neutral, transparent) when the stage shows the character as its file is, else vrmx-core's drawing from `avatar.vrm` |
+| Export VRM | **A plain VRM of the character as it is now** (File, ⇧⌘E), unsaved edits included, through vrmx-core's `exportVrm`; it opens in plain three-vrm. The character doesn't change |
+| Body | **Six starting figures and 17 sliders in five groups**, each drag one Undo step, the stage framed again after a size change. **Measurements**: stature, bust, underbust, waist, hip, shoulder breadth and crotch height in cm beside Spec's, taken again a moment after the body changes and saved with the character |
+| Face | **Head shape tiles** (Spec, egg, round, oval, heart, square), head, lower face, nose and cheek sliders, and 43 of Spec's face shapes as a resting face |
+| Skin | **Colours that tint Spec's art**: skin, blush and its strength, eyebrows, eyeline, mouth |
+| Eyes | **A preset on each eye, or one for both**: Preset 1–4 (the Mac Eye Designer's first four designs), the iris colour, shading and highlight, the iris size; seamed into Spec's eye textures on Save |
+| Hair | **A hair item worn from the closet**: four presets of our own, the hair designer's hair (Use on Avatar there, or Wear the Hair Designer's Hair here), a `.vrmxw` file, the closet's other hair; Edit in Hair Designer; one colour for the whole hair (a new item); the hair follows the head's shape |
+| The fit | **Move, Size and Turn** (`fitting.adjust`, VRMX-A §7.5), a gizmo on the stage and exact sliders, each drag one Undo step. **The clearance check**: a warning when hair is more than 1 mm inside the head, Push It Out (the least change that clears) and Show Where |
+| Undo and Redo | **Every change is one step** (⌘Z, ⇧⌘Z, Edit menu), named in the status bar; each panel's Reset puts only its own edits back |
+| The handle | **`window.__avatarEditor`** for sessions, the stand-in for the Mac app's MCP (below) |
 
 ## Build and test
 
@@ -245,8 +259,8 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   the lit skin. Seen, not looked into yet.
 - **Drawn hair in the build-up, on WebGPU:** live edits draw a character's drawn hair (the edit document's
   `hairDesign`, a tuft on the full fixture) with a plain `MeshToonMaterial`. On WebGPU the appear animation can only
-  cut node materials, so the drawn hair shows whole while the figure builds up. On WebGL it is cut. To settle with the
-  Hair step (6).
+  cut node materials, so the drawn hair shows whole while the figure builds up. On WebGL it is cut. Still so after
+  step 6: vrmx-core's live view (`edit/three/live.js`) draws it.
 - **Not built yet:**
   - the work kept in the browser between visits;
   - clothes and other worn items on the stage (the hair and what is pinned to the head are shown);

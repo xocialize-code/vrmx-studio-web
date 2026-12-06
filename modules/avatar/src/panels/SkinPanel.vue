@@ -30,6 +30,6 @@ const id = (path: string) => `av-${path.replace(/\./g, '-')}`;
     <p v-if="!colourChanged(BLUSH.colour)" class="caption">The blush shows once it has a colour.</p>
     <h3>Face colours</h3>
     <ColourRow v-for="c in FACE_COLOURS" :id="id(c.path)" :key="c.role" :name="c.label" :value="toHex(colourOf(c))" :changed="colourChanged(c)" @update:value="setColour(c, $event)" @reset="act.edit(c.path, null)" />
-    <p class="caption av-later">Each colour tints the part as Spec draws it: white leaves it as it is. The eyes' colours are in the Eyes panel, which comes next.</p>
+    <p class="caption av-later">Each colour tints the part as Spec draws it: white leaves it as it is. The eyes' colours are in the Eyes panel.</p>
   </section>
 </template>
