@@ -1,6 +1,6 @@
 // Helpers for the fit scripts (fit-report.mjs, check-bake.mjs): a .glb / .vrm at rest, and its head field.
 import * as THREE from 'three';
-import { parseGlb, readAccessor } from '../src/vendor/vrmxa-core/glb.js';
+import { parseGlb, readAccessor } from '../../../../vrmx-core/src/glb.js';
 
 /** The meshes of a .glb / .vrm at rest, in world space, and its head bone's world matrix. */
 export function loadAtRest(bytes) {

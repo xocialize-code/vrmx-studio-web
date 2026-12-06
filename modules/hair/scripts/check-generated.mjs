@@ -3,7 +3,7 @@
 // Run: node scripts/check-generated.mjs
 import { readFileSync } from 'node:fs';
 import { describeGlb, patchGlb } from '../src/viewport/generated.js';
-import { parseGlb, readAccessor } from '../src/vendor/vrmxa-core/glb.js';
+import { parseGlb, readAccessor } from '../../../../vrmx-core/src/glb.js';
 
 const bytes = new Uint8Array(readFileSync(new URL('../public/samples/hair-mesh.glb', import.meta.url)));
 const info = describeGlb(bytes);

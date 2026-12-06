@@ -12,7 +12,7 @@
 // other, on average along their length), and each strand becomes its own lock along the mean of its cards' centre
 // lines, as wide as its own cards. Each lock gets its own spring chain in the rig, so the 1024-joint budget bounds how
 // many: `strandsFromGlb` widens the cap until the strands' joints fit their share. Ours.
-import { parseGlb, readAccessor } from '../vendor/vrmxa-core/glb.js';
+import { parseGlb, readAccessor } from '../../../../../vrmx-core/src/glb.js';
 import { cardTable } from './cards.js';
 import { heldLength, RIG_LIMITS } from '../hair-locks/rig.js'; // by path: this file runs in Node without the alias
 

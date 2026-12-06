@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseGlb, readAccessor } from '../src/vendor/vrmxa-core/glb.js';
+import { parseGlb, readAccessor } from '../../../../vrmx-core/src/glb.js';
 
 export const HAIR_ONLY = { light: 0.5 };
 

@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import * as THREE from 'three';
-import { parseGlb, readAccessor } from '../src/vendor/vrmxa-core/glb.js';
+import { parseGlb, readAccessor } from '../../../../vrmx-core/src/glb.js';
 import { loadAtRest } from './fit-report-lib.mjs';
 
 const args = process.argv.slice(2);

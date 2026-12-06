@@ -6,7 +6,7 @@ import path from 'node:path';
 import { cardTable, withoutCards, cardsDrawn, trianglesOf, shortenCards, cardLength } from '../src/core/cards.js';
 import { patchGlb } from '../src/viewport/generated.js';
 import { chainsFromGlb } from '../src/core/fromGenerated.js';
-import { parseGlb, readAccessor } from '../src/vendor/vrmxa-core/glb.js';
+import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
 
 // a strand of `n` rings of four vertices, root first, hanging from `root` along a quarter circle of radius R in the
 // x–y plane (so it bends), `w` wide at the root narrowing to w/4 at the tip; v from 0.94 at the root to 0.06 at the tip

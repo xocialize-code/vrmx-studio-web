@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { bakePlacement, patchGlb } from '../src/viewport/generated.js';
-import { parseGlb, readAccessor } from '../src/vendor/vrmxa-core/glb.js';
+import { parseGlb, readAccessor } from '../../../../vrmx-core/src/glb.js';
 import { fitAroundHead, innerShell, shellReport } from '../src/core/fitAround.js';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));

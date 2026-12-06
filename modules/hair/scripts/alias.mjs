@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module';
 const src = new URL('../src/', import.meta.url);
 const ALIASES = [
   ['@hair-locks', new URL('hair-locks/index.js', src)],
-  ['@vrmxa-core/', new URL('vendor/vrmxa-core/', src)],
+  ['@vrmxa-core/', new URL('../../../../vrmx-core/src/', src)], // vrmx-core beside the repository (VRMX/vrmx-core), read by path
   ['@/', new URL('studio/', src)],
 ];
 registerHooks({

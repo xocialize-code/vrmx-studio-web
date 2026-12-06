@@ -74,7 +74,9 @@ describe('hair accessories', () => {
   it('exports an accessory item, pinned under the head, that passes checkItem', async () => {
     const doc = docWith(...LIBRARY);
     const { bytes, item } = await accessoryItem(doc, { name: 'Accessories', meta: META });
-    expect(await checkItem(bytes)).toEqual([]);
+    // vrmx-core's full checker (since 2026-12-06; the vendored stand-in only looked for a manifest) notes the vendor type,
+    // as VRMX-W W15 says to, and finds nothing else
+    expect(await checkItem(bytes)).toEqual([expect.objectContaining({ severity: 'info', code: 'item.type-vendor' })]);
     const back = await readItem(bytes);
     expect(back.manifest.slot).toBe('accessory');
     expect(back.manifest.kind).toBe('pin');

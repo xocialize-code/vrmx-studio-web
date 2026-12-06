@@ -13,7 +13,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname, extname } from 'node:path';
 import { run, get, outputs, provenance, upload, fail, nameOf, sha256 } from './gaea-lib.mjs';
 import { pointsGlb, glbPoints } from './points-glb.mjs';
-import { parseGlb } from '../src/vendor/vrmxa-core/glb.js';
+import { parseGlb } from '../../../../vrmx-core/src/glb.js';
 import { hairOnly, HAIR_ONLY } from './hair-only.mjs';
 
 const args = process.argv.slice(2);

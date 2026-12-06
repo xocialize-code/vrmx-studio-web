@@ -8,7 +8,8 @@
 //   @            src/studio      the studio's components, icons, styles and stage helpers
 //   @editor      src             this app
 //   @hair-locks  src/hair-locks  locks and strokes to rigged hair (Apache-2.0)
-//   @vrmxa-core  src/vendor/vrmxa-core  the few files of vrmxa-core that write and read a .vrmxw item
+//   @vrmxa-core  ../../../vrmx-core/src  vrmx-core (VRMX/vrmx-core), read by path as the specification is: the item's
+//                writer and reader (vrmxw.js, glb.js, zip.js) in the app, its full checker in the tests
 /// <reference types="vitest/config" />
 import { defineConfig, type Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
@@ -55,11 +56,12 @@ export default defineConfig({
     alias: {
       '@editor': here('./src'),
       '@hair-locks': here('./src/hair-locks/index.js'),
-      '@vrmxa-core': here('./src/vendor/vrmxa-core'),
+      '@vrmxa-core': here('../../../vrmx-core/src'),
       '@': here('./src/studio'),
     },
-    dedupe: ['vue'],
+    dedupe: ['vue', 'fflate'],
   },
+  server: { fs: { allow: [here('../..'), here('../../../vrmx-core')] } },
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', chunkSizeWarningLimit: 2500 },
   // 1.0's vitest suite (tests/), brought over for the code 2.0 kept (gap plan A5); the check-*.mjs scripts cover the rest
   // vrmx-core (beside the repository, for the merge test in rig.test.js) is loaded by Node as it is, not transformed

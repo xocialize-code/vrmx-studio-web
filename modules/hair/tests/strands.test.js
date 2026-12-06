@@ -9,7 +9,7 @@ import * as D from '../src/core/document.js';
 import { rigDocument } from '../src/core/rig.js';
 import { cardTable, withoutCards } from '../src/core/cards.js';
 import { patchGlb } from '../src/viewport/generated.js';
-import { parseGlb, readAccessor, buildGlb } from '../src/vendor/vrmxa-core/glb.js';
+import { parseGlb, readAccessor, buildGlb } from '@vrmxa-core/glb.js';
 
 const sample = () => new Uint8Array(readFileSync(path.resolve(__dirname, '../public/samples/hair-mesh.glb')));
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };

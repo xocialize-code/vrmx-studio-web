@@ -14,7 +14,7 @@
 // `hair.json` follows the Eye Designer's `eyes.json` (vrmx-studio, EyeLibrary.swift): sorted keys, ISO 8601 dates without
 // fractions (what Swift's .iso8601 reads), the id an upper-case UUID. A design is known by its id, not its folder's name.
 // Pure: no DOM, so the checks run it in Node.
-import { writeZip, readZip } from '../vendor/vrmxa-core/zip.js';
+import { writeZip, readZip } from '../../../../../vrmx-core/src/zip.js';
 import { readSketches, writeSketches } from './sketch.js';
 
 export const PROJECT_FORMAT = 'vrmx-studio-hair-design';

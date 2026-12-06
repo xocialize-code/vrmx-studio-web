@@ -18,7 +18,7 @@
     "paths": {
       "@editor/*": ["src/*"],
       "@hair-locks": ["src/hair-locks/index.js"],
-      "@vrmxa-core/*": ["src/vendor/vrmxa-core/*"],
+      "@vrmxa-core/*": ["../../../vrmx-core/src/*"],
       "@/*": ["src/studio/*"]
     }
   },

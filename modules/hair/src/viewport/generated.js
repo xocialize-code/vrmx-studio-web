@@ -7,7 +7,7 @@
 // record ("Built with DINOv3") travel with it unchanged.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { parseGlb, buildGlb, bufferViewRange, readAccessor } from '../vendor/vrmxa-core/glb.js';
+import { parseGlb, buildGlb, bufferViewRange, readAccessor } from '../../../../../vrmx-core/src/glb.js';
 import { radiusAt, warpFit } from '../core/fitAround.js';
 import { cardTable, withoutCards, trianglesOf, shortenCards as shortenCardPoints } from '../core/cards.js';
 

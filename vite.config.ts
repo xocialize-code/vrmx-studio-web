@@ -3,7 +3,7 @@
 // - The engine, the one-copy check and Spec are the hair module's (modules/hair/vite.config.ts says how each works);
 //   the engine's pin is still modules/hair/vrmxg.json.
 // - Aliases: @shell is the shell; @hair the hair module, with the aliases its own code uses (@editor, @hair-locks,
-//   @vrmxa-core, and @ for the studio's components, icons and styles, src/studio, which the shell shares for now).
+//   @vrmxa-core (vrmx-core, read by path from VRMX/vrmx-core), and @ for the studio's components, icons and styles, src/studio, which the shell shares for now).
 // - dedupe: one copy of each package the modules and vrmx-core (read by path) all import.
 import { defineConfig, type Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
@@ -51,10 +51,11 @@ export default defineConfig({
       '@hair': hair('src'),
       '@editor': hair('src'),
       '@hair-locks': hair('src/hair-locks/index.js'),
-      '@vrmxa-core': hair('src/vendor/vrmxa-core'),
+      '@vrmxa-core': here('../vrmx-core/src'),
       '@': hair('src/studio'),
     },
     dedupe: ['vue', 'fflate', 'lucide-vue-next'],
   },
+  server: { fs: { allow: [here('.'), here('../vrmx-core')] } },
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', chunkSizeWarningLimit: 2500 },
 });

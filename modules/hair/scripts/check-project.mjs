@@ -5,9 +5,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { writeProject, readProject, projectFiles, folderName, licenceOf, withLicence, stamp, newId, PROJECT_FORMAT } from '../src/core/project.js';
-import { writeZip, readZip } from '../src/vendor/vrmxa-core/zip.js';
+import { writeZip, readZip } from '../../../../vrmx-core/src/zip.js';
 import { describeGlb, patchGlb } from '../src/viewport/generated.js';
-import { parseGlb, readAccessor } from '../src/vendor/vrmxa-core/glb.js';
+import { parseGlb, readAccessor } from '../../../../vrmx-core/src/glb.js';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const glb = new Uint8Array(readFileSync(here('../public/samples/hair-mesh.glb')));

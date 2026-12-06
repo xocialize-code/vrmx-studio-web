@@ -20,7 +20,7 @@
       "@hair/*": ["modules/hair/src/*"],
       "@editor/*": ["modules/hair/src/*"],
       "@hair-locks": ["modules/hair/src/hair-locks/index.js"],
-      "@vrmxa-core/*": ["modules/hair/src/vendor/vrmxa-core/*"],
+      "@vrmxa-core/*": ["../vrmx-core/src/*"],
       "@/*": ["modules/hair/src/studio/*"]
     }
   },

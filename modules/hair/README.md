@@ -107,8 +107,11 @@ own MToon materials). Without Spec the editor starts on a clay head whose head b
   each frame while the head sways or the body plays vrmxa-core's idle or dance clip. 1.0 merged the item into Spec's VRM
   with vrmxa-core's mergeWorn; that code isn't in this build. It collides with the spring colliders fitted to Spec
   (H2-12) and swings with the hairstyle's spring settings (H2-25).
-- **Opening a `.vrmxw`** uses a light check (a ZIP with a manifest) instead of vrmxa-core's full checker, which would
-  bring in the character database. Only the item-writing files of vrmxa-core are in `src/vendor/vrmxa-core`.
+- **Opening a `.vrmxw`** reads it with vrmx-core's `readItem`, which runs vrmx-core's full item checker and refuses an
+  item with errors. The checker is loaded only when an item is opened (a 156 KB chunk with its schema check; no
+  character database, no sql.js). vrmx-core is read by path from `VRMX/vrmx-core` (the `@vrmxa-core` alias, or a
+  relative path where plain Node runs a file), as the specification is. Until 2026-12-06 a copy of its item files was
+  kept in `src/vendor/vrmxa-core`, with a light stand-in for the checker.
 - The editor's model and maths (`src/editor.js`, `src/core`, `src/hair-locks`) are 1.0's. 2.0 adds to them without
   changing 1.0's behaviour (layers in the document, colliders and a thumbnail in the export, and new files for the fit,
   the project and generated hair), which 1.0's tests confirm.
@@ -141,4 +144,3 @@ F front view · ⌫ delete · ⌘Z / ⇧⌘Z undo and redo · ⌘S save · Alt +
 | `src/viewport/` | `stage.js` (the 3D stage and the clay head), `Viewport.vue` (tools and picking), `generated.js` (the generated hair, its brushes and its GLB writer), `references.js`, `hairView.js` and `overlay.js` (1.0's drawing of the document) |
 | `src/core/`, `src/editor.js`, `src/hair-locks/` | 1.0's document, maths, rig and export |
 | `src/studio/` | The studio's components and icons; `src/styles/studio.css` is the 2.0 frame |
-| `src/vendor/vrmxa-core/` | The files of vrmxa-core (MIT OR Apache-2.0) that write and read a hair item |
