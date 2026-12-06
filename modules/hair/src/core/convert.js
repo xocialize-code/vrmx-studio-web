@@ -358,7 +358,7 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
   // profile locks: swept along their curve (tube.js), welded within themselves (a collapsed tip becomes one vertex)
   (doc.tubes || []).forEach((u, ti) => {
     const conv = convOf(getGroup(doc, u.group));
-    const m = tubeMesh(u, samples.get(u.curve), { conv, center: head.center });
+    const m = tubeMesh(u, samples.get(u.curve), { conv, center: head.center, closed: !!doc.curves.find((c) => c.id === u.curve)?.closed });
     if (!m) return;
     // a lock with a mesh budget of its own (H2-22) may put its points closer than the group's weld distance, so only
     // the points that meet (a tip narrowed to a point) are welded

@@ -310,6 +310,7 @@ label.hs-flabel { display: block; font-size: 11px; color: #a6a6a6; margin: 10px 
 .hs select.field, .hs input.field { width: 100%; background: var(--hs-select); border-color: #ffffff12; font-size: 12px; }
 .hs .toggle { background: #404040; }
 .hs .toggle.on { background: var(--c-accent); }
+.hs .toggle:disabled { opacity: .45; cursor: default; }
 .hs .caption { color: var(--hs-para); }
 
 /* over the viewport: the view cube at its top right, the task bar at its foot */

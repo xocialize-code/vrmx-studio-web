@@ -42,7 +42,7 @@ import { eyeCheck, clearEyes } from './core/eyes.js';
 import { headSurface } from './core/scalp.js';
 import { hairItem, hairGlb, documentFromItem, LICENCES } from './core/export.js';
 import { createLiveBuild } from './core/liveBuild.js';
-import { serializeDocument, getCurve, getWall, getGroup, getGuide, GROUP_COLORS, tubeOfCurve, ribbonOfCurve, curveTaken, newDocument, addGroup, fillDefaults, addCurve, addTube, parseDocument, LAYERS, layerOf } from './core/document.js';
+import { serializeDocument, getCurve, getWall, getGroup, getGuide, GROUP_COLORS, tubeOfCurve, ribbonOfCurve, curveTaken, newDocument, addGroup, fillDefaults, addCurve, addTube, parseDocument, LAYERS, layerOf, loopProblem } from './core/document.js';
 import { chainsFromGlb, strandsFromGlb, addChainsToDocument } from './core/fromGenerated.js';
 import * as THREE from 'three';
 import { curlWay, createEditor } from './editor.js';
@@ -1090,6 +1090,8 @@ const groups = computed<any[]>(() => { const d = live(); return d.groups.map((g:
 const curve = computed<any>(() => { const d = live(); const c = ed.sel.curves.length === 1 ? getCurve(d, ed.sel.curves[0]) : null; return c && { ...c }; });
 const tube = computed<any>(() => { const d = live(); const u = curve.value ? tubeOfCurve(d, curve.value.id) : null; return u && structuredClone(u); });
 const curveWalled = computed(() => { const d = live(); return !!curve.value && curveTaken(d, curve.value.id); });
+// why the selected curve can't be closed into a loop (H2-9); an open loop can always be opened
+const loopWhy = computed(() => { const d = live(); return !curve.value || curve.value.closed ? '' : loopProblem(d, curve.value.id) || ''; });
 // several curves selected (B19): their profile locks' tips set together
 const many = computed<any>(() => {
   const d = live(), ids = ed.sel.curves;
@@ -1872,6 +1874,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
               <div class="caption">{{ curve.anchors.length }} anchors</div>
               <Slider id="curve-round" class="mt-2" name="Roundness" :value="curve.round" :display="pct(curve.round)" :reset-to="0.6" @update:value="(v: number) => ed.setProps('curve', curve.id, { round: v })" @release="ed.commitProps('Roundness')" />
               <Slider id="curve-fair" name="Smoothing" :value="curve.fair" :display="pct(curve.fair)" :reset-to="0.5" @update:value="(v: number) => ed.setProps('curve', curve.id, { fair: v })" @release="ed.commitProps('Smoothing')" />
+              <div class="hs-setting" :title="loopWhy || 'Join the last anchor back to the first: a profile lock on it goes round with no seam and no ends, such as a bun\'s ring. It stays on the head, without a spring chain'"><span>Close the loop</span><Toggle id="curve-closed" :model-value="!!curve.closed" label="Close the loop" :disabled="!!loopWhy" @update:model-value="(v: boolean) => ed.setCurveClosed(curve.id, v)" /></div>
+              <p v-if="curve.closed && tube && (tube.curl || tube.wave?.amp)" class="caption">A loop doesn't curl or wave: its curls and waves come back when it's opened.</p>
               <div class="caption" style="margin-top: 12px">Layer</div>
               <Segmented id="curve-layer" :model-value="layerOf(curve)" :options="LAYERS.map((l: any) => ({ value: l.id, label: l.name }))" block label="Layer" @update:model-value="setLayer" />
               <label class="hs-flabel" for="curve-group">Group</label>

@@ -286,6 +286,11 @@ How to add a note:
 - **Keep Smooth wraps on for a strong twist** (a drill has it on). Without it the
   loops follow the line's spacing, and eight turns on a 25 cm lock came to 103° a loop, which shows as facets; with it,
   under 30°, at about four times the loops. *Measured (B11).*
+- **For a bun's ring or a band, close the curve rather than drawing two locks to meet.** Draw the ring with at least
+  three anchors (six read round on a 70 mm ring), then Close the loop in its panel and add a profile: it goes round with
+  no seam, no ends and no join to hide. Put the join where it shows least: the profile's start settings and the root
+  colour sit there, the end's settings and the tip colour on the far side. A loop stays on the head without a spring chain. *Seen (a ring of six anchors on 5185); rule
+  (how the editor works).*
 - **For a coil wide at the root and tight at the tip, set the curl per place** (Curls › Per place) rather than drawing
   the taper into the curve. *Rule (how the editor works, B11).*
 - **Start a part from an element, then reshape it, rather than drawing it from nothing.** The Preset Library's

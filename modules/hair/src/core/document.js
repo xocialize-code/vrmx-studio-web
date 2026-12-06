@@ -301,7 +301,7 @@ export function splitCurve(doc, curveId, anchorId) {
   const c = getCurve(doc, curveId);
   if (!c) return null;
   const i = c.anchors.indexOf(anchorId);
-  if (i <= 0 || i >= c.anchors.length - 1) return null;
+  if (i <= 0 || i >= c.anchors.length - 1 || c.closed) return null;
   if (doc.walls.some((w) => w.a === c.id || w.b === c.id)) return null;
   const n = { ...c, id: newId(doc, 'c'), name: nextName(doc.curves, 'Curve'), anchors: c.anchors.slice(i) };
   c.anchors = c.anchors.slice(0, i + 1);
@@ -394,8 +394,23 @@ export function moveAnchor(doc, id, p) {
 const hasWall = (doc, a, b) => doc.walls.some((w) => (w.a === a && w.b === b) || (w.a === b && w.b === a));
 
 /** A wall between two curves; null if they are the same curve, missing, or already walled. */
+/**
+ * Why a curve can't be closed into a loop (H2-9), or null: a loop needs 3 anchors, and takes only a profile lock (a
+ * wall, a flat lock, a crown or a braid needs ends).
+ */
+export function loopProblem(doc, curveId) {
+  const c = getCurve(doc, curveId);
+  if (!c) return 'No such curve';
+  if (c.anchors.length < 3) return 'A loop needs at least 3 anchors';
+  if (doc.walls.some((w) => w.a === c.id || w.b === c.id)) return 'A curve with a wall can\'t be a loop';
+  if (ribbonOfCurve(doc, c.id)) return 'A flat lock can\'t be a loop';
+  if ((doc.crowns || []).some((k) => k.part === c.id || k.low === c.id)) return 'A crown\'s curve can\'t be a loop';
+  if (tubeOfCurve(doc, c.id)?.braid) return 'A braid can\'t be a loop';
+  return null;
+}
+
 export function addWall(doc, a, b, settings = {}) {
-  if (a === b || !getCurve(doc, a) || !getCurve(doc, b) || hasWall(doc, a, b)) return null;
+  if (a === b || !getCurve(doc, a) || !getCurve(doc, b) || hasWall(doc, a, b) || getCurve(doc, a).closed || getCurve(doc, b).closed) return null;
   const w = { id: newId(doc, 'w'), group: getCurve(doc, a).group, name: nextName(doc.walls, 'Wall'), a, b, ...WALL_DEFAULTS, ...settings };
   doc.walls.push(w);
   return w;
@@ -442,7 +457,7 @@ export function addTube(doc, curveId, { profile = 'Quad', radius = null, samples
  */
 export function addRibbon(doc, curveId, { w = 0.006, view = [0, 0, 1], ends = null } = {}) {
   const c = getCurve(doc, curveId);
-  if (!c || curveTaken(doc, curveId)) return null;
+  if (!c || c.closed || curveTaken(doc, curveId)) return null;
   const k = {};
   c.anchors.forEach((a, i) => { k[a] = { w: ends && i === 0 ? Math.hypot(...[0, 1, 2].map((q) => doc.anchors[ends[1]][q] - doc.anchors[ends[0]][q])) / 2 : w, r: 0 }; });
   const r = { id: newId(doc, 'r'), group: c.group, name: nextName(doc.ribbons || [], 'Flat lock'), curve: c.id, k, smooth: RIBBON_DEFAULTS.smooth, tip: RIBBON_DEFAULTS.tip, view: [...view], ends: ends ? [...ends] : null };
@@ -516,6 +531,11 @@ export function addTwist(doc, tubeId) {
 export function removeItems(doc, ids) {
   const want = new Set(ids), gone = [];
   for (const id of want) if (doc.anchors[id]) for (const c of doc.curves) c.anchors = c.anchors.filter((a) => a !== id);
+  // a loop (H2-9) whose last anchor came to be its first (a weld) drops it, and one left with under 3 anchors is open
+  for (const c of doc.curves) if (c.closed) {
+    if (c.anchors.length > 1 && c.anchors[0] === c.anchors[c.anchors.length - 1]) c.anchors = c.anchors.slice(0, -1);
+    if (c.anchors.length < 3) c.closed = false;
+  }
   const dead = new Set(doc.curves.filter((c) => want.has(c.id) || c.anchors.length < 2).map((c) => c.id));
   doc.curves = doc.curves.filter((c) => { if (dead.has(c.id)) { gone.push(c.id); return false; } return true; });
   doc.walls = doc.walls.filter((w) => { if (want.has(w.id) || dead.has(w.a) || dead.has(w.b)) { gone.push(w.id); return false; } return true; });
@@ -646,6 +666,7 @@ export function validateDocument(doc) {
       }
     }
   });
+  const closedCurves = new Set(); // loops (H2-9): a profile lock only
   doc.curves.forEach((c, i) => {
     const p = `curves[${i}]`;
     if (!c || !isId(c.id)) return err(p, 'bad id');
@@ -657,6 +678,8 @@ export function validateDocument(doc) {
     else c.anchors.forEach((a, k) => { if (!doc.anchors[a]) err(`${p}.anchors[${k}]`, 'no such anchor'); });
     for (const k of ['round', 'fair']) if (c[k] !== undefined && (!isNum(c[k]) || c[k] < 0 || c[k] > 1)) err(`${p}.${k}`, 'is not 0–1');
     if (c.closed !== undefined && typeof c.closed !== 'boolean') err(`${p}.closed`, 'is not true or false');
+    else if (c.closed && Array.isArray(c.anchors) && c.anchors.length < 3) err(`${p}.closed`, 'a loop needs at least 3 anchors');
+    if (c.closed === true) closedCurves.add(c.id);
     if (c.layer !== undefined && !LAYERS.some((l) => l.id === c.layer)) err(`${p}.layer`, 'is not bottom, mid, top or accent');
   });
   doc.walls.forEach((w, i) => {
@@ -667,6 +690,7 @@ export function validateDocument(doc) {
     if (!isName(w.name)) err(`${p}.name`, 'bad name');
     if (!curves.has(w.a) || !curves.has(w.b)) err(p, 'joins a curve that is not there');
     if (w.a === w.b) err(p, 'joins a curve to itself');
+    if (closedCurves.has(w.a) || closedCurves.has(w.b)) err(p, 'joins a closed curve (a loop takes only a profile)');
     if (w.bulge !== undefined && (!isNum(w.bulge) || w.bulge < -1 || w.bulge > 1)) err(`${p}.bulge`, 'is not −1–1');
     if (w.segs !== undefined && (!Number.isInteger(w.segs) || w.segs < 1 || w.segs > LIMITS.segs)) err(`${p}.segs`, `is not 1–${LIMITS.segs}`);
     if (w.flip !== undefined && typeof w.flip !== 'boolean') err(`${p}.flip`, 'is not true or false');
@@ -679,6 +703,7 @@ export function validateDocument(doc) {
     if (!isName(k.name)) err(`${p}.name`, 'bad name');
     if (!groups.has(k.group)) err(`${p}.group`, 'no such group');
     if (!curves.has(k.part) || !curves.has(k.low) || k.part === k.low) err(p, 'needs its parting line and lower connector');
+    else if (closedCurves.has(k.part) || closedCurves.has(k.low)) err(p, 'uses a closed curve (a loop takes only a profile)');
   });
   if ((doc.scalps || []).length > LIMITS.scalps) err('scalps', `more than ${LIMITS.scalps}`);
   (doc.scalps || []).forEach((k, i) => {
@@ -729,6 +754,7 @@ export function validateDocument(doc) {
       if (!isNum(c.phase) || Math.abs(c.phase) > 720) err(`${p}.curl.phase`, 'is not −720–720°');
       if (typeof c.follow !== 'boolean') err(`${p}.curl.follow`, 'is not true or false');
     }
+    if (u.braid != null && closedCurves.has(u.curve)) err(`${p}.braid`, 'is on a closed curve (a braid needs ends)');
     if (u.braid != null) { // H2-20: a plait of three strands
       const b = u.braid, within = (v, [lo, hi]) => isNum(v) && v >= lo && v <= hi;
       if (typeof b !== 'object' || Array.isArray(b)) err(`${p}.braid`, 'is not { tight, depth, tail, hand }');
@@ -757,6 +783,7 @@ export function validateDocument(doc) {
     if (!groups.has(r.group)) err(`${p}.group`, 'no such group');
     if (!curves.has(r.curve)) err(`${p}.curve`, 'no such curve');
     else if (tubed.has(r.curve)) err(`${p}.curve`, 'already has a profile'); else tubed.add(r.curve);
+    if (closedCurves.has(r.curve)) err(`${p}.curve`, 'is closed (a loop takes only a profile)');
     if (!r.k || typeof r.k !== 'object' || Array.isArray(r.k) || Object.keys(r.k).length > LIMITS.anchorsPerCurve) err(`${p}.k`, 'is not an object of anchors');
     else for (const [a, v] of Object.entries(r.k)) if (!doc.anchors?.[a] || !v || !isNum(v.w) || v.w < 0 || v.w > LIMITS.radius || (v.r !== undefined && (!isNum(v.r) || Math.abs(v.r) > 720))) { err(`${p}.k.${a}`, 'is not { w 0–0.5 m, r −720–720° } on an anchor'); break; }
     if (r.smooth !== undefined && (!isNum(r.smooth) || r.smooth < 0 || r.smooth > 1)) err(`${p}.smooth`, 'is not 0–1');

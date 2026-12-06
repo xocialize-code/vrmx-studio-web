@@ -25,6 +25,7 @@ import { headFrame } from '../core/wall.js';
 import { placeCrown, CROWN_TEMPLATE } from '../core/crown.js';
 import { resample } from '../core/curve.js';
 import { pointAt } from '../core/convert.js';
+import { maskPlaces } from '../core/tube.js';
 import { scalpField, headSurface } from '../core/scalp.js';
 import { brushable, brushCentre, brushWeights, moveDab, smoothDab, inflateDab, neighbours, keepOff } from '../core/sculpt.js';
 import { proportionalWeights, proportionalMove, onMirrorPlane } from '../core/proportional.js';
@@ -106,7 +107,10 @@ function dabTwist(e, pr) {
   if (!line) return;
   const { strength, radius, amount } = props.brush;
   const n = 96;
-  const near = Array.from({ length: n }, (_, i) => { const s = toScreen(pointAt(line, i / (n - 1))); const d = Math.hypot(s[0] - e.clientX, s[1] - e.clientY) / radius; return d < 1 ? (1 - d * d) ** 2 : 0; });
+  // a loop's weight lies at two places, out from the join and back (H2-9): the brush takes the nearer
+  const loop = !!ed.document.curves.find((c) => c.id === u.curve)?.closed;
+  const under = (t) => { const s = toScreen(pointAt(line, t)); const d = Math.hypot(s[0] - e.clientX, s[1] - e.clientY) / radius; return d < 1 ? (1 - d * d) ** 2 : 0; };
+  const near = Array.from({ length: n }, (_, i) => Math.max(...maskPlaces(i, n, loop).map(under)));
   if (!near.some((w) => w > 0)) return;
   const sign = e.metaKey || e.ctrlKey ? -1 : 1;
   ed.paintTwist(pr.tube, (i) => near[i], { target: e.altKey ? 0 : sign * strength, amount, smooth: e.shiftKey });

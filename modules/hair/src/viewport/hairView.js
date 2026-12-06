@@ -4,7 +4,7 @@
 import { sampleCurves, buildWalls, SPEC_HEAD } from '../core/wall.js';
 import { convertDocument, pointAt, convOf } from '../core/convert.js';
 import { crownMesh } from '../core/crown.js';
-import { tubeMesh, MASK_N } from '../core/tube.js';
+import { tubeMesh, MASK_N, maskPlaces } from '../core/tube.js';
 import { ribbonMesh } from '../core/ribbon.js';
 import { litEdges, triangleFaces, sourceMatches } from '../core/sources.js';
 import { SAMPLES_PER_SPAN } from '../core/wall.js';
@@ -138,7 +138,7 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
       for (const u of doc.tubes || []) {
         const g = doc.groups.find((x) => x.id === u.group);
         const line = samples.get(u.curve);
-        const m = tubeMesh(u, line, { conv: convOf(g), center: head.center });
+        const m = tubeMesh(u, line, { conv: convOf(g), center: head.center, closed: !!doc.curves.find((c) => c.id === u.curve)?.closed });
         if (!m) continue;
         const on = selCurves.has(u.curve);
         const tm = overlay.mesh(m.pos, m.faces, { color: color.get(u.group) || '#6b4a3a', opacity: wallOpacity, emissive: on ? sel.accent : 0x000000 });
@@ -150,7 +150,8 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
         parts.push(overlay.segments(grid, { color: on ? sel.accent : '#ffffff', opacity: on ? 0.8 : 0.25 }));
         if (u.twist && line?.length >= 2) {
           const cw = [], ccw = [];
-          for (let i = 0; i < MASK_N; i += 2) { const w = u.twist.mask[i]; if (Math.abs(w) > 0.04) (w > 0 ? cw : ccw).push(pointAt(line, i / (MASK_N - 1))); }
+          const loop = !!m.closed; // a loop's weights lie out from the join and back (H2-9)
+          for (let i = 0; i < MASK_N; i += 2) { const w = u.twist.mask[i]; if (Math.abs(w) > 0.04) for (const t of maskPlaces(i, MASK_N, loop)) (w > 0 ? cw : ccw).push(pointAt(line, t)); }
           if (cw.length) parts.push(overlay.anchors(cw, { color: TWIST_CW, radius: head.scale * 0.007 }));
           if (ccw.length) parts.push(overlay.anchors(ccw, { color: TWIST_CCW, radius: head.scale * 0.007 }));
         }

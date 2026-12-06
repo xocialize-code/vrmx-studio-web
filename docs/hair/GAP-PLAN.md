@@ -2916,6 +2916,73 @@ The full checks: vitest 436 passed, vue-tsc 13, `npm run check` with no false ch
 - Cards for wall and flat locks (a flat lock is already a strip), and one switch for a whole group.
 - Your own profiles in the project's ZIP or `Library/` (as your own presets and graph shapes aren't yet).
 
+### Closed loops: a profile lock round a closed curve (H2-9, 2026-12-05)
+
+**What.** A curve's panel has **Close the loop**: the curve's last anchor joins back to its first, and a profile lock on
+it goes round with no seam and no ends, such as the ring round a bun or a band across the head. One undo step ("Close
+the Loop", "Open the Loop"). It needs at least three anchors, and the switch is greyed out, its reason in its tooltip,
+for a curve with a wall, a flat lock or a braid, or one of a crown's curves: those need ends. A loop that loses
+anchors below three is opened again, and an anchor welded onto its first is dropped, so an edit can't leave a
+hairstyle that won't open.
+
+**Why.** H2-9 asks for closed curves, which V1 had for rings. The document has carried `closed` on every curve since
+the start, and the curve code already drew a closing segment, but nothing could set it and a profile lock along one
+ended in a cut at the join.
+
+**How.**
+- `framesAlong(P, center, { closed })`: the ends' tangent is the one across the join, and the frames are carried round
+  as before. Carried round a loop that isn't flat, the frame comes back turned about the tangent (the loop's holonomy:
+  3° on the test loop); that turn is taken back evenly along the loop, so the last frame is the first.
+- `tubeRings(…, { closed })`: only when the curve's samples come back to their start. The last row (the first again) is
+  left out, and `tubeMesh` joins the last ring to the first. The loop has no caps and no tip to narrow.
+- Its shape runs out from the join and back: the profiles, radius, rotation, twist weights and along graphs follow the
+  share `1 − |2t − 1|`, so the start's settings sit at the join, the end's on the far side, and nothing steps at the
+  join.
+- A twist follows the same share: Smooth wraps puts its extra loops where the loop turns (`twistRows` with the
+  share), and each twist weight lies at two places, out from the join and back (`maskPlaces`), where the Twist brush
+  paints it and its dots are drawn. So a twist on a loop turns one way out to the far side and back the other way.
+- A loop neither curls nor waves; the panel says so when the lock has curls or waves, which come back when it's opened.
+- The group's volume lifts a loop fully all round (it has no root on the head to ramp up from).
+- `rig.js`: a loop has no root to hang from, so it is weighted to the head with no spring chain. Its texture V runs from
+  0 at the join to 1 on the far side, and back, so the ring is the root colour at the join and the tip colour on the
+  far side, and with a thinner line at the tips (H2-27) its outline thins on the far side too.
+- `loopProblem(doc, curveId)` says why a curve can't be a loop; `addWall`, `addRibbon` and `splitCurve` refuse a closed
+  curve, and so does Make braid. `removeItems` opens a loop left with under three anchors. A disabled switch is drawn
+  at 45 % as a disabled button is (`studio.css`). Validation: a loop needs 3 anchors, and a wall, flat lock, crown or braid on a closed
+  curve is an error.
+
+**Checked**, on the sample with a ring of six anchors on top of the head on 5185: the switch is on in the curve's
+panel with its tooltip; clicked, the curve is closed and Undo reads "Close the Loop". From the top the ring is round,
+with no gap or step at the join. On a walled curve the switch is greyed out, "A curve with a wall can't be a loop". In
+Try On, seen from above, the ring sits on the crown with no seam, shaded from the root colour at the join to the tip
+colour across it, and stays put while the locks sway: the rig has 15 chains and 50 joints with it closed, as the
+sample alone, against 16 and 53 with it open.
+
+**Tests.** `tests/closedLoop.test.js` (11):
+- the frames come back to the first (under 0.0001° against 3° without), tangent across the join;
+- the ring: every edge shared by two faces, no caps, the join's step within the other steps, the first and last rings
+  as alike as neighbours, the far side as thick as the join, every face facing out;
+- the shape out and back: the start's radius at the join, the end's on the far side, rings at the same share on either
+  side the same size;
+- an open lock without `closed`, or on a curve that isn't closed;
+- a twist by the same share: weights at two places, Smooth wraps' loops only where the far side turns;
+- a loop opened when it loses anchors below three, and an anchor welded onto its first dropped;
+- on the head without a chain (the open lock beside it keeps its own), V from 0 to 1, an item VRMX Core passes;
+- full volume at the join and the far side;
+- what a loop can carry, validation, and the editor's switch with Undo and its messages.
+
+The full checks: vitest 447 passed, vue-tsc 13, `npm run check` with no false checks, the sample hashes unchanged
+(39ad51481be06810 and 23867ee918cc472c).
+
+**Not done.**
+- A twist that turns one way all round (a rope-twisted ring): a loop's twist goes out and back.
+- One colour all round: the ring takes the root-to-tip ramp out from the join.
+- Closed loops for walls (a closed lock of walls, as V1's rings of curves) and flat locks.
+- A braid round a loop (the plaited crown ring the PRD relates to H2-9).
+- Curls and waves on a loop, which would have to come round to their start.
+- A loop that swings: it is fixed to the head, as a bun is; a ring hanging off the head would need chains.
+- Drawing a loop in one go: draw the curve, then close it.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -2939,7 +3006,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-6 | Done (B11) | Drill ringlet: a flat Quad ribbon twisted evenly to eight turns (Twist › Turns, up to twelve), wide at the root and narrowing, smooth wraps; on a curve or a profile lock, one step |
 | H2-7 | Done (B11) | Curls › Per place: the coil radius and turns at Start, a third, two thirds and the tip; the whole-lock sliders scale them together |
 | H2-8 | Missing | |
-| H2-9 | Missing | |
+| H2-9 | Done (2026-12-05) | Close the loop on a curve: a profile lock round it with no seam and no ends, on the head without a chain. Not for wall or flat locks, braids, curls or waves |
 | H2-10 | Done | A tip colour per group, and a root colour and a shade colour of its own when chosen (B6), written into the item's colour and shade textures |
 | H2-11 | Partly | Strand lines in the colour and shade textures, opt in (2026-12-05: Materials › Toon look › Strand lines); the highlight band as a matcap set per group (B12), not a second UV set, since a band along each lock can't make a ring. No clump or nape shading: MToon 1.0 ignores vertex colours, and the band atlas has no place per lock to bake it |
 | H2-12 | Done | Colliders fitted to the body inside its skin, and each joint's hit radius kept to its room at rest (2026-12-05), written into the item, used in Try on; a capsule in each eye (2026-12-05) |

@@ -74,9 +74,14 @@ export function maskAt(mask, t) {
  * of the head too, where "away from the vertical axis" is along the scalp (gap plan B20); V1's start when the line
  * leaves the head nearly straight out. → [{ p, T, N, B }]
  */
-export function framesAlong(P, center = [0, 0, 0], { outward = false } = {}) {
+export function framesAlong(P, center = [0, 0, 0], { outward = false, closed = false } = {}) {
   const n = P.length;
-  const T = P.map((_, i) => { const t = sub(P[Math.min(i + 1, n - 1)], P[Math.max(i - 1, 0)]); return lengthSq(t) > 1e-20 ? normalize(t) : [0, -1, 0]; });
+  // a closed line (H2-9) ends on its first point: its ends' tangents are the one across the join
+  const wrap = closed && n > 3;
+  const T = P.map((_, i) => {
+    const t = wrap && (i === 0 || i === n - 1) ? sub(P[1], P[n - 2]) : sub(P[Math.min(i + 1, n - 1)], P[Math.max(i - 1, 0)]);
+    return lengthSq(t) > 1e-20 ? normalize(t) : [0, -1, 0];
+  });
   const perp = (v, t) => sub(v, scale(t, dot(v, t)));
   let N = null;
   if (outward) {
@@ -90,7 +95,7 @@ export function framesAlong(P, center = [0, 0, 0], { outward = false } = {}) {
   }
   if (lengthSq(N) < 1e-12) N = perp([1, 0, 0], T[0]);
   N = normalize(N);
-  return P.map((p, i) => {
+  const F = P.map((p, i) => {
     if (i) {
       N = rotateBetween(N, T[i - 1], T[i]);
       N = perp(N, T[i]);
@@ -98,6 +103,17 @@ export function framesAlong(P, center = [0, 0, 0], { outward = false } = {}) {
       N = normalize(N);
     }
     return { p, T: T[i], N, B: normalize(cross(N, T[i])) };
+  });
+  if (!wrap) return F;
+  // carried round a loop, the frame comes back turned about the tangent (the loop's holonomy): the turn is taken back
+  // a little at each sample, so the last frame is the first and the ring has no seam
+  const a = F[0], z = F[n - 1];
+  const miss = Math.atan2(dot(cross(z.N, a.N), a.T), dot(z.N, a.N));
+  if (Math.abs(miss) < 1e-9) return F;
+  return F.map((f, i) => {
+    const q = (miss * i) / (n - 1), c = Math.cos(q), s = Math.sin(q);
+    const Nq = normalize(add(scale(f.N, c), scale(cross(f.T, f.N), s)));
+    return { p: f.p, T: f.T, N: Nq, B: normalize(cross(Nq, f.T)) };
   });
 }
 
@@ -149,15 +165,20 @@ export function makeDrill(tube, length, { turns = DRILL_DEFAULTS.turns } = {}) {
   delete tube.braid; // a drill is one ribbon, not a plait
   return tube;
 }
+/** A loop's share of its shape at a share t round it (H2-9): out from the join to the far side and back. */
+export const loopShare = (t) => 1 - Math.abs(2 * t - 1);
+/** Where weight i of n lies along a curve, as shares of it: twice round a loop (out and back), once along a lock. */
+export const maskPlaces = (i, n, loop = false) => { const s = i / (n - 1); return loop ? [s / 2, 1 - s / 2] : [s]; };
 const TWIST_STEP = 30; // degrees: with twist.smooth, no loop turns further than this from the one before
 /**
  * The loops with more put in where the twist turns more than TWIST_STEP between two (twist.smooth, B11): between each
  * pair, as many as its turning needs, spaced by how far it has turned (the weights are straight between their samples,
  * so a painted step or peak between two loops gets its loops where it turns, not spread evenly).
  */
-function twistRows(rows, tw, n) {
-  const out = [rows[0]], ang = (f) => Math.abs(tw.deg) * maskAt(tw.mask, f / (n - 1));
-  const knot = (n - 1) / (tw.mask.length - 1); // samples between two weights
+function twistRows(rows, tw, n, loop = false) {
+  const share = loop ? loopShare : (t) => t;
+  const out = [rows[0]], ang = (f) => Math.abs(tw.deg) * maskAt(tw.mask, share(f / (n - 1)));
+  const knot = (n - 1) / (tw.mask.length - 1) / (loop ? 2 : 1); // samples between two weights (a loop's come twice)
   for (let i = 1; i < rows.length; i++) {
     const a = rows[i - 1].f, b = rows[i].f;
     const at = [a];
@@ -225,17 +246,19 @@ export function applyCurlWave(tube, F) {
  * settings, each the profile at that share of the curve, sized, turned (rotation, twist, a following curl) and carried
  * on the line's frames. → { rings: [[[x, y, z], …], …], cent: ring centres, along: distance along the line (m) } or null
  */
-export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0] } = {}) {
+export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0], closed = false } = {}) {
   if (!line || line.length < 2 || polylineLength(line) < 1e-6) return null;
-  // more samples for a lock that curls or waves a lot (V1's extraRings)
+  // a loop (H2-9): a closed curve whose samples end on its first point
+  const loop = !!closed && line.length >= 4 && dist(line[0], line[line.length - 1]) < 1e-6;
+  // more samples for a lock that curls or waves a lot (V1's extraRings); a loop neither curls nor waves
   let n = NS;
-  if (tube.curl) n = Math.max(n, curlTurns(tube.curl) * 24 + 24);
-  if (tube.wave?.amp > 0) n = Math.max(n, (tube.wave.freq || 1) * 16 + 24);
+  if (!loop && tube.curl) n = Math.max(n, curlTurns(tube.curl) * 24 + 24);
+  if (!loop && tube.wave?.amp > 0) n = Math.max(n, (tube.wave.freq || 1) * 16 + 24);
   n = Math.min(Math.round(n), 900);
   const P0 = resample(line, n);
   const outward = tube.face === 'head';
-  let F = framesAlong(P0, center, { outward }), turn = null;
-  if (tube.curl || tube.wave?.amp > 0) { const r = applyCurlWave(tube, F); F = framesAlong(r.P, center, { outward }); turn = r.turn; }
+  let F = framesAlong(P0, center, { outward, closed: loop }), turn = null;
+  if (!loop && (tube.curl || tube.wave?.amp > 0)) { const r = applyCurlWave(tube, F); F = framesAlong(r.P, center, { outward }); turn = r.turn; }
   const P = F.map((f) => f.p);
   const L = [0];
   for (let i = 1; i < n; i++) L.push(L[i - 1] + dist(P[i], P[i - 1]));
@@ -243,15 +266,21 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
   let rows = spineRows(P, { ...CONV_DEFAULTS, ...conv, ...(tube.seg?.step ? { step: tube.seg.step } : {}) });
   const profs = meshProfiles(tube); // its curved edges split, when it says so (H2-22)
   const tw = tube.twist;
-  if (tw?.smooth) rows = twistRows(rows, tw, n);
+  if (tw?.smooth) rows = twistRows(rows, tw, n, loop);
   const gW = tube.along?.width, gD = tube.along?.depth, gT = tube.along?.twist; // B10's graphs, when it has them
   const lift = liftOf(tube), card = !!tube.card; // H2-18
-  const rings = [], cent = [], along = [];
+  // a loop's last row is its first again: left out, and its faces wrap round (tubeMesh). Its shape runs out from the
+  // join and back (the profiles' start at the join, their end on the far side), so nothing steps at the join, and it
+  // has no tip to narrow
+  if (loop && rows.length > 2) rows = rows.slice(0, -1);
+  const share = loop ? loopShare : (t) => t;
+  const radiusOf = loop ? (t) => tubeRadius({ ...tube, collapse: false }, t) : (t) => tubeRadius(tube, t);
+  const rings = [], cent = [], along = [], shares = [];
   for (const r of rows) {
     const i = clamp(Math.floor(r.f), 0, n - 2), s = r.f - i;
     const p = atF(P, r.f);
     // t: the share of the curve (the samples are even along it), which the profiles, radius and painted weights follow
-    const t = r.f / (n - 1), a0 = L[i] + (L[i + 1] - L[i]) * s;
+    const t = share(r.f / (n - 1)), a0 = L[i] + (L[i + 1] - L[i]) * s;
     // the frame between samples i and i+1, carried on (no twist of its own)
     const f0 = F[i], f1 = F[i + 1];
     const T = normalize(add(scale(f0.T, 1 - s), scale(f1.T, s)));
@@ -263,19 +292,21 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
       + (turn ? turn[i] + (turn[i + 1] - turn[i]) * s : 0)
       + (gT ? (graphAt(gT, t) * Math.PI) / 180 : 0);
     const nn = add(scale(N, Math.cos(ang)), scale(B, Math.sin(ang))), b = sub(scale(B, Math.cos(ang)), scale(N, Math.sin(ang)));
-    const rad = tubeRadius(tube, t);
+    const rad = radiusOf(t);
     const rw = gW ? rad * graphAt(gW, t) : rad, rd = gD ? rad * graphAt(gD, t) : rad;
     rings.push((card ? CARD_PROFILE : profAt(tube, t, profs)).map(([x, y]) => add(add(p, scale(b, x * rw)), scale(nn, (y + lift) * rd))));
     cent.push(p);
     along.push(a0);
+    shares.push(t);
   }
-  return { rings, cent, along };
+  return { rings, cent, along, ...(loop ? { closed: true, shares, length: L[n - 1] } : {}) };
 }
 
 /**
  * The tube's surface: rings × profile points, closed around, open at the root (closed when it lies flat on the head),
- * the tip closed when it isn't narrowed to a point; faces turned outward.
- * → { pos, faces, rows, cols, cent, along } or null
+ * the tip closed when it isn't narrowed to a point; faces turned outward. Along a closed curve, with `opts.closed`
+ * (H2-9), a loop: the last ring joined to the first, no ends.
+ * → { pos, faces, rows, cols, cent, along, closed?, shares?, length? } or null
  */
 export function tubeMesh(tube, line, opts = {}) {
   if (tube.braid) return braidMesh(tube, line, opts); // a plait of three strands (H2-20, braid.js)
@@ -288,8 +319,11 @@ export function tubeMesh(tube, line, opts = {}) {
   // a hair card (H2-18) is one open strip: no face back from its last vertex to its first, and it faces away from the
   // head's centre (its centre line lies in it, so the ring's centre can't say which way is out)
   const card = !!tube.card, head = opts.center || [0, 0, 0];
-  for (let k = 0; k < rows - 1; k++) for (let j = 0; j < (card ? n - 1 : n); j++) {
-    const q = [k * n + j, k * n + ((j + 1) % n), (k + 1) * n + ((j + 1) % n), (k + 1) * n + j];
+  // a loop (H2-9): its last ring joins its first, and it has no ends to close
+  const loop = !!R.closed;
+  for (let k = 0; k < (loop ? rows : rows - 1); k++) for (let j = 0; j < (card ? n - 1 : n); j++) {
+    const k1 = (k + 1) % rows;
+    const q = [k * n + j, k * n + ((j + 1) % n), k1 * n + ((j + 1) % n), k1 * n + j];
     const fn = cross(sub(pos[q[2]], pos[q[0]]), sub(pos[q[3]], pos[q[1]]));
     const mid = scale(q.reduce((acc, i) => add(acc, pos[i]), [0, 0, 0]), 0.25);
     vote += Math.sign(dot(fn, sub(mid, card ? head : R.cent[k])));
@@ -306,13 +340,14 @@ export function tubeMesh(tube, line, opts = {}) {
   };
   // an open tip (not narrowed to a point) is closed, facing on along the line, so a cut end reads solid rather than
   // hollow (gap plan B19; the hair is double-sided, so a hole shows)
-  if (!card && !tube.collapse && n >= 3) capRing(rows - 1, sub(R.cent[rows - 1], R.cent[rows - 2]));
+  if (!loop && !card && !tube.collapse && n >= 3) capRing(rows - 1, sub(R.cent[rows - 1], R.cent[rows - 2]));
   // so is the root of a lock lying flat on the head (B20), facing back along the line: a strand from a generated hair
   // starts on the scalp, where an open root showed as a hollow end; V1's locks keep their open root
-  if (!card && tube.face === 'head' && n >= 3) capRing(0, sub(R.cent[0], R.cent[1]));
+  if (!loop && !card && tube.face === 'head' && n >= 3) capRing(0, sub(R.cent[0], R.cent[1]));
+  // volume lifts a lock from its root up to full; a loop has no root on the head, so it is lifted fully all round
   const vol = opts.conv?.volume;
-  const out = vol > 0 ? pos.map((p, v) => lifted(p, R.along[Math.floor(v / n)], vol, opts.center || [0, 0, 0])) : pos;
-  return { pos: out, faces, rows, cols: n, cent: R.cent, along: R.along };
+  const out = vol > 0 ? pos.map((p, v) => lifted(p, loop ? Infinity : R.along[Math.floor(v / n)], vol, opts.center || [0, 0, 0])) : pos;
+  return { pos: out, faces, rows, cols: n, cent: R.cent, along: R.along, ...(loop ? { closed: true, shares: R.shares, length: R.length } : {}) };
 }
 
 /** A new tube's profiles: three copies of a preset. */

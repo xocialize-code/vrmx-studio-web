@@ -264,7 +264,12 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
       // with strand lines (H2-11) its U folds 0 → 1 → 0 round the ring, so the seam's strip runs between neighbouring
       // columns instead of across the whole band; without them it is as it was
       // a hair card's two columns are its two edges, across the band (H2-18); a profile's go round it
-      tube: (u, ti, m) => alongChain(u, ti, m, 't', u.card ? (j) => j / Math.max(1, m.cols - 1) : strands ? (j) => 1 - Math.abs((2 * j) / m.cols - 1) : (j) => j / m.cols),
+      // a loop (H2-9) has no root to hang from: it stays on the head, no chain, its V running out from the join and back
+      tube: (u, ti, m) => {
+        const uOf = u.card ? (j) => j / Math.max(1, m.cols - 1) : strands ? (j) => 1 - Math.abs((2 * j) / m.cols - 1) : (j) => j / m.cols;
+        if (m.closed) return m.pos.map((_, v) => ({ w: [[HEAD, 1]], uv: [uOf(v % m.cols), m.shares[Math.floor(v / m.cols)]] }));
+        return alongChain(u, ti, m, 't', uOf);
+      },
       // a split flat lock (B9) comes with its rows and u per vertex, its points' vertices marked so Edge lines keeps them
       ribbon: (r, ri, m) => alongChain(r, ri, m, 'r', (j) => j),
       mirror: (a) => ({ ...a, w: a.w.map(([k, w]) => [mirrorKey(k), w]) }),

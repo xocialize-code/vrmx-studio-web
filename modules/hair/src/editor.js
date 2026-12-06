@@ -3,7 +3,7 @@
 // without a GPU.
 import { reactive, shallowRef, triggerRef } from 'vue';
 import { SPLIT_DEFAULTS } from './core/ribbon.js';
-import { newDocument, addCurve, addCurveFrom, appendAnchor, appendExisting, addWall, removeItems, moveAnchor, addGroup, getCurve, getWall, getGroup, getGuide, getCrown, getScalp, addScalp, parseDocument, serializeDocument, fillDefaults, weldAnchors, addGuide, splitCurve, splitWall, bakeMirror, addCrown, addTube, addTwist, getTube, tubeOfCurve, addCurl, addWave, blockOutDocument, addRibbon, getRibbon, ribbonOfCurve, followEnds, convertRibbon, addAnchor, curveEndingAt, validateDocument } from './core/document.js';
+import { newDocument, addCurve, addCurveFrom, appendAnchor, appendExisting, addWall, removeItems, moveAnchor, addGroup, getCurve, getWall, getGroup, getGuide, getCrown, getScalp, addScalp, parseDocument, serializeDocument, fillDefaults, weldAnchors, addGuide, splitCurve, splitWall, bakeMirror, addCrown, addTube, addTwist, getTube, tubeOfCurve, addCurl, addWave, blockOutDocument, addRibbon, getRibbon, ribbonOfCurve, followEnds, convertRibbon, addAnchor, curveEndingAt, validateDocument, loopProblem } from './core/document.js';
 import { zipAt, zipParts } from './core/zip.js';
 import { makeCurtain, CURTAIN_DEFAULTS } from './core/curtain.js';
 import { headSurface } from './core/scalp.js';
@@ -454,6 +454,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       const d = doc.value;
       if (sel.curves.length !== 1) { ui.message = 'Select one curve to make a braid of'; return null; }
       const id = sel.curves[0], line = sampleCurves(d).get(id);
+      if (getCurve(d, id)?.closed) { ui.message = 'A braid needs ends: open the loop first'; return null; }
       let t = tubeOfCurve(d, id);
       if (!t) {
         t = addTube(d, id, { profile: 'Quad', samples: sampleCurves(d) });
@@ -799,6 +800,19 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       return gone;
     },
     /** Change settings of a curve, wall or group live; `name` makes it an undo step (a slider's release). */
+    /**
+     * Closes a curve into a loop, or opens it again (H2-9): one undo step. A loop takes only a profile lock, which goes
+     * round it with no seam and no ends; why a curve can't be one goes in the message.
+     */
+    setCurveClosed(curveId, on) {
+      const d = doc.value, c = getCurve(d, curveId);
+      if (!c || !!c.closed === !!on) return false;
+      const why = on ? loopProblem(d, curveId) : null;
+      if (why) { ui.message = why; return false; }
+      c.closed = !!on;
+      commit(on ? 'Close the Loop' : 'Open the Loop');
+      return true;
+    },
     setProps(kind, id, props, name = null) {
       const d = doc.value;
       const it = kind === 'curve' ? getCurve(d, id) : kind === 'wall' ? getWall(d, id) : kind === 'guide' ? getGuide(d, id) : kind === 'tube' ? getTube(d, id) : kind === 'ribbon' ? getRibbon(d, id) : kind === 'scalp' ? getScalp(d, id) : getGroup(d, id);
