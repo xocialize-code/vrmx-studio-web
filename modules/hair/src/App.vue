@@ -850,8 +850,18 @@ async function bodyForTryOn() {
   if (!specCache) { const res = await fetch('/models/spec.vrm'); if (res.ok) specCache = new Uint8Array(await res.arrayBuffer()); }
   return specCache || bodyForExport();
 }
+// the lattice (H2-21): a cage round the selected locks, dragged in the view with Select or Move; Done or Esc ends it
+function startLattice() {
+  if (ed.startLattice() && tool.value !== 'select' && tool.value !== 'move') tool.value = 'select';
+}
+function setLatticeCount(k: number, v: string) {
+  const counts = [...ed.ui.lattice.counts];
+  counts[k] = Number(v);
+  ed.setLatticeOptions({ counts });
+}
 async function startTryOn() {
   if (tryOn.busy) return;
+  ed.endLattice();
   tryOn.busy = true;
   try {
     if (ed.ui.drawing) ed.finishDrawing();
@@ -1336,6 +1346,7 @@ const menus = computed<Menu[]>(() => {
       { label: 'Add Profile', disabled: !curve.value || curveWalled.value || !!tube.value || !!ribbon.value, action: () => ed.addProfile() },
       { label: 'Make Flat Lock', disabled: !curve.value || curveWalled.value || !!tube.value || !!ribbon.value, action: () => ed.makeFlatLock() },
       { label: 'Make Curtain', id: 'make-curtain-menu', disabled: sel.anchors.length < 2 && !curve.value, action: makeCurtain },
+      { label: 'Lattice Around Selection', id: 'lattice-menu', disabled: !sel.curves.length && !sel.walls.length, action: startLattice },
       { sep: true },
       { label: 'Draw Flat Locks', checked: !!ed.ui.lock, action: () => (ed.ui.lock = !ed.ui.lock) },
       { sep: true },
@@ -1595,9 +1606,19 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
               <button type="button" :class="['hs-btn', { on: tryOn.show }]" :disabled="!useColliders" title="Show the colliders as wire shapes" @click="tryOn.show = !tryOn.show; view?.showColliders(tryOn.show)"><Icon name="eye" /></button>
               <button id="try-on-stop" type="button" class="hs-btn primary" @click="endTryOn"><Icon name="x" />Stop</button>
             </div>
+            <div v-else-if="ed.ui.lattice" class="hs-brushes hs-tryon hs-lattice" role="group" aria-label="Lattice">
+              <span class="hs-tryon-label"><Icon name="grid-2x2" />Lattice</span>
+              <span class="hs-task-count">{{ ed.ui.lattice.anchors }} anchors{{ ed.ui.lattice.picked.length ? ` · ${ed.ui.lattice.picked.length} picked` : '' }}</span>
+              <label v-for="(ax, k) in ['Across', 'Down', 'Deep']" :key="ax" class="hs-lattice-count" :title="`Points ${['left to right', 'top to bottom', 'front to back'][k]}: changing it puts the cage back at rest`">{{ ax }}
+                <select :id="`lattice-count-${k}`" :value="ed.ui.lattice.counts[k]" :aria-label="`Lattice points ${ax.toLowerCase()}`" @change="setLatticeCount(k, ($event.target as HTMLSelectElement).value)"><option v-for="n in [2, 3, 4, 5, 6]" :key="n" :value="n">{{ n }}</option></select>
+              </label>
+              <span class="hs-setting" title="The locks' roots stay where they are"><span>Hold roots</span><Toggle id="lattice-roots" :model-value="ed.ui.lattice.holdRoots" label="Hold roots" @update:model-value="(v: boolean) => ed.setLatticeOptions({ holdRoots: v })" /></span>
+              <button id="lattice-done" type="button" class="hs-btn primary" title="Done with the lattice: the bends stay (Esc)" @click="ed.endLattice()"><Icon name="check" />Done</button>
+            </div>
             <div v-else-if="taskBar" class="hs-brushes hs-taskbar" role="group" aria-label="Selection">
               <span class="hs-task-count">{{ taskBar }}</span>
               <button v-if="ed.sel.curves.length >= 2" id="task-wall" type="button" class="hs-btn" title="Wall between the selected curves (W)" @click="ed.wallSelected()"><Icon name="layers" />Wall</button>
+              <button v-if="ed.sel.curves.length || ed.sel.walls.length" id="task-lattice" type="button" class="hs-btn" title="A cage round the selected locks: drag its points to bend them together" @click="startLattice"><Icon name="grid-2x2" />Lattice</button>
               <button v-if="ed.sel.anchors.length >= 2" id="task-weld" type="button" class="hs-btn" title="Weld the selected anchors into one (J)" @click="ed.weldSelected()"><Icon name="merge" />Weld</button>
               <button v-if="group" id="task-mirror" type="button" :class="['hs-btn', { on: group.sym }]" :aria-pressed="!!group.sym" :title="group.sym ? 'Mirrored across the head: click to stop' : 'Mirror the group across the head'" @click="toggleSym(group)"><Icon name="flip-horizontal-2" />Mirror</button>
               <button v-if="ed.sel.curves.length || ed.sel.walls.length || ed.sel.anchors.length" id="task-delete" type="button" class="hs-btn" title="Delete the selection (⌫)" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>

@@ -377,6 +377,9 @@ label.hs-flabel { display: block; font-size: 11px; color: #a6a6a6; margin: 10px 
 
 /* Try on's bar, in place of the brushes */
 .hs-tryon { align-items: center; }
+.hs-lattice .hs-setting { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; font-size: 11px; color: var(--hs-label); }
+.hs-lattice-count { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px; font-size: 11px; color: var(--hs-label); }
+.hs-lattice-count select { background: #2a2a2a; color: #e8e8e8; border: 1px solid #ffffff1f; border-radius: 4px; font-size: 11px; padding: 1px 2px; }
 .hs-tryon-label { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #ffffff; }
 .hs-tryon-label .ico { width: 15px; height: 15px; }
 

@@ -173,6 +173,32 @@ function lockBrushDab(e, st) {
   if (out.length) ed.setAnchors(keepOff(out, st.head, undefined, (id) => st.before.get(id) || d.anchors[id]));
 }
 
+// ---- the lattice (H2-21): pick its points (Shift adds or lets go) and drag them on the plane facing the view ----
+function cagePress(e) {
+  const q = pickNearest(view.cagePoints, toScreen, e.clientX, e.clientY, 12);
+  if (!q) return false;
+  const L = ed.ui.lattice;
+  if (e.shiftKey) { ed.pickLattice(q.id, true); if (!ed.ui.lattice.picked.includes(q.id)) return true; } // let go: no drag
+  else if (!L.picked.includes(q.id)) ed.pickLattice(q.id);
+  stage.value.setOrbit(false);
+  const d = ed.document, before = new Map(Object.entries(d.anchors).map(([id, p]) => [id, p.slice()]));
+  press = { x: e.clientX, y: e.clientY, kind: 'cage', from: L.ctrl[q.id].slice(), normal: rayInHead(e).d, start: L.ctrl.map((p) => p.slice()), picked: [...ed.ui.lattice.picked], before, head: headSurfaceNow(), moved: false };
+  e.target.setPointerCapture?.(e.pointerId);
+  return true;
+}
+function cageDrag(e, pr) {
+  const { o, d: dir } = rayInHead(e), n = pr.normal;
+  const den = dir[0] * n[0] + dir[1] * n[1] + dir[2] * n[2];
+  if (Math.abs(den) < 1e-6) return;
+  const t = ((pr.from[0] - o[0]) * n[0] + (pr.from[1] - o[1]) * n[1] + (pr.from[2] - o[2]) * n[2]) / den;
+  const p = [o[0] + dir[0] * t, o[1] + dir[1] * t, o[2] + dir[2] * t], dl = [p[0] - pr.from[0], p[1] - pr.from[1], p[2] - pr.from[2]];
+  if (!pr.moved && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 2) return;
+  pr.moved = true;
+  const picked = new Set(pr.picked), ctrl = pr.start.map((q, i) => (picked.has(i) ? [q[0] + dl[0], q[1] + dl[1], q[2] + dl[2]] : q));
+  // kept off the head, but never pushed out past where an anchor was when the drag began (as the brushes)
+  ed.setLattice(ctrl, (moves) => keepOff(moves, pr.head, undefined, (id) => pr.before.get(id)));
+}
+
 // ---- pointer ----
 let press = null;
 const FREEHAND_PX = 6;
@@ -227,6 +253,8 @@ function onDownCapture(e) {
   } else if (props.tool === 'guide') {
     stage.value.setOrbit(false);
     press = { x: e.clientX, y: e.clientY, kind: 'guide', from: [e.clientX, e.clientY], to: [e.clientX, e.clientY] };
+  } else if ((props.tool === 'select' || props.tool === 'move') && ed.ui.lattice && cagePress(e)) {
+    // the lattice's points (H2-21) come before the anchors under them
   } else if (props.tool === 'select' || props.tool === 'move') {
     const a = pickNearest(view.anchors, toScreen, e.clientX, e.clientY, 10);
     if (a && props.tool === 'select') {
@@ -256,6 +284,7 @@ function onMove(e) {
   if (press.kind === 'head') { stage.value.setHeadTurn((e.clientX - press.x) / 250, (e.clientY - press.y) / 250); return; }
   if (press.kind === 'sculpt') { brushTool.drag(e); return; }
   if (press.kind === 'lockBrush') { lockBrushDab(e, press.st); return; }
+  if (press.kind === 'cage') { cageDrag(e, press); return; }
   if (press.kind === 'scissors') {
     const w = wallHit(e, press.wall);
     const last = press.stroke[press.stroke.length - 1];
@@ -309,10 +338,11 @@ function onUp(e) {
   }
   else if (pr.kind === 'drag') { if (pr.moved) ed.commitMove(pr.ids.length, pr.weights.length); emit('moving', false); }
   else if (pr.kind === 'lockBrush') ed.commitBrush(pr.st.kind);
+  else if (pr.kind === 'cage') { if (pr.moved) ed.commitLattice(pr.picked.length); }
   else if (pr.kind === 'twist') ed.commitProps('Paint twist');
   else if (pr.kind === 'guide') { view.setStroke(null); ed.addGuide(guideHits(pr.from, pr.to)); }
   else if (pr.kind === 'scissors') { view.setStroke(null); ed.cutWallAlong(pr.wall, strokeAnchors(pr.stroke, 0.025, resample)); }
-  else if (pr.kind === 'pick' && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 4) pick(e, pr.shift);
+  else if (pr.kind === 'pick' && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 4) { if (!pr.shift) ed.pickLattice(null); pick(e, pr.shift); }
   else if (pr.kind === 'cards' && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 4) pickCard(e, pr.shift);
 }
 
@@ -511,6 +541,7 @@ watch(() => props.tool, (t, old) => {
 });
 watch(() => [ed.ui.revision, ed.sel.curves, ed.sel.walls, ed.sel.anchors, ed.sel.guides, props.showWalls, props.mode], render, { deep: true });
 watch(() => props.headLook, (v) => stage.value?.setHeadLook(v));
+watch(() => ed.ui.lattice, (c) => view?.setCage(c), { deep: true });
 const lightDir = (l) => (l?.fixed ? fixedLightDirection(l) : null);
 watch(() => props.previewLight, (l) => stage.value?.setPreviewLight(lightDir(l)), { deep: true });
 watch(() => [props.hover, ed.sel.group], lightNow, { deep: true });
@@ -521,6 +552,7 @@ watch(() => props.guide, (g, old) => {
 
 function onKey(e) {
   if (e.target?.closest?.('input, textarea, select')) return;
+  if (ed.ui.lattice && e.key === 'Escape') { ed.endLattice(); e.preventDefault(); return; } // done with the lattice
   if (props.tool === 'draw' && (e.key === 'Enter' || e.key === 'Escape')) { ed.finishDrawing(); view?.setGhost(null); e.preventDefault(); }
 }
 
@@ -562,6 +594,7 @@ async function setHead(bytes) {
   refs.attach();
   overlay.setSize(host.value.clientWidth, host.value.clientHeight);
   render();
+  view.setCage(ed.ui.lattice);
   return loaded;
 }
 

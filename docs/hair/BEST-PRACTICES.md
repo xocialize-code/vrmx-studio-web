@@ -297,6 +297,13 @@ How to add a note:
   (how the editor works).*
 - **For a coil wide at the root and tight at the tip, set the curl per place** (Curls › Per place) rather than drawing
   the taper into the curve. *Rule (how the editor works, B11).*
+- **To bend a set of locks as one shape (a curtain swept to one side, a back panel curving in), use a lattice, not
+  proportional editing.** Select them, Lattice, and drag a cage point, or Shift-click several and drag them together: the cage passes
+  through its points, so the hair at a dragged point moves as far as the point and the hair two points away doesn't
+  move. Keep the counts low (3 a side) for broad bends; more points bend in smaller pieces. The cage stays bent
+  between drags; after Undo, or an edit with another tool, it comes back square round the hair. Locks rooted on a crown keep their roots
+  whatever Hold roots says: a lattice never moves the crown. *Seen (the sample's back on 5185);
+  measured (H2-21's tests).*
 - **Start a part from an element, then reshape it, rather than drawing it from nothing.** The Preset Library's
   elements land where they were made on Spec, in the hairstyle's colour and selected, so the Move brush or
   Proportional editing can take them where they need to go straight away; Undo takes the whole element back. *Rule (how

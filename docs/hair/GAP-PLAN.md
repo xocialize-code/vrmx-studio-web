@@ -3033,6 +3033,68 @@ The full checks: vitest 454 passed, vue-tsc 13, `npm run check` with no false ch
 - Flat waves: a wave stays on the line's frames.
 - A ribbon wider than the coil's pitch overlaps itself; nothing warns of it.
 
+### The lattice: a cage to bend several locks together (H2-21, 2026-12-05)
+
+**What.** **Lattice** (the selection bar's button, or Curves › Lattice Around Selection) puts a cage round the
+selected locks: 3 × 3 × 3 points to start, 2 to 6 on each axis (Across, Down, Deep in its bar). Drag a cage point with
+Select or Move and the locks inside bend with it; Shift picks more points, which move together; a click on empty space
+lets go of them. Each drag is one undo step ("Bend with Lattice", "Bend with Lattice (2 points)"). **Hold roots** (on)
+keeps the locks' roots where they are; a crown's curves and anchors shared with a lock outside the selection always
+stay. **Done** or Esc ends it, and so does Try On; the bends stay.
+
+**Why.** H2-21 asks for a cage round several locks to bend them together, its points kept apart from the mesh's
+density. Proportional editing (B13) and the Move brush (B5) bend locks by distance from one point; nothing bent a set
+of locks as one shape.
+
+**How.**
+- `core/lattice.js`: the box round the anchors in head space, padded 12 % (at least 4 mm) and at least 20 mm across
+  each way, so a flat row of locks still gets depth; each anchor keeps where it lies in the box.
+- An anchor's new place blends the cage points by Catmull-Rom weights on each axis, the ends carried on straight: they
+  pass through the points, so a point dragged 20 mm carries the hair at it 20 mm, the hair towards its neighbours
+  less, and nothing two points away; between cells it bends smoothly. (Bernstein weights, the usual free-form
+  deformation, would move the hair at the cage's centre point only an eighth as far as the point, at 3 × 3 × 3.)
+- Only anchors follow the cage: curves, walls and profiles are made through them as ever, so the cage's density has
+  nothing to do with the mesh's.
+- Each anchor moves by how far the cage moves its place from where the rest cage puts it, so at rest it is exactly
+  where it was (the blend alone gives it back only to rounding, which a click without a move would have written).
+- The cage is the editor's, not the document's: nothing is saved, validated or converted, and the sample hashes can't
+  change. Where the cage last put each anchor is kept; when one is found elsewhere (Undo, a delete, another tool) a
+  rest cage is fitted round where they are now, so the next drag starts there with no jump. Opening a file ends it.
+- Anchors go through `setAnchors`' path, so a flat lock started between two anchors keeps its root between them, and
+  the viewport keeps them off the head as the brushes do, never pushing one out past where it was when the drag began.
+- `Viewport.vue` tries the cage's points before the anchors under them; a drag runs on the plane through the grabbed
+  point facing the view. A press that misses the cage turns the view as before.
+
+**Checked** on 5185 with real pointer clicks and drags, the sample from the back, the Back group's 8 locks selected
+(75 anchors): the bar's Lattice button put the cage round them; dragging its bottom middle point
+moved the locks' tips, one step "Bend with Lattice"; a click on empty space let go of the picked point and kept the cage; Esc ended it, the bend kept. Again with the two bottom corners, Shift-picked: dragged up,
+both moved 55.3 mm, "Bend with Lattice (2 points)". A drag that missed the cage turned the view. Then, with those two
+points still picked, the three counts set to 2 in the bar: the picked points were let go, the cage went to 8 points at
+rest, and no undo step was added. ⌘Z with the cage showing took back the two-point bend, and the cage came back as a
+square box round the hair (2 × 2 × 2 kept). Hold roots switched off, then a drag of the top corner: one step, and the
+roots stayed, since every lock of the sample has its root on the crown's curves, which a lattice never moves. Done
+ended it with the bends kept; Curves › Lattice Around Selection on the Fringe's 9 locks put a 3 × 3 × 3 cage round
+57 anchors; starting Try On ended it.
+
+**Tests.** `tests/lattice.test.js` (8):
+- the weights pass through their points, add to one and give a straight line back, for 2 to 6 points;
+- the cage at rest changes nothing, for several counts, a flat row of locks included, and counts kept within 2–6;
+- a dragged point carries the hair at it all the way, halfway to its neighbour less, two points away none;
+- the editor: fitted round the selected locks, roots held, the tips bent back, one undo step, Undo gives the start back;
+- after Undo the cage is at rest round the hair, the rest cage moves nothing, the same drag again gives the same hair;
+- a crown's curves and shared anchors held, roots moving with Hold roots off;
+- a deleted lock dropped, a file opened ending it, a flat lock's root kept between its ends;
+- not saved, new counts at rest, picking.
+
+The full checks: vitest 462 passed, vue-tsc 13, `npm run check` with no false checks, the sample hashes unchanged
+(39ad51481be06810 and 23867ee918cc472c).
+
+**Not done.**
+- A blank cage that is itself a sheet of hair (the PRD's second kind).
+- A cage turned to the locks (it is square to the head), and one kept in the document to come back to.
+- Picking a row or a face of points at once, and the move gizmo on cage points: Shift-click each.
+- Undo within the cage's own history: Undo takes back the last drag, and the cage comes back at rest round the hair.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -3068,7 +3130,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-18 | Done (2026-12-05) | Five preset profiles, each editable point by point (the Profile editor); profiles of your own, kept in this browser; an offset from the curve; a hair-card switch (one flat strip). Not alpha-textured cards |
 | H2-19 | Done (B9) | Flat locks split into 2–6 points, with depth and spread. Not profile or walled locks |
 | H2-20 | Done | Braids (2026-12-05): three strands plaited along a curve, with tightness, width, depth and a tuft after the tie; mirrored; one spring chain. Not the tie itself, plaits of more strands or French plaits |
-| H2-21 | Missing | |
+| H2-21 | Partly | Lattice (2026-12-05): a cage of 2–6 points a side round the selected locks; dragging its points bends them together, one undo step a drag; roots held. Not yet the blank cage that is itself a sheet of hair, or a cage kept in the document |
 | H2-22 | Done (2026-12-05) | Vertices, triangles and frame rate; wall segments and closer on bends; per profile lock, its curved edges split 1–4 and a loop length of its own (`core/segments.js`). Not for wall or flat locks, and no budget for the whole hairstyle |
 | H2-23 | Done | Live mirrored groups; proportional editing of anchors, along the locks or straight (B13). Groups that aren't mirrored get no paired edit |
 | H2-24 | Done | Move, smooth and inflate on the locks' anchors, many locks a stroke (B5), as well as on the generated hair |

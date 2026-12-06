@@ -11,7 +11,7 @@ import { SAMPLES_PER_SPAN } from '../core/wall.js';
 import { LAYERS } from '../core/document.js';
 const LAYER_COLOR = Object.fromEntries(LAYERS.filter((l) => l.id !== 'mid').map((l) => [l.id, l.color]));
 
-const CURVE = '#e8e8e8', CURVE_SEL = null, ANCHOR = '#ffffff', GHOST = '#ffaa33', GUIDE = '#5fe39a';
+const CURVE = '#e8e8e8', CURVE_SEL = null, ANCHOR = '#ffffff', GHOST = '#ffaa33', GUIDE = '#5fe39a', CAGE = '#ffb347';
 // twist weights shown along a curve (V1's colours): clockwise green, anticlockwise pink
 const TWIST_CW = '#5fe39a', TWIST_CCW = '#ff6fb1';
 const mirrorPts = (pts) => pts.map((p) => [-p[0], p[1], p[2]]);
@@ -28,6 +28,8 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
   let hairObjects = [];
   // Mesh mode with the item's look shown over it (B21): the flat meshes kept for picking but not drawn, their edges left out
   let lookOn = false, flatParts = [], edgeParts = [];
+  // the lattice's cage (H2-21): drawn on its own, so picking its points needn't convert the hair again
+  let cageParts = [], cagePts = [];
   const sel = { accent };
 
   function clear() { for (const p of parts) p.dispose(); parts = []; hairObjects = []; flatParts = []; edgeParts = []; if (lit) { lit.forEach((p) => p.dispose()); lit = null; } }
@@ -37,6 +39,28 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
     get walls() { return walls; },
     get anchors() { return anchorPts; },
     get guides() { return guideLines; },
+    /** The lattice's points as drawn: [{ id: index, p }]. */
+    get cagePoints() { return cagePts; },
+    /**
+     * The lattice's cage (editor ui.lattice: { counts, ctrl, picked }), or null: its points, the picked ones in the
+     * accent colour and larger, and the lines between neighbours.
+     */
+    setCage(cage) {
+      for (const p of cageParts) p.dispose();
+      cageParts = []; cagePts = [];
+      if (!cage) return;
+      const [nx, ny, nz] = cage.counts, at = (i, j, k) => cage.ctrl[(k * ny + j) * nx + i], lines = [];
+      for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        if (i + 1 < nx) lines.push([at(i, j, k), at(i + 1, j, k)]);
+        if (j + 1 < ny) lines.push([at(i, j, k), at(i, j + 1, k)]);
+        if (k + 1 < nz) lines.push([at(i, j, k), at(i, j, k + 1)]);
+      }
+      cageParts.push(overlay.segments(lines, { color: CAGE, opacity: 0.7, onTop: true }));
+      cagePts = cage.ctrl.map((p, id) => ({ id, p }));
+      const picked = new Set(cage.picked), plain = cage.ctrl.filter((_, i) => !picked.has(i)), on = cage.ctrl.filter((_, i) => picked.has(i));
+      if (plain.length) cageParts.push(overlay.anchors(plain, { color: CAGE, radius: head.scale * 0.013 }));
+      if (on.length) cageParts.push(overlay.anchors(on, { color: sel.accent, radius: head.scale * 0.018 }));
+    },
     setHead(h) { head = h; },
 
     /** The converted meshes of the last render in 'mesh' mode (convertDocument's groups), else []. */
@@ -225,7 +249,7 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
       if (points && points.length >= 2) ghost = overlay.polyline(points, { color: GHOST, width: 2, onTop: true });
     },
 
-    dispose() { clear(); if (ghost) ghost.dispose(); },
+    dispose() { clear(); if (ghost) ghost.dispose(); for (const p of cageParts) p.dispose(); cageParts = []; cagePts = []; },
   };
 }
 

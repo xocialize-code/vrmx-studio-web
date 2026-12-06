@@ -18,6 +18,7 @@ import { addWaves, setWaves, removeWaves } from './core/waves.js';
 import { lengthPlan, lengthenMoves, LENGTH_DEFAULTS } from './core/length.js';
 import { makeBraid, setBraid } from './core/braid.js';
 import { setAlong } from './core/along.js';
+import { LATTICE, fitLattice, restPoints, latticeCoords, latticePoint } from './core/lattice.js';
 import { LOOK_DEFAULTS } from './core/look.js';
 import { extractElement, insertElement } from './core/element.js';
 
@@ -37,6 +38,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
   const ui = reactive({ drawing: null, extending: null, undoName: null, redoName: null, message: '', revision: 0, lock: false, lockWidth: 0.012, view: [0, 0, 1], ribEnds: null, layer: 'mid', curtain: { ...CURTAIN_DEFAULTS } });
 
   function changed() {
+    checkLattice();
     triggerRef(doc);
     ui.revision++;
     ui.undoName = history.undoName;
@@ -73,6 +75,39 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     sel.curves = [c.id];
   }
   function stopExtending() { extending = null; ui.extending = null; }
+
+  // ---- the lattice (H2-21, core/lattice.js): a cage round the selected locks' anchors, kept out of the document ----
+  // ui.lattice: { counts, ctrl, picked, holdRoots, anchors } for the viewport and its bar, or null. The session: the
+  // box, every anchor in it with where it lies, those held, and where the cage last put each anchor; an anchor found
+  // elsewhere (Undo, a delete, another tool) refits a rest cage round where they are now, which changes nothing.
+  let lattice = null;
+  function latticeHeld(d, ids, holdRoots) {
+    const mine = new Set(ids), crown = new Set((d.crowns || []).flatMap((k) => [k.part, k.low]));
+    const held = new Set();
+    for (const c of d.curves) {
+      if (crown.has(c.id)) c.anchors.forEach((a) => held.add(a)); // a crown's curves stay
+      else if (!c.anchors.every((a) => mine.has(a))) c.anchors.forEach((a) => { if (mine.has(a)) held.add(a); }); // shared with a lock outside
+      else if (holdRoots) held.add(c.anchors[0]);
+    }
+    return held;
+  }
+  function fitLatticeHere(ids, counts, holdRoots, picked = []) {
+    const d = doc.value, live = ids.filter((id) => d.anchors[id]);
+    if (!live.length) { lattice = null; ui.lattice = null; return false; }
+    const lat = fitLattice(live.map((id) => d.anchors[id]), counts);
+    // each anchor moves by how far the cage moves its place from where the rest cage puts it, so at rest it is exactly
+    // where it was (the blend itself gives it back only to rounding)
+    const ctrl = restPoints(lat), uvw = new Map(live.map((id) => [id, latticeCoords(lat, d.anchors[id])]));
+    lattice = { lat, ids: live, uvw, base: new Map(live.map((id) => [id, d.anchors[id].slice()])), rest: new Map(live.map((id) => [id, latticePoint(lat, ctrl, uvw.get(id))])), held: latticeHeld(d, live, holdRoots), wrote: new Map(live.map((id) => [id, d.anchors[id].slice()])) };
+    ui.lattice = { counts: lat.counts.slice(), ctrl, picked: picked.filter((i) => i < ctrl.length), holdRoots, anchors: live.length };
+    return true;
+  }
+  function checkLattice() {
+    if (!lattice) return;
+    const d = doc.value;
+    const stale = lattice.ids.some((id) => { const p = d.anchors[id], q = lattice.wrote.get(id); return !p || Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]) > 1e-12; });
+    if (stale) fitLatticeHere(lattice.ids, ui.lattice.counts, ui.lattice.holdRoots, ui.lattice.picked);
+  }
   // Length on many locks (core/length.js): the plan taken at the start of a change, so a slider's live calls all start
   // from the same place; dropped on its undo step, or when its anchors were moved since by anything else
   let lengthing = null;
@@ -236,6 +271,51 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       followEnds(doc.value); // a flat lock started between two anchors keeps its root between them
       changed();
     },
+    /**
+     * A lattice round the selected locks (H2-21): their anchors in a cage of `counts` points (x, y, z; 2–6 each), the
+     * roots held with `holdRoots`, as are a crown's curves and anchors shared with a lock outside the selection.
+     * Dragging the cage's points (setLattice, then commitLattice) bends them; the cage is not saved. → true when made
+     */
+    startLattice({ counts = ui.lattice?.counts || LATTICE.counts, holdRoots = ui.lattice?.holdRoots ?? true } = {}) {
+      const d = doc.value;
+      const curves = [...new Set([...sel.curves, ...sel.walls.flatMap((id) => { const w = getWall(d, id); return w ? [w.a, w.b] : []; })])];
+      const ids = [...new Set(curves.flatMap((id) => getCurve(d, id)?.anchors || []))];
+      if (!ids.length) { ui.message = 'Select the locks to put a lattice round'; return false; }
+      fitLatticeHere(ids, counts, holdRoots);
+      ui.message = '';
+      return true;
+    },
+    /** The cage's points dragged (live): the anchors follow, through `keep` (the viewport keeps them off the head). */
+    setLattice(ctrl, keep = (moves) => moves) {
+      if (!lattice) return;
+      const d = doc.value, { lat, uvw, held, base, rest } = lattice;
+      const moves = lattice.ids.filter((id) => !held.has(id) && d.anchors[id]).map((id) => {
+        const q = latticePoint(lat, ctrl, uvw.get(id)), r = rest.get(id), b = base.get(id);
+        return [id, [b[0] + (q[0] - r[0]), b[1] + (q[1] - r[1]), b[2] + (q[2] - r[2])]];
+      });
+      ui.lattice.ctrl = ctrl.map((p) => p.slice());
+      const out = keep(moves);
+      for (const [id, p] of out) moveAnchor(d, id, p);
+      followEnds(d);
+      for (const id of lattice.ids) if (d.anchors[id]) lattice.wrote.set(id, d.anchors[id].slice()); // a flat lock's ends move too
+      changed();
+    },
+    /** One undo step for a drag of the cage. */
+    commitLattice(n = 1) { if (lattice) commit(n === 1 ? 'Bend with Lattice' : `Bend with Lattice (${n} points)`); },
+    /** Pick cage point `i` (with `add`, toggle it among the picked); null lets go of them all. */
+    pickLattice(i, add = false) {
+      if (!ui.lattice) return;
+      const p = ui.lattice.picked;
+      ui.lattice.picked = i == null ? [] : add ? (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]) : [i];
+    },
+    /** New counts, or roots held or not: the cage made again at rest round where the anchors are now. */
+    setLatticeOptions({ counts, holdRoots } = {}) {
+      if (!lattice) return;
+      fitLatticeHere(lattice.ids, counts || ui.lattice.counts, holdRoots ?? ui.lattice.holdRoots);
+    },
+    /** Done with the lattice: the bends stay, the cage goes. */
+    endLattice() { lattice = null; ui.lattice = null; },
+
     /** One undo step for a move: `n` anchors moved, `dragged` more with them by proportional editing (B13). */
     commitMove(n = api.movingAnchors().length, dragged = 0) {
       commit((n === 1 ? 'Move anchor' : `Move ${n} anchors`) + (dragged ? ` and ${dragged} near ${n === 1 ? 'it' : 'them'}` : ''));
@@ -878,7 +958,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       const r = parseDocument(text);
       if (!r.ok) { ui.message = `Not a hair document: ${r.errors[0]?.path} ${r.errors[0]?.message}`.trim(); return r; }
       doc.value = r.document;
-      ui.drawing = null; stopExtending();
+      ui.drawing = null; stopExtending(); lattice = null; ui.lattice = null;
       clearSelection();
       sel.group = null;
       history.reset(doc.value);
@@ -890,7 +970,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     /** A new document blocked out: Fringe, Sides and Back groups and the crown (`placed`, fitted by the viewport). */
     blockOut(placed) {
       doc.value = fillDefaults(blockOutDocument(placed));
-      ui.drawing = null; stopExtending();
+      ui.drawing = null; stopExtending(); lattice = null; ui.lattice = null;
       clearSelection();
       sel.group = doc.value.groups[0].id;
       commit('Block out');
@@ -901,14 +981,14 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       const r = parseDocument(text);
       if (!r.ok) { ui.message = `Not a hair document: ${r.errors[0]?.path || ''} ${r.errors[0]?.message || ''}`.trim(); return false; }
       doc.value = r.document;
-      ui.drawing = null; stopExtending();
+      ui.drawing = null; stopExtending(); lattice = null; ui.lattice = null;
       clearSelection();
       commit(name);
       return true;
     },
     clearAll() {
       doc.value = fillDefaults(newDocument());
-      ui.drawing = null; stopExtending();
+      ui.drawing = null; stopExtending(); lattice = null; ui.lattice = null;
       clearSelection();
       sel.group = null;
       commit('New document');
