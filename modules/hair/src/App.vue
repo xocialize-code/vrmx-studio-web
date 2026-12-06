@@ -23,7 +23,9 @@ import Fold from './components/Fold.vue';
 import { layout, DOCK_LIMITS, dragSize, clampTo } from './folds.js';
 import Viewport from './viewport/Viewport.vue';
 import ProfileEditor from './ProfileEditor.vue';
-import { PROFILES } from './core/tube.js';
+import { PROFILES, LIFT_LIMITS } from './core/tube.js';
+import { withOwnProfile, withoutOwnProfile, ownProfileNameProblem } from './core/profiles.js';
+import { ownProfiles, saveOwnProfiles } from './ownProfiles.js';
 import { tubesOn, tubesOfGroup, tipsOf } from './core/tips.js';
 import { pointsAround, curvedEdges, stepOf, segmentsOf, SEG_LIMITS } from './core/segments.js';
 import { wavesOf } from './core/waves.js';
@@ -1014,6 +1016,32 @@ function pickTool(t: string) {
 const presets = Object.keys(PROFILES).map((k) => ({ value: k, label: k }));
 const places = [{ value: 0, label: 'Start' }, { value: 1, label: 'Middle' }, { value: 2, label: 'End' }];
 const place = ref(0);
+// profiles of your own (H2-18): the one shown saved under a name, in this browser; listed under the built-in presets
+const profileName = ref('');
+const profileNameWhy = computed(() => ownProfileNameProblem(profileName.value.trim()));
+const shownProfileOwn = computed(() => { void ed.ui.revision; const P = tube.value?.profs?.[place.value]; if (!P) return ''; const s = JSON.stringify(P); return Object.entries(ownProfiles.value).find(([, q]) => JSON.stringify(q) === s)?.[0] || ''; });
+function pickProfile(e: Event) {
+  const el = e.target as HTMLSelectElement, v = el.value, u = tube.value;
+  el.value = '';
+  if (!u) return;
+  if (v.startsWith('own:')) { const n = v.slice(4), P = (ownProfiles.value as any)[n]; if (P) ed.setProfilePoints(u.id, P, n, null); }
+  else ed.setProfilePreset(u.id, v, null);
+}
+function saveProfile() {
+  const u = tube.value, name = profileName.value.trim();
+  if (!u) return;
+  const r = withOwnProfile(ownProfiles.value, name, u.profs[place.value]);
+  if (r.error) { ed.ui.message = `Can't save the profile: ${r.error}`; return; }
+  const kept = saveOwnProfiles(r.own);
+  ed.ui.message = kept ? `${r.replaced ? 'Replaced' : 'Saved'} your profile “${name}” (the ${places[place.value].label.toLowerCase()} one), in this browser` : `Saved “${name}” for this visit: the browser wouldn't keep it`;
+  profileName.value = '';
+}
+function deleteProfile() {
+  const n = shownProfileOwn.value;
+  if (!n || !window.confirm(`Delete your profile “${n}” from this browser? Locks that use it keep their shape.`)) return;
+  saveOwnProfiles(withoutOwnProfile(ownProfiles.value, n));
+  ed.ui.message = `Deleted your profile “${n}”`;
+}
 const brush = reactive({ strength: 0.5, radius: 60, amount: 0.35 });
 const deg = (v: number) => `${Math.round(v)}°`;
 const tips = [{ value: 'point', label: 'Point', title: 'Every column meets in one vertex at the tip' }, { value: 'gradual', label: 'Gradual', title: 'Columns merge one per loop towards the tip' }, { value: 'open', label: 'Open', title: 'The tip is left as wide as its curves end' }];
@@ -1852,9 +1880,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
               </select>
               <template v-if="tube">
                 <Fold k="profile" :title="`Profile · ${tube.name}`">
-                <select id="profile-preset" class="hs-field" value="" aria-label="Profile preset" @change="ed.setProfilePreset(tube.id, ($event.target as HTMLSelectElement).value, null); ($event.target as HTMLSelectElement).value = ''">
+                <select id="profile-preset" class="hs-field" value="" aria-label="Profile preset" @change="pickProfile">
                   <option value="" disabled>Preset for all three…</option>
-                  <option v-for="p in presets" :key="p.value" :value="p.value">{{ p.label }}</option>
+                  <optgroup label="Built in"><option v-for="p in presets" :key="p.value" :value="p.value">{{ p.label }}</option></optgroup>
+                  <optgroup v-if="Object.keys(ownProfiles).length" label="Your own"><option v-for="(_, n) in ownProfiles" :key="`own-${n}`" :value="`own:${n}`">{{ n }}</option></optgroup>
                 </select>
                 <Segmented id="profile-place" class="mt-2" v-model="place" :options="places" block label="Profile" />
                 <ProfileEditor id="profile-editor" class="mt-2" :points="tube.profs[place]" :ghost="place > 0 ? tube.profs[place - 1] : null"
@@ -1864,6 +1893,13 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
                   <button v-if="place > 0" id="profile-same" type="button" class="hs-btn" @click="ed.copyProfile(tube.id, place - 1, place)"><Icon name="copy" />Same as {{ places[place - 1].label.toLowerCase() }}</button>
                   <span class="caption grow">{{ tube.profs[0].length }} points · click an edge to add · double-click to remove</span>
                 </div>
+                <div class="hs-row">
+                  <input id="profile-save-name" v-model="profileName" class="hs-field grow" type="text" :maxlength="40" placeholder="Profile name" aria-label="A name for the profile shown" @keydown.enter="!profileNameWhy && saveProfile()" />
+                  <button id="profile-save" type="button" class="hs-btn" :disabled="!!profileNameWhy" :title="profileNameWhy || `Keep the ${places[place].label.toLowerCase()} profile as “${profileName.trim()}”, in this browser, for any lock`" @click="saveProfile">Save Profile</button>
+                  <button id="profile-delete" type="button" class="hs-btn" :disabled="!shownProfileOwn" :title="shownProfileOwn ? `Delete your profile “${shownProfileOwn}” from this browser` : 'Show one of your own profiles to delete it'" @click="deleteProfile">Delete</button>
+                </div>
+                <div class="hs-setting" title="A hair card: one flat strip as wide as the profile, lying along the head, with no ends: two vertices a row instead of the profile's, for characters that must cost little. The profile is kept for when it's off"><span>Hair card (one flat strip)</span><Toggle id="tube-card" :model-value="!!tube.card" label="Hair card" @update:model-value="(v: boolean) => ed.setProps('tube', tube.id, { card: v || undefined }, v ? 'Hair card' : 'Profile, not a card')" /></div>
+                <Slider id="tube-lift" :name="'Offset from the curve'" :value="tube.lift ?? 0" :min="LIFT_LIMITS[0]" :max="LIFT_LIMITS[1]" :step="0.05" centred :reset-to="0" :display="`${Math.round((tube.lift ?? 0) * 100)} %`" :title="'The profile moved out from its curve (+) or in towards the head (−), a share of the lock\'s depth'" @update:value="(v: number) => ed.setProps('tube', tube.id, { lift: Math.abs(v) < 1e-9 ? undefined : v })" @release="ed.commitProps('Profile offset')" />
                 <Slider id="tube-radius" class="mt-2" :name="`Radius, ${places[place].label.toLowerCase()}`" :value="tube.r[place]" :min="0.001" :max="0.06" :step="0.0005" :display="mm(tube.r[place])" @update:value="(v: number) => setTube('r', place, v)" @release="ed.commitProps('Profile radius')" />
                 <Slider id="tube-rot" :name="`Rotation, ${places[place].label.toLowerCase()}`" :value="tube.rot[place]" :min="-180" :max="180" :step="1" centred :display="deg(tube.rot[place])" :reset-to="0" @update:value="(v: number) => setTube('rot', place, v)" @release="ed.commitProps('Profile rotation')" />
                 <div class="hs-setting" title="The profile faces out from the head's centre, its wide side along the head, all the way down, and its root is closed; off, it starts as V1's do, which stands it up on top of the head"><span>Lie flat on the head</span><Toggle id="tube-flat" :model-value="tube.face === 'head'" label="Lie flat on the head" @update:model-value="(v: boolean) => ed.setLockTips([tube.curve], { flat: v }, v ? 'Lie flat on the head' : 'Frames as drawn')" /></div>

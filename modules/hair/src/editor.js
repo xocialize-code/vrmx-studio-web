@@ -550,6 +550,17 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       if (k === null || fresh[0].length !== t.profs[0].length) t.profs = fresh; else t.profs[k] = fresh[k];
       commit(`Profile ${name}`);
     },
+    /**
+     * A profile of your own (H2-18) as a preset: `points` on all three profiles, or on profile k alone when its point
+     * count matches the others'. One undo step, `Profile <name>`.
+     */
+    setProfilePoints(tubeId, points, name, k = null) {
+      const t = getTube(doc.value, tubeId);
+      if (!t || !Array.isArray(points) || points.length < 3) return;
+      const copy = () => points.map(([x, y]) => [x, y]);
+      if (k === null || points.length !== t.profs[0].length) t.profs = [copy(), copy(), copy()]; else t.profs[k] = copy();
+      commit(`Profile ${name}`);
+    },
     /** Move point j of profile k, live (commitProps on release). */
     moveProfilePoint(tubeId, k, j, xy) {
       const t = getTube(doc.value, tubeId);

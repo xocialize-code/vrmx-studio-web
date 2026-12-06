@@ -47,7 +47,7 @@
 import { EDITOR_VERSION } from './version.js';
 import { CONV_DEFAULTS } from './rows.js';
 import { SCALP_DEFAULTS, scalpProblem } from './scalp.js';
-import { TUBE_DEFAULTS, TWIST_DEFAULTS, TWIST_MAX, MASK_N, profilesOf, autoRadius, CURL_DEFAULTS, WAVE_DEFAULTS } from './tube.js';
+import { TUBE_DEFAULTS, LIFT_LIMITS, TWIST_DEFAULTS, TWIST_MAX, MASK_N, profilesOf, autoRadius, CURL_DEFAULTS, WAVE_DEFAULTS } from './tube.js';
 import { RIBBON_DEFAULTS, SPLIT_LIMITS, ribbonEdges } from './ribbon.js';
 import { LOOK_DEFAULTS, LOOK_LIMITS, OUTLINE_DEFAULTS, LINE_LIMITS } from './look.js';
 import { SPRING_LIMITS } from './springs.js';
@@ -708,6 +708,8 @@ export function validateDocument(doc) {
     if (u.collapse !== undefined && typeof u.collapse !== 'boolean') err(`${p}.collapse`, 'is not true or false');
     if (u.tipLen !== undefined && (!isNum(u.tipLen) || u.tipLen < 0.01 || u.tipLen > 1)) err(`${p}.tipLen`, 'is not 0.01–1');
     if (u.face != null && u.face !== 'head') err(`${p}.face`, 'is not "head"'); // B20: absent is V1's frames
+    if (u.lift != null && (!isNum(u.lift) || u.lift < LIFT_LIMITS[0] || u.lift > LIFT_LIMITS[1])) err(`${p}.lift`, `is not ${LIFT_LIMITS[0]}–${LIFT_LIMITS[1]}`); // H2-18
+    if (u.card != null && typeof u.card !== 'boolean') err(`${p}.card`, 'is not true or false');
     if (u.seg != null) { const why = segProblem(u.seg); if (why) err(`${p}.seg`, why); } // H2-22: its mesh budget
     if (u.along != null) { // B10: graphs along the lock
       if (typeof u.along !== 'object' || Array.isArray(u.along)) err(`${p}.along`, 'is not { width, depth, twist }');

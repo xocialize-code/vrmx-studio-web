@@ -2861,6 +2861,61 @@ eyes" above.
 - Renaming a shape (save it under the new name, then delete the old one).
 - Graphs on wall locks: their width is the gap between two curves, so a graph would move the curves (above).
 
+### The profile library: offset, your own profiles and hair cards (H2-18, 2026-12-05)
+
+**What.** The profile lock's Profile panel gains three things:
+- **Your own profiles.** Save Profile keeps the profile shown (start, middle or end) under a name, in this browser. It
+  is listed under **Your own** in the preset list and put on all three profiles as a built-in preset is, one undo step
+  ("Profile Crease"). Delete takes the one shown away; locks that use it keep their shape.
+- **Offset from the curve** (−100 to 100 %, 0 to start): the profile moved out from its curve or in towards the head,
+  a share of the lock's depth, so a lock can sit off the line it was drawn on. One undo step ("Profile offset").
+- **Hair card**: the lock built as one flat strip as wide as the profile, lying along the head as a flat profile does,
+  with no ends: two vertices a row instead of the profile's four or more. The profile is kept, so turning it off gives
+  the lock back. One undo step ("Hair card").
+
+**Why.** H2-18 asks for named cross-sections that can be edited, a vertical offset, and a hair-card switch for
+low-cost characters. Only the five built-in profiles and the point editor were done.
+
+**How.**
+- `tube.lift` (−1 to 1) is added to each profile point's outward value, so it scales with the depth and the depth
+  graph.
+- `tube.card`: `tubeRings` uses the profile [−1, 0] to [1, 0]. `tubeMesh` makes one quad a row, with no face from the
+  last vertex back to the first and no end caps, facing away from the head's centre: the centre line lies in the card,
+  so the ring's centre can't say which way is out. Its colour atlas U runs from 0 to 1 across the card (rig.js).
+- `core/profiles.js` (`withOwnProfile`, `withoutOwnProfile`, `cleanOwnProfiles`, 24 profiles, names up to 40 letters,
+  3–32 points within ±2, as the editor keeps them) and `src/ownProfiles.js` (`vrmxa-hair-editor:profiles`), the same
+  pattern as the graph shapes. `editor.setProfilePoints` puts one on a lock.
+- Validation: `lift` within −1 to 1, `card` true or false. A baked mirror keeps both.
+
+**Checked**, on run 2's bob on 5185, all 43 locks profile locks:
+- One lock as a card: 6,960 quads to 6,816, 7,224 vertices to 7,126.
+- Every lock as a card: 2,208 quads and 3,969 vertices, about a third of the quads. In Mesh mode from the front the
+  bob still reads as a bob, its locks thin flat strips.
+- Offset typed as 50: 0.5 in the document, one undo step.
+- A profile with a point moved saved as "Test crease": listed under Your own. Put on another lock: all three of its
+  profiles took it, "Profile Test crease". Deleted: gone from the list and from storage, the lock kept its shape.
+- Undo put the test project back.
+
+**Tests.** `tests/profileLibrary.test.js` (8):
+- the offset moves every point of a ring the same way, out from the head (in when negative), by the share of the depth
+  (0.5 / 0.7 of the Quad's thickness), kept in range;
+- a card is one open strip facing away from the head, with no ends whatever its tip and root settings;
+- a card is as wide as the profile, with under half the vertices and a third of the faces;
+- turning it off gives the same mesh back;
+- validation, a baked mirror keeping both, and an item VRMX Core passes;
+- your own profiles: rounding, refused names and profiles, replacement, the number, reading back, deleting, and storage
+  kept on the next visit or for the visit when blocked.
+
+The full checks: vitest 436 passed, vue-tsc 13, `npm run check` with no false checks, the sample hashes unchanged
+(39ad51481be06810 and 23867ee918cc472c).
+
+**Not done.**
+- A hair card's texture: it takes the colour atlas as any lock does, not a picture of strands with see-through edges
+  (an alpha card), which would need a texture of its own and MToon's cutout.
+- Edge lines (B24) along a card's free edges; the outline lines it only where it curves away, as other open sheets.
+- Cards for wall and flat locks (a flat lock is already a strip), and one switch for a whole group.
+- Your own profiles in the project's ZIP or `Library/` (as your own presets and graph shapes aren't yet).
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -2893,7 +2948,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-15 | Done | Bottom, Mid, Top and Accent layers |
 | H2-16 | Done (B14) | Whole hairstyles (Block out, the sample, Empty, from the example generated hair, your own) and seven built-in elements (fringe, side locks, back, ringlet, upturned strand, flat lock, bun) with pictures, added in one step; your own saved as hairstyles or elements in the browser. Not yet in the project's ZIP or shared between browsers |
 | H2-17 | Partly | Width, depth and twist graphs on profile locks, from named shapes (B10), and width and twist on flat locks (2026-12-05); graph shapes of your own, kept in this browser (2026-12-05); not on wall locks (a graph would move their curves) |
-| H2-18 | Partial | Five preset profiles, each editable point by point (the Profile editor: move, add on an edge, remove); no offset, saved profiles of your own or hair cards |
+| H2-18 | Done (2026-12-05) | Five preset profiles, each editable point by point (the Profile editor); profiles of your own, kept in this browser; an offset from the curve; a hair-card switch (one flat strip). Not alpha-textured cards |
 | H2-19 | Done (B9) | Flat locks split into 2–6 points, with depth and spread. Not profile or walled locks |
 | H2-20 | Done | Braids (2026-12-05): three strands plaited along a curve, with tightness, width, depth and a tuft after the tie; mirrored; one spring chain. Not the tie itself, plaits of more strands or French plaits |
 | H2-21 | Missing | |

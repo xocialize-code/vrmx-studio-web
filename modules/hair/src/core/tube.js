@@ -29,6 +29,14 @@ export const PROFILES = Object.freeze({
   'Half circle': [...Array(6).keys()].map((k) => [Math.cos((k * Math.PI) / 5), Math.sin((k * Math.PI) / 5) * 0.8 - 0.35]),
 });
 export const TUBE_DEFAULTS = Object.freeze({ rot: [0, 0, 0], collapse: true, tipLen: 0.25 });
+// The profile library's rest (H2-18, 2026-12-05). `lift`: the profile moved out from its curve (+) or in towards the
+// head (−), a share of the lock's depth, −1–1, so the lock sits off the line it was drawn on; absent, 0. `card`: the lock
+// built as a hair card, one flat strip as wide as the profile, lying along the head as a flat profile does, with no
+// ends: two vertices a ring instead of the profile's, for characters that must cost little. Its profiles are kept, so
+// turning it off gives the lock back.
+export const LIFT_LIMITS = Object.freeze([-1, 1]);
+export const CARD_PROFILE = Object.freeze([Object.freeze([-1, 0]), Object.freeze([1, 0])]);
+const liftOf = (tube) => (typeof tube.lift === 'number' && Number.isFinite(tube.lift) ? Math.min(LIFT_LIMITS[1], Math.max(LIFT_LIMITS[0], tube.lift)) : 0);
 export const TWIST_DEFAULTS = Object.freeze({ deg: 180 });
 export const TWIST_MAX = 4320; // degrees at full weight: twelve turns (1440, four, until B11: a drill wraps about eight)
 export const MASK_N = 96; // V1's MASK_N: weights at even shares of the curve's length
@@ -237,6 +245,7 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
   const tw = tube.twist;
   if (tw?.smooth) rows = twistRows(rows, tw, n);
   const gW = tube.along?.width, gD = tube.along?.depth, gT = tube.along?.twist; // B10's graphs, when it has them
+  const lift = liftOf(tube), card = !!tube.card; // H2-18
   const rings = [], cent = [], along = [];
   for (const r of rows) {
     const i = clamp(Math.floor(r.f), 0, n - 2), s = r.f - i;
@@ -256,7 +265,7 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
     const nn = add(scale(N, Math.cos(ang)), scale(B, Math.sin(ang))), b = sub(scale(B, Math.cos(ang)), scale(N, Math.sin(ang)));
     const rad = tubeRadius(tube, t);
     const rw = gW ? rad * graphAt(gW, t) : rad, rd = gD ? rad * graphAt(gD, t) : rad;
-    rings.push(profAt(tube, t, profs).map(([x, y]) => add(add(p, scale(b, x * rw)), scale(nn, y * rd))));
+    rings.push((card ? CARD_PROFILE : profAt(tube, t, profs)).map(([x, y]) => add(add(p, scale(b, x * rw)), scale(nn, (y + lift) * rd))));
     cent.push(p);
     along.push(a0);
   }
@@ -276,11 +285,14 @@ export function tubeMesh(tube, line, opts = {}) {
   const pos = R.rings.flat();
   const faces = [];
   let vote = 0;
-  for (let k = 0; k < rows - 1; k++) for (let j = 0; j < n; j++) {
+  // a hair card (H2-18) is one open strip: no face back from its last vertex to its first, and it faces away from the
+  // head's centre (its centre line lies in it, so the ring's centre can't say which way is out)
+  const card = !!tube.card, head = opts.center || [0, 0, 0];
+  for (let k = 0; k < rows - 1; k++) for (let j = 0; j < (card ? n - 1 : n); j++) {
     const q = [k * n + j, k * n + ((j + 1) % n), (k + 1) * n + ((j + 1) % n), (k + 1) * n + j];
     const fn = cross(sub(pos[q[2]], pos[q[0]]), sub(pos[q[3]], pos[q[1]]));
     const mid = scale(q.reduce((acc, i) => add(acc, pos[i]), [0, 0, 0]), 0.25);
-    vote += Math.sign(dot(fn, sub(mid, R.cent[k])));
+    vote += Math.sign(dot(fn, sub(mid, card ? head : R.cent[k])));
     faces.push(q);
   }
   if (vote < 0) for (const q of faces) q.reverse();
@@ -294,10 +306,10 @@ export function tubeMesh(tube, line, opts = {}) {
   };
   // an open tip (not narrowed to a point) is closed, facing on along the line, so a cut end reads solid rather than
   // hollow (gap plan B19; the hair is double-sided, so a hole shows)
-  if (!tube.collapse && n >= 3) capRing(rows - 1, sub(R.cent[rows - 1], R.cent[rows - 2]));
+  if (!card && !tube.collapse && n >= 3) capRing(rows - 1, sub(R.cent[rows - 1], R.cent[rows - 2]));
   // so is the root of a lock lying flat on the head (B20), facing back along the line: a strand from a generated hair
   // starts on the scalp, where an open root showed as a hollow end; V1's locks keep their open root
-  if (tube.face === 'head' && n >= 3) capRing(0, sub(R.cent[0], R.cent[1]));
+  if (!card && tube.face === 'head' && n >= 3) capRing(0, sub(R.cent[0], R.cent[1]));
   const vol = opts.conv?.volume;
   const out = vol > 0 ? pos.map((p, v) => lifted(p, R.along[Math.floor(v / n)], vol, opts.center || [0, 0, 0])) : pos;
   return { pos: out, faces, rows, cols: n, cent: R.cent, along: R.along };
