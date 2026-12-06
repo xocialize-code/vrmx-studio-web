@@ -359,8 +359,49 @@ function fitDraft(key: string, value: number) {
   const a = { ...(ch.hair?.adjust || {}), [key]: value };
   return a;
 }
+// the clearance check (plan §5, decision 10): while the Hair panel is open, the worn hair is measured against the head
+// after each fit, hair or edit change (store.hairClearance), and the panel offers Push It Out (one undo step) and Show
+// Where (marks on the stage) when some of it is inside
+const clearance = ref<{ inside: number; deepest: number } | null>(null);
+const showingWhere = ref(false);
+let clearanceTimer: ReturnType<typeof setTimeout> | undefined;
+let clearanceRun = 0;
+let clearancePoints: Float32Array | null = null;
+function hideWhere() { showingWhere.value = false; stage.value?.showMarks(null); }
+async function checkClearance() {
+  const run = ++clearanceRun;
+  if (panel.value !== 'hair' || !ch.open || !ch.hair) { clearance.value = null; clearancePoints = null; hideWhere(); return; }
+  try {
+    const r = await store.hairClearance();
+    if (run !== clearanceRun) return;
+    clearance.value = r ? { inside: r.inside, deepest: r.deepest } : null;
+    clearancePoints = r?.inside ? r.points : null;
+    if (showingWhere.value) { if (clearancePoints) stage.value?.showMarks(clearancePoints); else hideWhere(); }
+  } catch {
+    if (run === clearanceRun) { clearance.value = null; clearancePoints = null; }
+  }
+}
+function checkClearanceSoon() { clearTimeout(clearanceTimer); clearanceTimer = setTimeout(checkClearance, 400); }
+const PUSHED: Record<string, string> = { move: 'moved out', size: 'made a little larger', loose: 'loosened', ease: 'with less of its fit', turn: 'with less of its turn' };
+async function pushOut() {
+  const r = await store.pushHairOut();
+  if (!r) return false;
+  const mm = (v: number) => `${(v * 1000).toFixed(1)} mm`;
+  ch.notice = r.cleared && r.changed ? `The hair is out of the head: ${PUSHED[r.lever as string] || 'fitted again'}.`
+    : r.changed ? `Most of the hair is out (${PUSHED[r.lever as string] || 'fitted again'}); ${r.after.inside} points are still inside, up to ${mm(r.after.deepest)}. Show Where marks them.`
+      : `No change to the fit brings it out: ${r.before.inside} points stay inside, up to ${mm(r.before.deepest)}. Show Where marks them; the hair designer can move them.`;
+  checkClearanceSoon();
+  return r.changed;
+}
+function showWhere() {
+  if (showingWhere.value || !clearancePoints) return hideWhere();
+  showingWhere.value = !!stage.value?.showMarks(clearancePoints);
+  return showingWhere.value;
+}
 const hairAct = {
   colour: (hex: string) => pickColour(hex),
+  pushOut: () => hairStep('Pushing the hair out of the head…', pushOut),
+  showWhere: () => showWhere(),
   fit: (mode: string | null) => (mode ? startFit(mode) : endFit()),
   fitPreview: (key: string, value: number) => { const a = fitDraft(key, value); showFit(a); stage.value?.syncFit(a); },
   fitCommit: (key: string, value: number, label: string) => commitFit(fitDraft(key, value), `Hair fit: ${label}`),
@@ -398,6 +439,9 @@ const PANELS = [...LOOK_PANELS, { id: 'character', name: 'Character', icon: 'id-
 const panel = ref('body');
 // the fit is the Hair panel's: another panel ends it
 watch(() => panel.value, (id) => { if (id !== 'hair') endFit(); });
+watch(() => [panel.value, ch.open, ch.hair?.id, ch.hair?.model, JSON.stringify(ch.hair?.adjust || null), ch.edits], checkClearanceSoon);
+// a model loaded again drops its marks with it
+watch(() => ch.shownKey, () => { showingWhere.value = false; });
 const panelName = computed(() => PANELS.find((p) => p.id === panel.value)?.name || '');
 /** Show a panel; each look panel opens with its own view, which holds until another panel is picked (DESIGN §3). */
 function showPanel(id: string) {
@@ -521,6 +565,9 @@ onMounted(() => {
       setHairFit: async (adjust: Record<string, number> | null) => { await ready; return store.setHairFit(adjust); },
       startHairFit: async (mode = 'translate') => { await ready; return startFit(mode); },
       endHairFit: () => endFit(),
+      hairClearance: async () => { await ready; return store.hairClearance(); },
+      pushHairOut: async () => { await ready; return pushOut(); },
+      showWhere: async () => { await ready; await checkClearance(); return showWhere(); },
       showPanel,
       blink: () => stage.value?.blink(),
       appear: (o = {}) => stage.value?.appear(o),
@@ -586,7 +633,7 @@ onBeforeUnmount(() => {
             <BodyPanel v-if="panel === 'body'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
             <FacePanel v-else-if="panel === 'face'" :edits="ch.edits" :morphs="ch.morphs" :disabled="!canEdit" :act="act" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
-            <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :act="hairAct" />
+            <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ch.eyes" :lock="ch.eyesLock" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :act="eyeAct" />
             <template v-else>
             <section class="hs-section">

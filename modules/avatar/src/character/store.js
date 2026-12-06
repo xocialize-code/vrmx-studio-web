@@ -19,6 +19,7 @@
 //   store.setEyeSettings('left', { colour: [r, g, b], overlay, highlight });   one eye's settings
 //   await store.wearHair(bytes, { source });          a hair item (.vrmxw) worn: added to the closet, worn (plan §5)
 //   await store.takeOffHair();                       no hair
+//   await store.hairClearance();                    how much of the worn hair is inside the head; pushHairOut() fixes it
 //   await store.shownModel();                        what the stage loads: Spec with the hair (and pinned items) merged
 //   store.state                                      what the screens show (reactive)
 import { reactive, markRaw } from 'vue';
@@ -667,6 +668,62 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     })).changed;
   }
 
+  // ---- the clearance check (plan §5, decision 10) ----------------------------------------------------------------
+  // the character drawn with the worn hair only, its fit not yet written (as vrmx-core's bake makes it: the edits, then
+  // the head follow; the fit comes after), read for measuring and held to the hair on Spec as made (hair/clearance.js);
+  // kept while the edits and the hair stay the same
+  let clearanceCache = null;
+  async function clearanceModelNow() {
+    const c = closetOps.closetOf(raw.bundle);
+    const e = c.items.find((x) => x.id === c.hair);
+    const bytes = e?.file ? raw.bundle.entries.get(e.file) : null;
+    const same = clearanceCache && clearanceCache.hair === c.hair && clearanceCache.bytes === bytes && clearanceCache.doc === raw.doc;
+    if (same) return clearanceCache.model;
+    const w = await closetOps.wornPieces(raw.bundle, { closet: { ...c, worn: { ...c.worn, items: [] } }, adjust: false });
+    const { clearanceModel, withBaseline } = await import('../hair/clearance.js');
+    const hair = { model: w.hair.model, humanBones: w.hair.humanBones, id: w.hair.id, adjust: null };
+    const s = await specBytes();
+    // the baseline: the same hair on Spec as made (no edits), kept while the hair stays the same
+    const base = clearanceCache?.hair === c.hair && clearanceCache.bytes === bytes ? clearanceCache.base : clearanceModel(bakeAvatar(s, null, { hair }).bytes);
+    const model = withBaseline(clearanceModel(bakeAvatar(s, raw.doc, { hair }).bytes), base);
+    clearanceCache = { hair: c.hair, bytes, doc: raw.doc, base, model };
+    return model;
+  }
+
+  /**
+   * How much of the worn hair is inside the head with its fit (`adjust`, the worn one by default), on the character as
+   * it is drawn. → null without hair or without a head to measure; else { measured, inside, deepest (metres), points
+   * (Float32Array, xyz in model space, of those inside) } (hair/clearance.js measureClearance)
+   */
+  async function hairClearance(adjust = undefined) {
+    if (!raw.bundle) return null;
+    const c = closetOps.closetOf(raw.bundle);
+    if (!c.hair) return null;
+    const model = await clearanceModelNow();
+    if (!model) return null;
+    const { measureClearance } = await import('../hair/clearance.js');
+    const fit = adjust === undefined ? c.items.find((x) => x.id === c.hair)?.fitting?.adjust || null : adjust;
+    return measureClearance(model, fit);
+  }
+
+  /**
+   * Push the worn hair out of the head, as one undo step ("Hair fit: Push it out"): the fit with the least change that
+   * leaves nothing more than 1 mm inside (hair/clearance.js pushOut). → null without hair or a head to measure; else
+   * { changed, lever ('move', 'size', 'loose' or 'turn'; null when nothing helped), cleared, before, after
+   * (hairClearance's) }
+   */
+  async function pushHairOut() {
+    canChangeCloset();
+    const c = closetOps.closetOf(raw.bundle);
+    if (!c.hair) throw new Error('no hair is worn');
+    const model = await clearanceModelNow();
+    if (!model) return null;
+    const { pushOut } = await import('../hair/clearance.js');
+    const r = pushOut(model, c.items.find((x) => x.id === c.hair)?.fitting?.adjust || null);
+    const changed = r.lever ? await setHairFit(r.adjust, { label: 'Hair fit: Push it out' }) : false;
+    return { changed, lever: r.lever, cleared: r.cleared, before: r.before, after: r.after };
+  }
+
   /** What the stage shows with the hair's fit at `adjust` (a drag in progress): shownAdjusts with the hair's and its accessories' replaced. */
   function adjustsWithHairFit(adjust) {
     const out = { ...shownAdjusts() };
@@ -725,7 +782,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     newCharacter, openCharacter, saveCharacter,
     setEdit, setEdits, undo, redo,
     setEyePreset, setEyeSettings,
-    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, wornHairForDesigner, shownModel, shownAdjusts,
+    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts,
     /** A closet entry's thumbnail (PNG bytes), by its path in the bundle. */
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),
     /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */

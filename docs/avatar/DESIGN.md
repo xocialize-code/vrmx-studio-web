@@ -186,21 +186,31 @@ The hair's fit has two layers (decisions 11 and 12):
 |---|---|---|---|
 | Move (W) | three arrows: red left/right, green up/down, blue forward/back | `right`, `up`, `forward` | ±30 mm each |
 | Size (R) | three axis handles and a centre box; every handle scales evenly | `size` | 0.9–1.15 × |
-| Turn (E) | three rings | `turn` (**planned**) | to settle |
+| Turn (E) | three rings | `tilt`, `turn`, `lean` (built in step 6, D41) | ±10° each |
 | (dock only) | none | `loose` (Loose / Tight) | −5 to +20 mm |
 
 - **The handles are drawn in the stage page** (three.js, in the engine's scene), around the hair's bounds, centred on
   its middle. The dock's sliders move as the handles are dragged, and the other way round. Each drag is one undo
   step.
 - **Size has one value,** so all three size handles scale evenly. The axes only give the person a handle in any view.
-- **Turn is planned.** The closet's `adjust` has no rotation today. Its rings and sliders are shown but turned off
-  until `turn` is recorded in VRMX-A §7.5 and built in vrmx-core (plan §10, step 6). The mockup marks it with
-  "planned: fitting.adjust.turn".
+- ~~**Turn is planned.**~~ Built in step 6 (below). The mockup still marks it "planned: fitting.adjust.turn".
 - **Reset** clears `adjust` and goes back to the automatic fit.
 - **The clearance check** runs after each fit change, with vrmx-core's measuring tools (`measure/meshIndex.js`). When
   some hair is inside the skin, a warning offers **Push it out** (to 1 mm outside) and **Show where** (marks the
   points on the stage). With nothing inside, it says nothing.
 - **Esc** ends the fit and hides the handles. Picking another panel does too.
+
+**Built (step 6): the Hair panel** (`modules/avatar/src/panels/HairPanel.vue`).
+- **What it has:** the worn hair (Take Off, Edit in Hair Designer), its colour, the fit, the presets, the hair
+  designer's hair, the closet's other hair and a file.
+- **Turn is built** as three rings and three sliders, `tilt`, `turn` and `lean`, ±10° each (VRMX-A §7.5, D41). They
+  apply after Size and before the moves. Kept small, as the hair's chain joints and colliders don't turn with it.
+- **The gizmo** sits at the fine-tuning's centre, not the hair's bounds, so it turns and sizes about the point the
+  formula does. For a very long hair that is near the chin.
+- **The clearance check** shows its warning under the fit buttons, in the warning colours, only while something is
+  more than 1 mm inside. Push It Out keeps the least change that clears (a move, a size, a looser fit, less of the
+  fit or less of its turn) and says which. Show Where marks the points in a warning red, drawn over everything. What
+  a hair has inside the head as made is not counted.
 
 ## 7. Looks
 
@@ -240,8 +250,8 @@ Either way:
 ## 9. Not in this pass, and open
 
 - **Which Mac way (A or B).** Decide when the hair designer goes into the Mac app, since it faces the same choice.
-- **`turn`'s range and order:** proposed ±15° for each angle, applied after Size and before the moves. Recorded in the
-  drafts when built.
+- ~~**`turn`'s range and order.**~~ Settled in step 6: ±10° for each angle, after Size and before the moves (VRMX-A
+  §7.5, D41).
 - **The module icons** (`spline` for Hair, `user-round` for Avatar) are lucide's, for now. A set of our own can come
   later.
 - ~~**The hair designer's top row** shows "VRMXA Hair Editor 2.0" where the selector goes.~~ Done in step 2: inside the

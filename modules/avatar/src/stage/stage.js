@@ -280,6 +280,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     state.live?.dispose?.();
     state.live = null;
     dropLeaving();
+    clearMarks();
     if (!state.root) return;
     if (keep) leaving = state.root;
     else { stage.remove(state.root); VRMUtils.deepDispose(state.root); }
@@ -406,6 +407,17 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       a.size = fit.startSize * (1 + (v / fit.startSize - 1) / 4);
     }
     return cleanAdjust(a);
+  }
+  // "Show where" (the clearance check, plan §5): the hair's buried points, as small marks drawn over everything, held to
+  // the head (model space at rest, carried by the head bone as the fit gizmo is: head now · head at rest⁻¹)
+  const marks = { mesh: null };
+  const MARK_COLOUR = 0xff3b6b; // a warning's colour, kept apart from the one accent (DESIGN §7)
+  function clearMarks() {
+    if (!marks.mesh) return;
+    marks.mesh.removeFromParent();
+    marks.mesh.geometry.dispose();
+    marks.mesh.material.dispose();
+    marks.mesh = null;
   }
   function resyncFit() {
     if (!fit.item) return;
@@ -596,6 +608,32 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       onEnd?.();
     },
     get fitting() { return fit.item ? { item: fit.item, mode: fit.mode, adjust: fit.adjust } : null; },
+
+    /**
+     * Mark points on the character (Float32Array of xyz in model space at rest, as the clearance check gives them; at most
+     * 3000), or clear the marks (null). → whether any are shown
+     */
+    showMarks(points) {
+      clearMarks();
+      const head = state.vrm?.humanoid?.getRawBoneNode('head');
+      if (!points?.length || !head || !state.restHead) return false;
+      const n = Math.min(points.length / 3, 3000);
+      const mat = new THREE.MeshBasicMaterial({ color: MARK_COLOUR, depthTest: false, depthWrite: false, transparent: true, opacity: 0.9 });
+      const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0012, 8, 6), mat, n);
+      const m = new THREE.Matrix4();
+      for (let i = 0; i < n; i++) mesh.setMatrixAt(i, m.makeTranslation(points[i * 3], points[i * 3 + 1], points[i * 3 + 2]));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.renderOrder = 999;
+      mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(state.restHead).invert();
+      mesh.name = 'clearance-marks';
+      head.add(mesh);
+      marks.mesh = mesh;
+      return true;
+    },
+    /** How many marks are shown. */
+    get marks() { return marks.mesh?.count || 0; },
 
     /** The fine-tuning of the worn hair and pinned items ({ itemId: adjust }, VRMX-A §7.5), live. Never reloads. */
     applyFitting(adjusts) {

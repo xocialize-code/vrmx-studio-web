@@ -11,7 +11,7 @@ root.
 - the Body, Face, Skin and Eyes panels, with undo and redo;
 - the Character panel, New / Open / Save, and the session handle.
 
-Hair comes next (step 6), then the thumbnail, measurements and Export VRM on Save (step 7).
+The thumbnail, measurements and Export VRM on Save come next (step 7).
 
 ## Build and test
 
@@ -106,7 +106,7 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
     art as they tint Spec's.
   - **Locked:** an eyes document newer than vrmx-core reads, or one whose textures aren't the presets' sizes, opens
     as it is, can't take a preset, and is saved back byte for byte.
-- **The hair** (step 6, being built) is a hair item (`.vrmxw`) worn through vrmx-core's closet: added to the closet,
+- **The hair** (step 6) is a hair item (`.vrmxw`) worn through vrmx-core's closet: added to the closet,
   then worn (`changeHair`), each change one undo step. The undo list keeps the closet's snapshot (vrmx-core
   `closetSnapshot`, `restoreCloset`), so a change of hair undone saves with only the manifest changed. A hair this
   session brought goes when it is replaced or taken off; one the file brought stays in its closet as a spare, and the
@@ -153,6 +153,21 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
     (`store.setHairFit`), stopped at each control's limit; the size handle moves at a quarter of its own rate, as the
     range is small. The head accessories take the hair's moves in the same step (not its size or turn: they have their
     own centre). The fit stays with the hair through a recolour and its Reset. Esc, Done or another panel ends it.
+  - **The clearance check** (plan §5, decision 10; `src/hair/clearance.js`, `store.hairClearance`, `store.pushHairOut`).
+    While the Hair panel is open, the worn hair is measured after each fit, hair or edit change: the character drawn
+    with only the hair (vrmx-core's `bakeAvatar`, its fit then tried in memory as the bake writes it, after the head
+    follow), each hair vertex against the head's skin with vrmx-core's `TriangleIndex`. A vertex is inside when the
+    nearest skin triangle has it on its inner side and the ray out from the head's centre crosses the skin an odd
+    number of times beyond it (so hair between an ear and the head isn't). Not counted: the neck and shoulders, the
+    inner wall of a strand's tube (it faces the skin and the strand hides it), and anything inside the head as the hair
+    was made (a lock's root, a ponytail's tie: each vertex is held to where it was on Spec as made). With more than
+    1 mm inside, the panel says how much and offers **Push It Out** and **Show Where** (marks on the stage, carried by
+    the head bone, drawn over everything). Push It Out tries each way out (a move along the buried points' direction,
+    a larger size, a looser fit, less of the whole fit, less of its turn), each by the least amount that leaves nothing
+    within 1 mm of the skin (found by halving), keeps the one that moves the hair least (the 95th percentile of its
+    vertices' moves), and sets it as one undo step; when none clears, the one that leaves least, and it says so.
+    Loose alone rarely clears: it swells each strand's tube, so the inner wall goes in. Measuring takes about 200 ms
+    the first time for a hair and an edit, then about 12 ms; a push 100 to 350 ms.
   - **On the stage** the model is Spec with the hair merged (vrmx-core `mergeWorn`), loaded again only when what it
     shows changes, with the build-up. It shows the hair and items pinned to the head (the hair designer's
     accessories); clothes and other accessories stay in the file, not shown, until the Item Designer. The hair follows
@@ -214,7 +229,7 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   cut node materials, so the drawn hair shows whole while the figure builds up. On WebGL it is cut. To settle with the
   Hair step (6).
 - **Not built yet:**
-  - the hair's clearance check (step 6, being built), and the work kept in the browser between visits;
+  - the work kept in the browser between visits;
   - Export VRM;
   - worn hair and clothes on the stage;
   - the skin's layered textures on the stage, and the eyes' states other than `default` (an expression shows the

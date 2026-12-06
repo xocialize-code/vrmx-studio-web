@@ -44,3 +44,6 @@
 .av-hair #av-hair-edit { margin-top: 6px; }
 .av-hair .av-fit-modes { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
 .av-hair .colour-row.disabled { opacity: 0.5; pointer-events: none; }
+/* the clearance check's warning (DESIGN §6) */
+.av-hair .av-clearance { margin: 4px 0 8px; padding: 6px 8px 2px; border: 1px solid var(--c-warn-border); border-radius: 6px; background: var(--c-warn-bg); }
+.av-hair .av-clearance .caption { color: var(--c-warn-text); margin: 0 0 6px; }

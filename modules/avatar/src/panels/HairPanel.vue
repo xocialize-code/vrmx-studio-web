@@ -29,7 +29,13 @@ const props = defineProps<{
   recolouring?: boolean;
   /** the fit gizmo's mode on the stage ('translate', 'scale', 'rotate'), or null when no fit is open */
   fitMode?: string | null;
+  /** the clearance check: how much of the hair is inside the head (null: not measured) */
+  clearance?: { inside: number; deepest: number } | null;
+  /** its points are marked on the stage */
+  showingWhere?: boolean;
   act: {
+    pushOut: () => void;
+    showWhere: () => void;
     fit: (mode: string | null) => void;
     fitPreview: (key: string, value: number) => void;
     fitCommit: (key: string, value: number, label: string) => void;
@@ -102,6 +108,13 @@ async function onFile(e: Event) {
         <Btn v-if="fitMode" id="av-hair-fit-done" size="xs" title="End the fit (Esc)" @click="act.fit(null)">Done</Btn>
       </div>
       <p class="caption">{{ fitMode ? 'Drag the handles on the stage; each drag is one undo step. Esc ends the fit.' : 'Move, size or turn the hair on this character, with its head accessories.' }}</p>
+      <div v-if="clearance?.inside" id="av-hair-clearance" class="av-clearance" role="status">
+        <p class="caption">Some of the hair is inside the head: {{ clearance.inside }} {{ clearance.inside === 1 ? 'point' : 'points' }}, up to {{ (clearance.deepest * 1000).toFixed(1) }} mm.</p>
+        <div class="av-fit-modes">
+          <Btn id="av-hair-push-out" size="xs" :disabled="off" title="The least change to the fit that brings the hair 1 mm out of the head (one undo step)" @click="act.pushOut()">Push It Out</Btn>
+          <Btn id="av-hair-show-where" size="xs" :class="{ on: showingWhere }" :aria-pressed="!!showingWhere" title="Mark the points inside the head on the stage" @click="act.showWhere()">Show Where</Btn>
+        </div>
+      </div>
       <Group k="hair-fit" title="Fit, exactly" :open="false" :count="fitControls.length" :changed="fitChanged">
         <Slider v-for="c in fitControls" :id="`av-hair-fit-${c.key}`" :key="c.key" :name="c.label" :value="fitValue(c.key, c.def)" :min="c.min" :max="c.max" :step="c.step" :centred="c.def === 0 || c.key === 'size'" :reset-to="c.def"
           :changed="hair.adjust?.[c.key] !== undefined" :display="fitShown(c, fitValue(c.key, c.def))" @update:value="(v: number) => !off && act.fitPreview(c.key, v)" @release="(v: number) => !off && act.fitCommit(c.key, v, c.label)" />
