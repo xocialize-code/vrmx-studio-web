@@ -42,7 +42,7 @@ The drawing is checked in a browser.
 | `src/App.vue` | The frame: the top row with the menus and the module selector, the options row (view, expression, Blink, Appear), the rail, the stage, the dock's edge, the dock (the panel in front) and the status bar |
 | `src/character/store.js` | The open character: New (a copy of Spec), Open (vrmx-core's `readBundle`; a broken file is refused whole, with the checker's reason), Save, and the edit document changed with undo and redo. Runs in Node as in the browser |
 | `src/character/look.js` | The look panels' table: the body sliders in groups, the starting figures, the head shapes, the face's groups, the resting face, the skin's colours, and the paths each panel owns. Plain data, so a native panel can be built from it too (DESIGN §8). Ported from the old studio's `look.js` |
-| `src/panels/` | `BodyPanel`, `FacePanel`, `SkinPanel`, `EyesPanel`, and `Group` (a group that folds away under its heading, remembered on this computer) |
+| `src/panels/` | `BodyPanel`, `FacePanel`, `SkinPanel`, `EyesPanel`, `HairPanel`, and `Group` (a group that folds away under its heading, remembered on this computer) |
 | `src/eyes/eyes.js` | The eyes from presets (plan §4): a preset's template made into the eyes document's layers, each eye its own and seamed at the texture's middle, read back per eye, and each eye's settings changed. Plain functions, in Node as in the browser |
 | `src/eyes/presets.js`, `presets-browser.js` | The bundled presets, each loaded once when first chosen; in the browser from the build's URLs |
 | `src/eyes/show.js` | What the stage puts on the eye materials for the eyes' default state, each texture flattened again only when its layers change |
@@ -106,6 +106,19 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
     art as they tint Spec's.
   - **Locked:** an eyes document newer than vrmx-core reads, or one whose textures aren't the presets' sizes, opens
     as it is, can't take a preset, and is saved back byte for byte.
+- **The hair** (step 6, being built) is a hair item (`.vrmxw`) worn through vrmx-core's closet: added to the closet,
+  then worn (`changeHair`), each change one undo step. The undo list keeps the closet's snapshot (vrmx-core
+  `closetSnapshot`, `restoreCloset`), so a change of hair undone saves with only the manifest changed. A hair this
+  session brought goes when it is replaced or taken off; one the file brought stays in its closet as a spare, and the
+  panel lists it to wear again. So far the panel has the hair worn, the closet's other hair pieces, a hair item from a
+  file, and Take off.
+  - **On the stage** the model is Spec with the hair merged (vrmx-core `mergeWorn`), loaded again only when what it
+    shows changes, with the build-up. It shows the hair and items pinned to the head (the hair designer's
+    accessories); clothes and other accessories stay in the file, not shown, until the Item Designer. The hair follows
+    the head's size and shape live (vrmx-core's head fit), and its fine-tuning is applied live.
+  - **Skeletons are not combined** on the stage (no `VRMUtils.combineSkeletons`): the live head fit writes the hair's
+    new inverse binds into its own skin's skeleton by index, and in a combined skeleton they landed on the body's bones
+    (the body vanished as soon as a face shape changed).
 - **New and Open ask first** when they would lose unsaved work: a saved character changed since, or a new one edited.
   The handle's commands never ask.
 - **What it carries without editing yet:** the closet (worn hair and items), mouth, skin layers, animations,
@@ -141,6 +154,8 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   - `eyePreset(side, id)`: `'left'`, `'right'` or `'both'`, a preset id (`store.presets.list`) or null for Spec's own;
   - `eyeSettings(side, { colour: [r, g, b], overlay, highlight })`, the strengths from 0 to 1. `state.eyes` reads
     each eye back (`kind`: `spec`, `presets` or `own`);
+  - `wearHair(bytes, source)`, `wearClosetHair(id)`, `takeOffHair()`. `state.hair` is the hair worn, `state.hairs` the
+    closet's hair pieces;
   - `setView`, `setExpression`, `blink`, `appear`.
 
 ## Not yet

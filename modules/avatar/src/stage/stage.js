@@ -109,6 +109,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
   controls.addEventListener('start', onStart);
 
   let disposed = false;
+  let loadSeq = 0; // each load's number: an older one that finishes parsing after a newer one began is dropped
   const state = { vrm: null, root: null, box: null, head: null, view: 'front', live: null, lost: null, reveal: null, ready: null, expression: 'neutral' };
   const blinking = { t: -1 };
   const BLINK_TIME = 0.22;
@@ -354,7 +355,8 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
      * With `reveal` (true, or the reveal's options), it builds up from the floor once its materials are compiled.
      * → { ready: Promise<{ compileMs, revealCompileMs } | null>, finished: Promise, isVrm, title, height, backend }
      */
-    async load(bytes, { reveal: revealOpts = true, edits = null } = {}) {
+    async load(bytes, { reveal: revealOpts = true, edits = null, adjusts = null } = {}) {
+      const seq = ++loadSeq;
       const loader = new GLTFLoader();
       // MToon as the engine loads it: the render host's material class (MToonNodeMaterial on WebGPU), else three-vrm's
       const mt = rh.mtoonMaterial;
@@ -362,13 +364,15 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
       const ab = u8.byteOffset === 0 && u8.byteLength === u8.buffer.byteLength ? u8.buffer : u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
       const gltf = await loader.parseAsync(ab, '');
-      if (disposed) { VRMUtils.deepDispose(gltf.scene); return null; }
+      if (disposed || seq !== loadSeq) { VRMUtils.deepDispose(gltf.scene); return null; }
       const vrm = gltf.userData.vrm || null;
       removeModel();
       let root = gltf.scene;
       if (vrm) {
         VRMUtils.removeUnnecessaryVertices(vrm.scene);
-        VRMUtils.combineSkeletons(vrm.scene);
+        // Skeletons are kept as the file has them, one per skin, never combined (VRMUtils.combineSkeletons): live edits
+        // write a hair piece's new inverse binds into its own skin's skeleton by joint (the head follow, vrmx-core
+        // live.js), which in a combined skeleton would land on the body's bones
         VRMUtils.rotateVRM0(vrm);
         for (const [bone, z] of RELAXED) { const n = vrm.humanoid?.getNormalizedBoneNode(bone); if (n) n.rotation.z = z; }
         vrm.update(0);
@@ -390,6 +394,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         try { state.live = createLiveEdits(vrm, parseGlb(u8)); } catch (e) { console.info('[avatar stage] live edits unavailable:', e?.message || e); }
       }
       if (edits && state.live) state.live.apply(edits, { lift: 0 });
+      if (adjusts && state.live) state.live.fit(adjusts);
       if (state.live && Object.keys(shownTextures).length) state.live.textures(shownTextures);
       setExpression(state.expression);
       measure();
@@ -422,6 +427,14 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         finished: ready.then((x) => (x?.reveal ? x.reveal.finished : undefined)),
         isVrm: !!vrm, title: meta.name || meta.title || null, height: +(state.box.max[1] - state.box.min[1]).toFixed(3), backend: rh.backend,
       };
+    },
+
+    /** The fine-tuning of the worn hair and pinned items ({ itemId: adjust }, VRMX-A §7.5), live. Never reloads. */
+    applyFitting(adjusts) {
+      if (!state.live) return false;
+      state.live.fit(adjusts || {});
+      refreshSkins();
+      return true;
     },
 
     /** Apply a character's edits (readEdits(doc).edits) to the model shown. Never reloads it. */

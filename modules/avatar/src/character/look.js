@@ -93,6 +93,7 @@ export const LOOK_PANELS = [
   { id: 'face', name: 'Face', icon: 'scan-face', view: 'face', title: 'Face: head shape, the face\'s shapes, the resting face' },
   { id: 'skin', name: 'Skin', icon: 'droplet', view: 'face', title: 'Skin: skin tone, blush, and the face\'s colours' },
   { id: 'eyes', name: 'Eyes', icon: 'eye', view: 'face', title: 'Eyes: a preset for each eye, its colour and strengths, the iris size' },
+  { id: 'hair', name: 'Hair', icon: 'waves', view: 'face', title: 'Hair: the hair worn, from the closet, a file or the hair designer' },
 ];
 
 /**

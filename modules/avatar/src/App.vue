@@ -12,6 +12,7 @@ import BodyPanel from './panels/BodyPanel.vue';
 import FacePanel from './panels/FacePanel.vue';
 import SkinPanel from './panels/SkinPanel.vue';
 import EyesPanel from './panels/EyesPanel.vue';
+import HairPanel from './panels/HairPanel.vue';
 import { browserPresets, thumbOf } from './eyes/presets-browser.js';
 import { createEyeShow } from './eyes/show.js';
 import { createCharacterStore, editsSummary } from './character/store.js';
@@ -54,14 +55,42 @@ const darkLook = () => document.documentElement.classList.contains('dark');
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const look = () => revealLook({ dark: darkLook(), wire: cssVar('--c-reveal-wire'), band: cssVar('--c-reveal-band') });
 
-// the character on the stage: Spec with its edits live, built up from the floor
+// the character on the stage: Spec with its hair (and pinned items) merged and its edits live, built up from the floor.
+// The model is loaded again only when what it shows of the closet changed (store.state.shownKey); otherwise the edits
+// are applied to it and it builds up again.
+let loadedKey: string | null = null;
+let loadToken = 0;
 async function showCharacter({ appear = true } = {}) {
   const s = stage.value;
   if (!s?.model) return;
+  if (ch.shownKey !== loadedKey) return loadShown();
   s.applyEdits(ch.edits);
+  s.applyFitting(store.shownAdjusts());
   showEyes();
   if (appear) await s.appear();
 }
+// the model for what the closet shows, loaded with its build-up; an older load that finishes after a newer one is dropped
+async function loadShown() {
+  const s = stage.value;
+  if (!s) return;
+  const token = ++loadToken;
+  const key = ch.shownKey;
+  try {
+    const bytes = await store.shownModel();
+    if (token !== loadToken) return;
+    loadedKey = key;
+    const shown = await s.load(bytes, { reveal: true, edits: ch.edits, adjusts: store.shownAdjusts() });
+    if (!shown || token !== loadToken) return;
+    showEyes();
+    ui.expressions = s.expressions;
+    await shown.ready;
+  } catch (e: any) {
+    loadedKey = null;
+    ch.error = `The stage couldn't show it: ${e?.message || e}`;
+    console.error('[avatar]', e);
+  }
+}
+watch(() => ch.shownKey, () => { if (stage.value?.model && ch.shownKey !== loadedKey) loadShown(); });
 
 // the first character (a new one from Spec) is in place: what opens or makes a character waits for it, or it would be
 // replaced by that first New when it lands
@@ -79,6 +108,7 @@ async function startStage() {
     const made = store.newCharacter({ name: 'Untitled' });
     const shown = await s.load(spec, { reveal: true });
     await made;
+    loadedKey = ch.shownKey;
     markReady();
     s.applyEdits(ch.edits);
     showEyes();
@@ -173,6 +203,18 @@ function eyeSettings(side: string, changes: Record<string, any>) {
   try { ch.error = ''; return store.setEyeSettings(side, changes); } catch (e) { return failed(e); }
 }
 const eyeAct = { preset: eyePreset, settings: eyeSettings, edit: setEdit };
+// the hair: each change through vrmx-core's closet, one undo step; the stage loads the model again when it lands
+const hairBusy = ref('');
+async function hairStep(busy: string, run: () => Promise<any>) {
+  ch.error = '';
+  hairBusy.value = busy;
+  try { return await run(); } catch (e) { return failed(e); } finally { hairBusy.value = ''; }
+}
+const hairAct = {
+  wearFile: (bytes: Uint8Array, name: string) => hairStep(`Putting on ${name}…`, () => store.wearHair(bytes, { source: name })),
+  wearCloset: (id: string) => hairStep('Changing the hair…', () => store.wearClosetHair(id)),
+  takeOff: () => hairStep('Taking the hair off…', () => store.takeOffHair()),
+};
 function undo() { return store.undo(); }
 function redo() { return store.redo(); }
 /** Put a panel's own edits back to Spec's (never another panel's). */
@@ -307,6 +349,9 @@ onMounted(() => {
       resetPanel: async (id: string) => { await ready; return resetPanel(id); },
       eyePreset: async (side: string, id: string | null) => { await ready; return store.setEyePreset(side, id); },
       eyeSettings: async (side: string, changes: Record<string, any>) => { await ready; return store.setEyeSettings(side, changes); },
+      wearHair: async (bytes: Uint8Array, source: string | null = null) => { await ready; return store.wearHair(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), { source }); },
+      wearClosetHair: async (id: string) => { await ready; return store.wearClosetHair(id); },
+      takeOffHair: async () => { await ready; return store.takeOffHair(); },
       showPanel,
       blink: () => stage.value?.blink(),
       appear: (o = {}) => stage.value?.appear(o),
@@ -369,6 +414,7 @@ onBeforeUnmount(() => {
             <BodyPanel v-if="panel === 'body'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
             <FacePanel v-else-if="panel === 'face'" :edits="ch.edits" :morphs="ch.morphs" :disabled="!canEdit" :act="act" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
+            <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :act="hairAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ch.eyes" :lock="ch.eyesLock" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :act="eyeAct" />
             <template v-else>
             <section class="hs-section">
