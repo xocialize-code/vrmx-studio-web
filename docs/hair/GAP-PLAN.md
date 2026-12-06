@@ -3494,6 +3494,49 @@ tests in all; vue-tsc 13; the sample hashes unchanged.
 their root or crossed by guides, and flat locks started between two anchors; editing a mesh's vertices one by one with
 Select (only the brushes); a baked mirror's copy going back to a lock; a mesh's vertex count and triangles in the per-lock budget (H2-22).
 
+### A blank cage that is a sheet of hair (H2-21, 2026-12-05)
+
+**What.** **Curves › New Hair Sheet** hangs a sheet of hair from the head on the side the view looks at, with a flat
+cage on it: 4 points across and 3 down to start (2–6 each, Across and Down in its bar, which reads Hair sheet). Drag
+the cage's points with Select or Move and the whole sheet bends with them, one undo step a drag; Shift picks more
+points; Hold roots keeps the sheet's roots on the head. Done or Esc ends it and leaves the sheet as ordinary walled
+locks in a group of its own (Sheet 1, Sheet 2…), with the hairstyle's colours when it has hair.
+
+**Why.** H2-21 asks for a cage round locks (done earlier today) or a blank one that is itself a sheet of hair, its
+control points kept apart from the mesh's density. The cage round locks needed locks first; nothing started a sheet
+from a cage.
+
+**How.**
+- `core/sheet.js`: seven roots a 4 mm gap off the head, 30° up from its centre, spread 12 cm along it, facing the
+  view (from above or below, the front); a curtain (B3) hung from them, 18 cm long, kept off the body as a curtain is,
+  so the sheet follows the head down and falls straight past it; its frame (across from first root to last, down the
+  curves' mean way made square to it, and out of the sheet).
+- `core/lattice.js` takes a frame: the box lies along the sheet's axes instead of head space's, unpadded across and
+  down so its edge points are the sheet's edges, and one point deep, so each point carries the sheet at it all the way
+  (an axis of one point weighs 1). With no frame, every number is as before.
+- The editor keeps the frame in the lattice session, so the cage made again (new counts, or after Undo) is still the
+  sheet's, one deep. The sheet's curves have about eight anchors each against the cage's three rows: the cage is apart
+  from the mesh's density, and the walls make the mesh through the anchors as any lock's.
+
+**Checked** on 5185 with real clicks: an empty hairstyle from the front, Curves › New Hair Sheet: "Sheet 1", 7 curves,
+56 anchors, the 4 × 3 cage on it, the bar reading Hair sheet with Across and Down only. A real drag of a bottom cage
+point down and left bent the sheet's lower corner smoothly ("Bend with Lattice"); Done kept it; Mesh mode showed it
+converted (252 quads, 286 vertices). From the back, on run 2's hairstyle: the sheet hung at the back of the head in
+the hairstyle's black.
+
+**Tests.** `tests/sheet.test.js` (5): a lattice in a turned frame is one point deep and gives every point back at rest
+(only out of the sheet, to its plane); a dragged point carries the sheet at it all the way; the roots on the side
+looked at (front, back, from above), the gap off the head, spread the width; the sheet one lock of seven walled curves,
+off the head, checked, with more anchors down each curve than the cage has rows and a square frame; the editor: one
+undo step, the cage on the sheet, its bottom row dragged out 3 cm carrying the tips (the lowest the whole way), roots
+held, the frame kept when the counts change, Undo back to the start. 518 tests in all; vue-tsc 13; the sample hashes
+unchanged.
+
+**Not done.** A sheet's size and roots are set (12 cm, 18 cm, 30° up): shape it with the cage, or with the curtain's
+own settings by hand afterwards. In a full hairstyle the sheet roots on the head, under strands that stand off it;
+drag its cage out over them. The cage still isn't kept in the document: Done ends it, and Lattice Around Selection on
+the sheet's locks gives a cage round them (head space, two deep), not the flat one.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -3503,9 +3546,9 @@ Select (only the brushes); a baked mirror's copy going back to a lock; a mesh's 
 3. **From scratch:** put the reference on the planes (H2-1) and draw the same hairstyle.
 4. **Write down every gap** as it happens, with a screenshot, in `docs/hair/challenge/`. Each gap becomes a row in §4.
 
-## 5. Where every PRD item stands (2026-12-04)
+## 5. Where every PRD item stands (2026-12-05)
 
-Read from the code, not the README. **Done 12, partly done 12, missing 9.**
+Read from the code, not the README. **Done 27, partly done 5, missing 1** (H2-14, waiting on Q4).
 
 | ID | State | What's there / what's missing |
 |---|---|---|
@@ -3529,7 +3572,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-18 | Done (2026-12-05) | Five preset profiles, each editable point by point (the Profile editor); profiles of your own, kept in this browser; an offset from the curve; a hair-card switch (one flat strip). Not alpha-textured cards |
 | H2-19 | Done (B9) | Flat locks split into 2–6 points, with depth and spread. Not profile or walled locks |
 | H2-20 | Done | Braids (2026-12-05): three strands plaited along a curve, with tightness, width, depth and a tuft after the tie; mirrored; one spring chain. Not the tie itself, plaits of more strands or French plaits |
-| H2-21 | Partly | Lattice (2026-12-05): a cage of 2–6 points a side round the selected locks; dragging its points bends them together, one undo step a drag; roots held. Not yet the blank cage that is itself a sheet of hair, or a cage kept in the document |
+| H2-21 | Done (2026-12-05) | Lattice: a cage of 2–6 points a side round the selected locks; dragging its points bends them together, one undo step a drag; roots held. New Hair Sheet: a blank cage that is itself a sheet of hair, flat, one point deep, with fewer points than the sheet's anchors. The cage isn't kept in the document |
 | H2-22 | Done (2026-12-05) | Vertices, triangles and frame rate; wall segments and closer on bends; per profile lock, its curved edges split 1–4 and a loop length of its own (`core/segments.js`). Not for wall or flat locks, and no budget for the whole hairstyle |
 | H2-23 | Done | Live mirrored groups; proportional editing of anchors, along the locks or straight (B13). Groups that aren't mirrored get no paired edit |
 | H2-24 | Done | Move, smooth and inflate on the locks' anchors, many locks a stroke (B5), as well as on the generated hair |

@@ -489,6 +489,10 @@ How to add a note:
   snapshot: run 2's 43 locks all made meshes came to 5,611 vertices and 1.25 MB of document, against 87 kB as locks.
   The hairstyle allows 24,000 mesh vertices in all, and a big one keeps fewer undo steps (down to 20) and no copy in
   the browser's localStorage (the project in IndexedDB still keeps it). *Measured (2026-12-05).*
+- **Start a sheet of hair from New Hair Sheet in an empty spot, or drag its cage out over the hair.** It roots a 4 mm
+  gap off the head, so in a hairstyle of strands from spring chains (about 22 mm off the head) it starts underneath
+  them. Shape it with few cage points first (4 × 3), then more if a bend needs it; each cage point carries the sheet
+  at it the whole way. *Seen (run 2's hairstyle, 2026-12-05).*
 - **Don't write VRMC_springBone_limit into an item yet.** The engine's three-vrm (3.5.5) doesn't read it, so a cone or
   hinge limit would change nothing in Try On or the game. To keep a lock from swinging far, set it Stiff (a stiffer
   spring) or Fixed (no chain), or give it a larger root hold. *Seen (no reader in three-vrm's springbone package or

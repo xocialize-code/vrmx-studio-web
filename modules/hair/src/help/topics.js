@@ -111,6 +111,14 @@ export const HELP_TOPICS = [
     show: 'curvesMenuToggle',
   },
   {
+    id: 'sheet', title: 'Hair sheet', words: 'sheet blank cage lattice new sheet of hair panel',
+    body: [
+      'Curves › New Hair Sheet hangs a sheet of hair from the head on the side you are looking at, with a flat cage on it. Drag the cage\'s points to shape the whole sheet; each drag is one undo step.',
+      'The cage has fewer points than the sheet has anchors, so a few points shape it smoothly. Change Across and Down to use more. Done leaves it as ordinary walled locks.',
+    ],
+    show: 'curvesMenuToggle',
+  },
+  {
     id: 'references', title: 'Reference pictures', words: 'reference picture image front side back drop opacity ref',
     body: [
       'Drop pictures on the outliner\'s Ref tab: front, back, left and right. Each shows behind the head from its own side, with opacity, size and height.',

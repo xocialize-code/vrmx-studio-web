@@ -917,6 +917,10 @@ async function bodyForTryOn() {
 function startLattice() {
   if (ed.startLattice() && tool.value !== 'select' && tool.value !== 'move') tool.value = 'select';
 }
+// a hair sheet (H2-21's blank cage): a sheet of locks hung where the view looks, with a flat cage on it to shape it
+function newSheet() {
+  if (ed.newSheet(view.value?.scalpField(), view.value?.curtainBody()) && tool.value !== 'select' && tool.value !== 'move') tool.value = 'select';
+}
 function setLatticeCount(k: number, v: string) {
   const counts = [...ed.ui.lattice.counts];
   counts[k] = Number(v);
@@ -1424,6 +1428,7 @@ const menus = computed<Menu[]>(() => {
       { label: 'Add Profile', disabled: !curve.value || curveWalled.value || !!tube.value || !!ribbon.value, action: () => ed.addProfile() },
       { label: 'Make Flat Lock', disabled: !curve.value || curveWalled.value || !!tube.value || !!ribbon.value, action: () => ed.makeFlatLock() },
       { label: 'Make Curtain', id: 'make-curtain-menu', disabled: sel.anchors.length < 2 && !curve.value, action: makeCurtain },
+      { label: 'New Hair Sheet', id: 'new-sheet-menu', action: newSheet },
       { label: 'Lattice Around Selection', id: 'lattice-menu', disabled: !sel.curves.length && !sel.walls.length, action: startLattice },
       { label: 'Make Editable Mesh', id: 'make-mesh-menu', disabled: !meshable.value.length, action: () => ed.makeMeshes(meshable.value) },
       { label: 'Back to the Lock', id: 'back-to-lock-menu', disabled: !meshSel.value || !!meshSel.value.why, action: () => ed.backToLocks(meshSel.value.ids) },
@@ -1846,9 +1851,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
               <button id="try-on-stop" type="button" class="hs-btn primary" @click="endTryOn"><Icon name="x" />Stop</button>
             </div>
             <div v-else-if="ed.ui.lattice" class="hs-brushes hs-tryon hs-lattice" role="group" aria-label="Lattice">
-              <span class="hs-tryon-label"><Icon name="grid-2x2" />Lattice</span>
+              <span class="hs-tryon-label"><Icon name="grid-2x2" />{{ ed.ui.lattice.sheet ? 'Hair sheet' : 'Lattice' }}</span>
               <span class="hs-task-count">{{ ed.ui.lattice.anchors }} anchors{{ ed.ui.lattice.picked.length ? ` · ${ed.ui.lattice.picked.length} picked` : '' }}</span>
-              <label v-for="(ax, k) in ['Across', 'Down', 'Deep']" :key="ax" class="hs-lattice-count" :title="`Points ${['left to right', 'top to bottom', 'front to back'][k]}: changing it puts the cage back at rest`">{{ ax }}
+              <label v-for="(ax, k) in (ed.ui.lattice.sheet ? ['Across', 'Down'] : ['Across', 'Down', 'Deep'])" :key="ax" class="hs-lattice-count" :title="`Points ${['left to right', 'top to bottom', 'front to back'][k]}: changing it puts the cage back at rest`">{{ ax }}
                 <select :id="`lattice-count-${k}`" :value="ed.ui.lattice.counts[k]" :aria-label="`Lattice points ${ax.toLowerCase()}`" @change="setLatticeCount(k, ($event.target as HTMLSelectElement).value)"><option v-for="n in [2, 3, 4, 5, 6]" :key="n" :value="n">{{ n }}</option></select>
               </label>
               <span class="hs-setting" title="The locks' roots stay where they are"><span>Hold roots</span><Toggle id="lattice-roots" :model-value="ed.ui.lattice.holdRoots" label="Hold roots" @update:model-value="(v: boolean) => ed.setLatticeOptions({ holdRoots: v })" /></span>

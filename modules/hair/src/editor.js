@@ -6,6 +6,7 @@ import { SPLIT_DEFAULTS } from './core/ribbon.js';
 import { newDocument, addCurve, addCurveFrom, appendAnchor, appendExisting, addWall, removeItems, moveAnchor, addGroup, getCurve, getWall, getGroup, getGuide, getCrown, getScalp, addScalp, parseDocument, serializeDocument, fillDefaults, weldAnchors, addGuide, splitCurve, splitWall, bakeMirror, addCrown, addTube, addTwist, getTube, tubeOfCurve, addCurl, addWave, blockOutDocument, addRibbon, getRibbon, ribbonOfCurve, followEnds, convertRibbon, addAnchor, curveEndingAt, validateDocument, loopProblem } from './core/document.js';
 import { zipAt, zipParts } from './core/zip.js';
 import { makeCurtain, CURTAIN_DEFAULTS } from './core/curtain.js';
+import { makeSheet, SHEET } from './core/sheet.js';
 import { headSurface, outlineOf } from './core/scalp.js';
 import { newRootArea, paintArea, areaFromHairline, mirroredArea, rootsOutside, areaSize } from './core/roots.js';
 import { sampleCurves } from './core/wall.js';
@@ -105,22 +106,23 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     }
     return held;
   }
-  function fitLatticeHere(ids, counts, holdRoots, picked = []) {
+  // axes: a hair sheet's frame (core/sheet.js): the cage lies along it, one point deep, and keeps it when made again
+  function fitLatticeHere(ids, counts, holdRoots, picked = [], axes = null) {
     const d = doc.value, live = ids.filter((id) => d.anchors[id]);
     if (!live.length) { lattice = null; ui.lattice = null; return false; }
-    const lat = fitLattice(live.map((id) => d.anchors[id]), counts);
+    const lat = fitLattice(live.map((id) => d.anchors[id]), counts, axes);
     // each anchor moves by how far the cage moves its place from where the rest cage puts it, so at rest it is exactly
     // where it was (the blend itself gives it back only to rounding)
     const ctrl = restPoints(lat), uvw = new Map(live.map((id) => [id, latticeCoords(lat, d.anchors[id])]));
     lattice = { lat, ids: live, uvw, base: new Map(live.map((id) => [id, d.anchors[id].slice()])), rest: new Map(live.map((id) => [id, latticePoint(lat, ctrl, uvw.get(id))])), held: latticeHeld(d, live, holdRoots), wrote: new Map(live.map((id) => [id, d.anchors[id].slice()])) };
-    ui.lattice = { counts: lat.counts.slice(), ctrl, picked: picked.filter((i) => i < ctrl.length), holdRoots, anchors: live.length };
+    ui.lattice = { counts: lat.counts.slice(), ctrl, picked: picked.filter((i) => i < ctrl.length), holdRoots, anchors: live.length, sheet: !!axes };
     return true;
   }
   function checkLattice() {
     if (!lattice) return;
     const d = doc.value;
     const stale = lattice.ids.some((id) => { const p = d.anchors[id], q = lattice.wrote.get(id); return !p || Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]) > 1e-12; });
-    if (stale) fitLatticeHere(lattice.ids, ui.lattice.counts, ui.lattice.holdRoots, ui.lattice.picked);
+    if (stale) fitLatticeHere(lattice.ids, ui.lattice.counts, ui.lattice.holdRoots, ui.lattice.picked, lattice.lat.axes);
   }
   // Length on many locks (core/length.js): the plan taken at the start of a change, so a slider's live calls all start
   // from the same place; dropped on its undo step, or when its anchors were moved since by anything else
@@ -348,7 +350,29 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     /** New counts, or roots held or not: the cage made again at rest round where the anchors are now. */
     setLatticeOptions({ counts, holdRoots } = {}) {
       if (!lattice) return;
-      fitLatticeHere(lattice.ids, counts || ui.lattice.counts, holdRoots ?? ui.lattice.holdRoots);
+      fitLatticeHere(lattice.ids, counts || ui.lattice.counts, holdRoots ?? ui.lattice.holdRoots, [], lattice.lat.axes);
+    },
+    /**
+     * A hair sheet (H2-21's blank cage, core/sheet.js): a sheet of walled curves hung from roots on the head where the
+     * view looks (`field`: the head measured on the stage; `body` keeps it off the body, as a curtain), one undo step,
+     * with a cage one point deep on it (`across` × `down` points) to shape it. → the sheet, or null (ui.message says why)
+     */
+    newSheet(field, body = null, o = {}) {
+      if (ui.drawing) api.finishDrawing();
+      if (!field) { ui.message = 'The head couldn’t be measured for a sheet'; return null; }
+      const d = structuredClone(doc.value);
+      const r = makeSheet(d, headSurface(field), ui.view, o, body);
+      if (!r) { ui.message = 'Couldn’t hang a sheet there'; return null; }
+      const v = validateDocument(d);
+      if (!v.ok) { ui.message = `Couldn’t make the sheet: ${v.errors[0]?.path} ${v.errors[0]?.message}`; return null; }
+      doc.value = d;
+      clearSelection();
+      sel.group = r.group.id;
+      commit(`New ${r.group.name}`);
+      const counts = [o.across ?? SHEET.across, o.down ?? SHEET.down, 1];
+      fitLatticeHere(r.anchors, counts, ui.lattice?.holdRoots ?? true, [], r.axes);
+      ui.message = `${r.group.name}: ${r.curves.length} curves walled into one sheet, with a cage of ${counts[0]} × ${counts[1]} points on it. Drag its points to shape the sheet; Done leaves it as locks.`;
+      return r;
     },
     /** Done with the lattice: the bends stay, the cage goes. */
     endLattice() { lattice = null; ui.lattice = null; },
