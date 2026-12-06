@@ -1586,10 +1586,9 @@ function goStep(i: number) {
   walk.at = i;
 }
 function startWalk() { walk.offer = false; walk.steps = WALKTHROUGH; goStep(0); }
-function showControl(id: string, title: string) {
-  const st = { title, text: 'Here.', show: id };
-  if (id.startsWith('outliner')) layout.outlinerFolded = false;
-  walk.steps = [st]; walk.at = 0;
+function showControl(id: string, title: string, tab?: string) {
+  const st = { title, text: 'Here.', show: id, tab };
+  walk.steps = [st]; goStep(0);
 }
 function endWalk(done: boolean) {
   const many = (walk.steps?.length || 0) > 1;
@@ -1621,6 +1620,14 @@ function showAtPointer() {
   });
 }
 function closeAtPointer() { atPointer.value = null; keptOpen = false; }
+// a kept-open bar closes when the pointer leaves it, but not while one of its menus is open (a select's list is drawn
+// outside the page, and the bar going back to its row under it would lose the choice); a click elsewhere closes it then
+function leaveOptions() {
+  if (!keptOpen) return;
+  const f = document.activeElement as HTMLElement | null;
+  if (f?.tagName === 'SELECT' && optsBar.value?.contains(f)) return;
+  closeAtPointer();
+}
 function overOptions() {
   const r = optsBar.value?.getBoundingClientRect();
   return !!r && pointer.x >= r.left && pointer.x <= r.right && pointer.y >= r.top && pointer.y <= r.bottom;
@@ -1658,8 +1665,11 @@ function onKeyCapture(e: KeyboardEvent) {
   if (e.key === 'Escape' && walk.steps) { endWalk(false); take(); return; }
   if (e.key === 'Escape' && atPointer.value) { closeAtPointer(); take(); return; }
   if (heldKey && k === heldKey && e.repeat) { take(); return; }
-  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || inField(e)) return;
-  if (k === 'q' || k === 'e') { heldKey = k; openRadial(k === 'q' ? 'tools' : 'views'); take(); return; }
+  // while a ring is open or a key is held, other plain keys go nowhere: a second key would leave the ring or the
+  // settings open with nothing to close them
+  if ((radial.value || heldKey) && k !== heldKey && !e.metaKey && !e.ctrlKey && !['shift', 'alt', 'meta', 'control'].includes(k)) { take(); return; }
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || inField(e) || dialog.value) return;
+  if (k === 'q' || k === 'e') { heldKey = k; clearTimeout(heldTimer); openRadial(k === 'q' ? 'tools' : 'views'); take(); return; }
   if (toolKeys[k] && !e.shiftKey) { heldKey = k; clearTimeout(heldTimer); if (keptOpen) closeAtPointer(); heldTimer = window.setTimeout(showAtPointer, 300); }
 }
 // no field guard here: a key let go while a slider has focus must still close what its hold opened
@@ -1710,7 +1720,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
       <input ref="gaeaInput" type="file" aria-label="A picture to redraw as hair only" accept="image/png,image/jpeg,image/webp" hidden @change="onGaeaFile" />
     </header>
 
-    <div id="tool-options" ref="optsBar" :class="['hs-options', { 'at-pointer': atPointer }]" role="toolbar" aria-label="Tool options" :style="atPointer ? { left: `${atPointer.x}px`, top: `${atPointer.y}px` } : undefined" @pointerleave="keptOpen && closeAtPointer()">
+    <div id="tool-options" ref="optsBar" :class="['hs-options', { 'at-pointer': atPointer }]" role="toolbar" aria-label="Tool options" :style="atPointer ? { left: `${atPointer.x}px`, top: `${atPointer.y}px` } : undefined" @pointerleave="leaveOptions">
       <span class="hs-opt-title"><Icon :name="toolIcon" />{{ toolNames[tool] }}</span>
       <template v-if="tool === 'select' || tool === 'move'">
         <label id="proportional" class="hs-check" title="Moving anchors drags the anchors near them, less the farther they are (O)"><input id="proportional-on" type="checkbox" :checked="proportional.on" @change="proportional.on = ($event.target as HTMLInputElement).checked" />Proportional editing <span class="key">O</span></label>
@@ -1783,7 +1793,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
       <span class="grow"></span>
       <span class="hs-opt-view">
       <span class="hs-select" style="width: 150px"><select id="viewportWorkspace" :value="workspace" aria-label="Workspace" title="Workspace" @change="onWorkspace"><option v-for="w in workspaces" :key="w.value" :value="w.value">{{ w.label }}</option></select><Icon name="chevron-down" class="chev" /></span>
-      <div class="hs-seg2" role="group" aria-label="Display">
+      <div id="display-mode" class="hs-seg2" role="group" aria-label="Display">
         <button type="button" :class="{ on: mode === 'walls' }" title="Curves, anchors and walls, for editing" @click="mode = 'walls'">Walls</button>
         <button type="button" :class="{ on: mode === 'mesh' }" title="The converted hair (C)" @click="mode = 'mesh'">Mesh</button>
       </div>

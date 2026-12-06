@@ -36,6 +36,9 @@ describe('the Help tab', () => {
       expect(t.body.length).toBeGreaterThan(0);
       if (t.show) expect(ids.has(t.show), `${t.id} shows #${t.show}`).toBe(true);
       if (t.tool) expect(toolValues, `${t.id} uses ${t.tool}`).toContain(t.tool);
+      if (t.tab) expect(ids.has(`outliner-${t.tab}`)).toBe(true);
+      // never a control that is only there with a selection: Show me would ring nothing
+      expect(t.show || '').not.toMatch(/^task-/);
     }
     // every tool has a topic
     for (const v of toolValues.filter((v) => v !== 'move' && v !== 'twist' && v !== 'scissors' && v !== 'place')) expect(HELP_TOPICS.some((t) => t.tool === v), v).toBe(true);

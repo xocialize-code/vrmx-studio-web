@@ -3,7 +3,7 @@
 // every one); `key` names a tool whose key is read from the tool list, so it is never typed twice.
 
 /**
- * @typedef {{ id: string, title: string, words: string, body: string[], show?: string, tool?: string }} Topic
+ * @typedef {{ id: string, title: string, words: string, body: string[], show?: string, tool?: string, tab?: string }} Topic
  * @typedef {{ title: string, text: string, show?: string, tab?: string }} Step
  */
 
@@ -40,7 +40,7 @@ export const HELP_TOPICS = [
       'Select two or more curves and press W (Curves › Wall Between Selected): a sheet of hair is made between them. A wall\'s panel sets its bulge and how finely it is split.',
       'J welds the selected anchors into one; the selection bar at the bottom of the viewport has the same commands.',
     ],
-    show: 'task-wall',
+    show: 'curvesMenuToggle',
   },
   {
     id: 'profiles', title: 'Profile locks, flat locks and braids', words: 'profile round lock flat ribbon braid plait drill ringlet tube card',
@@ -63,14 +63,14 @@ export const HELP_TOPICS = [
       'The outliner lists the hairstyle\'s groups. Each group has a colour, a layer for each of its curves, and can be mirrored across the head, so a lock drawn on one side appears on the other.',
       'New group makes another; a selected curve can be moved to another group from its panel.',
     ],
-    show: 'outliner',
+    show: 'outliner', tab: 'locks',
   },
   {
     id: 'crown', title: 'The crown', words: 'crown parting top of head part line connector',
     body: [
       'Crown adds the top of the head as a surface: a parting line and curves from it down to a lower connector. Locks drawn from any of its anchors root there.',
     ],
-    show: 'add-crown',
+    show: 'add-crown', tab: 'locks',
   },
   {
     id: 'scalp', title: 'The scalp cover and hairline', words: 'scalp cover hairline outline points front sides behind gap bald show through',
@@ -78,7 +78,7 @@ export const HELP_TOPICS = [
       'Scalp adds a cover over the head under the locks, so no bare head shows between them. Its hairline is set in degrees from the top of the head: in front, at the sides and behind.',
       'Shape the outline point by point turns the hairline into 12 points you drag on the head with Select, for a widow\'s peak or drawn-back temples. Back to the sliders undoes that.',
     ],
-    show: 'add-scalp',
+    show: 'add-scalp', tab: 'locks',
   },
   {
     id: 'roots', title: 'Where hair roots', words: 'root area paint roots brush hairline rooted outside rub out', tool: 'roots',
@@ -106,9 +106,9 @@ export const HELP_TOPICS = [
   {
     id: 'lattice', title: 'Lattice', words: 'lattice cage bend deform many locks together',
     body: [
-      'Lattice puts a cage round the selected locks. Drag its points to bend everything inside together; each drag is one undo step. Done or Esc ends it.',
+      'Lattice puts a cage round the selected locks (the selection bar\'s Lattice, or Curves › Lattice Around Selection). Drag its points to bend everything inside together; each drag is one undo step. Done or Esc ends it.',
     ],
-    show: 'task-lattice',
+    show: 'curvesMenuToggle',
   },
   {
     id: 'references', title: 'Reference pictures', words: 'reference picture image front side back drop opacity ref',
@@ -140,7 +140,7 @@ export const HELP_TOPICS = [
       'C switches between Walls, where you edit the curves and walls, and Mesh, where you see the hair as it will be exported.',
       'The status bar shows the mesh\'s vertices and triangles, for the selection and the whole hairstyle.',
     ],
-    show: 'show-walls',
+    show: 'display-mode',
   },
   {
     id: 'look', title: 'Colour and look', words: 'colour color material toon highlight outline shade rim strand lines',
@@ -182,6 +182,6 @@ export const WALKTHROUGH = [
   { title: 'Tool settings', text: 'The settings of the tool in use are in this bar.', show: 'tool-options' },
   { title: 'The outliner', text: 'The hairstyle\'s groups and their locks. Crown and Scalp add the top of the head and a cover under the hair.', show: 'outliner', tab: 'locks' },
   { title: 'Properties', text: 'What is selected is set up here: Main for its shape, Display for the view, Materials for colour and springs. Help has a guide you can search.', show: 'attribute-main' },
-  { title: 'Walls and Mesh', text: 'C switches between the curves you edit and the hair as it will be exported.', show: 'show-walls' },
+  { title: 'Walls and Mesh', text: 'C switches between the curves you edit and the hair as it will be exported.', show: 'display-mode' },
   { title: 'Try it on', text: 'Try on puts the hair on a moving figure to see it sway. That\'s all: draw a first lock with D.', show: 'try-on' },
 ];

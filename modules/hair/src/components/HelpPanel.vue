@@ -7,7 +7,7 @@ import { HELP_TOPICS } from '../help/topics.js';
 import { searchTopics } from '../help/search.js';
 
 const props = defineProps<{ tools: { value: string; key: string; name: string }[] }>();
-const emit = defineEmits<{ show: [id: string, title: string]; use: [tool: string]; walkthrough: [] }>();
+const emit = defineEmits<{ show: [id: string, title: string, tab?: string]; use: [tool: string]; walkthrough: [] }>();
 const query = ref('');
 const open = ref<string | null>(null);
 const found = computed(() => searchTopics(HELP_TOPICS, query.value).map((x: any) => x.topic));
@@ -29,7 +29,7 @@ const shownOpen = (id: string) => open.value === id || (found.value.length === 1
         <div v-if="shownOpen(t.id)" class="hs-help-body">
           <p v-for="(p, i) in t.body" :key="i">{{ p }}</p>
           <div class="hs-help-acts">
-            <button v-if="t.show" :id="`help-show-${t.id}`" type="button" class="hs-btn" @click="emit('show', t.show, t.title)"><Icon name="focus" />Show me</button>
+            <button v-if="t.show" :id="`help-show-${t.id}`" type="button" class="hs-btn" @click="emit('show', t.show, t.title, t.tab)"><Icon name="focus" />Show me</button>
             <button v-if="t.tool" :id="`help-use-${t.id}`" type="button" class="hs-btn" @click="emit('use', t.tool)"><Icon name="mouse-pointer-2" />Use {{ nameOf(t.tool) }}</button>
           </div>
         </div>

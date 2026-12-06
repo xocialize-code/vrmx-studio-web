@@ -39,7 +39,8 @@ watch(() => props.at, () => requestAnimationFrame(measure));
     <div v-if="rect" class="hs-walk-ring" :style="{ left: `${rect.x - 4}px`, top: `${rect.y - 4}px`, width: `${rect.w + 8}px`, height: `${rect.h + 8}px` }"></div>
     <div id="walkthrough" ref="card" class="hs-walk-card" role="dialog" :aria-label="step?.title" :style="place">
       <div class="hs-walk-h"><strong>{{ step?.title }}</strong><span v-if="steps.length > 1" class="n">{{ at + 1 }} / {{ steps.length }}</span></div>
-      <p>{{ step?.text }}</p>
+      <p v-if="step?.show && !rect" id="walk-missing">That control isn't on screen just now{{ steps.length > 1 ? '; Next goes on.' : '.' }}</p>
+      <p v-else>{{ step?.text }}</p>
       <div class="hs-walk-acts">
         <button v-if="steps.length > 1 && at > 0" id="walk-back" type="button" class="hs-btn" @click="emit('go', at - 1)">Back</button>
         <span class="grow"></span>

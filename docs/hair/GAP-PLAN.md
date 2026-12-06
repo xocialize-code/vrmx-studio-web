@@ -3308,7 +3308,9 @@ Keys dialog and the status bar's hints.
 **Checked** on 5185:
 - `/` with nothing in the address: the offer card. Start, then Next through all eight steps by real clicks: each card
   beside its control with the ring round it (the outliner's step brought its Locks tab forward from Meshes); Done
-  stored it as seen, and the hairstyle had no undo step;
+  stored it as seen, and the hairstyle had no undo step. Seen in review afterwards: step 7 ringed the Show walls
+  button beside the Walls | Mesh switch, not the switch; the switch now has an id of its own (`display-mode`), and the
+  step and the topic point at it;
 - the sample: the Help tab, "hairline" typed in its search: two topics (the scalp cover's and Where hair roots, with
   R). Show me put the ring round the brushes slot with a card; a lock clicked in the viewport was selected and Help
   stayed in front; Esc closed the card and kept the selection. Use Paint Roots took up the tool;
@@ -3318,6 +3320,18 @@ Keys dialog and the status bar's hints.
 - held Q: the ten tools in a ring; hovering towards Sketch lit it, and the keyup took up Sketch. Held E: the six
   views; a real click on Back turned the view to the back. A missed click (beside an item) closed the ring; Esc with
   it open closed it, and the keyup after that picked nothing;
+- after review (the next commit): with nothing selected and the Meshes tab in front, every control a topic or step
+  points at had a size on screen except the outliner and its Crown and Scalp buttons, which those topics now bring
+  forward (Show me on The crown put the Locks tab in front and ringed Crown). The two topics that pointed at the
+  selection bar's buttons (there only with a selection) point at the Curves menu instead; a step whose control isn't on
+  screen says so instead of "Here.";
+- two keys at once, by script: Q held, D pressed, Q let go left no ring and no settings (the tool stayed Select); D
+  held, Q tapped, D let go after 0.16 s left nothing open (the tool Draw). While a ring is open or a key is held,
+  other plain keys are taken; no hold or ring opens while a dialog is up;
+- in a kept-open bar: a real drag of the root brush's Size past the bar's edge went to 60 mm, and the bar closed when
+  the drag ended outside it; Draw's Layer select, focused by a real click, kept the bar open with the pointer outside
+  it, and a choice there (Top, set through the pane's form tool: its native list can't be driven) took; a click
+  elsewhere then closed the bar without drawing;
 - Help › Help brought the tab forward with the search box focused.
 
 The Browser pane's `key` action presses and lets go at once, so it can't hold a key: the holds were made with keydown
