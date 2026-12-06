@@ -28,7 +28,7 @@ import { tubesOn, tubesOfGroup, tipsOf } from './core/tips.js';
 import { pointsAround, curvedEdges, stepOf, segmentsOf, SEG_LIMITS } from './core/segments.js';
 import { wavesOf } from './core/waves.js';
 import { lengthsOf, LENGTH_DEFAULTS, LENGTH_LIMITS } from './core/length.js';
-import { LOOK_DEFAULTS, OUTLINE_DEFAULTS, SHADE_DEFAULTS } from './core/look.js';
+import { LOOK_DEFAULTS, OUTLINE_DEFAULTS, SHADE_DEFAULTS, STRAND_DEFAULTS } from './core/look.js';
 import { springValues } from './core/springs.js';
 import { SPLIT_DEFAULTS } from './core/ribbon.js';
 import { SPRING_DEFAULTS } from '@hair-locks';
@@ -2085,6 +2085,12 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
                   <Slider id="look-outline-tone" class="mt-2" name="Line colour" :value="doc.look.outlineTone ?? OUTLINE_DEFAULTS.outlineTone" :min="0" :max="0.5" :step="0.01" :reset-to="OUTLINE_DEFAULTS.outlineTone" :display="pct(doc.look.outlineTone ?? OUTLINE_DEFAULTS.outlineTone)" title="How much of the hair's own colour the line keeps: 0 % is black" @update:value="(v: number) => ed.setLook({ outlineTone: v })" @release="ed.commitProps('Outline colour')" />
                   <div class="hs-setting mt-2" title="Line the free edges of walls and flat locks too, such as a fringe's tips seen from the front: a thin hem along each edge for the outline to draw round"><span>Edge lines</span><Toggle id="look-edge-lines" :model-value="doc.look.edgeLines === true" label="Line the edges of open sheets" @update:model-value="(v: boolean) => ed.setLook({ edgeLines: v }, v ? 'Edge lines' : 'No edge lines')" /></div>
                   <p class="caption">Profile locks and strands get the line all round; walls, flat locks and the crown, open sheets, only where they curve away from you, unless Edge lines is on, which lines the free edges of walls and flat locks too (six triangles an edge; not the crown, whose rim counts as a root).</p>
+                </template>
+                <div class="hs-setting" style="margin-top: 10px" title="Darker lines along each lock, in the item's colour texture, so the hair reads as strands and not as smooth shells; the studio's hair colour keeps them"><span>Strand lines</span><Toggle id="look-strands" :model-value="(doc.look.strandLines || 0) > 0" label="Strand lines in the item" @update:model-value="(v: boolean) => ed.setLook(v ? { strandLines: STRAND_DEFAULTS.strandLines, strandDepth: doc.look.strandDepth ?? STRAND_DEFAULTS.strandDepth } : { strandLines: 0 }, v ? 'Strand lines' : 'No strand lines')" /></div>
+                <template v-if="(doc.look.strandLines || 0) > 0">
+                  <Slider id="look-strand-lines" class="mt-2" name="Lines" :value="doc.look.strandLines" :min="1" :max="12" :step="1" :reset-to="STRAND_DEFAULTS.strandLines" :display="`${doc.look.strandLines}`" title="How many lines across each lock: a wide lock's lines are further apart than a thin one's" @update:value="(v: number) => ed.setLook({ strandLines: Math.round(v) })" @release="ed.commitProps('Strand lines')" />
+                  <Slider id="look-strand-depth" class="mt-2" name="Darkness" :value="doc.look.strandDepth ?? STRAND_DEFAULTS.strandDepth" :min="0.05" :max="0.6" :step="0.01" :reset-to="STRAND_DEFAULTS.strandDepth" :display="pct(doc.look.strandDepth ?? STRAND_DEFAULTS.strandDepth)" title="How much darker the darkest line is than the hair's colour" @update:value="(v: number) => ed.setLook({ strandDepth: v })" @release="ed.commitProps('Strand line darkness')" />
+                  <p class="caption">In the texture, so Try On, Mesh mode with the item's look, and the exported item all show them. The crown and the scalp cover stay plain.</p>
                 </template>
               </template>
             </section>

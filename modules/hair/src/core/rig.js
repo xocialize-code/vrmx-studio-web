@@ -26,6 +26,7 @@ import { getGroup } from './document.js';
 import { dist } from './vec.js';
 import { freeEdges, hemRings } from './hem.js';
 import { springsOf } from './springs.js';
+import { lookOf } from './look.js';
 
 const HEAD = 'head';
 // a joint key's mirror image: c3:1 ↔ c3~m:1, a clump's c3.1:2 ↔ c3.1~m:2 (the head is its own)
@@ -111,6 +112,7 @@ function spineOf(points) {
  */
 export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc), settings: given = {}, hem = false } = {}) {
   const settings = { ...springsOf(doc), ...given };
+  const strands = !!lookOf(doc)?.strandLines; // strand lines in the texture (H2-11): profile locks' U folded
   const chains = []; // { key, name, joints: [{ position, along }], spring, parent (joint key), group, mirrorOf }
   const locks = []; // per lock table index: { along, weightAt(a), jointBefore(a) }
   const sym = (groupId) => !!getGroup(doc, groupId)?.sym;
@@ -259,7 +261,9 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
       // a scalp cover: on the head, in the root colour
       scalp: (_s, m) => m.pos.map(() => ({ w: [[HEAD, 1]], uv: [0.5, 0] })),
       // a profile lock or a flat lock: one chain along its loop centres, weighted by loop like a walled lock
-      tube: (u, ti, m) => alongChain(u, ti, m, 't', (j) => j / m.cols),
+      // with strand lines (H2-11) its U folds 0 → 1 → 0 round the ring, so the seam's strip runs between neighbouring
+      // columns instead of across the whole band; without them it is as it was
+      tube: (u, ti, m) => alongChain(u, ti, m, 't', strands ? (j) => 1 - Math.abs((2 * j) / m.cols - 1) : (j) => j / m.cols),
       // a split flat lock (B9) comes with its rows and u per vertex, its points' vertices marked so Edge lines keeps them
       ribbon: (r, ri, m) => alongChain(r, ri, m, 'r', (j) => j),
       mirror: (a) => ({ ...a, w: a.w.map(([k, w]) => [mirrorKey(k), w]) }),

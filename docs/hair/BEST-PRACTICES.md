@@ -189,6 +189,15 @@ How to add a note:
 - **HairDeck puts every hair on Spec in the same place:** its top 212–240 mm above the head bone, 5–8 cm below it
   about 200 mm wide and 235 mm deep, its crown centred. What varies is the cap's size against the head, which is
   what Fit to head corrects. *Measured (37 hairs).*
+- **Check the eyes from the front and from each side: a thick side lock can sink into the eye socket.** Spec's eye
+  whites sit a few millimetres back in their sockets, so a lock whose inner side passes just inside the face beside the
+  eye shows only through the eye opening, as a wedge of hair-coloured eye white at the outer corner. Fit to Head, Fit to
+  Scalp and Keep curves outside the body don't see it: their head field, measured by rays from outside, treats the
+  socket as a dent and puts the surface at the eye white. On run 2's bob the two big profile locks framing the face
+  (radii up to 33 mm) sat 1–5 mm in front of the eyeballs, 83 and 11 rays of the eye whites from the front, and up to
+  30 from 25° to the side. Moving each lock's eye-height anchors out and back, tapered to nothing at root and tip, cleared
+  every angle from −40° to 40°: 8 mm out and 8 mm back for one, 10 mm out and 12 mm back for the other. Near-black hair
+  hides the wedge; a mid colour shows it. *Measured (run 2's bob, ray checks over seven angles, 2026-12-05).*
 - **Look before keeping a fit on a hair that already cleared the head.** The fit can make it worse (1 % → 9 % inside).
   *Measured, one case.*
 - **Fit to head before Fit to scalp.** Fit to scalp pushes single vertices out and leaves anything deeper than 30 mm
@@ -439,6 +448,15 @@ How to add a note:
   shade colours), such as `#3a3f4f` with `#14161e`. Near-black has nothing to shade, and a shade lighter than it makes
   the shaded side the lighter one. Lit from the side, run 2's bob in `#3a3f4f` went from 1.6 to 1 (lit over shaded,
   median linear luminance) with the worked-out shade to 4.6 to 1 with `#14161e`. *Measured (run 2's bob, B6).*
+- **Strand lines need a colour lighter than near-black to show.** They multiply the colour (to 75–84 % at the
+  default Darkness), so on run 2's `#1f1f1f` bob they could not be told from it in Mesh mode, and on the same bob in
+  `#a0683c` they read as fine strands in Mesh mode and Try On. The studio's hair colour keeps them: overlay keeps a
+  line at 0.75–0.80 of the plain colour for dark, mid and light hair, except light hair recoloured to white, where
+  overlay turns every light pixel white, lines included. *Measured (run 2's bob; overlay worked through vrmx-core's
+  `overlayColour`, 2026-12-05).*
+- **Don't plan clump or nape shading in vertex colours.** VRMC_materials_mtoon 1.0 says vertex colours are ignored
+  (§ Vertex Colors), even though three-vrm happens to multiply them, so the game and other VRM apps would disagree.
+  *Rule (the MToon 1.0 spec, 2026-12-05).*
 - **Pick a root colour for dark roots, rather than darkening the whole lock.** The root is worked out as 0.8 × the
   colour; one of its own carries into the shade too, which darkens towards the root as the colour does. A scalp
   cover made afterwards takes the root; one made before needs its own Root set in Materials. *Rule (B6).*

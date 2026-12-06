@@ -30,7 +30,7 @@
 //                                                       (B9), absent without
 //     scalps:  [{ id, group, name, gap, front, side, back, field }],   a cover over the scalp under the locks (scalp.js);
 //                                                       written only when there is one
-//     look:    { shine, rim, outline?, outlineTone?, shadeShift?, shadeToony?, edgeLines? }, the toon look the item's
+//     look:    { shine, rim, outline?, outlineTone?, shadeShift?, shadeToony?, edgeLines?, strandLines?, strandDepth? }, the toon look the item's
 //              MToon carries (look.js): the highlight and rim light, 0…1 each (B12); the outline's width in metres
 //              (0–3 mm) and its tone (0–0.5 of the hair's colour, B22); the shadow line's shift (−1…1) and toony
 //              (0–0.98, B23); edge lines, true to line the open sheets' free edges too (B24);
@@ -599,6 +599,7 @@ export function validateDocument(doc) {
     else {
       for (const [k, [a, b]] of Object.entries(LOOK_LIMITS)) if (doc.look[k] !== undefined && !(isNum(doc.look[k]) && doc.look[k] >= a && doc.look[k] <= b)) err(`look.${k}`, `is not a number from ${a} to ${b}`);
       if (doc.look.edgeLines !== undefined && typeof doc.look.edgeLines !== 'boolean') err('look.edgeLines', 'is not true or false');
+      if (doc.look.strandLines !== undefined && !Number.isInteger(doc.look.strandLines)) err('look.strandLines', 'is not a whole number');
     }
   }
   // the spring settings (B8): absent or null is an item written as before

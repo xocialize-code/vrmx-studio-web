@@ -2570,6 +2570,70 @@ unchanged (`85afd55a6e9973e9`, `faae8408c96325a1`).
   GAEA-STEP.md's "What the app will do" describes.
 - The source picture is not kept across a reload, so Another Seed starts again from the hair-only picture after one.
 
+### Strand lines in the item's texture (H2-11, 2026-12-05)
+
+**What.** Materials › Toon look › **Strand lines** (off to start) draws darker lines along every lock, in the item's
+colour texture and, when a group has a shade of its own, in its shade texture. Two settings:
+- **Lines** (1–12, 5 to start): how many lines across each lock.
+- **Darkness** (5–60 %, 25 % to start): how dark the darkest line is.
+
+They are saved as `look.strandLines` and `look.strandDepth`. With no lines the item is written as before, so the
+sample hashes hold.
+
+**Why the texture.**
+- **It survives a recolour.** The studio recolours hair by blending onto its textures by overlay (EDITS §3.2), so the
+  lines keep their contrast.
+- **Every MToon app shows it**, and Try On and Mesh mode with the item's look use the same GLB as the export.
+- **Vertex colours were the route for clump and nape shading, and they're out.** VRMC_materials_mtoon 1.0 says
+  "vertex colors are ignored". three-vrm multiplies them anyway, so our engine and other apps would disagree.
+
+**How.**
+- **The band.** With strand lines on, each group's band in the colour atlas is 32 columns wide instead of 8. The
+  columns carry the lines (`strandColumns` in hair-locks' `glb.js`): evenly spread, each nudged and darkened by a fixed
+  pattern, so an item is the same every time it is written.
+- **The middle stays plain.** The band's two middle columns stay at full colour, because the crown and the scalp cover
+  sample there.
+- **The shade texture** takes each column's line by the same share. The rim texture widens to match but carries no
+  lines.
+- **Where U runs.** A wall lock's U runs across the whole lock and a flat lock's across its width, so the lines lie
+  along them. A profile lock's U runs round its ring, and the seam's strip ran from 7/8 back to 0, which would squash
+  every line into one strip. With strand lines on, its U folds 0 → 1 → 0 round the ring (rig.js): no strip is wider
+  than its neighbours, and the lines show mirrored on the two halves.
+- **Tips.** A welded tip fans from one point, and its lines meet there.
+
+**Checked.**
+
+| What | How | Result |
+|---|---|---|
+| Recolour | vrmx-core's `overlayColour` on the atlas, hair `#1f1f1f`, `#5a4036` and `#e8d6a0`, each recoloured to `#202020`, `#808080`, `#ff4060` and white | a line stays at 0.75–0.80 of the plain colour, except light hair recoloured to white, which turns every light pixel white, lines included |
+| Item size | the sample hairstyle and run 2's | +48 KB (+22 % and +8 %): `encodePng` stores without compression |
+| Built page, on 5185 | run 2's bob in Mesh mode with the item's look | invisible at `#1f1f1f`, fine strands at `#a0683c`, and the same in Try On; the test changes undone afterwards |
+
+**Tests.** `tests/strandLines.test.js` (7):
+- the columns (fixed, middle plain, the darkest at 75–84 %);
+- the look only with a line or more;
+- the item unchanged with none;
+- the colour and shade textures darkened by the same share;
+- the profile lock's seam folded (7/8 → 2/8);
+- validation (a whole number, at most 12), and an item the reference checker passes;
+- the crown's and scalp cover's sample plain.
+
+The full checks: vitest 402 passed, vue-tsc 13 (the baseline), `npm run check` with no false checks, the sample hashes
+unchanged.
+
+**Not done.**
+- Clump shading (darker where a lock is covered) and nape shading: not in vertex colours (above), and the atlas gives
+  every lock of a group the same texels, so there is no place to bake them per lock. It needs a texture laid out per
+  lock.
+- Compressing the item's textures.
+- Lines on a wall lock are spread over the whole lock, so a wide curtain's lines are far apart. A count per wall is
+  the next step if that shows.
+- Found while looking at the lines in a mid colour: run 2's two face-framing side locks sank into the eye sockets,
+  showing as hair-coloured wedges in the eye whites (BEST-PRACTICES, "Check the eyes"). They were moved out and back by
+  hand in that project. The editor has no check for it: the head field sees the socket as a dent, so Fit and Keep
+  outside miss it. An eye check (rays over the eye whites from several angles, as used to find and clear these two) is
+  to do.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -2595,7 +2659,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-8 | Missing | |
 | H2-9 | Missing | |
 | H2-10 | Done | A tip colour per group, and a root colour and a shade colour of its own when chosen (B6), written into the item's colour and shade textures |
-| H2-11 | Partly | The highlight band, as a matcap set per group (B12), not a second UV set: a band along each lock can't make a ring. No strand lines in the texture, no clump or nape shading |
+| H2-11 | Partly | Strand lines in the colour and shade textures, opt in (2026-12-05: Materials › Toon look › Strand lines); the highlight band as a matcap set per group (B12), not a second UV set, since a band along each lock can't make a ring. No clump or nape shading: MToon 1.0 ignores vertex colours, and the band atlas has no place per lock to bake it |
 | H2-12 | Done | Colliders fitted to the body inside its skin, and each joint's hit radius kept to its room at rest (2026-12-05), written into the item, used in Try on |
 | H2-13 | Done | Curves per spring chain (B7, 2026-12-04): a wide lock in one line of walls gets a chain per few curves, blended between them; a curtain starts at 3. Locks from a generated hair's chains: a strand of cards each, on its own chain (B17) |
 | H2-14 | Missing | |

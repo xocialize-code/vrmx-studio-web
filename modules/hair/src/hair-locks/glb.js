@@ -77,25 +77,51 @@ export function encodePng(width, height, rgba) {
 }
 
 /**
+ * Strand lines across a band (PRD H2-11): a brightness factor per column, 1 where there's no line. `lines` darker lines
+ * spread evenly across the band, each nudged a little and of its own darkness (a fixed pattern, so an item is the same
+ * every time it is written), `depth` the darkest a line takes the colour (0.25: to 75 %). The band's two middle
+ * columns are kept at 1: the crown and the scalp cover sample there and stay plain.
+ */
+export function strandColumns(band, { lines, depth }) {
+  const f = new Array(band).fill(1);
+  if (!(lines > 0) || !(depth > 0)) return f;
+  const mid = band / 2;
+  for (let k = 0; k < lines; k++) {
+    const jitter = Math.sin((k + 1) * 12.9898) * 43758.5453, j = jitter - Math.floor(jitter); // 0…1, fixed per line
+    let at = ((k + 0.5 + (j - 0.5) * 0.5) / lines) * band;
+    if (Math.abs(at - mid) < 2) at = mid + (at < mid ? -2 : 2);
+    const dark = depth * (0.65 + 0.35 * ((j * 7) % 1));
+    for (let x = 0; x < band; x++) f[x] *= 1 - dark * Math.exp(-((x + 0.5 - at) ** 2) / (2 * 0.55 * 0.55));
+  }
+  f[Math.floor(mid) - 1] = 1; f[Math.floor(mid)] = 1;
+  return f;
+}
+
+/**
  * The colour texture: one vertical band per group, root colour at the top, tip colour at the
  * bottom. Colours are sRGB values 0..1, as a colour picker shows them.
  * `uv(groupIndex, u, v)` maps a piece's own UV into its band, half a texel in from the edges.
+ * With `lines` ({ lines, depth }, H2-11) each band is `band` wide with strand lines along it (strandColumns), `cols`.
  */
-export function colorAtlas(groups, { band = 8, height = 64 } = {}) {
+export function colorAtlas(groups, { band = 8, height = 64, lines = null } = {}) {
   const count = Math.max(1, groups.length);
   const width = count * band;
   const rgba = new Uint8Array(width * height * 4);
+  const cols = lines ? strandColumns(band, lines) : new Array(band).fill(1);
   for (let g = 0; g < count; g++) {
     const color = groups[g]?.color || DEFAULT_COLOR;
     const root = color.root, tip = color.tip || color.root;
     for (let y = 0; y < height; y++) {
       const t = y / (height - 1);
-      const px = [0, 1, 2].map((c) => Math.round(255 * Math.min(1, Math.max(0, root[c] + (tip[c] - root[c]) * t))));
-      for (let x = g * band; x < (g + 1) * band; x++) rgba.set([px[0], px[1], px[2], 255], (y * width + x) * 4);
+      const base = [0, 1, 2].map((c) => root[c] + (tip[c] - root[c]) * t);
+      for (let x = g * band; x < (g + 1) * band; x++) {
+        const k = cols[x - g * band];
+        rgba.set([...base.map((v) => Math.round(255 * Math.min(1, Math.max(0, v * k)))), 255], (y * width + x) * 4);
+      }
     }
   }
   const uv = (g, u, v) => [(g + (0.5 + u * (band - 1)) / band) / count, (0.5 + v * (height - 1)) / height];
-  return { width, height, rgba, uv };
+  return { width, height, rgba, uv, band, cols };
 }
 
 /**
@@ -129,17 +155,21 @@ const luminance = (lin) => 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
  *   - every other group's band is its colour times `factor` (linear, as shadeColorFactor multiplies), the shade it had
  *     with the shared texture.
  */
-export function shadeAtlas(groups, atlas, factor, { band = 8 } = {}) {
-  const { width, height } = atlas, rgba = new Uint8Array(atlas.rgba.length);
+export function shadeAtlas(groups, atlas, factor, { band = atlas.band || 8 } = {}) {
+  const { width, height } = atlas, rgba = new Uint8Array(atlas.rgba.length), cols = atlas.cols || new Array(band).fill(1);
   const linAt = (x, y) => [0, 1, 2].map((c) => toLinear(atlas.rgba[(y * width + x) * 4 + c] / 255));
   for (let g = 0; g * band < width; g++) {
-    const shade = groups[g]?.shade ? groups[g].shade.map(toLinear) : null, x0 = g * band;
-    const tipL = luminance(linAt(x0, height - 1));
+    // the band's middle column has no strand line (strandColumns), so it gives the colour's own luminance
+    const shade = groups[g]?.shade ? groups[g].shade.map(toLinear) : null, x0 = g * band, xm = x0 + Math.floor(band / 2);
+    const tipL = luminance(linAt(xm, height - 1));
     for (let y = 0; y < height; y++) {
-      const base = linAt(x0, y);
-      const k = shade ? (tipL > 1e-6 ? luminance(base) / tipL : 1) : 0;
-      const px = [0, 1, 2].map((c) => Math.round(255 * toSrgb(Math.min(1, Math.max(0, shade ? shade[c] * k : base[c] * factor[c])))));
-      for (let x = x0; x < x0 + band; x++) rgba.set([px[0], px[1], px[2], 255], (y * width + x) * 4);
+      const k = shade ? (tipL > 1e-6 ? luminance(linAt(xm, y)) / tipL : 1) : 0;
+      for (let x = x0; x < x0 + band; x++) {
+        const base = shade ? null : linAt(x, y), line = cols[x - x0];
+        // the line darkens the shade as it does the colour: by the same share in sRGB
+        const px = [0, 1, 2].map((c) => Math.round(255 * (shade ? line * toSrgb(Math.min(1, Math.max(0, shade[c] * k))) : toSrgb(Math.min(1, Math.max(0, base[c] * factor[c]))))));
+        rgba.set([px[0], px[1], px[2], 255], (y * width + x) * 4);
+      }
     }
   }
   return { width, height, rgba };
@@ -161,7 +191,8 @@ function rotationMatrix([x, y, z, w]) {
  *          shadeColor?: number[], generator?: string, colliders?: object[], look?: object}} [options]
  *   look (optional): a highlight and rim light (the editor's core/look.js lookForItem): { matcap: { width, height, rgba },
  *   mtoon: { more VRMC_materials_mtoon fields }, rimOf(group) → [r, g, b] sRGB, along?(t) → 0…1 }. The material gains
- *   the matcap and a rimMultiplyTexture (bandAtlas of rimOf); without it the file is as it was.
+ *   the matcap and a rimMultiplyTexture (bandAtlas of rimOf); without it the file is as it was. `look.strands`
+ *   ({ lines, depth }, H2-11) draws strand lines along every band of the colour and shade textures.
  *   A group with `shade` (sRGB, B6) gives the material a shade texture of its own (shadeAtlas), written after the look's
  *   images so their indices stay; without one the shade is the colour texture times shadeColor, as it was.
  *   colliders: [{ role, name, t, r, shapes }] (core/colliders.js fitColliders): the 'head' set goes on the head node, each
@@ -185,7 +216,8 @@ export function writeHairGlb(hair, options = {}) {
   const rotate = (p) => [0, 1, 2].map((r) => Rm[r][0] * p[0] + Rm[r][1] * p[1] + Rm[r][2] * p[2]);
 
   // ---- one mesh in the body's coordinates -----------------------------------------------------
-  const atlas = colorAtlas(groups);
+  // strand lines (H2-11) widen each band to 32 columns; without them the texture is as it was
+  const atlas = colorAtlas(groups, look?.strands ? { band: 32, lines: look.strands } : {});
   const positions = new Float32Array(V * 3), normals = new Float32Array(V * 3), uvs = new Float32Array(V * 2);
   const jointIdx = new Uint16Array(V * 4), weights = new Float32Array(V * 4), indices = new Uint32Array(I);
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
@@ -263,7 +295,7 @@ export function writeHairGlb(hair, options = {}) {
   ];
   const imageView = view(png);
   const lookViews = look ? [
-    view(encodePng(atlas.width, atlas.height, bandAtlas(groups, look.rimOf, look.along).rgba)),
+    view(encodePng(atlas.width, atlas.height, bandAtlas(groups, look.rimOf, look.along, { band: atlas.band }).rgba)),
     view(encodePng(look.matcap.width, look.matcap.height, look.matcap.rgba)),
   ] : [];
   const ownShade = groups.some((g) => g.shade);

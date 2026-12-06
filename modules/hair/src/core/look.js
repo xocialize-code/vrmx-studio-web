@@ -31,12 +31,19 @@
 // Spec's body (−0.05, 0.95) to within a few percent of the hair in shade (B23 measured), so a new document starts
 // without them too.
 //
+// Strand lines (PRD H2-11): darker lines along the locks, in the colour and shade textures (hair-locks' strandColumns):
+// `strandLines` lines across each lock (0 or absent: none, and the item is written as before), `strandDepth` how dark.
+// In the texture, so the studio's recolour keeps them (it blends the colour onto the textures by overlay, EDITS §3.2),
+// and every app that shows MToon shows them. A lock's U runs across it (a wall lock's whole width, a flat lock's
+// width) or round it (a profile lock, folded there so its seam doesn't squeeze every line into one strip, rig.js), so
+// a wide lock's lines are further apart than a thin one's, as its clumps are.
+//
 // Edge lines (gap plan B24): `edgeLines: true` adds a hem along the free edges of open sheets (rig.js, hem.js), a bead
 // too thin to see that the outline then lines, so a fringe of walls seen flat gets its line along the tips. Kept only
 // with the outline on (alone it would add triangles and show nothing); without it the item is written as before.
 
 export const LOOK_DEFAULTS = Object.freeze({ shine: 0.5, rim: 0.5 });
-export const LOOK_LIMITS = Object.freeze({ shine: [0, 1], rim: [0, 1], outline: [0, 0.003], outlineTone: [0, 0.5], shadeShift: [-1, 1], shadeToony: [0, 0.98] });
+export const LOOK_LIMITS = Object.freeze({ shine: [0, 1], rim: [0, 1], outline: [0, 0.003], outlineTone: [0, 0.5], shadeShift: [-1, 1], shadeToony: [0, 0.98], strandLines: [0, 12], strandDepth: [0, 0.6] });
 // the outline in a new hairstyle: Spec's width; a tone of 0.1 left the line darker than what it covers (hair or face)
 // in 94–100 % of its pixels on run 2's black bob and 99 % on the sample's brown, where 0.25 let the rim light lift it
 // above black hair in up to 13 % (MToon adds the rim and highlight into the colour the line is made from); measured
@@ -44,6 +51,8 @@ export const LOOK_LIMITS = Object.freeze({ shine: [0, 1], rim: [0, 1], outline: 
 export const OUTLINE_DEFAULTS = Object.freeze({ outline: 0.0008, outlineTone: 0.1 });
 // the shadow line when one is set: MToon's own defaults, so setting one changes nothing until it's moved
 export const SHADE_DEFAULTS = Object.freeze({ shadeShift: 0, shadeToony: 0.9 });
+// strand lines when turned on (H2-11): five lines across each lock, each taking the colour down to 75–84 %
+export const STRAND_DEFAULTS = Object.freeze({ strandLines: 5, strandDepth: 0.25 });
 
 // the matcap's band: centred where the surface faces this far up as seen (the view-space normal's up component), this
 // wide, with edges this soft and jagged, fading towards the sides of the view
@@ -74,11 +83,11 @@ export function highlightOf(hex) {
  * A document's look with every value present, or null when it has none (an item written as before B12). The outline is
  * there only when the document has one wider than nothing (B22); its tone filled in from OUTLINE_DEFAULTS. The shadow
  * line only when the look has either of its values (B23), the other filled in from SHADE_DEFAULTS. Edge lines (B24) only
- * when set and with the outline.
+ * when set and with the outline. Strand lines (H2-11) only with one line or more, the depth filled in from STRAND_DEFAULTS.
  */
 export function lookOf(doc) {
   if (!doc?.look) return null;
-  const DEF = { ...LOOK_DEFAULTS, ...OUTLINE_DEFAULTS, ...SHADE_DEFAULTS };
+  const DEF = { ...LOOK_DEFAULTS, ...OUTLINE_DEFAULTS, ...SHADE_DEFAULTS, ...STRAND_DEFAULTS };
   const has = (name) => typeof doc.look[name] === 'number' && Number.isFinite(doc.look[name]);
   const k = (name) => { const [a, b] = LOOK_LIMITS[name]; const v = doc.look[name]; return typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : DEF[name]; };
   const out = { shine: k('shine'), rim: k('rim') };
@@ -86,6 +95,7 @@ export function lookOf(doc) {
   if (typeof w === 'number' && Number.isFinite(w) && w > 0) Object.assign(out, { outline: k('outline'), outlineTone: k('outlineTone') });
   if (has('shadeShift') || has('shadeToony')) Object.assign(out, { shadeShift: k('shadeShift'), shadeToony: k('shadeToony') });
   if (out.outline && doc.look.edgeLines === true) out.edgeLines = true;
+  if (has('strandLines') && doc.look.strandLines >= 1) Object.assign(out, { strandLines: Math.round(k('strandLines')), strandDepth: k('strandDepth') });
   return out;
 }
 
@@ -143,5 +153,8 @@ export function lookForItem(doc) {
   if (!look) return null;
   const colour = new Map((doc.groups || []).map((g) => [g.id, g.color || '#5a4036']));
   const covers = new Set((doc.scalps || []).map((k) => k.group));
-  return { matcap: matcapPixels(), mtoon: lookMtoon(look), rimOf: (group) => (covers.has(group.id) ? [0, 0, 0] : highlightOf(colour.get(group.id) || '#5a4036')) };
+  return {
+    matcap: matcapPixels(), mtoon: lookMtoon(look), rimOf: (group) => (covers.has(group.id) ? [0, 0, 0] : highlightOf(colour.get(group.id) || '#5a4036')),
+    ...(look.strandLines ? { strands: { lines: look.strandLines, depth: look.strandDepth } } : {}),
+  };
 }
