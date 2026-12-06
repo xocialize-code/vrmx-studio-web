@@ -6,6 +6,8 @@
 //   select   click an anchor, a curve or a wall (Shift adds); drag an anchor to move it over the head's surface
 //   move     the gizmo (three's TransformControls) on the selected anchors
 //   guide, scissors, twist   as in 1.0
+//   roots    (H2-28, core/roots.js) paint where hair may root on the head; Ctrl/⌘ (or the bar's Rub out) rubs out
+//   (select and move also drag a scalp cover's hairline points, H2-28, when its outline is being shaped)
 //   sketch   (H2-31, core/sketch.js) freehand strokes on the plane of the side the view looks from, to plan the hairstyle;
 //            the eraser (or Shift) rubs out whole strokes it touches
 //   sculpt   (2.0) move, smooth or inflate brushes on the generated hair shown as a guide, or (B5, core/sculpt.js) on
@@ -30,7 +32,8 @@ import { placeCrown, CROWN_TEMPLATE } from '../core/crown.js';
 import { resample } from '../core/curve.js';
 import { pointAt } from '../core/convert.js';
 import { maskPlaces } from '../core/tube.js';
-import { scalpField, headSurface } from '../core/scalp.js';
+import { scalpField, headSurface, outlinePoints, outlineCurve, outlineAngle } from '../core/scalp.js';
+import { areaPoints } from '../core/roots.js';
 import { brushable, brushCentre, brushWeights, moveDab, smoothDab, inflateDab, neighbours, keepOff } from '../core/sculpt.js';
 import { proportionalWeights, proportionalMove, onMirrorPlane } from '../core/proportional.js';
 import { between, outsidePath, outsideCurve } from '../core/body.js';
@@ -58,6 +61,10 @@ const props = defineProps({
   keepOut: { type: Boolean, default: true }, // keep drawn curves outside the body (B1)
   // the sketches (H2-31): { strokes, colour, width, mode: 'pen' | 'erase', ownView, shown }
   sketch: { type: Object, default: null },
+  // a scalp cover's hairline being shaped (H2-28): { id, mirror }, its points dragged with Select or Move
+  outline: { type: Object, default: null },
+  // the root brush and the root area (H2-28): { radius (m), erase, mirror, shown }
+  roots: { type: Object, default: null },
 });
 const emit = defineEmits(['ready', 'failed', 'converted', 'stroke', 'cursor', 'place', 'picked', 'cards', 'moving', 'sketch']);
 
@@ -95,7 +102,60 @@ function render() {
   view.render(ed.document, ed.sel, { drawing: ed.ui.drawing, showWalls: props.showWalls, mode: props.mode, roots: props.tool === 'draw' });
   emit('converted', props.mode === 'mesh' ? view.meshes.map((g) => ({ group: g.group, quads: g.quads, tris: g.tris, vertices: g.pos.length, locks: g.locks, tubes: g.tubes || 0 })) : null);
   if (props.tool === 'move') placeGizmo();
+  decorate();
   lightNow();
+}
+
+// ---- the scalp outline's handles and the root area (H2-28) ----
+let rootsShown = null; // [area, shown], so the dots are made again only when the area changes
+function decorate() {
+  if (!view) return;
+  const d = ed.document, k = props.outline && (d.scalps || []).find((x) => x.id === props.outline.id);
+  view.setOutline(k?.line ? outlinePoints(k) : null, press?.kind === 'outline' ? press.i : -1, k?.line ? outlineCurve(k) : null);
+  const shown = !!d.rootArea && (props.roots?.shown || props.tool === 'roots' || props.tool === 'draw');
+  if (rootsShown && rootsShown[0] === d.rootArea && rootsShown[1] === shown) return;
+  rootsShown = [d.rootArea, shown];
+  const surf = headSurfAny();
+  view.setRootArea(shown && surf ? areaPoints(d.rootArea, surf.radius, 0.0008) : null);
+}
+// the brush's ring: a circle of `radius` round p on the plane touching the head there
+function ringAt(p, radius) {
+  const c = head?.center || [0, 0.09, 0], n = [p[0] - c[0], p[1] - c[1], p[2] - c[2]], l = Math.hypot(...n) || 1;
+  const u = n.map((v) => v / l), a = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  const t1 = [u[1] * a[2] - u[2] * a[1], u[2] * a[0] - u[0] * a[2], u[0] * a[1] - u[1] * a[0]], m = Math.hypot(...t1);
+  const e1 = t1.map((v) => v / m), e2 = [u[1] * e1[2] - u[2] * e1[1], u[2] * e1[0] - u[0] * e1[2], u[0] * e1[1] - u[1] * e1[0]];
+  return Array.from({ length: 41 }, (_, i) => { const t = (i / 40) * Math.PI * 2, cs = Math.cos(t) * radius, sn = Math.sin(t) * radius; return [0, 1, 2].map((k) => p[k] + e1[k] * cs + e2[k] * sn + u[k] * 0.001); });
+}
+const onHeadOnly = (e) => stage.value.pointOnHead(e.clientX, e.clientY, { lift: 0 });
+function paintRoots(e, pr) {
+  const p = onHeadOnly(e);
+  view.setRing(p ? ringAt(p, props.roots.radius) : null, pr?.erase ? '#ff7a7a' : undefined);
+  if (!p || !pr) { if (pr) pr.last = null; return; }
+  // a fast stroke moves further than the brush between two pointer events: paint along the way, every half radius
+  // (the area is seen from the head's middle, so a point on the chord between two hits stands for the head under it)
+  const R = props.roots.radius, o = { on: !pr.erase, centre: head?.center, mirror: !!props.roots.mirror };
+  const a = pr.last, gap = a ? Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]) : 0, n = Math.min(64, Math.floor(gap / (R * 0.5)));
+  for (let i = 1; i <= n; i++) ed.paintRoots([0, 1, 2].map((k) => a[k] + (p[k] - a[k]) * (i / (n + 1))), R, o);
+  ed.paintRoots(p, R, o);
+  pr.last = p;
+}
+function outlinePress(e) {
+  // only the handles on the near side of the head (the far ones are hidden by it)
+  const c = head?.center || [0, 0.09, 0], v = sketches ? sketches.viewerDir() : [0, 0, 1];
+  const near = view.outlinePoints.filter(({ p }) => (p[0] - c[0]) * v[0] + (p[1] - c[1]) * v[1] + (p[2] - c[2]) * v[2] > 0);
+  const q = pickNearest(near, toScreen, e.clientX, e.clientY, 12);
+  if (!q) return false;
+  stage.value.setOrbit(false);
+  press = { x: e.clientX, y: e.clientY, kind: 'outline', i: q.id, id: props.outline.id, mirror: !!props.outline.mirror, moved: false };
+  decorate();
+  e.target.setPointerCapture?.(e.pointerId);
+  return true;
+}
+function outlineDrag(e, pr) {
+  const k = (ed.document.scalps || []).find((x) => x.id === pr.id), p = onHeadOnly(e);
+  if (!k || !p) return;
+  pr.moved = true;
+  ed.setScalpOutlinePoint(pr.id, pr.i, outlineAngle(k, p), pr.mirror);
 }
 
 // the light (B16): in Mesh mode the selection, in both modes the hovered outliner row, if it's still there
@@ -125,8 +185,8 @@ function dabTwist(e, pr) {
 // ---- brushes on the locks (B5, core/sculpt.js) ----
 // the head's surface, for keeping brushed anchors off it: measured once per head (stage.headField), as the scalp cover is
 let headSurf = null, headSurfOf = null;
-function headSurfaceNow() {
-  if (!props.keepOut) return null;
+const headSurfaceNow = () => (props.keepOut ? headSurfAny() : null);
+function headSurfAny() {
   if (headSurfOf !== head) {
     headSurfOf = head;
     const c = head?.center, f = c && stage.value?.headField({ centre: c });
@@ -307,6 +367,13 @@ function onDownCapture(e) {
   } else if (props.tool === 'guide') {
     stage.value.setOrbit(false);
     press = { x: e.clientX, y: e.clientY, kind: 'guide', from: [e.clientX, e.clientY], to: [e.clientX, e.clientY] };
+  } else if (props.tool === 'roots') {
+    if (!props.roots || !onHeadOnly(e)) return; // off the head: the view turns
+    stage.value.setOrbit(false);
+    press = { x: e.clientX, y: e.clientY, kind: 'roots', erase: !!props.roots.erase || e.metaKey || e.ctrlKey };
+    paintRoots(e, press);
+  } else if ((props.tool === 'select' || props.tool === 'move') && props.outline && outlinePress(e)) {
+    // a scalp cover's hairline points (H2-28) come first
   } else if ((props.tool === 'select' || props.tool === 'move') && ed.ui.lattice && cagePress(e)) {
     // the lattice's points (H2-21) come before the anchors under them
   } else if (props.tool === 'select' || props.tool === 'move') {
@@ -328,6 +395,7 @@ function onMove(e) {
   if (!stage.value || !view) return;
   emit('cursor', { x: e.clientX, y: e.clientY });
   if (!press) {
+    if (props.tool === 'roots' && props.roots) { paintRoots(e, null); return; }
     if (props.tool === 'draw' && ed.ui.drawing) {
       const c = ed.document.curves.find((x) => x.id === ed.ui.drawing);
       const last = c && ed.document.anchors[c.anchors[c.anchors.length - 1]];
@@ -340,6 +408,8 @@ function onMove(e) {
   if (press.kind === 'lockBrush') { lockBrushDab(e, press.st); return; }
   if (press.kind === 'cage') { cageDrag(e, press); return; }
   if (press.kind === 'erase') { eraseAt(e); return; }
+  if (press.kind === 'roots') { paintRoots(e, press); return; }
+  if (press.kind === 'outline') { outlineDrag(e, press); return; }
   if (press.kind === 'sketch') {
     if (Math.hypot(e.clientX - press.last[0], e.clientY - press.last[1]) < SKETCH.stepPx || press.pts.length >= SKETCH.most) return;
     const p = sketchPoint(e, press.plane);
@@ -404,6 +474,8 @@ function onUp(e) {
   else if (pr.kind === 'cage') { if (pr.moved) ed.commitLattice(pr.picked.length); }
   else if (pr.kind === 'sketch') { sketches?.setLive(null); if (pr.pts.length >= 2) emit('sketch', { type: 'add', points: pr.pts, side: pr.side }); }
   else if (pr.kind === 'erase') emit('sketch', { type: 'end' });
+  else if (pr.kind === 'roots') ed.commitRoots(!pr.erase);
+  else if (pr.kind === 'outline') { if (pr.moved) ed.commitProps('Move a hairline point'); decorate(); }
   else if (pr.kind === 'twist') ed.commitProps('Paint twist');
   else if (pr.kind === 'guide') { view.setStroke(null); ed.addGuide(guideHits(pr.from, pr.to)); }
   else if (pr.kind === 'scissors') { view.setStroke(null); ed.cutWallAlong(pr.wall, strokeAnchors(pr.stroke, 0.025, resample)); }
@@ -602,8 +674,10 @@ watch(() => props.tool, (t, old) => {
   if (old === 'draw' && ed.ui.drawing) ed.finishDrawing();
   view?.setGhost(null);
   if (t === 'move') placeGizmo(); else if (t === 'place') { gizmo = null; placeGuide(); } else { stage.value?.setHandles(null); gizmo = null; }
-  if (t === 'draw' || old === 'draw') render();
+  if (t === 'draw' || old === 'draw' || t === 'roots' || old === 'roots') render();
+  if (old === 'roots') view?.setRing(null);
 });
+watch(() => [props.outline, props.roots?.shown], () => decorate(), { deep: true });
 watch(() => [ed.ui.revision, ed.sel.curves, ed.sel.walls, ed.sel.anchors, ed.sel.guides, props.showWalls, props.mode], render, { deep: true });
 watch(() => props.headLook, (v) => stage.value?.setHeadLook(v));
 watch(() => ed.ui.lattice, (c) => view?.setCage(c), { deep: true });
@@ -655,6 +729,7 @@ async function setHead(bytes) {
   head = measureHead(s.model.scene, headBone);
   overlay = await createOverlay(s.renderer, headBone);
   view = createHairView(overlay, { accent: props.accent, head });
+  rootsShown = null; // a new view: the root area's dots made again
   refs = createReferences(s);
   refs.attach();
   sketches = createSketchLayer(overlay, s);

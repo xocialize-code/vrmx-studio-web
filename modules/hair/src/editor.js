@@ -6,7 +6,8 @@ import { SPLIT_DEFAULTS } from './core/ribbon.js';
 import { newDocument, addCurve, addCurveFrom, appendAnchor, appendExisting, addWall, removeItems, moveAnchor, addGroup, getCurve, getWall, getGroup, getGuide, getCrown, getScalp, addScalp, parseDocument, serializeDocument, fillDefaults, weldAnchors, addGuide, splitCurve, splitWall, bakeMirror, addCrown, addTube, addTwist, getTube, tubeOfCurve, addCurl, addWave, blockOutDocument, addRibbon, getRibbon, ribbonOfCurve, followEnds, convertRibbon, addAnchor, curveEndingAt, validateDocument, loopProblem } from './core/document.js';
 import { zipAt, zipParts } from './core/zip.js';
 import { makeCurtain, CURTAIN_DEFAULTS } from './core/curtain.js';
-import { headSurface } from './core/scalp.js';
+import { headSurface, outlineOf } from './core/scalp.js';
+import { newRootArea, paintArea, areaFromHairline, mirroredArea, rootsOutside, areaSize } from './core/roots.js';
 import { sampleCurves } from './core/wall.js';
 import { insertProfilePoint, removeProfilePoint, paintMask, profilesOf, MASK_N, makeDrill, DRILL_DEFAULTS, TWIST_MAX, isDrillTwist } from './core/tube.js';
 import { polylineLength } from './core/curve.js';
@@ -75,6 +76,11 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     sel.curves = [c.id];
   }
   function stopExtending() { extending = null; ui.extending = null; }
+  // a lock just drawn whose root lies outside the painted root area (H2-28): said, not refused
+  function warnRoot(c) {
+    const d = doc.value;
+    if (c && rootsOutside(d).includes(c.id)) ui.message = `${c.name} roots outside the root area (Paint Roots shows it); Curves › Select Locks Rooted Outside finds such locks`;
+  }
 
   // ---- the lattice (H2-21, core/lattice.js): a cage round the selected locks' anchors, kept out of the document ----
   // ui.lattice: { counts, ctrl, picked, holdRoots, anchors } for the viewport and its bar, or null. The session: the
@@ -217,8 +223,9 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
         return c;
       }
       if (!c || c.anchors.length < 2) { removeItems(doc.value, [id]); prune(); changed(); ui.message = 'A curve needs at least 2 points'; return null; }
-      if (ui.lock) { const r = addRibbon(doc.value, c.id, { w: ui.lockWidth / 2, view: ui.view, ends }); commit(`Draw ${r?.name || c.name}`); return c; }
+      if (ui.lock) { const r = addRibbon(doc.value, c.id, { w: ui.lockWidth / 2, view: ui.view, ends }); commit(`Draw ${r?.name || c.name}`); warnRoot(c); return c; }
       commit(`Draw ${c.name}`);
+      warnRoot(c);
       return c;
     },
     /** A freehand stroke, already fitted to anchors: one curve, one step. Begun on a curve's tip, it carries that curve
@@ -243,8 +250,9 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       else c = addCurve(d, points, { group: api.targetGroup(), layer: ui.layer });
       clearSelection();
       sel.curves = [c.id];
-      if (ui.lock) { const r = addRibbon(d, c.id, { w: ui.lockWidth / 2, view: ui.view }); commit(`Draw ${r?.name || c.name}`); return c; }
+      if (ui.lock) { const r = addRibbon(d, c.id, { w: ui.lockWidth / 2, view: ui.view }); commit(`Draw ${r?.name || c.name}`); warnRoot(c); return c; }
       commit(`Draw ${c.name}`);
+      warnRoot(c);
       return c;
     },
 
@@ -453,6 +461,71 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       ui.message = `${r.group.name}: ${r.curves.length} curves walled into one lock, tips open.${over} Move its anchors to shape it, or Undo and make it again with other settings.`;
       return r;
     },
+    /** Shape a scalp cover's hairline point by point (H2-28): its three-number hairline as an outline. One step. */
+    shapeScalpOutline(id) {
+      const k = getScalp(doc.value, id);
+      if (!k || k.line) return;
+      k.line = outlineOf(k);
+      commit(`Shape ${k.name}'s outline`);
+    },
+    /** One outline point moved (degrees from the top); its mirror too in a mirrored group. Live: commitProps names it. */
+    setScalpOutlinePoint(id, i, deg, mirror = false) {
+      const k = getScalp(doc.value, id);
+      if (!k?.line) return;
+      const line = k.line.slice();
+      line[i] = deg;
+      if (mirror) line[(line.length - i) % line.length] = deg;
+      k.line = line;
+      changed();
+    },
+    /** Back to the three-number hairline (front, side, back as they were). One step. */
+    plainScalpOutline(id) {
+      const k = getScalp(doc.value, id);
+      if (!k?.line) return;
+      delete k.line;
+      commit(`${k.name}'s hairline from the sliders`);
+    },
+
+    // ---- the root area (H2-28, core/roots.js): where hair may root, painted on the head; a guide, kept in the document
+    /** Paint (or rub out) the area round p (head space) on a head seen from `centre`; mirrored across the middle too
+     *  when `mirror`. Live: commitRoots ends the stroke. → cells changed */
+    paintRoots(p, radius, { on = true, centre = [0, 0.09, 0], mirror = false } = {}) {
+      const d = doc.value;
+      let area = d.rootArea || newRootArea(centre), n = 0;
+      for (const q of mirror ? [p, [2 * area.centre[0] - p[0], p[1], p[2]]] : [p]) { const r = paintArea(area, q, radius, on); area = r.area; n += r.changed; }
+      if (n) { d.rootArea = area; changed(); }
+      return n;
+    },
+    /** A stroke of the root brush done: one step, if it changed anything. */
+    commitRoots(on = true) { commit(on ? 'Paint Roots' : 'Rub Out Roots'); },
+    /** The area above the hairline: the first scalp cover's, or the usual one. One step. */
+    rootsFromHairline(centre = [0, 0.09, 0]) {
+      const d = doc.value, k = (d.scalps || [])[0];
+      const base = d.rootArea ? { ...d.rootArea, centre: d.rootArea.centre } : newRootArea(k?.field?.centre || centre);
+      let area = areaFromHairline(base, k || undefined);
+      if (d.groups.some((g) => g.sym)) area = mirroredArea(area);
+      d.rootArea = area;
+      commit('Root Area from the Hairline');
+      ui.message = `The root area is now the scalp above ${k ? `${k.name}'s` : 'the usual'} hairline: paint with Paint Roots to add to it, Alt to rub out`;
+    },
+    /** Take the root area away (everywhere may root again). One step. */
+    clearRoots() {
+      if (!doc.value.rootArea) return;
+      delete doc.value.rootArea;
+      commit('Clear Root Area');
+    },
+    /** Select the locks rooted outside the root area. → their ids */
+    selectRootsOutside() {
+      const d = doc.value;
+      if (!areaSize(d.rootArea)) { ui.message = 'No root area is painted yet: paint one with Paint Roots, or take it from the hairline'; return []; }
+      const ids = rootsOutside(d);
+      clearSelection();
+      sel.curves = ids;
+      changed();
+      ui.message = ids.length ? `${ids.length} lock${ids.length === 1 ? '' : 's'} rooted outside the root area, selected: move ${ids.length === 1 ? 'its' : 'their'} roots onto it, or paint the area under them` : 'Every lock roots inside the root area';
+      return ids;
+    },
+
     /** Take a scalp cover away; its group stays, as an empty group does. */
     removeScalp(id) {
       const k = getScalp(doc.value, id);

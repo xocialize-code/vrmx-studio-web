@@ -3177,6 +3177,82 @@ The full checks: vitest 471 passed, vue-tsc 13, `npm run check` exits 0, the sam
 - A stroke traced along the head's outline as seen (the back of the head from the side) lands where the surface turns
   away, between the side and the middle; trace from the side that faces the hair.
 
+### The head and scalp: the hairline's outline and the root area (H2-28, 2026-12-05)
+
+**What.** Two ways to say where hair grows on the head.
+- **The hairline as an outline of points.** A scalp cover's panel has **Shape the outline point by point**: its three
+  hairline sliders (in front, at the sides, behind) become 12 points round the head, every 30°, and a smooth closed
+  line through them. With Select, drag a point over the head to move the hairline there; the cover follows. The
+  selection bar's Mirror moves the point's mirror with it. Each drag is one undo step ("Move a hairline point").
+  **Back to the sliders** drops the outline. The line shows through the head, faint; the points behind the head are
+  hidden and can't be picked.
+- **The root area.** A **Paint Roots** brush (R; in the rail's brushes slot, and Curves › Paint Roots) paints on the
+  head where hair may root; Ctrl/⌘ or the bar's Rub out takes it away. The options bar has Size (3–60 mm), Both sides,
+  **From the hairline** (the area above the cover's hairline, or the usual one when there is no cover), **Rooted
+  outside (N)**, a clear button, and how much of the head is painted. The area shows as small green dots on the head
+  while Paint Roots or Draw is in use, or always with Curves › Show Root Area. Drawing a lock that starts outside it
+  says so; **Select Locks Rooted Outside** selects every such lock. The cover's panel has **Root area from this
+  hairline** too.
+
+**Why.** H2-28 asks for the head to draw on (done since A1: the Spec head, or a VRM of your own), the scalp's outline
+edited, and the places hair may root painted. Three numbers give a hairline that is round and even; a widow's peak, a
+side parting's dip or a hairline drawn back at the temples needed more.
+
+**How.**
+- `core/scalp.js`: a cover may keep `line`, 12 angles in degrees from the top of the head, the first straight ahead,
+  then every 30° to the left. `hairlineAt` runs a closed Catmull-Rom curve through them when they are there, the
+  three-number hairline otherwise, so a cover without `line` is made exactly as before. `outlineOf` gives the 12
+  points of the three-number hairline (the outline starts where the sliders were), `outlinePoints` and `outlineCurve`
+  the points and the line on the cover, `outlineAngle` the angle for a point dragged on the head (10–150°).
+  `scalpProblem` checks `line`.
+- `core/roots.js`: the area is a grid of directions seen from the head's middle, 36 rows from the top of the head
+  down and 72 round (5° each), a cell in or out, kept as hex in the document's `rootArea` (`{ centre, rows, cols, on }`,
+  648 characters). `paintArea` sets every cell whose middle lies within the brush's radius on the head, and always the
+  cell under the brush, so a small brush still paints. `areaFromHairline`, `mirroredArea`, `rootsHere`, and
+  `rootsOutside`, which leaves out a crown's curves (the parting line, the lower connector and the curves between are
+  a surface, not locks) and returns nothing while the area is empty.
+- The area is the hairstyle's, so it undoes with it and goes into the saved document and the item's copy of it, but
+  nothing the locks make reads it: the converted hair is unchanged, and so are the sample hashes. It guides drawing;
+  it doesn't stop it.
+- A browser drag sends few pointer moves, and the first version painted only the ends of a stroke across the forehead.
+  The brush now paints along the way between two moves, every half radius.
+
+**Checked** on 5185 with real clicks and drags:
+- the sample, R: the Paint Roots bar ("Nothing painted: everywhere may root"); a drag across the forehead painted a
+  band on both sides in one step ("Paint Roots", "1% of the head"); with Rub out, a drag across its middle took that
+  part away ("Rub Out Roots");
+- From the hairline: "Root Area from the Hairline", 45% of the head; Rooted outside: "Every lock roots inside the root
+  area";
+- the empty head: From the hairline showed the dots over the top of the head down to the hairline. A lock drawn from
+  the cheek said "Curve 1 roots outside the root area …"; Curves › Select Locks Rooted Outside selected it ("1 lock
+  rooted outside the root area, selected …");
+- a scalp cover, Shape the outline point by point: 12 points on the hairline, a smooth line through them, the back
+  ones hidden. One point dragged down the forehead went from 55.6° to 72.7° ("Move a hairline point"); in Mesh mode
+  the cover's edge dipped there. With Mirror on in the selection bar, a point on the other side dragged up the head
+  went to 39.7° and took its mirror with it (72.7° → 39.7°).
+
+**Tests.** `tests/roots.test.js` (12):
+- the outline starts from the three numbers and passes through its points, smooth between them, wrapping round;
+- the cover's edge follows it; the points and the line on the cover; a point dragged on the head and its limits;
+- `line` checked;
+- shaped in the editor, a point and its mirror, kept and read back, back to the sliders, all undone;
+- the area's hex and cells; the cell a point lies in;
+- painted within the brush's reach, rubbed out, a brush smaller than a cell;
+- from a hairline, mirrored, everywhere when nothing is painted;
+- the locks rooted outside, a crown left out, none when nothing is painted; shown as dots;
+- painted in the editor, both sides, kept, rubbed out, undone; from the hairline; cleared; a broken area refused;
+- Select Locks Rooted Outside, and the message when a lock is drawn off it;
+- nothing the locks make changes.
+
+The full checks: vitest 483 passed, vue-tsc 13, `npm run check` exits 0, the sample hashes unchanged
+(39ad51481be06810 and 23867ee918cc472c).
+
+**Not done.**
+- Importing a full body to draw on is the VRM head A1 already opens; nothing new here.
+- The area doesn't stop a lock being drawn outside it, or move a lock's root onto it: it warns and selects.
+- The outline has 12 points, no more; a point can't be added where the hairline needs a sharper turn.
+- The root area isn't used by the generated hair's Fit to Scalp, or by Make Locks from Its Spring Chains.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -3219,7 +3295,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-25 | Done (B8) | Try on with motions and colliders; Stiffness, Gravity and Drag for the hairstyle, in the item; Shake; Turn head by dragging. Not per group |
 | H2-26 | Missing | |
 | H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21); an outline as wide as Spec's (B22); a shadow line set for the hairstyle (B23); lines along open sheets' free edges (B24); a preview light that stays put, as a scene's sun does (B25); the line thinner at the tips and lighter by group (2026-12-05), which stands in for silhouette and overlap thickness. Not yet: a line per lock, or one that thickens at the silhouette as the view turns (MToon can't); a shade colour per group is B6's (done) |
-| H2-28 | Partial | Import Head (VRM); no scalp outline or root painting |
+| H2-28 | Done (2026-12-05) | Import Head (VRM); the scalp cover's hairline as 12 points dragged on the head; the root area painted with Paint Roots (R), from the hairline, mirrored, kept in the hairstyle, a warning when a lock is drawn outside it and Select Locks Rooted Outside. A guide only: nothing stops or moves a lock |
 | H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line, lying flat on the head (B20). No lock turned into an editable mesh |
 | H2-30 | Missing | Keys dialog and status-bar hints only |
 | H2-31 | Done (2026-12-05) | The Sketch tool (K): freehand strokes on the plane of the side the view looks from (six sides), each shown from its side; eraser, colours, widths; kept with the project, never in the hairstyle; Trace into locks makes a lock of each stroke seen, in one step. Not on the head's surface, and no picking one stroke |

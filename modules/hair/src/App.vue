@@ -40,6 +40,7 @@ import { generateSample } from './samples/generate.js';
 import { convertDocument } from './core/convert.js';
 import { eyeCheck, clearEyes } from './core/eyes.js';
 import { headSurface } from './core/scalp.js';
+import { ROOT_BRUSH, ROOT_LIMITS, areaSize, rootsOutside } from './core/roots.js';
 import { hairItem, hairGlb, documentFromItem, LICENCES } from './core/export.js';
 import { createLiveBuild } from './core/liveBuild.js';
 import { serializeDocument, getCurve, getWall, getGroup, getGuide, GROUP_COLORS, tubeOfCurve, ribbonOfCurve, curveTaken, newDocument, addGroup, fillDefaults, addCurve, addTube, parseDocument, LAYERS, layerOf, loopProblem } from './core/document.js';
@@ -88,6 +89,8 @@ const labelOf = (i: number) => LABELS[i % LABELS.length];
 const tool = ref('select');
 const showWalls = ref(true);
 const keepOut = ref(true); // keep drawn curves outside the body (B1)
+// the root brush (H2-28): its size, Rub out, painting both sides at once, and the area shown whatever the tool
+const rootBrush = reactive({ radius: ROOT_BRUSH.radius as number, erase: false, mirror: true, shown: false });
 const mode = ref('walls');
 const converted = ref<any[] | null>(null);
 const view = ref<any>(null);
@@ -1005,6 +1008,7 @@ const tools = [
   { value: 'guide', icon: 'ruler', key: 'U', name: 'Guide', title: 'Drag a line across curves: a loop goes along it (U)' },
   { value: 'scissors', icon: 'scissors', key: 'X', name: 'Scissors', title: 'Draw a line on a wall to cut it in two along it (X)' },
   { value: 'twist', icon: 'rotate-cw', key: 'T', name: 'Twist', title: 'Paint twist along the selected profile lock (T)' },
+  { value: 'roots', icon: 'paintbrush', key: 'R', name: 'Paint Roots', title: 'Paint where hair may root on the head; Ctrl/⌘ rubs out (R)' },
   { value: 'sculpt', icon: 'brush', key: 'B', name: 'Brush', title: 'Shape the locks, or the generated hair in its workspace, with the move, smooth and inflate brushes (B)' },
   { value: 'place', icon: 'move-3d', key: 'P', name: 'Place', title: 'Move, turn and resize the generated hair with handles to fit the head (P)' },
 ];
@@ -1019,7 +1023,7 @@ const railGroups: RailGroup[] = [
   { id: 'select', name: 'Select and move', members: ['select', 'move'] },
   { id: 'draw', name: 'Draw and sketch', members: ['draw', 'sketch'] },
   { id: 'line', name: 'Loop guide and scissors', members: ['guide', 'scissors'] },
-  { id: 'brush', name: 'Brushes', members: ['sculpt', 'twist'] },
+  { id: 'brush', name: 'Brushes', members: ['sculpt', 'twist', 'roots'] },
   { id: 'place', name: 'Place', members: ['place'] },
 ].map((g) => ({ ...g, members: g.members.map((v) => tools.find((t) => t.value === v)!) }));
 const railLast = reactive<Record<string, string>>({});
@@ -1050,6 +1054,7 @@ const hints: Record<string, string> = {
   scissors: 'Draw along a wall, from its root towards its tip: it is cut in two along your line',
   sketch: 'Drag to sketch on the side you look from · Shift or the eraser rubs out whole strokes · Each side\'s sketches show from that side · ⌘Z undoes a stroke · Trace turns the sketches seen into locks',
   twist: 'Paint along the selected profile lock: clockwise · Ctrl/⌘ anticlockwise · Alt erases · Shift smooths',
+  roots: 'Paint on the head where hair may root · Ctrl/⌘ rubs out · the green dots are the root area · Draw shows it too · Curves › Select Locks Rooted Outside finds locks that start off it',
   sculpt: 'Brush over the generated hair · Alt with Inflate pulls in · [ and ] size · ⌘Z undoes a stroke',
   sculptLocks: 'Brush over the locks (the selected ones only, if any are) · Ctrl/⌘ with Inflate pulls in · Shift with Inflate smooths · [ and ] size · ⌘Z undoes a stroke',
   cards: 'Click a card of the generated hair to pick it · Shift adds or lets go · Delete deletes the picked cards · Esc lets go',
@@ -1203,6 +1208,10 @@ const guidesAll = computed<any[]>(() => live().guides || []);
 const crownsAll = computed<any[]>(() => live().crowns || []);
 // the selected group's scalp cover (gap plan B4), if it is one
 const scalpCover = computed<any>(() => { const g = group.value; const k = g && (live().scalps || []).find((x: any) => x.group === g.id); return k ? { ...k } : null; });
+// its hairline being shaped point by point (H2-28): the handles in the view, mirrored in a mirrored group
+const scalpOutline = computed<any>(() => (scalpCover.value?.line ? { id: scalpCover.value.id, mirror: !!group.value?.sym } : null));
+// the root area (H2-28): how much of the head it covers, and the locks rooted off it
+const rootInfo = computed(() => { void ed.ui.revision; const a = doc.value.rootArea; const n = areaSize(a); return { cells: n, pct: a ? Math.round((n / (a.rows * a.cols)) * 100) : 0, outside: n ? rootsOutside(doc.value).length : 0 }; });
 async function makeCurtain() {
   busy.value = true;
   await new Promise((r) => setTimeout(r, 30)); // measuring the head takes a moment
@@ -1341,6 +1350,7 @@ function onKey(e: KeyboardEvent) {
   else if (k === 'v') tool.value = 'select';
   else if (k === 'd') tool.value = 'draw';
   else if (k === 'k') tool.value = 'sketch';
+  else if (k === 'r') tool.value = 'roots';
   else if (k === 'g') tool.value = 'move';
   else if (k === 'w') ed.wallSelected();
   else if (k === 'j') ed.weldSelected();
@@ -1400,6 +1410,12 @@ const menus = computed<Menu[]>(() => {
       { label: 'Make Flat Lock', disabled: !curve.value || curveWalled.value || !!tube.value || !!ribbon.value, action: () => ed.makeFlatLock() },
       { label: 'Make Curtain', id: 'make-curtain-menu', disabled: sel.anchors.length < 2 && !curve.value, action: makeCurtain },
       { label: 'Lattice Around Selection', id: 'lattice-menu', disabled: !sel.curves.length && !sel.walls.length, action: startLattice },
+      { sep: true },
+      { label: 'Paint Roots', key: 'R', action: () => pickTool('roots') },
+      { label: 'Select Locks Rooted Outside', id: 'roots-outside-menu', disabled: !rootInfo.value.cells, action: () => ed.selectRootsOutside() },
+      { label: 'Root Area from the Hairline', action: () => ed.rootsFromHairline(view.value?.head?.center) },
+      { label: 'Show Root Area', checked: rootBrush.shown, action: () => (rootBrush.shown = !rootBrush.shown) },
+      { label: 'Clear Root Area', disabled: !doc.value.rootArea, action: () => ed.clearRoots() },
       { sep: true },
       { label: 'Draw Flat Locks', checked: !!ed.ui.lock, action: () => (ed.ui.lock = !ed.ui.lock) },
       { sep: true },
@@ -1596,6 +1612,18 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
         <span class="hs-select hs-layer-select" style="width: 100px" :style="{ '--lc': layerColor(activeLayer) }"><select id="viewportDrawLayer" v-model="activeLayer" aria-label="Layer new curves are drawn into"><option v-for="l in LAYERS" :key="l.id" :value="l.id">{{ l.name }}</option></select><Icon name="chevron-down" class="chev" /></span>
         <label class="hs-check" title="Keep curves outside the body: where the way between two drawn points cuts through it, the curve goes over it on the side you look from; a curtain's curves go over the shoulders"><input id="keepOut" type="checkbox" :checked="keepOut" aria-label="Keep curves outside the body" @change="keepOut = ($event.target as HTMLInputElement).checked" />Keep outside the body</label>
       </template>
+      <template v-else-if="tool === 'roots'">
+        <div id="roots-mode" class="hs-seg2" role="group" aria-label="Root brush">
+          <button id="roots-paint" type="button" :class="{ on: !rootBrush.erase }" title="Paint where hair may root" @click="rootBrush.erase = false"><Icon name="paintbrush" />Paint</button>
+          <button id="roots-erase" type="button" :class="{ on: rootBrush.erase }" title="Rub out (Ctrl/⌘ with Paint does too)" @click="rootBrush.erase = true"><Icon name="x" />Rub out</button>
+        </div>
+        <Slider id="roots-size" class="bar" name="Size" :value="rootBrush.radius" :min="ROOT_LIMITS.brush[0]" :max="ROOT_LIMITS.brush[1]" :step="0.001" :reset-to="ROOT_BRUSH.radius" :display="mm(rootBrush.radius)" @update:value="(v: number) => (rootBrush.radius = v)" />
+        <label class="hs-check" title="Paint both sides of the head at once, mirrored across its middle"><input id="roots-mirror" type="checkbox" :checked="rootBrush.mirror" @change="rootBrush.mirror = ($event.target as HTMLInputElement).checked" />Both sides</label>
+        <button id="roots-hairline" type="button" class="hs-btn" title="Start from the scalp above the hairline (the scalp cover's, or the usual one)" @click="ed.rootsFromHairline(view?.head?.center)"><Icon name="scan-face" />From the hairline</button>
+        <button id="roots-outside" type="button" class="hs-btn" :disabled="!rootInfo.cells" title="Select the locks whose roots lie off the root area" @click="ed.selectRootsOutside()"><Icon name="mouse-pointer-2" />Rooted outside{{ rootInfo.outside ? ` (${rootInfo.outside})` : '' }}</button>
+        <button id="roots-clear" type="button" class="hs-btn" :disabled="!doc.rootArea" title="Clear the root area: everywhere may root again" aria-label="Clear the root area" @click="ed.clearRoots()"><Icon name="trash-2" /></button>
+        <span class="hs-opt-note">{{ rootInfo.cells ? `${rootInfo.pct}% of the head` : 'Nothing painted: everywhere may root' }}</span>
+      </template>
       <template v-else-if="tool === 'sketch'">
         <div id="sketch-mode" class="hs-seg2" role="group" aria-label="Sketch with">
           <button id="sketch-pen" type="button" :class="{ on: sketch.mode === 'pen' }" title="Drag to sketch a line" @click="sketch.mode = 'pen'"><Icon name="pencil" />Pen</button>
@@ -1664,7 +1692,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
     </nav>
 
         <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :keep-out="keepOut" :accent="accent" :brush="brush" :sculpt="sculptProps" :surface="surface" :guide="guide" :head-look="headLook" :preview-light="previewLight" :head-handle="tryOn.on && tryOn.head" :placement="guide ? placement : null" :place-mode="placeMode" :proportional="proportional"
-          :hover="hover || undefined" :sketch="sketch" @picked="onPicked" @sketch="onSketch"
+          :hover="hover || undefined" :sketch="sketch" :roots="rootBrush" :outline="scalpOutline || undefined" @picked="onPicked" @sketch="onSketch"
           @converted="(c: any) => (converted = c)" @ready="onReady" @failed="onFailed" @stroke="onStroke" @cursor="onCursor" @place="onPlace" @cards="(n: number) => (cardsPicked = n)" @moving="(v: boolean) => (moving = v)">
           <div class="hs-cube-dock">
             <ViewCube :yaw="cam.yaw" :pitch="cam.pitch" :active="cam.side" @view="viewFrom" />
@@ -2129,9 +2157,17 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
                 <h3>Scalp cover</h3>
                 <p class="caption">Under the locks, so no scalp shows between them. The hairline is in degrees down from the top of the head.</p>
                 <Slider id="scalp-gap" class="mt-2" name="Gap from the head" :value="scalpCover.gap" :min="0" :max="0.01" :step="0.0005" :reset-to="0.002" :display="mm(scalpCover.gap)" @update:value="(v: number) => ed.setProps('scalp', scalpCover.id, { gap: v })" @release="ed.commitProps('Scalp gap')" />
+                <template v-if="scalpCover.line">
+                  <p class="caption" style="margin-top: 6px">The hairline is an outline of {{ scalpCover.line.length }} points: drag them on the head with Select{{ group?.sym ? ' (each moves its mirror too)' : '' }}.</p>
+                  <button id="scalp-plain" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" title="The hairline from the three sliders again, as it was" @click="ed.plainScalpOutline(scalpCover.id)"><Icon name="sliders-horizontal" />Back to the sliders</button>
+                </template>
+                <template v-else>
                 <Slider id="scalp-front" name="Hairline in front" :value="scalpCover.front" :min="20" :max="90" :step="1" :reset-to="50" :display="deg(scalpCover.front)" @update:value="(v: number) => ed.setProps('scalp', scalpCover.id, { front: v })" @release="ed.commitProps('Scalp hairline')" />
                 <Slider id="scalp-side" name="Hairline at the sides" :value="scalpCover.side" :min="40" :max="120" :step="1" :reset-to="85" :display="deg(scalpCover.side)" @update:value="(v: number) => ed.setProps('scalp', scalpCover.id, { side: v })" @release="ed.commitProps('Scalp hairline')" />
                 <Slider id="scalp-back" name="Hairline behind" :value="scalpCover.back" :min="60" :max="140" :step="1" :reset-to="105" :display="deg(scalpCover.back)" @update:value="(v: number) => ed.setProps('scalp', scalpCover.id, { back: v })" @release="ed.commitProps('Scalp hairline')" />
+                <button id="scalp-shape" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" title="Turn the hairline into points to drag on the head, for a widow's peak, a side parting or an uneven nape" @click="ed.shapeScalpOutline(scalpCover.id); pickTool('select')"><Icon name="spline" />Shape the outline point by point</button>
+                </template>
+                <button id="scalp-roots" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" title="The root area (where hair may root) becomes the scalp above this hairline" @click="ed.rootsFromHairline()"><Icon name="paintbrush" />Root area from this hairline</button>
                 <button id="scalp-measure" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" title="After changing the head" @click="remeasureScalp(scalpCover.id)"><Icon name="scan-face" />Measure the head again</button>
                 <button id="scalp-remove" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="ed.removeScalp(scalpCover.id)"><Icon name="trash-2" />Remove the cover</button>
               </template>

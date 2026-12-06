@@ -28,7 +28,8 @@
 //                                                       curve (V1's Lock mode, ribbon.js); ends: null or the two anchors
 //                                                       a branch starts between; split: { n, len, spread } split tips
 //                                                       (B9), absent without
-//     scalps:  [{ id, group, name, gap, front, side, back, field }],   a cover over the scalp under the locks (scalp.js);
+//     scalps:  [{ id, group, name, gap, front, side, back, line?, field }],   a cover over the scalp under the locks (scalp.js);
+//     rootArea: { centre, rows, cols, on },   where hair may root, painted (roots.js, H2-28); a guide only
 //                                                       written only when there is one
 //     look:    { shine, rim, outline?, outlineTone?, shadeShift?, shadeToony?, edgeLines?, strandLines?, strandDepth? }, the toon look the item's
 //              MToon carries (look.js): the highlight and rim light, 0…1 each (B12); the outline's width in metres
@@ -47,6 +48,7 @@
 import { EDITOR_VERSION } from './version.js';
 import { CONV_DEFAULTS } from './rows.js';
 import { SCALP_DEFAULTS, scalpProblem } from './scalp.js';
+import { rootAreaProblem } from './roots.js';
 import { TUBE_DEFAULTS, LIFT_LIMITS, TWIST_DEFAULTS, TWIST_MAX, MASK_N, profilesOf, autoRadius, CURL_DEFAULTS, WAVE_DEFAULTS } from './tube.js';
 import { RIBBON_DEFAULTS, SPLIT_LIMITS, ribbonEdges } from './ribbon.js';
 import { LOOK_DEFAULTS, LOOK_LIMITS, OUTLINE_DEFAULTS, LINE_LIMITS } from './look.js';
@@ -715,6 +717,7 @@ export function validateDocument(doc) {
     const why = scalpProblem({ ...SCALP_DEFAULTS, ...k });
     if (why) err(p, why);
   });
+  if (doc.rootArea !== undefined) { const why = rootAreaProblem(doc.rootArea); if (why) err('rootArea', why); }
   if ((doc.tubes || []).length > LIMITS.tubes) err('tubes', `more than ${LIMITS.tubes}`);
   const tubed = new Set();
   (doc.tubes || []).forEach((u, i) => {

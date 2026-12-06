@@ -452,6 +452,13 @@ How to add a note:
   round) more than doubled the whole hairstyle's vertices (1,671 → 3,791); with a 4 mm loop length as well, 5,295. A
   lock 9 mm wide looked the same in the viewport either way. Quads and other cornered profiles don't change. *Measured
   (the sample).*
+- **Make the root area from the hairline, then paint or rub out what differs, and check before export.** From the
+  hairline gives the area above the cover's hairline in one step (45% of Spec's head for the usual hairline); a lock
+  drawn outside it says so at once, and Curves › Select Locks Rooted Outside finds the rest. Every lock of the sample
+  roots inside the usual hairline's area. *Seen (the sample and the empty head, H2-28).*
+- **Shape a widow's peak or drawn-back temples with the hairline's outline, not the three sliders.** The outline
+  starts on the sliders' hairline, so turning it on changes nothing; then move only the points that differ (one
+  point dragged down the forehead went from 56° to 73°, and the cover dipped there). *Seen (H2-28).*
 
 ## Keeping the work
 

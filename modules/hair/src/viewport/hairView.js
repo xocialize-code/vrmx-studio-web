@@ -11,7 +11,7 @@ import { SAMPLES_PER_SPAN } from '../core/wall.js';
 import { LAYERS } from '../core/document.js';
 const LAYER_COLOR = Object.fromEntries(LAYERS.filter((l) => l.id !== 'mid').map((l) => [l.id, l.color]));
 
-const CURVE = '#e8e8e8', CURVE_SEL = null, ANCHOR = '#ffffff', GHOST = '#ffaa33', GUIDE = '#5fe39a', CAGE = '#ffb347';
+const CURVE = '#e8e8e8', CURVE_SEL = null, ANCHOR = '#ffffff', GHOST = '#ffaa33', GUIDE = '#5fe39a', CAGE = '#ffb347', ROOTS = '#7ee081', OUTLINE = '#ffd166';
 // twist weights shown along a curve (V1's colours): clockwise green, anticlockwise pink
 const TWIST_CW = '#5fe39a', TWIST_CCW = '#ff6fb1';
 const mirrorPts = (pts) => pts.map((p) => [-p[0], p[1], p[2]]);
@@ -30,6 +30,7 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
   let lookOn = false, flatParts = [], edgeParts = [];
   // the lattice's cage (H2-21): drawn on its own, so picking its points needn't convert the hair again
   let cageParts = [], cagePts = [];
+  let outlineParts = [], outlinePts = [], rootParts = [], ring = null;
   const sel = { accent };
 
   function clear() { for (const p of parts) p.dispose(); parts = []; hairObjects = []; flatParts = []; edgeParts = []; if (lit) { lit.forEach((p) => p.dispose()); lit = null; } }
@@ -41,6 +42,34 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
     get guides() { return guideLines; },
     /** The lattice's points as drawn: [{ id: index, p }]. */
     get cagePoints() { return cagePts; },
+    /** The scalp outline's handles (H2-28): [{ id: point index, p }] */
+    get outlinePoints() { return outlinePts; },
+    /**
+     * A scalp cover's hairline outline (H2-28): its points as handles on the hairline the cover follows (`curve`, closed;
+     * the points joined when there is none), or null. The line shows through the head, faint, so the whole outline
+     * reads; the handles are hidden behind it, so only those on the near side are seen and picked.
+     */
+    setOutline(points, picked = -1, curve = null) {
+      for (const p of outlineParts) p.dispose();
+      outlineParts = []; outlinePts = [];
+      if (!points?.length) return;
+      outlineParts.push(overlay.polyline(curve?.length ? curve : [...points, points[0]], { color: OUTLINE, width: 2, onTop: true, opacity: 0.6 }));
+      outlinePts = points.map((p, id) => ({ id, p }));
+      const plain = points.filter((_, i) => i !== picked);
+      if (plain.length) outlineParts.push(overlay.anchors(plain, { color: OUTLINE, radius: head.scale * 0.014, onTop: false }));
+      if (picked >= 0 && points[picked]) outlineParts.push(overlay.anchors([points[picked]], { color: sel.accent, radius: head.scale * 0.019, onTop: false }));
+    },
+    /** The painted root area (H2-28): small dots on the head at its cells, or none. */
+    setRootArea(points) {
+      for (const p of rootParts) p.dispose();
+      rootParts = [];
+      if (points?.length) rootParts.push(overlay.anchors(points, { color: ROOTS, radius: head.scale * 0.006, onTop: false }));
+    },
+    /** The root brush's ring (head-space points round the pointer), or null. */
+    setRing(points, color = ROOTS) {
+      if (ring) { ring.dispose(); ring = null; }
+      if (points?.length >= 2) ring = overlay.polyline(points, { color, width: 2, onTop: true });
+    },
     /**
      * The lattice's cage (editor ui.lattice: { counts, ctrl, picked }), or null: its points, the picked ones in the
      * accent colour and larger, and the lines between neighbours.
@@ -249,7 +278,7 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
       if (points && points.length >= 2) ghost = overlay.polyline(points, { color: GHOST, width: 2, onTop: true });
     },
 
-    dispose() { clear(); if (ghost) ghost.dispose(); for (const p of cageParts) p.dispose(); cageParts = []; cagePts = []; },
+    dispose() { clear(); if (ghost) ghost.dispose(); if (ring) ring.dispose(); ring = null; for (const p of [...cageParts, ...outlineParts, ...rootParts]) p.dispose(); cageParts = []; cagePts = []; outlineParts = []; outlinePts = []; rootParts = []; },
   };
 }
 
