@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { readZip } from '@vrmxa-core/zip.js';
 import { readBundle, standardBase, sha256 } from '@vrmxa-core/index.js';
 import * as closetOps from '@vrmxa-core/closet/index.js';
+import { parseGlb } from '@vrmxa-core/glb.js';
 import { createCharacterStore, refusalText, fileNameFor, editsSummary, GENERATOR } from '../src/character/store.js';
 
 const spec = fileURLToPath(new URL('../../../../vrmx-specification/', import.meta.url));
@@ -76,7 +77,9 @@ describe('Open and Save', () => {
     expect(await closetOps.avatarIsCurrent(await readBundle(r.bytes))).toBe(true);
   });
 
-  it('saves the minimal character without giving it an edit document', async () => {
+  // Its permissions are Spec's, never chosen: Save writes them as shown, the strictest (vrmx-core writeShownPermissions,
+  // the old studio's LIC-3), so the file never claims more than its parts. That is the one change inside avatar.vrm.
+  it('saves the minimal character without giving it an edit document, its permissions written as shown', async () => {
     const { store } = newStore();
     const min = fixture('characters/minimal.vrmxa');
     await store.openCharacter(min, 'minimal.vrmxa');
@@ -84,6 +87,13 @@ describe('Open and Save', () => {
     expect(r.problems.filter((p) => p.severity !== 'info')).toEqual([]);
     const names = [...(await entriesOf(r.bytes)).keys()];
     expect(names).not.toContain('edits.json');
+    const was = await hashes(min), now = await hashes(r.bytes);
+    expect(Object.keys(now).sort()).toEqual(Object.keys(was).sort());
+    expect(Object.keys(now).filter((k) => now[k] !== was[k]).sort()).toEqual(['avatar.vrm', 'vrmxa.json']);
+    expect(r.redrawn).toBe(false);
+    const meta = parseGlb((await readBundle(r.bytes)).entries.get('avatar.vrm')).json.extensions.VRMC_vrm.meta;
+    expect(meta.avatarPermission).toBe('onlyAuthor');
+    expect(meta.modification).toBe('prohibited');
     const b = await readBundle(r.bytes);
     expect(b.docs.edits).toBeNull();
   });

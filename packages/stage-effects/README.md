@@ -4,8 +4,10 @@ Effects for VRMX Studio's 3D stage, shared by its modules. Plain JavaScript over
 other dependency. three.js itself is never changed.
 
 **Where it came from:** VRMXA Avatar Studio's `packages/stage-effects` (`vrmxa-avatar-studio`, at `ad3ac56`), brought
-over unchanged on 2026-12-06 for the Avatar Editor (phase 1 plan, decision 15). Our own code, written from scratch for
-that app. Its demo stayed behind: it served characters from where they live on one Mac.
+over unchanged on 2026-12-06 for the Avatar Editor (phase 1 plan, decision 15). Its demo stayed behind: it served
+characters from where they live on one Mac. The idea was seen on a product page (shapecast.io) on 2026-11-16 and asked
+for by the owner. The technique, a clipped model under a wireframe twin, is common; this code was written from scratch
+for the old studio.
 
 ## The appear animation (the build-up reveal)
 

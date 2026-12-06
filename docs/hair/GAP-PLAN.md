@@ -3749,13 +3749,17 @@ the same line for line; the sample hash `39ad51481be06810`. In the shell's build
 - With Hair in front, D picks Draw and 1 leaves the Avatar Editor's view alone. With the Avatar Editor in front, D
   leaves the hair tool alone and 1 sets its view.
 - The hidden module's stage draws 0 frames a second.
-- Switching back and forth keeps each module's size and work. No console errors.
+- Switching back and forth keeps each module's work. Hair comes back at its full size: its drawing buffer goes to 1×1
+  while hidden and is restored on return. No console errors.
+- Built on its own into a scratch folder, this module still builds. The root's `npm test` passes as a whole.
 
 **Not done.**
 - The engine's pin is still `modules/hair/vrmxg.json`. Nothing yet needs it moved: the Avatar Editor builds with the
   same engine through the root's build.
 - The frame's stylesheet and menu bar stay in this module until the frame is drawn in both looks. Then they move into
   the kit for both modules.
+- The window's pointer and blur listeners (`onPointerTrack`, `onPointerDownAnywhere`, `onBlurAll`, `closeFlyout`) are
+  not gated. They only track the pointer and close this module's own pop-ups, which is harmless while it is hidden.
 
 ### Running the challenge
 

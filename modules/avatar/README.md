@@ -51,11 +51,15 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
 - **Save** writes the edit document only when it was edited here or the character is new. vrmx-core's `editsForSave`
   stamps the editor's name in the document, so writing an unedited document back would change its hash, which
   `avatar.of` and `measurements.of` record. `avatar.vrm` would then be drawn again and the measurements marked stale.
-  So a file saved unedited keeps every entry byte for byte except its manifest (a test checks this). `avatar.vrm` is
+  So a file saved unedited keeps every entry byte for byte except its manifest: the tests check this on the full
+  fixture. One exception: a character whose permissions are Spec's, never chosen, gets them written as shown, the
+  strictest (vrmx-core `writeShownPermissions`, the old studio's LIC-3), so its `avatar.vrm` changes in its meta. The
+  minimal fixture is such a file, and its test checks exactly that. `avatar.vrm` is
   drawn again (vrmx-core `redrawAvatar`) for a new character, or when it no longer matches its edits and closet. Then
   come the permissions as shown, a new revision, `writeBundle`, and `checkBundle` on the bytes written.
 - **What it carries without editing yet:** the closet (worn hair and items), eyes, mouth, skin layers, animations,
-  voices and the database. They are kept as they are, and the stage doesn't show worn hair and clothes yet.
+  voices and the database. They are kept as they are. The stage doesn't show worn hair and clothes yet. It does show
+  the edit document's drawn hair, which live edits draw.
 - **Inside the shell** it takes keys only while it is in front, and its stage draws nothing while hidden.
 
 | Keys | |
@@ -68,6 +72,7 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
 
 `window.__avatarEditor` is the stand-in for the Mac app's MCP, like the hair designer's `window.__hairEditor`:
 
+- `ready`: a promise that settles once the first character (a new one from Spec) is in place. The commands wait for it.
 - `state`: the open character (name, file name, revision, edits, what it wears, the last save and its findings).
 - `stage`: `setView`, `setExpression`, `blink`, and `appear({ autoplay: false })`, which returns the animation paused
   so you can `seek(t)` it.
@@ -81,6 +86,10 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
 ## Not yet
 
 - **A new character's Save has one warning,** `bundle.thumbnail`. The thumbnail is made from the stage in step 7.
+- **Drawn hair in the build-up, on WebGPU:** live edits draw a character's drawn hair (the edit document's
+  `hairDesign`, a tuft on the full fixture) with a plain `MeshToonMaterial`. On WebGPU the appear animation can only
+  cut node materials, so the drawn hair shows whole while the figure builds up. On WebGL it is cut. To settle with the
+  Hair step (6).
 - **Not built yet:**
   - the look's panels, undo, and the work kept in the browser between visits;
   - Export VRM;

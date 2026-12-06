@@ -53,6 +53,11 @@ async function showCharacter({ appear = true } = {}) {
   if (appear) await s.appear();
 }
 
+// the first character (a new one from Spec) is in place: what opens or makes a character waits for it, or it would be
+// replaced by that first New when it lands
+let markReady: () => void = () => {};
+const ready = new Promise<void>((res) => { markReady = res; });
+
 async function startStage() {
   try {
     const s = await createStage(stageHost.value as HTMLElement, { look, onLost: (m: string) => (ui.failed = m) });
@@ -64,11 +69,13 @@ async function startStage() {
     const made = store.newCharacter({ name: 'Untitled' });
     const shown = await s.load(spec, { reveal: true });
     await made;
+    markReady();
     s.applyEdits(ch.edits);
     ui.expressions = s.expressions;
     ui.loading = '';
     await shown?.ready;
   } catch (e: any) {
+    markReady();
     ui.loading = '';
     ui.failed = `The stage could not start: ${e?.message || e}`;
     console.error('[avatar]', e);
@@ -82,11 +89,13 @@ const expressions = computed(() => expressionMenu(ui.expressions));
 // ---- files ---------------------------------------------------------------------------------------------------------
 const fileInput = ref<HTMLInputElement | null>(null);
 async function newCharacter() {
+  await ready;
   if (ch.dirty && ch.revision > 0 && !confirm(`${ch.name} has changes that are not saved. Make a new character anyway?`)) return;
   await store.newCharacter({ name: 'Untitled' });
   await showCharacter();
 }
 async function openBytes(bytes: Uint8Array, name: string) {
+  await ready;
   const r = await store.openCharacter(bytes, name);
   if (r.ok) await showCharacter();
   return r;
@@ -102,6 +111,7 @@ function onDrop(e: DragEvent) {
   if (f) f.arrayBuffer().then((b) => openBytes(new Uint8Array(b), f.name));
 }
 async function save() {
+  await ready;
   if (!ch.open || ch.busy) return null;
   try { return await store.saveCharacter(); } catch { return null; }
 }
@@ -173,11 +183,12 @@ function onKey(e: KeyboardEvent) {
 onMounted(() => {
   installHandle({
     store,
+    ready,
     stage: () => stage.value,
     commands: {
-      newCharacter: async (o: { name?: string } = {}) => { const r = await store.newCharacter(o); await showCharacter(); return r; },
+      newCharacter: async (o: { name?: string } = {}) => { await ready; const r = await store.newCharacter(o); await showCharacter(); return r; },
       open: (bytes: Uint8Array, name = 'character.vrmxa') => openBytes(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), name),
-      save: (o: { download?: boolean } = {}) => store.saveCharacter(o),
+      save: async (o: { download?: boolean } = {}) => { await ready; return store.saveCharacter(o); },
       setView, setExpression,
       blink: () => stage.value?.blink(),
       appear: (o = {}) => stage.value?.appear(o),
