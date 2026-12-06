@@ -574,6 +574,10 @@ How to add a note:
   - `npm run compare-hair A.glb B.glb …` gives the mean distance between hairs, their sizes and their chains.
 
   *Rule.*
+- **Hold a key in the Browser pane by script, and point and pick for real.** Its key action presses and lets go at
+  once, so a hold (a tool's settings at the pointer, the Q and E rings) can't be made with it: send keydown, then
+  keyup, as events from the page, move the pointer with a real hover between them, and pick with a real click. *Seen
+  (H2-30).*
 - **Open a test hair in the editor by link:** `?guide=tests/NAME.glb`, with `&fit=1` to fit it and `&view=front` to
   set the view. *Rule.*
 - **Change one thing at a time, and run a control.**

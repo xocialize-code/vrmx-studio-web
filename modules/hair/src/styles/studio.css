@@ -221,6 +221,45 @@ body { font-family: var(--font); font-size: 12px; color: var(--c-text); -webkit-
 .hs-flyout .key { margin-left: auto; color: var(--hs-label); font-size: 12px; }
 .hs-flyout .ico { width: 15px; height: 15px; }
 
+/* Learning the tool (H2-30) */
+/* a tool's settings at the pointer: the options bar itself, lifted out of its row (which keeps its height) while the
+   tool's key is held; only the tool's own settings, wrapped to fit */
+.hs-options.at-pointer { position: fixed; z-index: 120; height: auto; max-width: min(620px, calc(100vw - 16px)); padding: 8px 10px; flex-wrap: wrap; row-gap: 8px; white-space: normal; overflow: visible; border: 1px solid #454545; border-radius: 8px; background: var(--hs-menu); box-shadow: 0 12px 32px #000000a0; }
+.hs-options.at-pointer > .grow, .hs-options.at-pointer > .hs-opt-view { display: none; }
+.hs-help h2 { margin-bottom: 10px; }
+.hs-help-none { margin: 10px 2px 0; font-size: 12px; color: var(--hs-label); }
+.hs-help-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.hs-help-list li { border-bottom: 1px solid #ffffff0d; }
+.hs-help-h { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 4px 2px; font-size: 12.5px; font-weight: 600; color: var(--hs-heading); text-align: left; }
+.hs-help-h .ico { width: 13px; height: 13px; color: var(--hs-label); transition: transform 0.12s; }
+.hs-help-list li.open .hs-help-h .ico { transform: rotate(90deg); }
+.hs-help-h kbd, .hs-radial-item kbd { margin-left: auto; padding: 0 5px; border: 1px solid #ffffff24; border-radius: 3px; font: inherit; font-size: 10.5px; color: var(--hs-label); }
+.hs-help-body { padding: 0 4px 10px 21px; }
+.hs-help-body p { margin: 0 0 8px; font-size: 12px; line-height: 1.5; color: #cfcfcf; }
+.hs-help-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.hs-help-acts .hs-btn { height: 26px; }
+/* the walkthrough: a card and a ring, nothing that blocks the page */
+.hs-walk { position: fixed; inset: 0; pointer-events: none; z-index: 140; }
+.hs-walk-ring { position: fixed; border: 2px solid var(--c-accent); border-radius: 8px; box-shadow: 0 0 0 4px #0a84ff33, 0 0 18px #0a84ff66; animation: hs-walk-pulse 1.4s ease-in-out infinite; }
+@keyframes hs-walk-pulse { 50% { box-shadow: 0 0 0 7px #0a84ff22, 0 0 24px #0a84ff55; } }
+.hs-walk-card { position: fixed; width: 300px; padding: 12px 14px; border: 1px solid #4a4a4a; border-radius: 9px; background: var(--hs-menu); box-shadow: 0 14px 36px #000000aa; color: #e8e8e8; pointer-events: auto; z-index: 141; }
+.hs-walk-offer { left: calc(var(--rail, 44px) + 16px); bottom: 40px; }
+.hs-walk-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 13px; }
+.hs-walk-h .n { margin-left: auto; font-size: 11px; color: var(--hs-label); }
+.hs-walk-card p { margin: 0 0 10px; font-size: 12px; line-height: 1.5; color: #d0d0d0; }
+.hs-walk-acts { display: flex; align-items: center; gap: 6px; }
+.hs-walk-acts .grow { flex: 1; }
+.hs-walk-acts .hs-btn { height: 26px; }
+/* radial menus */
+.hs-radial { position: fixed; width: 0; height: 0; z-index: 150; }
+.hs-radial-hub { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; border-radius: 50%; border: 1px solid #ffffff30; background: #1e1e1ee6; }
+.hs-radial-hub span { position: absolute; top: calc(100% + 6px); white-space: nowrap; font-size: 11px; color: var(--hs-label); }
+.hs-radial-item { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 15px; border: 1px solid #4a4a4a; background: var(--hs-menu); box-shadow: 0 6px 18px #00000088; font-size: 12px; font-weight: 600; color: #e8e8e8; white-space: nowrap; }
+.hs-radial-item .ico { width: 14px; height: 14px; }
+.hs-radial-item.on { border-color: #6a6a6a; }
+.hs-radial-item.hot { background: var(--c-accent); border-color: var(--c-accent); color: #fff; }
+.hs-radial-item.hot kbd { color: #ffffffcc; border-color: #ffffff55; }
+
 /* view cube */
 .hs-cube { width: 72px; height: 72px; perspective: 260px; }
 .hs-cube-inner { position: relative; width: 46px; height: 46px; margin: 13px; transform-style: preserve-3d; }

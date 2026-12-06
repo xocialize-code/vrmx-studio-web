@@ -151,6 +151,8 @@ page load, and anything you added to `window` is lost on a reload.
   - Folded parts of the properties keep their controls in the page (`fold-<key>` toggles them), so ids such as `along-shape` still answer.
   - The dock's width, the outliner's height and the folds are kept in localStorage (`vrmxa-hair-layout`, `vrmxa-hair-folds`), per origin.
 - **Dialogs:** the browser pane suppresses `confirm()`. Set `window.confirm = () => true` before an action that asks.
+- **The walkthrough's offer:** a first visit to an origin with nothing in the address shows a small card (Start /
+  Not now) over the viewport's corner. Any link parameter (`?preset=…`) skips it; Not now stores that it was seen.
 - **Third-party pictures, and hairs made from them,** go to the browser from `work/`, copied into `dist/` for the run.
   They never go into the repository.
 

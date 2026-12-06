@@ -3265,6 +3265,86 @@ The full checks: vitest 483 passed, vue-tsc 13, `npm run check` exits 0, the sam
 - The outline has 12 points, no more; a point can't be added where the hairline needs a sharper turn.
 - The root area isn't used by the generated hair's Fit to Scalp, or by Make Locks from Its Spring Chains.
 
+### Learning the tool: Help, the walkthrough, settings at the pointer and radial menus (H2-30, 2026-12-05)
+
+**What.**
+- **Help**, a fourth tab beside Main, Display and Materials (and Help › Help, which focuses its search): 21 topics in
+  our own words, from getting started to saving and exporting. The search box filters them as you type (every word
+  must be found; a title match ranks first, then keywords, then the text), and a single match opens by itself. A topic
+  can **Show me** (a ring round its control and a small card) and **Use** its tool; a tool's key is shown beside its
+  topic, read from the tool list. A pick in the viewport or a change of workspace no longer takes a reader out of
+  Help.
+- **The walkthrough**: eight steps, each a card beside one control with a ring round it (File, the tool rail, the
+  options bar, the outliner, the properties, Walls and Mesh, Try on). Back, Next, End or Esc; Help › Walkthrough or the
+  Help tab's button starts it again. On a first visit a small card offers it (Start / Not now); it never starts by
+  itself, and isn't offered when the address opens a state (`?preset=`, `?guide=`, …) or the browser is driven by
+  automation. It only points: it changes nothing in the hairstyle, makes no undo step and blocks nothing. At most it
+  brings the outliner's Locks tab forward and unfolds it.
+- **A tool's settings at the pointer**: hold a tool's key (V, G, D, K, U, X, T, R, B, P) for 0.3 s and the options bar
+  comes to the pointer, wrapped and kept inside the window, with only the tool's own settings (the workspace and view
+  controls stay out). Let go away from it and it goes back; let go over it and it stays until the pointer leaves it, so
+  its controls can be used.
+- **Radial menus**: hold **Q** for the ten tools in a ring round the pointer, **E** for the six views. The item
+  pointed at is lit, and letting go of the key picks it; a click on an item picks it too; Esc, or a click elsewhere,
+  closes the ring. The ring grows with its items, so ten don't overlap, and is kept inside the window.
+- The Keys dialog lists K, R, holding a tool's key, Q and E (K and R were missing).
+
+**Why.** H2-30 asks for a searchable guide in the side panel, a guided first walkthrough that points at the
+controls, a tool's settings shown at the pointer while its key is held, and radial menus. Until now there was the
+Keys dialog and the status bar's hints.
+
+**How.**
+- `help/topics.js` holds the topics and the walkthrough's steps; each points at a control by an id the page gives it.
+  `help/search.js` (`searchTopics`) and `help/radial.js` (`slotAt`, `sliceAt`, `radiusFor`, `ringInside`) are plain
+  JS. `components/HelpPanel.vue`, `Walkthrough.vue` and `RadialMenu.vue` draw them.
+- One keydown listener in the capture phase runs before the menus', the viewport's and `onKey`: it takes the
+  walkthrough's Esc (so Esc there doesn't also clear the selection), the radial menus' Q and E, and the held key's
+  repeats (so they don't type into a focused field). A hold is a timer from the first keydown to its keyup; the keyup
+  listener has no field guard, so a key let go while a slider has focus still closes what it opened. Window blur closes
+  everything.
+- The settings at the pointer are the options bar itself, lifted out of its row while the key is held (the row keeps
+  its height), not a second copy: a copy would give every control's id twice.
+
+**Checked** on 5185:
+- `/` with nothing in the address: the offer card. Start, then Next through all eight steps by real clicks: each card
+  beside its control with the ring round it (the outliner's step brought its Locks tab forward from Meshes); Done
+  stored it as seen, and the hairstyle had no undo step;
+- the sample: the Help tab, "hairline" typed in its search: two topics (the scalp cover's and Where hair roots, with
+  R). Show me put the ring round the brushes slot with a card; a lock clicked in the viewport was selected and Help
+  stayed in front; Esc closed the card and kept the selection. Use Paint Roots took up the tool;
+- held D (keydown by script, the pointer moved by a real hover): after 0.3 s the Draw settings at the pointer; the
+  keyup away from them put them back. Held R, hovered onto them, let go: they stayed; a real click on Rub out there
+  set it; moving away closed them;
+- held Q: the ten tools in a ring; hovering towards Sketch lit it, and the keyup took up Sketch. Held E: the six
+  views; a real click on Back turned the view to the back. A missed click (beside an item) closed the ring; Esc with
+  it open closed it, and the keyup after that picked nothing;
+- Help › Help brought the tab forward with the search box focused.
+
+The Browser pane's `key` action presses and lets go at once, so it can't hold a key: the holds were made with keydown
+and keyup sent by script, the pointer moved with real hovers and the picks made with real clicks. Nothing checks
+whether an event is trusted.
+
+**Tests.** `tests/help.test.js` (7):
+- every topic has an id, a title and text; every control a topic points at is an id the page has (written out in
+  App.vue, or made from its lists: the rail's slots, the tabs, the menus); every tool a topic uses exists; each main
+  tool has a topic;
+- the search: everything for an empty query, the title first, every word needed, keywords above text, word starts,
+  accents folded;
+- the walkthrough's steps point at controls the page has and tabs that exist, and the welcome says how many;
+- it is only offered, and never on an address that opens a state;
+- the radial: first item up and the rest clockwise, wider for more items; the item pointed at, none in the dead zone,
+  every item picked by pointing at it; the ring kept inside the window.
+
+The full checks: vitest 490 passed, vue-tsc 13, `npm run check` exits 0, the sample hashes unchanged
+(39ad51481be06810 and 23867ee918cc472c).
+
+**Not done.**
+- Radial menus for more than the tools and the views (a selection's commands, the layers).
+- The walkthrough is one tour; there is none per tool or per workspace (the generated hair's, the references').
+- Help's text is written by hand and can fall behind the editor; only the ids it points at are checked.
+- The settings at the pointer are the options bar's; a tool with nothing in the bar (Select without Proportional
+  editing on) shows little.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -3309,7 +3389,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21); an outline as wide as Spec's (B22); a shadow line set for the hairstyle (B23); lines along open sheets' free edges (B24); a preview light that stays put, as a scene's sun does (B25); the line thinner at the tips and lighter by group (2026-12-05), which stands in for silhouette and overlap thickness. Not yet: a line per lock, or one that thickens at the silhouette as the view turns (MToon can't); a shade colour per group is B6's (done) |
 | H2-28 | Done (2026-12-05) | Import Head (VRM); the scalp cover's hairline as 12 points dragged on the head; the root area painted with Paint Roots (R), from the hairline, mirrored, kept in the hairstyle, a warning when a lock is drawn outside it and Select Locks Rooted Outside. A guide only: nothing stops or moves a lock |
 | H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line, lying flat on the head (B20). No lock turned into an editable mesh |
-| H2-30 | Missing | Keys dialog and status-bar hints only |
+| H2-30 | Done (2026-12-05) | Help tab (21 topics, searched, Show me and Use); a first walkthrough of eight steps, offered once, pointing at the controls; a tool's settings at the pointer while its key is held; radial menus for the tools (Q) and the views (E). Not radial menus for other commands, or a tour per tool |
 | H2-31 | Done (2026-12-05) | The Sketch tool (K): freehand strokes on the plane of the side the view looks from (six sides), each shown from its side; eraser, colours, widths; kept with the project, never in the hairstyle; Trace into locks makes a lock of each stroke seen, in one step. Not on the head's surface, and no picking one stroke |
 | H2-32 | Done | Open, see-through or solid or wires, draw on it, fit, brushes, export it edited. **But see A1: the fit is wrong** |
 | H2-33 | Done | Each chain becomes profile locks, in groups marked "(generated)": a lock per strand of its cards (B17, the default) or one along its joints |

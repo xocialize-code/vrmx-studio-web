@@ -20,6 +20,11 @@ import ViewCube from './components/ViewCube.vue';
 import CurtainPanel from './components/CurtainPanel.vue';
 import AlongPanel from './components/AlongPanel.vue';
 import Fold from './components/Fold.vue';
+import HelpPanel from './components/HelpPanel.vue';
+import Walkthrough from './components/Walkthrough.vue';
+import RadialMenu from './components/RadialMenu.vue';
+import { WALKTHROUGH } from './help/topics.js';
+import { sliceAt, ringInside, radiusFor } from './help/radial.js';
 import { layout, DOCK_LIMITS, dragSize, clampTo } from './folds.js';
 import Viewport from './viewport/Viewport.vue';
 import ProfileEditor from './ProfileEditor.vue';
@@ -123,7 +128,9 @@ const backends = [{ value: 'auto', label: 'Auto' }, { value: 'webgpu', label: 'W
 const backendChoice = (() => { const v = new URLSearchParams(location.search).get('renderer'); return v === 'webgpu' || v === 'webgl' ? v : 'auto'; })();
 function setBackend(v: string) { const q = new URLSearchParams(location.search); if (v === 'auto') q.delete('renderer'); else q.set('renderer', v); location.search = q.toString(); }
 const leftTabs = [['locks', 'Locks'], ['meshes', 'Meshes'], ['guides', 'Guides'], ['ref', 'Ref']];
-const rightTabs = [['main', 'Main'], ['display', 'Display'], ['materials', 'Materials']];
+const rightTabs = [['main', 'Main'], ['display', 'Display'], ['materials', 'Materials'], ['help', 'Help']];
+// a pick or a change of workspace brings the properties forward, but never takes a reader out of Help (H2-30)
+const toTab = (t: string) => { if (rightTab.value !== 'help') rightTab.value = t; };
 const looks = [{ value: 'ghost', label: 'See-through' }, { value: 'solid', label: 'Solid' }, { value: 'wire', label: 'Wires' }];
 
 // ---- the generated hair (H2-32) ----
@@ -156,7 +163,7 @@ async function openGuide(bytes: Uint8Array, name: string) {
     ed.sel.group = null;
     leftTab.value = 'meshes';
     workspace.value = 'generated';
-    rightTab.value = 'main';
+    toTab('main');
     ed.ui.message = '';
   } catch (e: any) { ed.ui.message = `That file couldn't be opened as a hair: ${e?.message || e}`; } finally { busy.value = false; }
 }
@@ -1238,7 +1245,7 @@ const hoverOn = (kind: string, id: string) => { hover.value = { kind, id }; };
 function onPicked(s: { kind: string; id: string } | null) {
   guideSelected.value = false;
   if (!s) return;
-  rightTab.value = 'main';
+  toTab('main');
   const d = ed.document;
   const groupId = s.kind === 'group' ? s.id : s.kind === 'curve' ? getCurve(d, s.id)?.group : getWall(d, s.id)?.group;
   if (!groupId) return;
@@ -1266,9 +1273,9 @@ function setLayer(id: string) {
   ed.commitProps(`Move to ${layerName(id)}`);
   ed.ui.layer = id;
 }
-function selectGroup(id: string) { guideSelected.value = false; ed.selectGroup(id); rightTab.value = 'main'; }
+function selectGroup(id: string) { guideSelected.value = false; ed.selectGroup(id); toTab('main'); }
 function selectItem(kind: string, id: string, e: MouseEvent) { guideSelected.value = false; ed.select(kind, id, { add: e.shiftKey }); }
-function selectGuide() { ed.clearSelection(); ed.sel.group = null; guideSelected.value = true; rightTab.value = 'main'; }
+function selectGuide() { ed.clearSelection(); ed.sel.group = null; guideSelected.value = true; toTab('main'); }
 function toggleSym(g: any) { ed.setProps('group', g.id, { sym: !g.sym }, g.sym ? 'Mirror off' : 'Mirror on'); }
 
 // ---- the budget readout (H2-22) ----
@@ -1326,7 +1333,7 @@ function setWorkspace(w: string) {
   workspace.value = w;
   if (w === 'locks') { leftTab.value = 'locks'; if (sculpt.kind === 'cards') { sculpt.kind = 'move'; if (tool.value === 'sculpt') tool.value = 'select'; } } // the brushes go on to the locks (B5)
   else if (w === 'generated') { leftTab.value = 'meshes'; if (guide.value) selectGuide(); }
-  else { leftTab.value = 'ref'; rightTab.value = 'display'; }
+  else { leftTab.value = 'ref'; toTab('display'); }
 }
 function onWorkspace(e: Event) { setWorkspace((e.target as HTMLSelectElement).value); }
 const drawAs = computed({ get: () => (ed.ui.lock ? 'flat' : 'curve'), set: (v: string) => { ed.ui.lock = v === 'flat'; } });
@@ -1489,6 +1496,9 @@ const menus = computed<Menu[]>(() => {
       { label: 'Reset View', action: () => viewFrom('front') },
     ] },
     { id: 'help', label: 'Help', items: [
+      { label: 'Help', id: 'help-menu', action: () => { rightTab.value = 'help'; nextTick(() => document.getElementById('help-search')?.focus()); } },
+      { label: 'Walkthrough', id: 'walkthrough-menu', action: () => startWalk() },
+      { sep: true },
       { label: 'Keyboard Shortcuts', action: () => (dialog.value = 'keys') },
       { label: 'About', action: () => (dialog.value = 'about') },
     ] },
@@ -1565,7 +1575,113 @@ async function openFromAddress() {
 }
 function onFailed(m: string) { info.failed = m; }
 
+// ---- learning the tool (H2-30): the walkthrough, a tool's settings at the pointer, the radial menus ----
+const WALK_KEY = 'vrmx-hair-walkthrough';
+const walk = reactive<{ steps: any[] | null; at: number; offer: boolean }>({ steps: null, at: 0, offer: false });
+function goStep(i: number) {
+  const st = walk.steps?.[i];
+  if (!st) return;
+  if (st.tab && leftTabs.some((x) => x[0] === st.tab)) { leftTab.value = st.tab; layout.outlinerFolded = false; }
+  if (st.show === 'outliner') layout.outlinerFolded = false;
+  walk.at = i;
+}
+function startWalk() { walk.offer = false; walk.steps = WALKTHROUGH; goStep(0); }
+function showControl(id: string, title: string) {
+  const st = { title, text: 'Here.', show: id };
+  if (id.startsWith('outliner')) layout.outlinerFolded = false;
+  walk.steps = [st]; walk.at = 0;
+}
+function endWalk(done: boolean) {
+  const many = (walk.steps?.length || 0) > 1;
+  walk.steps = null;
+  if (many) try { localStorage.setItem(WALK_KEY, done ? 'done' : 'ended'); } catch { /* private mode */ }
+}
+function notNow() { walk.offer = false; try { localStorage.setItem(WALK_KEY, 'not-now'); } catch { /* private mode */ } }
+// offered once, never started by itself: not when the address opens a state (a test or a shared link), nor when
+// a browser is driven by automation
+function offerWalk() {
+  let seen: string | null = 'x';
+  try { seen = localStorage.getItem(WALK_KEY); } catch { /* private mode: never offered */ }
+  walk.offer = !seen && location.search.length <= 1 && !navigator.webdriver;
+}
+
+const toolKeys: Record<string, string> = Object.fromEntries(tools.map((t) => [t.key.toLowerCase(), t.value]));
+const pointer = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+const optsBar = ref<HTMLElement | null>(null);
+const atPointer = ref<{ x: number; y: number } | null>(null);
+let heldKey = '', heldTimer = 0, keptOpen = false;
+const inField = (e: Event) => !!(e.target as HTMLElement)?.closest?.('input, textarea, select');
+function showAtPointer() {
+  atPointer.value = { x: pointer.x + 14, y: pointer.y + 14 };
+  nextTick(() => { // kept inside the window: to the pointer's left, or above it, when there is no room
+    const el = optsBar.value, a = atPointer.value;
+    if (!el || !a) return;
+    const W = window.innerWidth, H = window.innerHeight, w = el.offsetWidth, h = el.offsetHeight;
+    atPointer.value = { x: a.x + w > W - 8 ? Math.max(8, pointer.x - 14 - w) : a.x, y: a.y + h > H - 8 ? Math.max(8, pointer.y - 14 - h) : a.y };
+  });
+}
+function closeAtPointer() { atPointer.value = null; keptOpen = false; }
+function overOptions() {
+  const r = optsBar.value?.getBoundingClientRect();
+  return !!r && pointer.x >= r.left && pointer.x <= r.right && pointer.y >= r.top && pointer.y <= r.bottom;
+}
+
+type RadialItem = { value: string; name: string; icon: string; key?: string; on?: boolean };
+const radial = ref<{ id: string; label: string; x: number; y: number; hot: number; items: RadialItem[]; pick: (i: number) => void } | null>(null);
+// round the ring: Top above, Bottom below, Right and Front on the right, Back and Left on the left
+const VIEW_ITEMS: RadialItem[] = [
+  { value: 'top', name: 'Top', icon: 'circle-dot' }, { value: 'right', name: 'Right', icon: 'chevron-right' },
+  { value: 'front', name: 'Front', icon: 'scan-face', key: 'F' }, { value: 'bottom', name: 'Bottom', icon: 'arrow-down-to-line' },
+  { value: 'back', name: 'Back', icon: 'user-round' }, { value: 'left', name: 'Left', icon: 'chevron-left' },
+];
+function openRadial(kind: 'tools' | 'views') {
+  closeAtPointer();
+  const [x, y] = ringInside(pointer.x, pointer.y, window.innerWidth, window.innerHeight, radiusFor(kind === 'tools' ? tools.length : VIEW_ITEMS.length));
+  if (kind === 'tools') {
+    const items = tools.map((t) => ({ value: t.value, name: t.name, icon: t.icon, key: t.key, on: tool.value === t.value }));
+    radial.value = { id: 'radial-tools', label: 'Tools', x, y, hot: -1, items, pick: (i) => pickTool(items[i].value) };
+  } else {
+    radial.value = { id: 'radial-views', label: 'Views', x, y, hot: -1, items: VIEW_ITEMS, pick: (i) => viewFrom(VIEW_ITEMS[i].value) };
+  }
+}
+function pickRadial(i: number) { const r = radial.value; radial.value = null; if (r && i >= 0) r.pick(i); }
+function onPointerTrack(e: PointerEvent) {
+  pointer.x = e.clientX; pointer.y = e.clientY;
+  const r = radial.value;
+  if (r) r.hot = sliceAt(e.clientX - r.x, e.clientY - r.y, r.items.length);
+}
+// before every other key handler (the menus', the viewport's, onKey): the walkthrough's Esc, the held key's repeats,
+// and the radial menus' keys are taken here and go no further
+function onKeyCapture(e: KeyboardEvent) {
+  const k = e.key.toLowerCase(), take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+  if (e.key === 'Escape' && radial.value) { radial.value = null; take(); return; }
+  if (e.key === 'Escape' && walk.steps) { endWalk(false); take(); return; }
+  if (e.key === 'Escape' && atPointer.value) { closeAtPointer(); take(); return; }
+  if (heldKey && k === heldKey && e.repeat) { take(); return; }
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || inField(e)) return;
+  if (k === 'q' || k === 'e') { heldKey = k; openRadial(k === 'q' ? 'tools' : 'views'); take(); return; }
+  if (toolKeys[k] && !e.shiftKey) { heldKey = k; clearTimeout(heldTimer); if (keptOpen) closeAtPointer(); heldTimer = window.setTimeout(showAtPointer, 300); }
+}
+// no field guard here: a key let go while a slider has focus must still close what its hold opened
+function onKeyUp(e: KeyboardEvent) {
+  if (e.key.toLowerCase() !== heldKey) return;
+  heldKey = ''; clearTimeout(heldTimer);
+  if (radial.value) { pickRadial(radial.value.hot); return; }
+  if (atPointer.value) { if (overOptions()) keptOpen = true; else closeAtPointer(); }
+}
+function onBlurAll() { heldKey = ''; clearTimeout(heldTimer); radial.value = null; closeAtPointer(); }
+function onPointerDownAnywhere(e: PointerEvent) {
+  if (radial.value && !(e.target as HTMLElement)?.closest?.('.hs-radial')) radial.value = null;
+  if (atPointer.value && !optsBar.value?.contains(e.target as Node) && !(e.target as HTMLElement)?.closest?.('.hs-dropdown, select')) closeAtPointer();
+}
+
 onMounted(() => {
+  window.addEventListener('keydown', onKeyCapture, true);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('pointermove', onPointerTrack, { passive: true });
+  window.addEventListener('pointerdown', onPointerDownAnywhere, true);
+  window.addEventListener('blur', onBlurAll);
+  offerWalk();
   window.addEventListener('keydown', onKey);
   document.addEventListener('pointerdown', closeFlyout, true);
   watch(() => [ed.ui.revision, guideRev.value, refsRev.value, refOwnView.value, sketchRev.value, sketch.ownView, exportForm.name, lastItem.value, JSON.stringify(place3)], autosaveSoon);
@@ -1574,7 +1690,7 @@ onMounted(() => {
   watchCamera();
   (window as any).__hairEditor = { info, editor: ed, tool, view: () => view.value, guide: () => guide.value, commands };
 });
-onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', closeFlyout, true); cancelAnimationFrame(raf); });
+onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('pointermove', onPointerTrack); window.removeEventListener('pointerdown', onPointerDownAnywhere, true); window.removeEventListener('blur', onBlurAll); clearTimeout(heldTimer); window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', closeFlyout, true); cancelAnimationFrame(raf); });
 </script>
 
 <template>
@@ -1594,7 +1710,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
       <input ref="gaeaInput" type="file" aria-label="A picture to redraw as hair only" accept="image/png,image/jpeg,image/webp" hidden @change="onGaeaFile" />
     </header>
 
-    <div class="hs-options" role="toolbar" aria-label="Tool options">
+    <div id="tool-options" ref="optsBar" :class="['hs-options', { 'at-pointer': atPointer }]" role="toolbar" aria-label="Tool options" :style="atPointer ? { left: `${atPointer.x}px`, top: `${atPointer.y}px` } : undefined" @pointerleave="keptOpen && closeAtPointer()">
       <span class="hs-opt-title"><Icon :name="toolIcon" />{{ toolNames[tool] }}</span>
       <template v-if="tool === 'select' || tool === 'move'">
         <label id="proportional" class="hs-check" title="Moving anchors drags the anchors near them, less the farther they are (O)"><input id="proportional-on" type="checkbox" :checked="proportional.on" @change="proportional.on = ($event.target as HTMLInputElement).checked" />Proportional editing <span class="key">O</span></label>
@@ -2343,6 +2459,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
               <div class="hs-setting"><span>Tint as a guide</span><Toggle :model-value="guide.look.tint" label="Tint as a guide" @update:model-value="(v: boolean) => guideLook({ tint: v })" /></div>
             </section>
           </div>
+          <div v-show="rightTab === 'help'" role="tabpanel" aria-labelledby="attribute-help">
+            <HelpPanel :tools="tools" @show="showControl" @use="pickTool" @walkthrough="startWalk" />
+          </div>
         </div>
       </aside>
       </div>
@@ -2375,7 +2494,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
         <div class="dh"><Icon name="keyboard" /><h2>Keyboard Shortcuts</h2></div>
         <div class="body hs-keys">
           <h3>Tools</h3>
-          <kbd>V</kbd><span>Select</span><kbd>G</kbd><span>Move</span><kbd>D</kbd><span>Draw</span><kbd>U</kbd><span>Loop guide</span><kbd>X</kbd><span>Scissors</span><kbd>T</kbd><span>Twist brush</span><kbd>B</kbd><span>Mesh brushes (generated hair)</span><kbd>P</kbd><span>Place the generated hair (1 move · 2 turn · 3 size)</span><kbd>[ ]</kbd><span>Brush size</span><kbd>O</kbd><span>Proportional editing: a move drags the anchors near it</span>
+          <kbd>V</kbd><span>Select</span><kbd>G</kbd><span>Move</span><kbd>D</kbd><span>Draw</span><kbd>K</kbd><span>Sketch</span><kbd>R</kbd><span>Paint roots (Ctrl/⌘ rubs out)</span><kbd>U</kbd><span>Loop guide</span><kbd>X</kbd><span>Scissors</span><kbd>T</kbd><span>Twist brush</span><kbd>B</kbd><span>Mesh brushes (generated hair)</span><kbd>P</kbd><span>Place the generated hair (1 move · 2 turn · 3 size)</span><kbd>[ ]</kbd><span>Brush size</span><kbd>O</kbd><span>Proportional editing: a move drags the anchors near it</span>
           <h3>Selection</h3>
           <kbd>Click</kbd><span>Select an anchor, curve or wall</span><kbd>Shift + click</kbd><span>Add to the selection</span><kbd>Esc</kbd><span>Select none</span>
           <h3>Curves</h3>
@@ -2383,7 +2502,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
           <h3>Editing</h3>
           <kbd>⌘Z / ⇧⌘Z</kbd><span>Undo / redo</span><kbd>⌫</kbd><span>Delete</span><kbd>⌘S</kbd><span>Save</span>
           <h3>General and Viewport</h3>
-          <kbd>C</kbd><span>Walls or mesh</span><kbd>Y</kbd><span>Try on (springs swinging)</span><kbd>F</kbd><span>Front view</span><kbd>Alt + drag</kbd><span>Orbit</span><kbd>Right drag</kbd><span>Pan</span><kbd>Wheel</kbd><span>Zoom</span>
+          <kbd>C</kbd><span>Walls or mesh</span><kbd>Y</kbd><span>Try on (springs swinging)</span><kbd>F</kbd><span>Front view</span><kbd>Hold a tool's key</kbd><span>Its settings at the pointer; let go over them to keep them open</span><kbd>Hold Q</kbd><span>The tools in a ring; let go on one to pick it</span><kbd>Hold E</kbd><span>The views in a ring</span><kbd>Alt + drag</kbd><span>Orbit</span><kbd>Right drag</kbd><span>Pan</span><kbd>Wheel</kbd><span>Zoom</span>
         </div>
         <div class="df"><button type="button" class="hs-btn primary" @click="dialog = null">Close</button></div>
       </div>
@@ -2461,5 +2580,12 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
         </div>
       </div>
     </div>
+    <Walkthrough v-if="walk.steps" :steps="walk.steps" :at="walk.at" @go="goStep" @close="endWalk" />
+    <div v-if="walk.offer && !walk.steps" id="walk-offer" class="hs-walk-card hs-walk-offer" role="dialog" aria-label="The walkthrough">
+      <div class="hs-walk-h"><strong>New here?</strong></div>
+      <p>A short walkthrough points at the main controls, one at a time. Help › Walkthrough brings it back later.</p>
+      <div class="hs-walk-acts"><span class="grow"></span><button id="walk-not-now" type="button" class="hs-btn" @click="notNow">Not now</button><button id="walk-start" type="button" class="hs-btn primary" @click="startWalk">Start</button></div>
+    </div>
+    <RadialMenu v-if="radial" :id="radial.id" :label="radial.label" :x="radial.x" :y="radial.y" :hot="radial.hot" :items="radial.items" @pick="pickRadial" />
   </div>
 </template>
