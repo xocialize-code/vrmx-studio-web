@@ -5,7 +5,7 @@
 //   stateShow('angry', 0.8, { doc, json, eyesDoc, mouthDoc }) →
 //     { look, binds, parts, missing, eyes, mouth, blush }
 //   createStateEyes(read) → (eyesDoc, eyes, baseTargets) → { pictures, hide } for an eye state other than the default
-import { stateLook, faceBinds, STATES, STATE_TABLE, DEFAULT_INTENSITY, BANDS, bandOf, ALIASES } from '@vrmxa-core/states/index.js';
+import { stateLook, faceBinds, stateMouthState, STATES, STATE_TABLE, DEFAULT_INTENSITY, BANDS, bandOf, ALIASES } from '@vrmxa-core/states/index.js';
 import { EYE_STATE_KINDS } from '@vrmxa-core/layers/documents.js';
 import { ANIMATION_SLOTS } from '@vrmxa-core/vocab.js';
 import { findEyeState, flattenEyes, eyeStateTextures } from '@vrmxa-core/layers/index.js';
@@ -71,8 +71,8 @@ export function resolveEyes(eyes, eyesDoc) {
  * - `parts`: the eye state's face shapes and the mouth state's shapes, shown whole while they are switched on (above
  *   0.5, or within a band that names them).
  * - `eyes`: the eye state to show (`resolveEyes`), only while switched on.
- * - `mouth`: { name, shown, found, shapes } — `shapes` is false for a mouth state made of offsets, which the stage
- *   can't show yet.
+ * - `mouth`: { name, shown, found, shapes, file? } — `shapes` is false for a mouth state made of offsets, which the
+ *   stage can't show yet; `file` is the state's own mouth document (D44, `mouth: { file, document }`).
  * - `blush`: 0 … 1 (already scaled by the intensity), or null for the character's own.
  * @param {string} state
  * @param {number} intensity
@@ -80,9 +80,15 @@ export function resolveEyes(eyes, eyesDoc) {
  */
 export function stateShow(state, intensity, { doc = null, json, eyesDoc = null, mouthDoc = null }) {
   const look = stateLook(state, intensity, { doc });
-  let mouth = null;
-  if (look.mouth) {
-    const m = (mouthDoc?.states || []).find((s) => s.name === look.mouth) || null;
+  let mouth = null, mouthState = null;
+  if (look.mouth && typeof look.mouth === 'object' && typeof look.mouth.file === 'string') {
+    // the state's own mouth document (D44): its second state is what the state shows
+    mouthState = look.mouth.document ? stateMouthState(look.mouth.document) : null;
+    const m = mouthState;
+    mouth = { name: m?.name || null, file: look.mouth.file, shown: look.showMouth && !!m, found: !!m, shapes: !!m && !m.offsets };
+  } else if (look.mouth) {
+    mouthState = (mouthDoc?.states || []).find((s) => s.name === look.mouth) || null;
+    const m = mouthState;
     mouth = { name: look.mouth, shown: look.showMouth && !!m, found: !!m, shapes: !!m && !m.offsets && !!m.morphs };
   }
   const face = faceBinds(look.face, json, { mouthFree: look.mouthFree });
@@ -91,7 +97,7 @@ export function stateShow(state, intensity, { doc = null, json, eyesDoc = null, 
   const add = (morphs) => { for (const [k, v] of Object.entries(morphs || {})) if (Number.isFinite(v)) extra[k] = (extra[k] || 0) + v; };
   if (eyes?.name) add(findEyeState(eyesDoc, { name: eyes.name })?.morphs);
   if (eyes?.doc) add(eyes.doc.states?.[0]?.morphs);
-  if (mouth?.shown && mouth.shapes) add((mouthDoc.states.find((s) => s.name === mouth.name) || {}).morphs);
+  if (mouth?.shown && mouth.shapes) add(mouthState?.morphs);
   const parts = Object.keys(extra).length ? faceBinds({ morphs: extra }, json) : { binds: [], missing: [] };
   return { look, binds: face.binds, parts: parts.binds, missing: [...face.missing, ...parts.missing], eyes, mouth, blush: look.blush };
 }

@@ -17,6 +17,7 @@ type Act = {
   edit: (name: string, changes: Record<string, any>, opts?: { band?: string | null }) => void;
   reset: (name: string) => void;
   editEyes: (name: string) => void;
+  editMouth: (name: string) => void;
 };
 const props = defineProps<{
   states: Record<string, any>;
@@ -100,8 +101,10 @@ function setEyes(v: string) {
 const namedEyes = computed(() => props.eyeStates.filter((s) => s.name !== 'default'));
 
 // ---- the mouth ----
-const mouthValue = computed(() => (!has('mouth') ? '' : scopeDoc.value.mouth === null ? 'none' : `name:${scopeDoc.value.mouth}`));
-function setMouth(v: string) { edit({ mouth: v === '' ? undefined : v === 'none' ? null : v.slice(5) }); }
+const isFile = (m: any) => !!m && typeof m === 'object' && typeof m.file === 'string';
+const mouthValue = computed(() => (!has('mouth') ? '' : scopeDoc.value.mouth === null ? 'none' : isFile(scopeDoc.value.mouth) ? 'file' : `name:${scopeDoc.value.mouth}`));
+const mouthWord = (m: any) => (isFile(m) ? 'its own mouth' : m || 'none');
+function setMouth(v: string) { if (v !== 'file') edit({ mouth: v === '' ? undefined : v === 'none' ? null : v.slice(5) }); }
 
 // ---- blush, voice, slot ----
 const blushOn = computed(() => has('blush') && Number.isFinite(scopeDoc.value.blush));
@@ -163,13 +166,16 @@ const slots = ANIMATION_SLOTS.filter((s: string) => s.startsWith('emote.') || ['
     <p v-else class="caption">{{ namedEyes.length ? 'A kind shows the first eye state of that kind, or the default eyes when it has none.' : 'This character has only its default eyes: a kind shows them until it has eye states of its own.' }}</p>
 
     <h3>Mouth</h3>
-    <span class="hs-select av-state-select"><select id="av-state-mouth" :value="mouthValue" :disabled="off || (!mouthStates.length && !has('mouth'))" aria-label="Mouth" @change="setMouth(($event.target as HTMLSelectElement).value)">
-      <option value="">{{ inBand ? `As the state${own.mouth ? `: ${own.mouth}` : ': none'}` : 'None' }}</option>
+    <span class="hs-select av-state-select"><select id="av-state-mouth" :value="mouthValue" :disabled="off" aria-label="Mouth" @change="setMouth(($event.target as HTMLSelectElement).value)">
+      <option value="">{{ inBand ? `As the state: ${mouthWord(own.mouth)}` : 'None' }}</option>
       <option v-if="inBand" value="none">None in this band</option>
+      <option v-if="mouthValue === 'file'" value="file">Its own mouth, made in the Mouth panel</option>
       <option v-for="m in mouthStates" :key="m.name" :value="`name:${m.name}`">{{ m.name }}{{ m.shapes ? '' : ' (not shown on this stage)' }}</option>
-      <option v-if="has('mouth') && scopeDoc.mouth && !mouthStates.some((m) => m.name === scopeDoc.mouth)" :value="`name:${scopeDoc.mouth}`">{{ scopeDoc.mouth }} (not in its mouth states)</option>
+      <option v-if="has('mouth') && scopeDoc.mouth && !isFile(scopeDoc.mouth) && !mouthStates.some((m) => m.name === scopeDoc.mouth)" :value="`name:${scopeDoc.mouth}`">{{ scopeDoc.mouth }} (not in its mouth states)</option>
     </select><Icon name="chevron-down" class="chev" /></span>
-    <p v-if="!mouthStates.length" class="caption">This character has no mouth states. The face's own mouth shows.</p>
+    <button v-if="pick !== 'default'" id="av-state-edit-mouth" type="button" class="hs-btn av-state-edit" :disabled="off" :title="`Shape ${STATE_NAMES[pick]}'s own mouth in the Mouth panel, saved into its folder`" @click="act.editMouth(pick)"><Icon name="smile" />{{ mouthValue === 'file' ? 'Edit its mouth' : 'Make its own mouth' }} in the Mouth panel</button>
+    <p v-if="mouthValue === 'file'" class="caption">Shaped in the Mouth panel for {{ inBand ? `the ${band} band` : 'this state' }}, and saved into its folder. Above 0.5 it takes the mouth from the face.</p>
+    <p v-else-if="!mouthStates.length" class="caption">This character has no mouth states of its own. The face's own mouth shows.</p>
     <p v-else-if="shown?.mouth && !shown.mouth.shapes && shown.mouth.shown" class="caption">{{ shown.mouth.name }} is made of offsets, which this stage can't show yet: the face leaves the mouth to it, as the file will.</p>
 
     <h3>Blush</h3>

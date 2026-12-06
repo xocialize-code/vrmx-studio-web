@@ -9,7 +9,7 @@ import {
   SlidersHorizontal, Smile, Sparkles, Split, SquarePen, Star, Sun, Trash2, TriangleAlert, Type, Undo2, Upload, UserRound,
   UsersRound, WandSparkles, Wind, X, Blend, Loader, Pencil, ArrowDownToLine, Move, Gauge, RotateCw, Funnel, Wrench,
   Scale, PencilOff, Square, Volume2, Download, AudioLines, UserCheck, IdCard, Copy, Ban, FileText,
-  Clock, File, Hourglass,
+  Clock, File, Hourglass, Laugh,
   MousePointer2, Keyboard, Spline, Brush, Focus, ScanEye, Waves, Cuboid, PenTool, Crown, LayoutGrid, Ghost, Waypoints, Orbit, Eclipse,
 } from 'lucide-vue-next';
 
@@ -25,7 +25,7 @@ export const icons = {
   'person-standing': PersonStanding, pipette: Pipette, play: Play, plus: Plus, 'redo-2': Redo2, repeat: Repeat,
   'rotate-3d': Rotate3d, 'rotate-ccw': RotateCcw, ruler: Ruler, save: Save, 'scale-3d': Scale3d, 'scan-face': ScanFace,
   scissors: Scissors, search: Search, shapes: Shapes, 'share-2': Share2, 'shield-check': ShieldCheck, shirt: Shirt,
-  'skip-back': SkipBack, 'sliders-horizontal': SlidersHorizontal, smile: Smile, sparkles: Sparkles, split: Split,
+  'skip-back': SkipBack, 'sliders-horizontal': SlidersHorizontal, smile: Smile, laugh: Laugh, sparkles: Sparkles, split: Split,
   'square-pen': SquarePen, star: Star, sun: Sun, 'trash-2': Trash2, 'triangle-alert': TriangleAlert, type: Type,
   'undo-2': Undo2, upload: Upload, 'user-round': UserRound, 'users-round': UsersRound, 'wand-sparkles': WandSparkles,
   wind: Wind, x: X, blend: Blend, loader: Loader, pencil: Pencil, 'arrow-down-to-line': ArrowDownToLine, move: Move, gauge: Gauge,

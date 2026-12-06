@@ -122,7 +122,7 @@ describe('a state\'s own eyes, made with the Eyes panel\'s tools', () => {
     expect(store.state.states.angry.bands.high.eyes.baked).toBeTruthy(); // its band's own art stays
     const { doc, docs } = splitStateEyes(store.state.states.angry);
     expect(doc.eyes).toEqual({ file: 'appearance/states/angry/eyes.json' });
-    expect(Object.keys(docs)).toEqual(['appearance/states/angry/eyes.json']);
+    expect(Object.keys(docs).sort()).toEqual(['appearance/states/angry/eyes.json', 'appearance/states/angry/mouth-high.json']); // its high band's own mouth too (D44)
     const r = await store.saveCharacter({ download: false });
     expect(codes(r.problems)).toEqual([]);
     expect(codes(await checkBundle(r.bytes))).toEqual([]);

@@ -3,8 +3,8 @@
 // native panel on the Mac can be built from the same table (DESIGN §8) and the tests can read it in Node.
 //
 // Ported from VRMXA Avatar Studio's look table (app/src/character/look.js: FACE_WORK, HEAD_PICKS, BODY_WORK,
-// BODY_PRESETS), split into the design's panels: Body; Face (head shape, the face's shapes, the resting face); Skin (skin
-// tone, blush, the colours of eyebrows, eyeline and mouth); Eyes (the iris size here; the presets and their colours are
+// BODY_PRESETS), split into the design's panels: Body; Face (head shape, the face's shapes, the resting face but the
+// mouth); Skin (skin tone, blush, the colours of eyebrows and eyeline); Mouth (the resting mouth and teeth, its colour); Eyes (the iris size here; the presets and their colours are
 // the eyes document's, eyes/eyes.js). The measurements go to Save (step 7).
 import { FACE_SHAPES, BODY_SLIDERS, BONE_ROLES } from '@vrmxa-core/edit/index.js';
 
@@ -82,7 +82,12 @@ export function morphGroups(morphs = []) {
 /** Skin: the skin tone and blush, then the colours drawn on the face. Each colour tints the part as Spec draws it. */
 export const SKIN_COLOURS = [colour('skin', 'Skin tone')];
 export const BLUSH = { colour: colour('cheek', 'Blush colour', 'White is no blush'), strength: shape('blush', 'Blush strength') };
-export const FACE_COLOURS = [colour('brow', 'Eyebrows'), colour('eyeline', 'Eyeline'), colour('mouth', 'Mouth')];
+export const FACE_COLOURS = [colour('brow', 'Eyebrows'), colour('eyeline', 'Eyeline')];
+/** The mouth's colour, in the Mouth panel. */
+export const MOUTH_COLOUR = colour('mouth', 'Mouth colour');
+/** The resting face's shape groups the Mouth panel owns (the mouth and the teeth); the Face panel has the rest. */
+export const MOUTH_GROUPS = ['MTH', 'HA'];
+export const isMouthShape = (m) => MOUTH_GROUPS.includes(m.group);
 
 /** The iris size (the edit document's `face.bones.iris`), on the Eyes panel. The eyes' colours are the presets' (plan §4). */
 export const IRIS_SIZE = { key: 'iris', path: 'face.bones.iris', label: 'Iris size', min: BONE_ROLES.iris.min, max: BONE_ROLES.iris.max, def: BONE_ROLES.iris.def, centred: true };
@@ -92,6 +97,7 @@ export const LOOK_PANELS = [
   { id: 'body', name: 'Body', icon: 'person-standing', view: 'front', title: 'Body: starting figures and the body sliders' },
   { id: 'face', name: 'Face', icon: 'scan-face', view: 'face', title: 'Face: head shape, the face\'s shapes, the resting face' },
   { id: 'skin', name: 'Skin', icon: 'droplet', view: 'face', title: 'Skin: skin tone, blush, and the face\'s colours' },
+  { id: 'mouth', name: 'Mouth', icon: 'laugh', view: 'face', title: 'Mouth: the resting mouth and teeth shapes, the mouth\'s colour' },
   { id: 'eyes', name: 'Eyes', icon: 'eye', view: 'face', title: 'Eyes: a preset for each eye, its colour and strengths, the iris size' },
   { id: 'hair', name: 'Hair', icon: 'waves', view: 'face', title: 'Hair: the hair worn, from the closet, a file or the hair designer' },
 ];
@@ -102,8 +108,9 @@ export const LOOK_PANELS = [
  */
 export function panelPaths(panel, morphs = []) {
   if (panel === 'body') return BODY_GROUPS.flatMap((g) => g.sliders.map((s) => s.path));
-  if (panel === 'face') return ['face.headShape', ...FACE_GROUPS.flatMap((g) => g.sliders.map((s) => s.path)), ...morphs.map((m) => `face.morphs.${m.key}`)];
+  if (panel === 'face') return ['face.headShape', ...FACE_GROUPS.flatMap((g) => g.sliders.map((s) => s.path)), ...morphs.filter((m) => !isMouthShape(m)).map((m) => `face.morphs.${m.key}`)];
   if (panel === 'skin') return [...SKIN_COLOURS, BLUSH.colour, BLUSH.strength, ...FACE_COLOURS].map((c) => c.path);
+  if (panel === 'mouth') return [...morphs.filter(isMouthShape).map((m) => `face.morphs.${m.key}`), MOUTH_COLOUR.path];
   if (panel === 'eyes') return [IRIS_SIZE.path];
   return [];
 }

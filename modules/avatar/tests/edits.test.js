@@ -8,7 +8,7 @@ import { readBundle, writeBundle, setDocument } from '@vrmxa-core/index.js';
 import { editProblem, BODY_SLIDERS, FACE_SHAPES } from '@vrmxa-core/edit/index.js';
 import { createCharacterStore, COALESCE_MS, UNDO_LIMIT } from '../src/character/store.js';
 import {
-  BODY_GROUPS, BODY_PRESETS, FACE_GROUPS, HEAD_PICKS, SKIN_COLOURS, BLUSH, FACE_COLOURS, LOOK_PANELS,
+  BODY_GROUPS, BODY_PRESETS, FACE_GROUPS, HEAD_PICKS, SKIN_COLOURS, BLUSH, FACE_COLOURS, MOUTH_COLOUR, LOOK_PANELS,
   presetChanges, presetOf, panelPaths, morphGroups, valueOf, sliderValue, toHex, fromHex,
 } from '../src/character/look.js';
 
@@ -29,13 +29,13 @@ describe('the look table', () => {
     const { store } = newStore();
     await store.specBytes();
     const sliders = [...BODY_GROUPS, ...FACE_GROUPS, ...morphGroups(store.state.morphs)].flatMap((g) => g.sliders);
-    const paths = [...sliders.map((s) => s.path), BLUSH.strength.path, ...[...SKIN_COLOURS, BLUSH.colour, ...FACE_COLOURS].map((c) => c.path)];
+    const paths = [...sliders.map((s) => s.path), BLUSH.strength.path, ...[...SKIN_COLOURS, BLUSH.colour, ...FACE_COLOURS, MOUTH_COLOUR].map((c) => c.path)];
     expect(new Set(paths).size).toBe(paths.length);
     for (const s of [...sliders, BLUSH.strength]) {
       expect(editProblem(s.path, s.min), s.path).toBeNull();
       expect(editProblem(s.path, s.max), s.path).toBeNull();
     }
-    for (const c of [...SKIN_COLOURS, BLUSH.colour, ...FACE_COLOURS]) expect(editProblem(c.path, [0.5, 0.4, 0.3]), c.path).toBeNull();
+    for (const c of [...SKIN_COLOURS, BLUSH.colour, ...FACE_COLOURS, MOUTH_COLOUR]) expect(editProblem(c.path, [0.5, 0.4, 0.3]), c.path).toBeNull();
     for (const h of HEAD_PICKS) if (h.id !== 'spec') expect(editProblem('face.headShape', h.id), h.id).toBeNull();
   });
 
@@ -56,10 +56,14 @@ describe('the look table', () => {
   });
 
   it('gives each panel only its own paths', () => {
-    const morphs = [{ key: 'EYE_Joy', group: 'EYE', label: 'Joy' }];
+    const morphs = [{ key: 'EYE_Joy', group: 'EYE', label: 'Joy' }, { key: 'MTH_Small', group: 'MTH', label: 'Small' }, { key: 'HA_Short', group: 'HA', label: 'Short' }];
     const sets = LOOK_PANELS.map((p) => new Set(panelPaths(p.id, morphs)));
     for (let i = 0; i < sets.length; i++) for (let j = i + 1; j < sets.length; j++) expect([...sets[i]].filter((x) => sets[j].has(x))).toEqual([]);
-    expect(panelPaths('face', morphs)).toContain('face.morphs.EYE_Joy');
+    expect(panelPaths('face', morphs)).toEqual(expect.arrayContaining(['face.morphs.EYE_Joy']));
+    expect(panelPaths('face', morphs)).not.toContain('face.morphs.MTH_Small');
+    // the mouth and teeth shapes and the mouth's colour are the Mouth panel's
+    expect(panelPaths('mouth', morphs)).toEqual(['face.morphs.MTH_Small', 'face.morphs.HA_Short', 'face.colors.mouth']);
+    expect(panelPaths('skin', morphs)).not.toContain('face.colors.mouth');
     // the eyes' colours are the presets' (plan §4), not the edit document's tints
     const all = sets.flatMap((s) => [...s]);
     for (const p of ['face.colors.irisL', 'face.colors.irisR', 'face.colors.eyeWhite', 'face.colors.hair']) expect(all).not.toContain(p);

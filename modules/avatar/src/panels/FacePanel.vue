@@ -8,7 +8,7 @@ import { computed } from 'vue';
 import Icon from '@/components/Icon.vue';
 import Slider from '@/components/Slider.vue';
 import Group from './Group.vue';
-import { FACE_GROUPS, HEAD_PICKS, morphGroups, valueOf, isChanged, sliderValue } from '../character/look.js';
+import { FACE_GROUPS, HEAD_PICKS, morphGroups, isMouthShape, valueOf, isChanged, sliderValue } from '../character/look.js';
 
 const props = defineProps<{
   edits: any;
@@ -21,10 +21,12 @@ const props = defineProps<{
   act: { edit: (path: string, value: any) => void; editMany: (changes: [string, any][], label: string) => void; stateFace?: (face: any, key: string) => void };
 }>();
 const headShape = computed(() => props.edits?.face?.headShape ?? 'spec');
-const resting = computed(() => morphGroups(props.morphs));
+// the face's own shapes: the mouth and the teeth are the Mouth panel's
+const faceMorphs = computed(() => props.morphs.filter((m) => !isMouthShape(m)));
+const resting = computed(() => morphGroups(faceMorphs.value));
 const changedIn = (g: { sliders: any[] }) => g.sliders.filter((s) => isChanged(props.edits, s)).length;
 const restingChanged = computed(() => resting.value.reduce((n, g) => n + changedIn(g), 0));
-const restingCount = computed(() => props.morphs.length);
+const restingCount = computed(() => faceMorphs.value.length);
 const id = (path: string) => `av-${path.replace(/\./g, '-')}`;
 
 // ---- a state's face (state context) ----
@@ -58,6 +60,7 @@ const label = (key: string) => PRESET_NAMES[key] || key;
         :changed="weight('expressions', x) > 0" :display="weight('expressions', x).toFixed(2)" @update:value="(v: number) => setWeight('expressions', x, v)" />
     </Group>
     <p v-if="!morphs.length" class="caption">Spec's face shapes appear here once it has loaded.</p>
+    <p v-else class="caption">The mouth is shaped in the Mouth panel: above 0.5, a mouth of the state's own takes it from the face.</p>
     <Group v-for="g in resting" :key="g.id" :k="`state-face-${g.id}`" :title="g.name" :count="g.sliders.length" :changed="stateChanged('morphs', g.sliders.map((s: any) => s.key))">
       <Slider v-for="s in g.sliders" :id="`av-state-face-${s.key}`" :key="s.key" :name="s.label" :value="weight('morphs', s.key)" :min="0" :max="1" :reset-to="0"
         :changed="weight('morphs', s.key) > 0" :display="weight('morphs', s.key).toFixed(2)" @update:value="(v: number) => setWeight('morphs', s.key, v)" />
@@ -77,7 +80,7 @@ const label = (key: string) => PRESET_NAMES[key] || key;
         :changed="isChanged(edits, s)" :display="valueOf(edits, s.path, s.def).toFixed(2)" @update:value="(v: number) => act.edit(s.path, sliderValue(s, v))" />
     </Group>
     <Group k="face-resting" title="Resting face" :count="restingCount" :changed="restingChanged">
-      <p class="caption">The face shapes no expression moves, held as the character's resting face.</p>
+      <p class="caption">The face shapes no expression moves, held as the character's resting face. The mouth's are in the Mouth panel.</p>
       <p v-if="!morphs.length" class="caption">Spec's face shapes appear here once it has loaded.</p>
       <template v-for="g in resting" :key="g.id">
         <h4 class="av-subhead">{{ g.name }}</h4>

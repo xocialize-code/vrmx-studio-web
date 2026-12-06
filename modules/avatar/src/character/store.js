@@ -34,7 +34,7 @@ import * as closetOps from '@vrmxa-core/closet/index.js';
 import { newCharacterMeta, writeShownPermissions, exportVrm as exportVrmOf, copyBundle, vrmLeavesOut } from '@vrmxa-core/character/index.js';
 import { drawThumbnail } from '@vrmxa-core/character/thumbnail.js';
 import { measureEdits } from '@vrmxa-core/edit/measure.js';
-import { STATES, statesOf, setState, stateEyesOf, STATE_VERSION } from '@vrmxa-core/states/index.js';
+import { STATES, statesOf, setState, stateEyesOf, stateMouthOf, stateMouthPath, stateMouthState, stateLook, mouthPartOf, STATE_VERSION } from '@vrmxa-core/states/index.js';
 
 /**
  * A state's document as the store keeps it (VRMX-A §6.4): without `format`, `version` and `state` (setState writes
@@ -73,29 +73,41 @@ export function cloneState(d) {
  * A state's document as written, with its own eyes documents (`eyes: { file, document }`, kept inline beside the bundle)
  * named by their file alone, and those documents by path. → { doc, docs }
  */
-export function splitStateEyes(d) {
+export function splitStateDocs(d) {
   if (!d) return { doc: null, docs: {} };
   const doc = JSON.parse(JSON.stringify(d));
   /** @type {Record<string, any>} */
   const docs = {};
   for (const part of [doc, ...Object.values(doc.bands || {})]) {
-    const e = part?.eyes;
-    if (e && typeof e === 'object' && typeof e.file === 'string') { if (e.document) docs[e.file] = e.document; part.eyes = { file: e.file }; }
+    for (const key of ['eyes', 'mouth']) {
+      const e = part?.[key];
+      if (e && typeof e === 'object' && typeof e.file === 'string') { if (e.document) docs[e.file] = e.document; part[key] = { file: e.file }; }
+    }
   }
   return { doc, docs };
 }
+export const splitStateEyes = splitStateDocs;
 
-/** A state's document as read, with the eyes documents it names from the bundle put inline (`eyes: { file, document }`). */
-export function withStateEyes(bundle, d) {
+/**
+ * A state's document as read, with the eyes and mouth documents it names from the bundle put inline
+ * (`eyes: { file, document }`, `mouth: { file, document }`; D43, D44).
+ */
+export function withStateDocs(bundle, d) {
   if (!d) return d;
-  const docs = stateEyesOf(bundle, d);
+  const docs = { eyes: stateEyesOf(bundle, d), mouth: stateMouthOf(bundle, d) };
   const out = JSON.parse(JSON.stringify(d));
   for (const part of [out, ...Object.values(out.bands || {})]) {
-    const e = part?.eyes;
-    if (e && typeof e === 'object' && typeof e.file === 'string' && docs[e.file]) part.eyes = { file: e.file, document: docs[e.file] };
+    for (const key of /** @type {const} */ (['eyes', 'mouth'])) {
+      const e = part?.[key];
+      if (e && typeof e === 'object' && typeof e.file === 'string' && docs[key][e.file]) part[key] = { file: e.file, document: docs[key][e.file] };
+    }
   }
   return out;
 }
+export const withStateEyes = withStateDocs;
+
+/** A state's own mouth document's path (§6.4, D44): mouth.json, or mouth-<band>.json for a band. */
+export const stateMouthFile = (state, band) => stateMouthPath(state, band ? `mouth-${band}.json` : 'mouth.json');
 
 /** Who a new character's VRM names as its author, and the bundle's generator (VRMX-A §4.1). */
 export const AUTHOR = 'VRMX Studio';
@@ -199,15 +211,21 @@ export const UNDO_LIMIT = 200;
  *   or null to have vrmx-core draw it (character/thumbnail.js, plain JavaScript: in Node, and when the stage can't)
  */
 export function createCharacterStore({ spec, download = null, now = Date.now, presets = null, thumbnail = null } = {}) {
-  const state = reactive({ ...blank(), /** the face shapes Spec offers for the resting face: [{ key, group, label }] */ morphs: [] });
+  const state = reactive({
+    ...blank(),
+    /** the face shapes Spec offers for the resting face: [{ key, group, label }] */
+    morphs: [],
+    /** every mouth and teeth shape Spec has, the speech shapes too (bound), for a mouth state: [{ key, group, label, bound }] */
+    mouthShapes: [],
+  });
   // history entries hold the edit document and the eyes document (documents are never changed in place, so an entry is
   // the documents themselves); step 6 adds the closet's state beside them. The pictures the eyes name stay out of the
   // bundle until Save (eyesPictures), so a preset chosen and undone leaves the file as it was.
   // The closet is changed in the bundle itself by vrmx-core's operations (each all or nothing), so an entry keeps the
   // closet's snapshot (closetSnapshot: its documents and files, shared bytes) and undo puts it back (restoreCloset).
   /** @typedef {{ label: string, key: string | null, at: number, doc: any, eyes: any, closet: any, states: any }} Step */
-  /** @type {{ bundle: any, doc: any, savedDoc: any, skippedEdits: string | null, eyesDoc: any, savedEyesDoc: any, eyesPictures: Map<string, Uint8Array>, base: any, spec: Uint8Array | null, specSha: string | null, undo: Step[], redo: Step[], closet: any, savedCloset: any, addedHere: Set<string> }} */
-  const raw = { bundle: null, doc: null, savedDoc: null, spec: null, specSha: null, undo: [], redo: [], skippedEdits: null, eyesDoc: null, savedEyesDoc: null, eyesPictures: new Map(), base: null, closet: null, savedCloset: null, addedHere: new Set(), statesDoc: {}, savedStates: {} };
+  /** @type {{ bundle: any, doc: any, savedDoc: any, skippedEdits: string | null, eyesDoc: any, savedEyesDoc: any, eyesPictures: Map<string, Uint8Array>, base: any, spec: Uint8Array | null, specSha: string | null, undo: Step[], redo: Step[], closet: any, savedCloset: any, addedHere: Set<string>, statesDoc: Record<string, any>, savedStates: Record<string, any>, specJson: any }} */
+  const raw = { bundle: null, doc: null, savedDoc: null, spec: null, specSha: null, undo: [], redo: [], skippedEdits: null, eyesDoc: null, savedEyesDoc: null, eyesPictures: new Map(), base: null, closet: null, savedCloset: null, addedHere: new Set(), statesDoc: {}, savedStates: {}, specJson: null };
   /** the presets loaded so far (readEyes reads each layer's own strength from them) */
   let loadedPresets = [];
 
@@ -216,7 +234,10 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       const bytes = await spec();
       raw.spec = markRaw(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
       raw.specSha = await sha256(raw.spec);
-      state.morphs = faceInfo(parseGlb(raw.spec).json).morphs.filter((m) => !m.bound).map(({ key, group, label }) => ({ key, group, label }));
+      raw.specJson = markRaw(parseGlb(raw.spec).json);
+      const info = faceInfo(raw.specJson).morphs;
+      state.morphs = info.filter((m) => !m.bound).map(({ key, group, label }) => ({ key, group, label }));
+      state.mouthShapes = info.filter((m) => m.group === 'MTH' || m.group === 'HA').map(({ key, group, label, bound }) => ({ key, group, label, bound: !!bound }));
     }
     return raw.spec;
   }
@@ -361,7 +382,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       const skippedLook = (bundle.skipped || []).find((x) => x.section === 'appearance');
       state.statesLock = skippedLook ? `${skippedLook.reason}; its expression states stay in the file as they are`
         : newer ? `the ${newer[0]} state is version ${newer[1].version}, newer than this app reads; the states stay in the file as they are` : null;
-      raw.savedStates = Object.fromEntries(Object.entries(files).map(([k, d]) => [k, normalizeState(withStateEyes(bundle, d))]).filter(([, d]) => d));
+      raw.savedStates = Object.fromEntries(Object.entries(files).map(([k, d]) => [k, normalizeState(withStateDocs(bundle, d))]).filter(([, d]) => d));
       takeStates(raw.savedStates);
       takeDoc(doc);
       resetHistory();
@@ -418,7 +439,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
         const now = raw.statesDoc[st] ?? null, was = raw.savedStates[st] ?? null;
         if (JSON.stringify(now) === JSON.stringify(was)) continue;
         // a state's own eyes documents go in when they changed here, with the pictures they name that the file hasn't
-        const { doc: written, docs } = splitStateEyes(now), { docs: wasDocs } = splitStateEyes(was);
+        const { doc: written, docs } = splitStateDocs(now), { docs: wasDocs } = splitStateDocs(was);
         /** @type {Record<string, any>} */
         const files = {};
         for (const [path, ed] of Object.entries(docs)) {
@@ -875,6 +896,105 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     return takeStateEyes(name, band, null, `${stateWord(name)}${bandWord(band)}: eyes as the character's`);
   }
 
+  // A state's own mouth (§6.4, D44) is kept the same way: a mouth document inside its state's document beside the
+  // bundle (`mouth: { file, document }`), `default` then the state's mouth, which the Mouth panel makes from the base's
+  // mouth and teeth shapes. Save writes it to the state's folder; one unchanged stays byte for byte.
+  /**
+   * @param {string} name
+   * @param {string | null | undefined} band
+   */
+  function stateMouthRef(name, band) {
+    const d = raw.statesDoc[name];
+    const m = band ? d?.bands?.[band]?.mouth : d?.mouth;
+    return m && typeof m === 'object' && typeof m.file === 'string' ? m : null;
+  }
+  /**
+   * @param {string} name
+   * @param {string | null | undefined} band
+   */
+  function canEditStateMouth(name, band) {
+    canEditStates();
+    checkState(name);
+    if (name === 'default') throw new Error('the default state shows the character\'s own mouth: edit it with no state picked');
+    if (band != null && band !== 'low' && band !== 'high') throw new Error(`a band is low or high, not ${band}`);
+    const ref = stateMouthRef(name, band);
+    if (ref && !ref.document) throw new Error(`its mouth document (${ref.file}) isn't in the file`);
+  }
+
+  /**
+   * The Mouth panel's view of a state's own mouth (or its band's): the shapes it holds, and whether it also has a
+   * sculpted shape or pictures (made elsewhere: kept, not edited here). null when it has none of its own.
+   * @param {string} name
+   * @param {string | null} [band]
+   */
+  function stateMouth(name, band = null) {
+    const ref = stateMouthRef(name, band);
+    if (!ref?.document) return null;
+    const m = stateMouthState(ref.document) || {};
+    return { file: ref.file, morphs: { ...(m.morphs || {}) }, sculpted: !!m.offsets, painted: !!(m.layers?.length || m.baked) };
+  }
+
+  /**
+   * What a state's mouth (or its band's) shows now, as shapes, for the Mouth panel to start from: its own mouth, the
+   * mouth state it names when that is made of shapes, else the mouth part of its face (what the face shows of the
+   * mouth until a mouth state takes it, D42d). → { morphs, from: 'own' | 'mouth' | 'face', name? }
+   * @param {string} name
+   * @param {string | null} [band]
+   */
+  function stateMouthStart(name, band = null) {
+    const own = stateMouth(name, band);
+    if (own) return { morphs: own.morphs, from: 'own' };
+    const look = stateLook(name, band === 'low' ? 0.2 : band === 'high' ? 0.9 : 0.6, { doc: raw.statesDoc[name] || null });
+    const m = look.mouth;
+    if (typeof m === 'string') {
+      const ms = (raw.bundle?.docs?.mouth?.states || []).find((/** @type {any} */ x) => x.name === m);
+      if (ms && !ms.offsets) return { morphs: { ...(ms.morphs || {}) }, from: 'mouth', name: m };
+    } else if (m && typeof m === 'object' && m.document) {
+      const ms = stateMouthState(m.document);
+      if (ms) return { morphs: { ...(ms.morphs || {}) }, from: 'own' };
+    }
+    return { morphs: raw.specJson ? mouthPartOf(look.face, raw.specJson) : {}, from: 'face' };
+  }
+
+  /**
+   * A state's own mouth (or its band's) as these shapes (shape → weight, 0 to 1; 0 takes one out), in its mouth
+   * document: made on the first change, starting from `stateMouthStart`, and a sculpted shape or pictures it already
+   * has are kept. One undo step; the same shape changed again within a second joins it (one drag). → whether it changed
+   * @param {string} name
+   * @param {Record<string, number>} morphs
+   * @param {{ band?: string | null, coalesce?: string | false | null }} [opts]
+   */
+  function setStateMouth(name, morphs, { band = null, coalesce } = {}) {
+    canEditStateMouth(name, band);
+    const ref = stateMouthRef(name, band);
+    const cur = ref?.document ? stateMouthState(ref.document) : null;
+    /** @type {Record<string, number>} */
+    const clean = {};
+    for (const [k, v] of Object.entries(morphs || {})) if (Number.isFinite(v) && v > 0.004) clean[k] = Math.round(Math.min(1, v) * 100) / 100;
+    const st = { ...(cur ? JSON.parse(JSON.stringify(cur)) : {}), name: cur?.name || name };
+    if (Object.keys(clean).length) st.morphs = clean; else delete st.morphs;
+    const { states: _s, ...rest } = ref?.document || {};
+    const doc = { ...rest, format: 'vrmxa-mouth', version: 1, states: [{ name: 'default' }, st] };
+    const d = cloneState(raw.statesDoc[name] || {});
+    const target = band ? ((d.bands ||= {})[band] ||= {}) : d;
+    target.mouth = { file: ref?.file || stateMouthFile(name, band), document: doc };
+    return setStateDoc(name, d, { label: `${stateWord(name)}${bandWord(band)}: mouth`, coalesce: coalesce === undefined ? `state.${name}.${band || ''}.mouth` : coalesce || null });
+  }
+
+  /**
+   * Take a state's own mouth out (or its band's): the state then shows its face's mouth (a band, the state's own).
+   * @param {string} name
+   * @param {{ band?: string | null }} [opts]
+   */
+  function resetStateMouth(name, { band = null } = {}) {
+    canEditStateMouth(name, band);
+    if (!stateMouthRef(name, band)) return false;
+    const d = cloneState(raw.statesDoc[name] || {});
+    const target = band ? d.bands?.[band] : d;
+    if (target) delete target.mouth;
+    return setStateDoc(name, d, { label: `${stateWord(name)}${bandWord(band)}: mouth back to its face's` });
+  }
+
   // ---- the hair (plan §5) --------------------------------------------------------------------------------------
   function canChangeCloset() {
     if (!state.open) throw new Error('no character is open');
@@ -1187,6 +1307,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     setEdit, setEdits, undo, redo,
     setEyePreset, setEyeSettings,
     editState, setStateDoc, setStateEyePreset, setStateEyeSettings, resetStateEyes, stateEyes,
+    stateMouth, stateMouthStart, setStateMouth, resetStateMouth,
     /** The expression states as they stand ({ [state]: document }), and the mouth document (the states name its states). */
     statesDoc: () => raw.statesDoc,
     mouthDoc: () => raw.bundle?.docs?.mouth || null,
