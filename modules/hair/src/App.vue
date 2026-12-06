@@ -7,7 +7,7 @@
 // The editing is 1.0's (editor.js and src/core, unchanged). New in 2.0 here: a generated hair opened as a guide
 // (H2-32) and shaped with brushes, reference pictures (H2-1), drawing onto the generated hair, and the mesh budget
 // readout (H2-22).
-import { ref, reactive, computed, shallowRef, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { ref, reactive, computed, shallowRef, watch, onMounted, onBeforeUnmount, nextTick, inject, type Component } from 'vue';
 import Slider from '@/components/Slider.vue';
 import Segmented from '@/components/Segmented.vue';
 import Toggle from '@/components/Toggle.vue';
@@ -72,6 +72,9 @@ import { BUILT_IN_ELEMENTS, builtInElement } from './core/presets.js';
 import { parseElement, extractElement } from './core/element.js';
 import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
 import { APP_NAME, CREDIT_TEXT, CREDIT_URL } from './credit.js';
+// Inside VRMX Studio for the web, the shell's module selector takes the title's place (the shell's src/shell.ts); built on
+// its own, the editor shows its title as before.
+const shell = inject<{ switcher: Component } | null>('vrmx-studio-shell', null);
 
 // A visit opened by a link (?guide=, ?preset=, ?locks=1 …) shows that state and keeps nothing: the hairstyle kept in
 // this browser, like the project (projectStore), is read but not written, so a test link never replaces the work here.
@@ -1767,7 +1770,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
     <main class="hs-main">
     <header class="hs-top">
       <MenuBar :menus="menus" />
-      <div class="hs-title"><img src="/favicon.svg" alt="" width="18" height="18" /><span>{{ APP_NAME }}</span><span class="ver">2.0</span></div>
+      <div v-if="shell" class="hs-modules"><component :is="shell.switcher" /></div>
+      <div v-else class="hs-title"><img src="/favicon.svg" alt="" width="18" height="18" /><span>{{ APP_NAME }}</span><span class="ver">2.0</span></div>
       <div class="hs-top-right">
         <button id="keys" type="button" class="hs-icon-link" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" @click="dialog = 'keys'"><Icon name="keyboard" /></button>
         <button id="about" type="button" class="hs-icon-link" title="About" aria-label="About" @click="dialog = 'about'"><Icon name="info" /></button>

@@ -1,0 +1,35 @@
+{
+  "name": "vrmx-studio-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "VRMX Studio for the web: one app, the shell, holding the modules (the hair designer; the Avatar Editor next).",
+  "license": "UNLICENSED",
+  "type": "module",
+  "workspaces": [
+    "modules/*"
+  ],
+  "scripts": {
+    "prebuild": "node modules/hair/scripts/ensure-engine.mjs",
+    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit -p .",
+    "test": "npm test -w modules/hair",
+    "check": "npm run check -w modules/hair"
+  },
+  "dependencies": {
+    "fflate": "0.8.3",
+    "lucide-vue-next": "1.0.0",
+    "vue": "3.5.46"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.1.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.1",
+    "vue-tsc": "3.3.14"
+  },
+  "overrides": {
+    "@vue/shared": "3.5.46",
+    "@vue/compiler-core": "3.5.46",
+    "@vue/compiler-dom": "3.5.46"
+  },
+  "//": "Exact versions: the ones the hair module's own lock had when it moved in (2026-12-06). The overrides were the hair module's; npm reads them only here, at the workspace's root."
+}

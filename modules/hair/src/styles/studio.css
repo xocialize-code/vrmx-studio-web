@@ -90,6 +90,8 @@ body { font-family: var(--font); font-size: 12px; color: var(--c-text); -webkit-
 .hs-menu-trigger:hover, .hs-menu-trigger.open { background: #3a3a3a; color: #f2f2f2; }
 .hs-menu-trigger.open { box-shadow: inset 0 0 0 1px #4a4a4a; }
 .hs-title { position: absolute; left: 50%; top: 0; height: 36px; display: flex; align-items: center; gap: 8px; transform: none; font-size: 15px; font-weight: 700; color: #f2f2f2; pointer-events: none; white-space: nowrap; }
+/* the shell's module selector, in the title's place when the editor runs inside VRMX Studio for the web */
+.hs-modules { position: absolute; left: 50%; top: 0; height: 36px; display: flex; align-items: center; transform: translateX(-50%); }
 .hs-title .ver { font-size: 10px; font-weight: 800; letter-spacing: .06em; color: var(--c-accent); background: var(--hs-tool-on); padding: 2px 6px; border-radius: 4px; }
 .hs-top-right { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .hs-icon-link { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 5px; color: #a5a5a5; }
@@ -412,7 +414,7 @@ label.hs-flabel { display: block; font-size: 11px; color: #a6a6a6; margin: 10px 
 .hs-drop-hint { display: flex; gap: 6px; align-items: flex-start; margin-top: 10px; line-height: 1.5; }
 .hs-drop-hint .ico { width: 13px; height: 13px; margin-top: 2px; color: #8f8f8f; }
 /* the title starts at the middle, clear of the menus; where they would meet it steps aside */
-@media (max-width: 1240px) { .hs-title { display: none; } }
+@media (max-width: 1240px) { .hs-title { display: none; } .hs-modules .vs-brand { display: none; } }
 
 /* layers inside a group (H2-15): a row per layer under the group, its curves indented in its colour */
 .hs-layer { display: flex; align-items: center; gap: 7px; height: 24px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #b5b5b5; text-align: left; text-transform: uppercase; }
