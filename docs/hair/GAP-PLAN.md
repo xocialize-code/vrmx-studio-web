@@ -3215,7 +3215,10 @@ side parting's dip or a hairline drawn back at the temples needed more.
   nothing the locks make reads it: the converted hair is unchanged, and so are the sample hashes. It guides drawing;
   it doesn't stop it.
 - A browser drag sends few pointer moves, and the first version painted only the ends of a stroke across the forehead.
-  The brush now paints along the way between two moves, every half radius.
+  The brush now paints along the way between two moves, every half radius. Those points lie on the chord between the
+  two hits, inside the head, and the brush's reach is an angle (its radius over the distance from the middle), so the
+  first version of that painted wider the deeper the chord ran; each is put back out at the head's distance (found in
+  review after 6ed205c, fixed in the next commit).
 
 **Checked** on 5185 with real clicks and drags:
 - the sample, R: the Paint Roots bar ("Nothing painted: everywhere may root"); a drag across the forehead painted a
@@ -3230,6 +3233,15 @@ side parting's dip or a hairline drawn back at the temples needed more.
   ones hidden. One point dragged down the forehead went from 55.6° to 72.7° ("Move a hairline point"); in Mesh mode
   the cover's edge dipped there. With Mirror on in the selection bar, a point on the other side dragged up the head
   went to 39.7° and took its mirror with it (72.7° → 39.7°).
+- after the fix for the chord, with Size at 60 mm one drag from temple to temple painted a band about 12 cm wide over
+  the front of the head (24% of it), not the whole head; ⌘Z took the stroke back and ⌘⇧Z brought it again;
+- Save Project, New, Open: the outline and the area came back the same, and R showed the dots again;
+- the bar's clear button ("Clear Root Area"; ⌘Z brought it back), Curves › Show Root Area (the dots stayed with
+  Select), Curves › Clear Root Area, the cover's Root area from this hairline ("Root Area from the Hairline") and Back
+  to the sliders ("Scalp cover 1's hairline from the sliders", the outline gone and the sliders back).
+
+Ctrl/⌘ with the brush couldn't be checked by hand: the Browser pane's drags arrive without modifiers (as with Shift in
+H2-31); the bar's Rub out was checked instead.
 
 **Tests.** `tests/roots.test.js` (12):
 - the outline starts from the three numbers and passes through its points, smooth between them, wrapping round;

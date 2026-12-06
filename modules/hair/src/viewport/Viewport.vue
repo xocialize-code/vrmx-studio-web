@@ -131,11 +131,17 @@ function paintRoots(e, pr) {
   const p = onHeadOnly(e);
   view.setRing(p ? ringAt(p, props.roots.radius) : null, pr?.erase ? '#ff7a7a' : undefined);
   if (!p || !pr) { if (pr) pr.last = null; return; }
-  // a fast stroke moves further than the brush between two pointer events: paint along the way, every half radius
-  // (the area is seen from the head's middle, so a point on the chord between two hits stands for the head under it)
+  // a fast stroke moves further than the brush between two pointer events: paint along the way, every half radius.
+  // A point on the chord between two hits lies inside the head, and the brush's reach is an angle (radius over the
+  // distance from the middle), so each is put back out at the head's distance there, or it would paint too wide
   const R = props.roots.radius, o = { on: !pr.erase, centre: head?.center, mirror: !!props.roots.mirror };
   const a = pr.last, gap = a ? Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]) : 0, n = Math.min(64, Math.floor(gap / (R * 0.5)));
-  for (let i = 1; i <= n; i++) ed.paintRoots([0, 1, 2].map((k) => a[k] + (p[k] - a[k]) * (i / (n + 1))), R, o);
+  const c = head?.center || [0, 0.09, 0], from = (q) => Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]);
+  for (let i = 1; i <= n; i++) {
+    const t = i / (n + 1), q = [0, 1, 2].map((k) => a[k] + (p[k] - a[k]) * t), want = from(a) + (from(p) - from(a)) * t, l = from(q);
+    if (l < 1e-6) continue; // straight through the middle: no direction to paint
+    ed.paintRoots([0, 1, 2].map((k) => c[k] + (q[k] - c[k]) * (want / l)), R, o);
+  }
   ed.paintRoots(p, R, o);
   pr.last = p;
 }
