@@ -390,11 +390,13 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
     const lines = lockLines(doc, samples);
     const groupOf = (ref) => getCurve(doc, ref)?.group ?? getMesh(doc, ref)?.group;
     const list = accessoryMeshes(doc, { place: (a) => placeOf(doc, a, samples), only: (a) => !!lockFrame(doc, a, samples) });
+    // a lock's weights at a point, or its mirror image's (flip: the mirrored chain, at the point reflected back)
+    const at = (ref, flip, p) => (flip ? follow.get(ref)?.([-p[0], p[1], p[2]])?.map(([k, x]) => [mirrorKey(k), x]) : follow.get(ref)?.(p));
     for (const m of list) {
       let w = null;
-      if (!m.mirror) w = follow.get(m.lock)?.(m.centre);
-      else if (sym(groupOf(m.lock))) w = follow.get(m.lock)?.([-m.centre[0], m.centre[1], m.centre[2]])?.map(([k, x]) => [mirrorKey(k), x]);
-      else { const n = nearestLock(doc, m.centre, samples, FOLLOW.reach, lines); w = n ? follow.get(n.ref)?.(m.centre) : null; }
+      if (!m.mirror) w = at(m.lock, m.flip, m.centre);
+      else if (sym(groupOf(m.lock))) w = at(m.lock, !m.flip, m.centre); // the copy on the lock's other half
+      else { const n = nearestLock(doc, m.centre, samples, FOLLOW.reach, lines); w = n ? at(n.ref, n.flip, m.centre) : null; }
       const sum = new Map();
       for (const [k, x] of w || [[HEAD, 1]]) { const j = resolve(k); sum.set(j, (sum.get(j) || 0) + x); }
       const top = normalizeTop(sum), V = m.pos.length / 3;

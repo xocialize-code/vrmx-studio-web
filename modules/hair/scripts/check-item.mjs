@@ -24,6 +24,8 @@ import { sampleCurves } from '../src/core/wall.js';
 import { lookOf, lookMtoon, lineAlong } from '../src/core/look.js';
 import { BUILT_IN_ELEMENTS, builtInElement } from '../src/core/presets.js';
 import { insertElement } from '../src/core/element.js';
+import { LIBRARY, accessoryFrom, qrot } from '../src/core/accessory.js';
+import { attachAccessory, lineFrame } from '../src/core/accessoryFollow.js';
 const lookMtoonOf = (doc) => { const l = lookOf(doc); return l && lookMtoon(l); };
 import * as THREE from 'three';
 
@@ -365,6 +367,32 @@ console.log('shaped:', JSON.stringify({ locks: shaped.tubes.length, item: verts.
   checks.braidWorn = worn.braid - worn.sample === verts.braid.all - verts.sample.all;
   checks.braidNoNewWarnings = same(warned.braid, warned.sample);
   console.log('braid:', JSON.stringify({ added: { vertices: b.vertices - a.vertices, triangles: b.triangles - a.triangles, chains: b.chains - a.chains }, warnings: warned.braid }));
+}
+// an accessory that follows a lock (H2-14): in the hair item as another primitive on the hair's skin, and worn on Spec
+// it keeps its own material and stays on the lock's spring joints
+{
+  const d = structuredClone(sample), sm = sampleCurves(d), f = lineFrame(sm.get('c241'), 0.85);
+  const a = accessoryFrom(LIBRARY.find((e) => e.id === 'bow-ribbon'), f.p, qrot(f.q, [0, 0, 1]), 'x1');
+  d.accessories = [a];
+  attachAccessory(d, a, sm, true);
+  const { bytes } = await hairItem(d, { body: spec, name: 'Check accessory', meta: { authors: ['check'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, colliders: true, thumbnail: png });
+  const findings = await checkItem(bytes);
+  const w = await wear(bytes), { json, bin } = w;
+  const isRibbon = (p) => /^Ribbon bow/.test(json.materials[p.material]?.name || '');
+  const node = json.nodes.find((n) => n.mesh != null && n.extras?.vrmxaFit?.item === w.id && json.meshes[n.mesh].primitives.some(isRibbon));
+  const prim = node && json.meshes[node.mesh].primitives.find(isRibbon);
+  const springNodes = new Set(json.extensions.VRMC_springBone.springs.flatMap((sp) => sp.joints.map((j) => j.node)));
+  let onChain = false, names = [];
+  if (prim && node.skin != null) {
+    const joints = json.skins[node.skin].joints, J = readAccessor(json, bin, prim.attributes.JOINTS_0), W = readAccessor(json, bin, prim.attributes.WEIGHTS_0), jd = J.data ?? J, wd = W.data ?? W;
+    const used = new Set();
+    for (let i = 0; i < jd.length; i++) if (wd[i] > 0) used.add(joints[jd[i]]);
+    names = [...used].map((n) => json.nodes[n].name);
+    onChain = [...used].some((n) => springNodes.has(n));
+  }
+  checks.accessoryOnLockItem = Array.isArray(findings) && findings.length === 0;
+  checks.accessoryOnLockWorn = !!prim && onChain && json.materials[prim.material]?.extensions?.VRMC_materials_mtoon != null;
+  console.log('accessory:', JSON.stringify({ findings, worn: !!prim, joints: names }));
 }
 console.log('checks:', JSON.stringify(checks));
 if (!Object.values(checks).every(Boolean)) process.exit(1);

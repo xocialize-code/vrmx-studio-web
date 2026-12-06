@@ -113,4 +113,23 @@ describe('accessories that follow a lock', () => {
     expect(c1[0]).toBeCloseTo(-c0[0], 6);
     expect(nearestOn(sampleCurves(pair.ed.document).get('c232'), placeOf(pair.ed.document, pair.a(), sampleCurves(pair.ed.document)).pos).d).toBeLessThan(0.002);
   });
+
+  it('follows the mirror image of a lock in a mirrored group, the half the document has no curves of', () => {
+    const ed = createEditor({ storage: memory(), key: 'follow-flip' });
+    ed.open(sampleText());
+    const pts = sampleCurves(ed.document).get('c232').map((p) => [-p[0], p[1], p[2]]); // Sides' other half
+    const f = lineFrame(pts, 0.85);
+    const a = ed.addAccessory('ball-small', f.p, qrot(f.q, [0, 0, 1]), true);
+    expect(a.on).toMatchObject({ ref: 'c232', flip: true });
+    expect(a.on.at).toBeCloseTo(0.85, 2);
+    // it moves with the lock's mirror image: the lock shifted +x, it shifts −x
+    const c = getCurve(ed.document, 'c232'), before = placeOf(ed.document, a, sampleCurves(ed.document)).pos.slice();
+    ed.setAnchors(new Map(c.anchors.map((id) => [id, ed.document.anchors[id].map((v, k) => v + (k === 0 ? 0.01 : 0))])));
+    const now = placeOf(ed.document, a, sampleCurves(ed.document)).pos;
+    near(now, [before[0] - 0.01, before[1], before[2]], 1e-6);
+    // in the item: the mirrored chain
+    const hair = hairGlb(ed.document, {}).hair;
+    const names = hair.accessories[0].joints.map((j) => hair.rig.joints[j].name || 'head');
+    expect(names.some((n) => /^HairProfile_\d+m_/.test(n))).toBe(true);
+  });
 });

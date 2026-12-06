@@ -1,20 +1,22 @@
 // Accessories that follow a lock (PRD H2-14): an accessory put on the hair keeps to the lock under it, while the lock is
 // edited and, in the hair item, while it swings.
 //
-// An accessory may carry `on`: { ref, at, p, q }. `ref` is the curve it sits on (a walled lock's curve, a profile or flat
+// An accessory may carry `on`: { ref, at, p, q, flip? }. `ref` is the curve it sits on (a walled lock's curve, a profile or flat
 // lock's own; a lock turned into a mesh keeps its curve's id, H2-29), `at` how far along it from the root (a share of its
 // length, 0–1), and p, q the lock's frame there (a point and a turn, head-bone space) when the accessory was last put
 // down or the document last settled. Where the accessory is now is its stored place carried from that frame to the
 // lock's frame as it is now (placeOf): drawing, picking, the panel and both exports read it from here. The editor
 // settles the stored place after each step (syncAccessories), so a lock deleted leaves the accessory where it was last
-// seen, on the head. Without `on` an accessory follows the head, as before.
+// seen, on the head. Without `on` an accessory follows the head, as before. `flip`: it sits on the lock's mirror image
+// (a mirrored group's other half, which the document has no curves of: its line is the lock's reflected across x = 0,
+// and in the item it takes the mirrored chain).
 //
 // The lock's frame at a point: along the curve (y), out of the head square to it (z), and across (x). Plain maths, no
 // three.js.
 import { add, sub, scale, dot, cross, length, normalize, dist } from './vec.js';
 import { getMesh, meshSpine } from './meshItem.js';
 import { boneWhy } from './bones.js';
-import { getCurve } from './document.js';
+import { getCurve, getGroup } from './document.js';
 import { SPEC_HEAD } from './wall.js';
 import { qmul, qrot, quatOfBasis } from './accessory.js';
 
@@ -25,13 +27,22 @@ export const FOLLOW = Object.freeze({ reach: 0.04 });
 const conj = (q) => [-q[0], -q[1], -q[2], q[3]];
 const unitQ = (q) => { const n = Math.hypot(...q) || 1; return q.map((v) => v / n); };
 
-/** A lock's line, root to tip: its curve's samples, or the spine of the mesh it was turned into; null when no lock. */
-export function lineOf(doc, ref, samples) {
+const reflect = (p) => [-p[0], p[1], p[2]];
+/** Whether a lock is in a mirrored group (its other half drawn, and rigged on mirrored chains). */
+export const mirroredLock = (doc, ref) => !!getGroup(doc, getCurve(doc, ref)?.group ?? getMesh(doc, ref)?.group)?.sym;
+
+/**
+ * A lock's line, root to tip: its curve's samples, or the spine of the mesh it was turned into; null when no lock.
+ * `flip`: its mirror image, for a mirrored group's other half (null when the group isn't mirrored).
+ */
+export function lineOf(doc, ref, samples, flip = false) {
   const k = getMesh(doc, ref);
-  if (k) return meshSpine(k).cent;
-  if (!getCurve(doc, ref) || boneWhy(doc, ref)) return null; // the crown, a loop, a bare curve: they stay on the head
-  const pts = samples.get(ref);
-  return pts && pts.length > 1 ? pts : null;
+  let pts = null;
+  if (k) pts = meshSpine(k).cent;
+  else if (getCurve(doc, ref) && !boneWhy(doc, ref)) pts = samples.get(ref); // the crown, a loop, a bare curve: they stay on the head
+  if (!pts || pts.length < 2) return null;
+  if (!flip) return pts;
+  return mirroredLock(doc, ref) ? pts.map(reflect) : null;
 }
 
 function measure(pts) {
@@ -73,7 +84,7 @@ export function lineFrame(pts, at, centre = SPEC_HEAD.center) {
 /** The frame of the lock an accessory follows, as the lock is now; null when it follows the head or its lock is gone. */
 export function lockFrame(doc, a, samples) {
   if (!a.on) return null;
-  const pts = lineOf(doc, a.on.ref, samples);
+  const pts = lineOf(doc, a.on.ref, samples, !!a.on.flip);
   return pts ? lineFrame(pts, a.on.at) : null;
 }
 
@@ -83,30 +94,35 @@ export function lockFrame(doc, a, samples) {
  */
 export function placeOf(doc, a, samples) {
   const f = lockFrame(doc, a, samples);
-  if (!f) return { pos: a.pos, rot: a.rot, lock: null };
+  if (!f) return { pos: a.pos, rot: a.rot, lock: null, flip: false };
   const inv = conj(a.on.q);
   const local = qrot(inv, sub(a.pos, a.on.p)), turn = qmul(inv, a.rot);
-  return { pos: add(f.p, qrot(f.q, local)), rot: unitQ(qmul(f.q, turn)), lock: a.on.ref };
+  return { pos: add(f.p, qrot(f.q, local)), rot: unitQ(qmul(f.q, turn)), lock: a.on.ref, flip: !!a.on.flip };
 }
 
-/** Every lock's line, for nearestLock: [[ref, points]…] (meshes and the curves of locks; the crown, loops and bare curves left out). */
+/**
+ * Every lock's line, for nearestLock: [[ref, points, flip]…] (meshes and the curves of locks, and the mirror images of
+ * those in mirrored groups; the crown, loops and bare curves left out).
+ */
 export function lockLines(doc, samples) {
   const out = [];
-  for (const k of doc.meshes || []) out.push([k.id, meshSpine(k).cent]);
-  for (const c of doc.curves) {
-    if (getMesh(doc, c.id)) continue;
-    const pts = lineOf(doc, c.id, samples);
-    if (pts) out.push([c.id, pts]);
-  }
+  const add2 = (ref) => {
+    const pts = lineOf(doc, ref, samples);
+    if (!pts) return;
+    out.push([ref, pts, false]);
+    if (mirroredLock(doc, ref)) out.push([ref, pts.map(reflect), true]);
+  };
+  for (const k of doc.meshes || []) add2(k.id);
+  for (const c of doc.curves) if (!getMesh(doc, c.id)) add2(c.id);
   return out;
 }
 
-/** The lock nearest a point, within `reach`. → { ref, at, d } or null */
+/** The lock nearest a point, within `reach`. → { ref, at, d, flip } or null */
 export function nearestLock(doc, p, samples, reach = FOLLOW.reach, lines = lockLines(doc, samples)) {
   let best = null;
-  for (const [ref, pts] of lines) {
+  for (const [ref, pts, flip] of lines) {
     const n = nearestOn(pts, p);
-    if (n.d <= reach && (!best || n.d < best.d)) best = { ref, at: n.at, d: n.d };
+    if (n.d <= reach && (!best || n.d < best.d)) best = { ref, at: n.at, d: n.d, flip };
   }
   return best;
 }
@@ -115,8 +131,8 @@ export function nearestLock(doc, p, samples, reach = FOLLOW.reach, lines = lockL
 export function attachAccessory(doc, a, samples, hair = true) {
   const near = hair ? nearestLock(doc, a.pos, samples) : null;
   if (!near) { delete a.on; return a; }
-  const f = lineFrame(lineOf(doc, near.ref, samples), near.at);
-  a.on = { ref: near.ref, at: near.at, p: f.p, q: f.q };
+  const f = lineFrame(lineOf(doc, near.ref, samples, near.flip), near.at);
+  a.on = { ref: near.ref, at: near.at, p: f.p, q: f.q, ...(near.flip ? { flip: true } : {}) };
   return a;
 }
 
@@ -155,10 +171,10 @@ export function rebaseAccessories(doc, from, to, samples) {
   let n = 0;
   for (const a of doc.accessories || []) {
     if (a.on?.ref !== from) continue;
-    const pts = lineOf(doc, to, samples);
+    const flip = !!a.on.flip, pts = lineOf(doc, to, samples, flip);
     if (!pts) { delete a.on; continue; }
     const f = lineFrame(pts, a.on.at);
-    a.on = { ref: to, at: a.on.at, p: f.p, q: f.q };
+    a.on = { ref: to, at: a.on.at, p: f.p, q: f.q, ...(flip ? { flip: true } : {}) };
     n++;
   }
   return n;

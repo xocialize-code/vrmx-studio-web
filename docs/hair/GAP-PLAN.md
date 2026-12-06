@@ -3600,13 +3600,17 @@ humanoid bones or its own spring chains (§5.3), so an accessory that swings wit
 Only accessories that follow the head go into the accessory item now. PRD Q4's wording is updated to match.
 
 **How.**
-- `core/accessoryFollow.js`: an accessory may carry `on` { ref, at, p, q }: the curve it sits on (a lock turned into a
+- `core/accessoryFollow.js`: an accessory may carry `on` { ref, at, p, q, flip? }: the curve it sits on (a lock turned into a
   mesh keeps its curve's place under the mesh's id, handed over both ways), how far along it (a share), and the lock's
   frame there when last settled. Where it is now is its stored place carried from that frame to the lock's frame now
   (`placeOf`); drawing, picking, the panel and both exports read it. The frame: along the curve, out of the head square
   to it, across. The editor settles every following accessory at each step (`syncAccessories`), so a lock gone leaves
   it as last seen. A lock is a walled lock's curve, a profile or flat lock, or a mesh lock; the crown, loops and bare
   curves aren't (they stay on the head). It attaches only when the click met the hair, to the lock nearest within 4 cm.
+- The mirrored half: a mirrored group draws its other half from no curves of its own, so a lock's mirror image is a
+  line too (the lock's reflected across x = 0). An accessory put there carries `flip`: it follows the lock's reflection
+  in the editor (the lock moved +x, it moves −x), its panel says "(its mirrored side)", and in the item it takes the
+  lock's mirrored chain.
 - `core/rig.js` keeps each lock's weights at a point by curve or mesh id (a clumped lock by the clump of the curve, a
   forked lock through its trunk), and with `accessories` gives each following accessory as a mesh skinned with the
   lock's weights where it sits, the same on every vertex, so it moves as one piece. A paired copy takes the mirrored
@@ -3624,16 +3628,22 @@ and the ribbon with it (stored z −0.077 → −0.084 m, turned with the lock).
 primitive (`Big ribbon_MToon`, on the hair's 50-bone skin), the editor's copy hidden; in Sway a ribbon vertex measured
 in the head bone's frame moved up to 8 cm over 1.5 s, so it swings with the lock, not the head. Stop showed every line.
 Follow the lock off ("Follow the head": the caption reads on the head, Export accessories shows) and on again (back on
-c150). No console errors from the page.
+c150). The mirrored half: a small ball put on the drawn other half of Sides attached to c232 with `flip`, 43 % down,
+the caption reading "on a lock of Sides (its mirrored side)". A first click low on that half met the head between two
+lock strips and stayed on the head, as it should. No console errors from the page. `scripts/check-item.mjs` now puts a
+Big ribbon on a Fringe lock (c241, 85 %), exports the hair item, checks it (no findings) and wears it on Spec through the
+closet: the ribbon stays a primitive on its spring joint (`HairProfile_02_00`) after the merge
+(`accessoryOnLockItem`, `accessoryOnLockWorn`).
 
-**Tests.** `tests/accessoryFollow.test.js` (6): put on the lock it is put on and how far along (and none on the head);
+**Tests.** `tests/accessoryFollow.test.js` (7): put on the lock it is put on and how far along (and none on the head);
 moves with its lock while edited (a whole-lock shift carries it exactly; a bend of the tip half leaves one near the
 root within 5 mm) and is settled at the step; deleted lock: stays as last seen, Undo puts it back on the lock; to an
 editable mesh and back, where it was; Follow the lock off and on; skinned to its lock's profile chain, the head for a
-Fixed lock, and a pair in the mirrored Sides on the mirrored chain, reflected. `tests/accessory.test.js` adds the item:
+Fixed lock, and a pair in the mirrored Sides on the mirrored chain, reflected; one put on Sides' other half follows
+the lock's mirror image and takes the mirrored chain. `tests/accessory.test.js` adds the item:
 an accessory on a sample lock gives the hair GLB a second primitive and material, every vertex on the same joints, a
 chain's, the hair item passing `checkItem` with no findings, and the accessory item refusing with nothing on the head.
-531 tests in all; vue-tsc 13; `npm run check` passes; the sample hashes unchanged.
+532 tests in all; vue-tsc 13; `npm run check` passes; the sample hashes unchanged.
 
 **Not done.** Splitting, joining, baking a mirror or cutting and pasting a lock gives it new curves: an accessory on it
 then stays where it was last seen, on the head (drag it back onto the lock). It follows the lock's curve, not its waves

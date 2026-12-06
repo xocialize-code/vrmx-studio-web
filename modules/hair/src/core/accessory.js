@@ -196,11 +196,11 @@ export function accessoryMeshes(doc, { place = null, only = null } = {}) {
       pos.push(...add(at, qrot(q, [s.pos[i], s.pos[i + 1], s.pos[i + 2]])));
       nrm.push(...qrot(q, [s.nrm[i], s.nrm[i + 1], s.nrm[i + 2]]));
     }
-    out.push({ id: a.id, name: a.name, colour: a.colour, pos, nrm, idx: s.idx, mirror: false, centre: at0.pos, lock: pl.lock || null });
+    out.push({ id: a.id, name: a.name, colour: a.colour, pos, nrm, idx: s.idx, mirror: false, centre: at0.pos, lock: pl.lock || null, flip: !!pl.flip });
     if (a.mirror) {
       const fx = (arr) => arr.map((v, i) => (i % 3 === 0 ? -v : v)), idx = [];
       for (let i = 0; i < s.idx.length; i += 3) idx.push(s.idx[i], s.idx[i + 2], s.idx[i + 1]);
-      out.push({ id: a.id, name: `${a.name} mirror`, colour: a.colour, pos: fx(pos), nrm: fx(nrm), idx, mirror: true, centre: [-at0.pos[0], at0.pos[1], at0.pos[2]], lock: pl.lock || null });
+      out.push({ id: a.id, name: `${a.name} mirror`, colour: a.colour, pos: fx(pos), nrm: fx(nrm), idx, mirror: true, centre: [-at0.pos[0], at0.pos[1], at0.pos[2]], lock: pl.lock || null, flip: !!pl.flip });
     }
   }
   return out;
@@ -256,6 +256,7 @@ export function followProblems(on, path, far = 2) {
   if (!num(on.at) || on.at < 0 || on.at > 1) out.push([`${path}.at`, 'is not 0–1']);
   if (!Array.isArray(on.p) || on.p.length !== 3 || !on.p.every((v) => num(v) && Math.abs(v) <= far)) out.push([`${path}.p`, `is not a point within ${far} m`]);
   if (!Array.isArray(on.q) || on.q.length !== 4 || !on.q.every(num) || Math.abs(Math.hypot(...on.q) - 1) > 1e-3) out.push([`${path}.q`, 'is not a unit quaternion']);
+  if (on.flip !== undefined && on.flip !== true) out.push([`${path}.flip`, 'is not true (or left out)']);
   return out;
 }
 

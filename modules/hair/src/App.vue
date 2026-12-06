@@ -1201,10 +1201,10 @@ const meshSel = computed<any>(() => { const d = live(); if (ed.sel.curves.length
 const accSel = computed<any>(() => { const d = live(); return ed.sel.accessories.length === 1 && !ed.sel.curves.length ? getAccessory(d, ed.sel.accessories[0]) : null; });
 const accessories = computed<any[]>(() => { void ed.ui.revision; return doc.value.accessories || []; });
 // which accessories follow a lock (H2-14: they go out in the hair item) and how many follow the head (the accessory item)
-const onLocks = computed<Set<string>>(() => { void ed.ui.revision; const d = doc.value, sm = sampleCurves(d); return new Set((d.accessories || []).filter((a: any) => lockFrame(d, a, sm)).map((a: any) => a.id)); });
+const onLocks = computed<Set<string>>(() => { void ed.ui.revision; const d = doc.value; if (!(d.accessories || []).some((a: any) => a.on)) return new Set(); const sm = sampleCurves(d); return new Set((d.accessories || []).filter((a: any) => lockFrame(d, a, sm)).map((a: any) => a.id)); });
 const headAccessories = computed(() => accessories.value.filter((a: any) => !onLocks.value.has(a.id)).length);
 // the group of the lock the selected accessory follows, for its panel, or ''
-const accLock = computed(() => { const a = accSel.value; if (!a || !onLocks.value.has(a.id)) return ''; const d = live(); const g = getCurve(d, a.on.ref)?.group ?? meshOf(d, a.on.ref)?.group; return getGroup(d, g)?.name || 'a lock'; });
+const accLock = computed(() => { const a = accSel.value; if (!a || !onLocks.value.has(a.id)) return ''; const d = live(); const g = getCurve(d, a.on.ref)?.group ?? meshOf(d, a.on.ref)?.group; return (getGroup(d, g)?.name || 'a lock') + (a.on.flip ? ' (its mirrored side)' : ''); });
 const placingName = computed(() => LIBRARY.find((e) => e.id === ed.ui.placing)?.name || '');
 function startPlacing(id: string) { ed.ui.placing = ed.ui.placing === id ? null : id; if (ed.ui.placing && tool.value !== 'select' && tool.value !== 'move') tool.value = 'select'; }
 const kindOf = (k: string): any => (KINDS as Record<string, any>)[k];
