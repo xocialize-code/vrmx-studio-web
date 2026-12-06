@@ -301,6 +301,11 @@ export function writeHairGlb(hair, options = {}) {
   const ownShade = groups.some((g) => g.shade);
   const shadeView = ownShade ? view(encodePng(atlas.width, atlas.height, shadeAtlas(groups, atlas, shadeColor).rgba)) : null;
   const shadeTex = 1 + lookViews.length;
+  // the line's thickness (H2-27): the outline's width scaled per group and along each lock, in the green channel as
+  // MToon reads it (linear bytes, no colour space), after every other texture so their indices stay
+  const lineWidth = look?.lineWidth && look.mtoon?.outlineWidthFactor > 0 ? look.lineWidth : null;
+  const lineView = lineWidth ? view(encodePng(atlas.width, atlas.height, bandAtlas(groups, (g) => { const k = lineWidth.of(g); return [k, k, k]; }, lineWidth.along, { band: atlas.band }).rgba)) : null;
+  const lineTex = shadeTex + (ownShade ? 1 : 0);
   const bin = new Uint8Array(length + ((4 - (length % 4)) % 4));
   let at = 0;
   for (const c of chunks) { bin.set(c, at); at += c.length; }
@@ -321,14 +326,16 @@ export function writeHairGlb(hair, options = {}) {
       extensions: { VRMC_materials_mtoon: {
         specVersion: '1.0', shadeColorFactor: ownShade ? [1, 1, 1] : [...shadeColor], shadeMultiplyTexture: { index: ownShade ? shadeTex : 0 },
         ...(look ? { ...look.mtoon, rimMultiplyTexture: { index: 1 }, matcapTexture: { index: 2 } } : {}),
+        ...(lineWidth ? { outlineWidthMultiplyTexture: { index: lineTex } } : {}),
       } },
     }],
-    textures: [{ sampler: 0, source: 0 }, ...lookViews.map((_, k) => ({ sampler: 0, source: k + 1 })), ...(ownShade ? [{ sampler: 0, source: shadeTex }] : [])],
+    textures: [{ sampler: 0, source: 0 }, ...lookViews.map((_, k) => ({ sampler: 0, source: k + 1 })), ...(ownShade ? [{ sampler: 0, source: shadeTex }] : []), ...(lineWidth ? [{ sampler: 0, source: lineTex }] : [])],
     samplers: [{ magFilter: 9729, minFilter: 9729, wrapS: 33071, wrapT: 33071 }],
     images: [
       { name: `${name}_colors`, mimeType: 'image/png', bufferView: imageView },
       ...(look ? [{ name: `${name}_rim`, mimeType: 'image/png', bufferView: lookViews[0] }, { name: `${name}_matcap`, mimeType: 'image/png', bufferView: lookViews[1] }] : []),
       ...(ownShade ? [{ name: `${name}_shade`, mimeType: 'image/png', bufferView: shadeView }] : []),
+      ...(lineWidth ? [{ name: `${name}_line`, mimeType: 'image/png', bufferView: lineView }] : []),
     ],
     accessors,
     bufferViews,

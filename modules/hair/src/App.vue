@@ -28,7 +28,7 @@ import { tubesOn, tubesOfGroup, tipsOf } from './core/tips.js';
 import { pointsAround, curvedEdges, stepOf, segmentsOf, SEG_LIMITS } from './core/segments.js';
 import { wavesOf } from './core/waves.js';
 import { lengthsOf, LENGTH_DEFAULTS, LENGTH_LIMITS } from './core/length.js';
-import { LOOK_DEFAULTS, OUTLINE_DEFAULTS, SHADE_DEFAULTS, STRAND_DEFAULTS } from './core/look.js';
+import { LOOK_DEFAULTS, OUTLINE_DEFAULTS, SHADE_DEFAULTS, STRAND_DEFAULTS, LINE_LIMITS, LINE_TAPER, groupLine } from './core/look.js';
 import { springValues } from './core/springs.js';
 import { SPLIT_DEFAULTS } from './core/ribbon.js';
 import { SPRING_DEFAULTS } from '@hair-locks';
@@ -99,6 +99,9 @@ const rightTab = ref('main');
 // changes in place, so these read its revision
 const rootShade = ref<boolean | null>(null);
 const rootShadeShown = computed(() => { void ed.ui.revision; return rootShade.value ?? doc.value.groups.some((g: any) => g.root || g.shade); });
+// the line's weight by group (H2-27): shown when asked for, or when a group has one of its own
+const lineWeights = ref<boolean | null>(null);
+const lineWeightsShown = computed(() => { void ed.ui.revision; return lineWeights.value ?? doc.value.groups.some((g: any) => groupLine(g) < 1); });
 const rootOf = (g: any) => { void ed.ui.revision; return rootHexOf(g); };
 const shadeOfGroup = (g: any) => { void ed.ui.revision; return shadeHexOf(g); };
 const workspace = ref('locks');
@@ -2137,8 +2140,13 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
                 <template v-if="(doc.look.outline || 0) > 0">
                   <Slider id="look-outline-width" class="mt-2" name="Line width" :value="Math.round(doc.look.outline * 10000) / 10" :min="0.2" :max="3" :step="0.1" :reset-to="OUTLINE_DEFAULTS.outline * 1000" :display="`${(doc.look.outline * 1000).toFixed(1)} mm`" title="How wide the line is, in millimetres on the character (Spec's own is 0.8 mm)" @update:value="(v: number) => ed.setLook({ outline: v / 1000 })" @release="ed.commitProps('Outline width')" />
                   <Slider id="look-outline-tone" class="mt-2" name="Line colour" :value="doc.look.outlineTone ?? OUTLINE_DEFAULTS.outlineTone" :min="0" :max="0.5" :step="0.01" :reset-to="OUTLINE_DEFAULTS.outlineTone" :display="pct(doc.look.outlineTone ?? OUTLINE_DEFAULTS.outlineTone)" title="How much of the hair's own colour the line keeps: 0 % is black" @update:value="(v: number) => ed.setLook({ outlineTone: v })" @release="ed.commitProps('Outline colour')" />
+                  <Slider id="look-outline-tip" class="mt-2" name="Line at tips" :value="doc.look.outlineTip ?? 1" :min="0.1" :max="1" :step="0.05" :reset-to="1" :display="pct(doc.look.outlineTip ?? 1)" :title="`How wide the line is at each lock's tip, against its root: it thins from 30 % of the way along. ${Math.round(LINE_TAPER.tip * 100)} % gives an inked look`" @update:value="(v: number) => ed.setLook({ outlineTip: v })" @release="ed.commitProps('Line at tips')" />
+                  <div class="hs-setting mt-2" title="A lighter line for whole groups, such as a fringe or accents lying over the face and other hair, so the outer layers' line reads as the silhouette"><span>Line weight by group</span><Toggle id="look-line-weights" :model-value="lineWeightsShown" label="Line weight by group" @update:model-value="(v: boolean) => (lineWeights = v)" /></div>
+                  <template v-if="lineWeightsShown">
+                    <Slider v-for="g in doc.groups" :id="`line-${g.id}`" :key="g.id" class="mt-2" :name="g.name" :value="groupLine(g)" :min="LINE_LIMITS[0]" :max="LINE_LIMITS[1]" :step="0.05" :reset-to="1" :display="pct(groupLine(g))" title="This group's line, as a share of the line width" @update:value="(v: number) => ed.setProps('group', g.id, { line: v < 1 ? v : undefined })" @release="ed.commitProps('Line weight')" />
+                  </template>
                   <div class="hs-setting mt-2" title="Line the free edges of walls and flat locks too, such as a fringe's tips seen from the front: a thin hem along each edge for the outline to draw round"><span>Edge lines</span><Toggle id="look-edge-lines" :model-value="doc.look.edgeLines === true" label="Line the edges of open sheets" @update:model-value="(v: boolean) => ed.setLook({ edgeLines: v }, v ? 'Edge lines' : 'No edge lines')" /></div>
-                  <p class="caption">Profile locks and strands get the line all round; walls, flat locks and the crown, open sheets, only where they curve away from you, unless Edge lines is on, which lines the free edges of walls and flat locks too (six triangles an edge; not the crown, whose rim counts as a root).</p>
+                  <p class="caption">Profile locks and strands get the line all round; walls, flat locks and the crown, open sheets, only where they curve away from you, unless Edge lines is on, which lines the free edges of walls and flat locks too (six triangles an edge; not the crown, whose rim counts as a root). The line can't tell the silhouette from one lock over another as the view turns: thinning it at the tips and for the groups that lie in front stands in for that. Edge lines sit at the tips, so they thin too.</p>
                 </template>
                 <div class="hs-setting" style="margin-top: 10px" title="Darker lines along each lock, in the item's colour texture, so the hair reads as strands and not as smooth shells; the studio's hair colour keeps them"><span>Strand lines</span><Toggle id="look-strands" :model-value="(doc.look.strandLines || 0) > 0" label="Strand lines in the item" @update:model-value="(v: boolean) => ed.setLook(v ? { strandLines: STRAND_DEFAULTS.strandLines, strandDepth: doc.look.strandDepth ?? STRAND_DEFAULTS.strandDepth } : { strandLines: 0 }, v ? 'Strand lines' : 'No strand lines')" /></div>
                 <template v-if="(doc.look.strandLines || 0) > 0">

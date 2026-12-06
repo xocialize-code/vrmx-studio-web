@@ -41,9 +41,22 @@
 // Edge lines (gap plan B24): `edgeLines: true` adds a hem along the free edges of open sheets (rig.js, hem.js), a bead
 // too thin to see that the outline then lines, so a fringe of walls seen flat gets its line along the tips. Kept only
 // with the outline on (alone it would add triangles and show nothing); without it the item is written as before.
+//
+// The line's thickness (PRD H2-27, "silhouette and overlap thickness"): MToon's outline is drawn the same width
+// everywhere, but its outlineWidthMultiplyTexture scales it, read through the item's own UVs in the vertex shader
+// (three-vrm, WebGL and WebGPU, the green channel). Those UVs are the colour atlas's: a band per group, V running
+// along each lock from the root (0) to the tip (1). So the line can thin towards the tips (`outlineTip`, the share left
+// at the tip) and be lighter for a whole group (`group.line`, at most 1): a fringe or accents that lie over the face and
+// other hair, against the outer layers that make the silhouette. Not per lock, and not per view: MToon can't tell a
+// silhouette from an overlap as the view turns, so this stands in for it. Written only when it thins something; the
+// outline's width stays the widest line.
 
 export const LOOK_DEFAULTS = Object.freeze({ shine: 0.5, rim: 0.5 });
-export const LOOK_LIMITS = Object.freeze({ shine: [0, 1], rim: [0, 1], outline: [0, 0.003], outlineTone: [0, 0.5], shadeShift: [-1, 1], shadeToony: [0, 0.98], strandLines: [0, 12], strandDepth: [0, 0.6] });
+export const LOOK_LIMITS = Object.freeze({ shine: [0, 1], rim: [0, 1], outline: [0, 0.003], outlineTone: [0, 0.5], shadeShift: [-1, 1], shadeToony: [0, 0.98], strandLines: [0, 12], strandDepth: [0, 0.6], outlineTip: [0.1, 1] });
+/** A group's line weight (group.line): a share of the outline's width, lighter only. */
+export const LINE_LIMITS = Object.freeze([0.25, 1]);
+// the line keeps its full width over the first share of each lock, and thins from there to the tip
+export const LINE_TAPER = Object.freeze({ from: 0.3, tip: 0.4 });
 // the outline in a new hairstyle: Spec's width; a tone of 0.1 left the line darker than what it covers (hair or face)
 // in 94–100 % of its pixels on run 2's black bob and 99 % on the sample's brown, where 0.25 let the rim light lift it
 // above black hair in up to 13 % (MToon adds the rim and highlight into the colour the line is made from); measured
@@ -95,6 +108,7 @@ export function lookOf(doc) {
   if (typeof w === 'number' && Number.isFinite(w) && w > 0) Object.assign(out, { outline: k('outline'), outlineTone: k('outlineTone') });
   if (has('shadeShift') || has('shadeToony')) Object.assign(out, { shadeShift: k('shadeShift'), shadeToony: k('shadeToony') });
   if (out.outline && doc.look.edgeLines === true) out.edgeLines = true;
+  if (out.outline && has('outlineTip') && k('outlineTip') < 1) out.outlineTip = k('outlineTip');
   if (has('strandLines') && doc.look.strandLines >= 1) Object.assign(out, { strandLines: Math.round(k('strandLines')), strandDepth: k('strandDepth') });
   return out;
 }
@@ -125,6 +139,12 @@ export function matcapPixels(size = 128) {
   return { width: size, height: size, rgba };
 }
 
+/** A group's line weight, 1 when it has none of its own. */
+export const groupLine = (g) => (typeof g?.line === 'number' && Number.isFinite(g.line) ? Math.min(LINE_LIMITS[1], Math.max(LINE_LIMITS[0], g.line)) : 1);
+
+/** The line's share along a lock (t: 0 root, 1 tip) for a share `tip` left at the tip: full to LINE_TAPER.from, then straight down. */
+export const lineAlong = (tip = 1) => (t) => (t <= LINE_TAPER.from ? 1 : 1 - (1 - tip) * ((t - LINE_TAPER.from) / (1 - LINE_TAPER.from)));
+
 /** The MToon fields the look sets (all linear, as the extension reads them). */
 export function lookMtoon(look) {
   return {
@@ -153,8 +173,13 @@ export function lookForItem(doc) {
   if (!look) return null;
   const colour = new Map((doc.groups || []).map((g) => [g.id, g.color || '#5a4036']));
   const covers = new Set((doc.scalps || []).map((k) => k.group));
+  // the line's thickness, only when the outline is on and something thins it
+  const weight = new Map((doc.groups || []).map((g) => [g.id, groupLine(g)]));
+  const lineWidth = look.outline && (look.outlineTip || [...weight.values()].some((w) => w < 1))
+    ? { of: (group) => weight.get(group.id) ?? 1, along: lineAlong(look.outlineTip ?? 1) } : null;
   return {
     matcap: matcapPixels(), mtoon: lookMtoon(look), rimOf: (group) => (covers.has(group.id) ? [0, 0, 0] : highlightOf(colour.get(group.id) || '#5a4036')),
     ...(look.strandLines ? { strands: { lines: look.strandLines, depth: look.strandDepth } } : {}),
+    ...(lineWidth ? { lineWidth } : {}),
   };
 }

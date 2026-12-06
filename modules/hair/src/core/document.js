@@ -49,7 +49,7 @@ import { CONV_DEFAULTS } from './rows.js';
 import { SCALP_DEFAULTS, scalpProblem } from './scalp.js';
 import { TUBE_DEFAULTS, TWIST_DEFAULTS, TWIST_MAX, MASK_N, profilesOf, autoRadius, CURL_DEFAULTS, WAVE_DEFAULTS } from './tube.js';
 import { RIBBON_DEFAULTS, SPLIT_LIMITS, ribbonEdges } from './ribbon.js';
-import { LOOK_DEFAULTS, LOOK_LIMITS, OUTLINE_DEFAULTS } from './look.js';
+import { LOOK_DEFAULTS, LOOK_LIMITS, OUTLINE_DEFAULTS, LINE_LIMITS } from './look.js';
 import { SPRING_LIMITS } from './springs.js';
 import { graphProblem } from './along.js';
 import { BRAID_LIMITS } from './braid.js';
@@ -339,6 +339,7 @@ export function bakeMirror(doc, groupId) {
   if (!g) return null;
   const m = addGroup(doc, { name: `${g.name} mirror` });
   Object.assign(m, groupColours(g));
+  if (g.line !== undefined) m.line = g.line; // its line weight (H2-27)
   m.conv = { ...(g.conv || CONV_DEFAULTS) };
   doc.groups.splice(doc.groups.indexOf(m), 1);
   doc.groups.splice(doc.groups.indexOf(g) + 1, 0, m);
@@ -632,6 +633,7 @@ export function validateDocument(doc) {
     if (typeof g.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(g.color)) err(`${p}.color`, 'is not #rrggbb');
     for (const k of ['root', 'shade']) if (g[k] !== undefined && (typeof g[k] !== 'string' || !/^#[0-9a-f]{6}$/i.test(g[k]))) err(`${p}.${k}`, 'is not #rrggbb');
     if (g.sym !== undefined && typeof g.sym !== 'boolean') err(`${p}.sym`, 'is not true or false');
+    if (g.line !== undefined && !(isNum(g.line) && g.line >= LINE_LIMITS[0] && g.line <= LINE_LIMITS[1])) err(`${p}.line`, `is not a number from ${LINE_LIMITS[0]} to ${LINE_LIMITS[1]}`);
     if (g.conv !== undefined) {
       const c = g.conv;
       if (!c || typeof c !== 'object') err(`${p}.conv`, 'is not an object');

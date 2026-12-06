@@ -21,7 +21,7 @@ import { tubeRings, makeDrill } from '../src/core/tube.js';
 import { makeBraid } from '../src/core/braid.js';
 import { polylineLength } from '../src/core/curve.js';
 import { sampleCurves } from '../src/core/wall.js';
-import { lookOf, lookMtoon } from '../src/core/look.js';
+import { lookOf, lookMtoon, lineAlong } from '../src/core/look.js';
 import { BUILT_IN_ELEMENTS, builtInElement } from '../src/core/presets.js';
 import { insertElement } from '../src/core/element.js';
 const lookMtoonOf = (doc) => { const l = lookOf(doc); return l && lookMtoon(l); };
@@ -81,6 +81,13 @@ const coloured = (() => {
   for (const g of d.groups) { g.root = '#1a1410'; g.shade = '#3a4460'; }
   d.look = { ...d.look, shadeShift: -0.2, shadeToony: 0.95 }; // and a shadow line of its own (B23)
   d.springs = { stiffness: 1.1, gravityPower: 0.15, dragForce: 0.55 }; // and spring settings of its own (B8)
+  return d;
+})();
+// the coloured strands with the line thinned (H2-27): to 30 % at the tips, and the first group's line at half weight
+const lined = (() => {
+  const d = structuredClone(coloured);
+  d.look = { ...d.look, outlineTip: 0.3 };
+  d.groups.find((g) => g.id === d.tubes[0].group).line = 0.5; // the item's first band: the first group with hair
   return d;
 })();
 // the same locks with a scalp cover (B4) under them; the cover's head is a sphere about Spec's head (the stage measures
@@ -176,7 +183,7 @@ function hairLook({ json, bin, id }) {
   const ok = (t) => { const im = image(t); return !!im && (im.bufferView != null || !!im.uri); };
   const column = (t) => { const im = image(t); if (im?.bufferView == null) return null; const p = decodePng(bufferViewBytes(json, bin, im.bufferView)); return Array.from({ length: p.height }, (_, y) => Array.from(p.data.slice(y * p.width * 4, y * p.width * 4 + 3))); };
   const base = mat?.pbrMetallicRoughness?.baseColorTexture;
-  return { mtoon: mt, matcap: ok(mt.matcapTexture), rimMask: ok(mt.rimMultiplyTexture), ownShade: !!base && image(mt.shadeMultiplyTexture) !== image(base), colours: column(base), shades: column(mt.shadeMultiplyTexture) };
+  return { mtoon: mt, matcap: ok(mt.matcapTexture), rimMask: ok(mt.rimMultiplyTexture), ownShade: !!base && image(mt.shadeMultiplyTexture) !== image(base), colours: column(base), shades: column(mt.shadeMultiplyTexture), line: column(mt.outlineWidthMultiplyTexture) };
 }
 const looks = {};
 const checks = {};
@@ -205,7 +212,7 @@ function itemVertices(glb) {
   return { all, onHead };
 }
 const verts = {}, warned = {}, worn = {}, wornSprings = {};
-for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['coloured', coloured], ['covered', covered], ['curtain', curtained], ['edged', edged], ['curtainEdged', curtainEdged], ['flat', flatLocked], ['split', splitTipped], ['presets', presetted], ['drill', drilled], ['braid', braided]]) {
+for (const [label, doc] of [['sample', sample], ['generated', fromGenerated], ['strands', strands], ['blunt', blunt], ['shaped', shaped], ['coloured', coloured], ['lined', lined], ['covered', covered], ['curtain', curtained], ['edged', edged], ['curtainEdged', curtainEdged], ['flat', flatLocked], ['split', splitTipped], ['presets', presetted], ['drill', drilled], ['braid', braided]]) {
   const { bytes } = await hairItem(doc, { body: spec, name: `Check ${label}`, meta: { authors: ['check'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, colliders: true, thumbnail: png });
   const item = await readItem(bytes);
   const isb = parseGlb(item.entries.get('model.glb')).json.extensions.VRMC_springBone;
@@ -248,6 +255,14 @@ checks.lookWorn = ['strands', 'blunt', 'covered', 'curtain'].every((k) => {
 // sample (saved before) wears none
 checks.outlineWorn = ['strands', 'blunt', 'covered', 'curtain'].every((k) => looks[k].worn.mtoon.outlineWidthMode === 'worldCoordinates' && looks[k].worn.mtoon.outlineWidthFactor === 0.0008)
   && looks.sample.worn.mtoon.outlineWidthMode === undefined;
+// the line's thickness (H2-27): the thinned item wears its width texture, the first group's band at half weight and
+// thinning to 30 % at the tip, the outline as wide as before; the others wear none
+checks.lineWidthWorn = (() => {
+  const col = looks.lined.worn.line, along = lineAlong(0.3);
+  return !!col && looks.lined.worn.mtoon.outlineWidthFactor === 0.0008 && col.every((px, y) => Math.abs(px[1] - Math.round(255 * 0.5 * along(y / (col.length - 1)))) <= 1)
+    && ['sample', 'strands', 'coloured', 'curtain'].every((k) => !looks[k].worn.line && looks[k].worn.mtoon.outlineWidthMultiplyTexture === undefined);
+})();
+console.log('line width worn:', JSON.stringify(looks.lined.worn.line?.filter((_, y) => y % 9 === 0).map((px) => px[1])));
 // the shadow line (B23): the coloured strands, which set one, wear it as written; the others, which don't, leave MToon's
 // own (no field written)
 checks.shadowWorn = looks.coloured.worn.mtoon.shadingShiftFactor === -0.2 && looks.coloured.worn.mtoon.shadingToonyFactor === 0.95

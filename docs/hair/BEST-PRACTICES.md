@@ -198,6 +198,11 @@ How to add a note:
   30 from 25° to the side. Moving each lock's eye-height anchors out and back, tapered to nothing at root and tip, cleared
   every angle from −40° to 40°: 8 mm out and 8 mm back for one, 10 mm out and 12 mm back for the other. Near-black hair
   hides the wedge; a mid colour shows it. *Measured (run 2's bob, ray checks over seven angles, 2026-12-05).*
+- **Thin the outline at the tips rather than narrowing it all over.** MToon's width texture works on both renderers,
+  and Line at tips at 10 % took a 2 mm outline from 13,985 to 8,689 changed pixels from the front on run 2's bob (WebGL
+  13,705 to 8,317); in screenshots the change falls at the lock tips. The heavy tip lines go, the line up each lock stays. A lighter weight
+  for a whole group thins its line everywhere: every group at 25 % left 5,753. Edge lines sit at the tips and thin
+  with them. *Measured (the pixel counts) and seen (where they fall), run 2's bob, 2026-12-05.*
 - **Use the editor's eye check (Meshes › Check Hair in the Eyes), and move the lock past the eye's corner, not into
   it.** On run 2's bob, Move Hair Clear of the Eyes took the two side locks 12 and 14 mm out and back at eye height (two
   anchors each), and an independent ray test (perspective rays from the camera, its own code) then read zero at −40°,

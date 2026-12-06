@@ -1359,7 +1359,8 @@ gizmo, which moves them all the same way). Run 2's bob wanted its 43 strand ends
   not, and the textures where they were; checked and saved; not added by changing an old look's highlight, and on, wider
   and off as undo steps. 255 tests in all.
 - **Not done:** lines along open sheets' edges (B24); a thicker line at the silhouette than between locks (H2-27's
-  "silhouette and overlap thickness": MToon's outline is one width, though a width texture could thin it at the tips);
+  "silhouette and overlap thickness": MToon's outline is one width, though a width texture could thin it at the tips;
+  that width texture is done, 2026-12-05, "The line's thickness" below);
   a line colour per group beyond the hair's own shade. Not looked at: breaks in the line at tips, caps and a profile's
   corners (MToon pushes each vertex along its own normal, so a hard corner can open); Spec's line against the hair's in pixels (the
   same 0.8 mm by construction), and the line in the studio's live recolour (vrmx-core's live view maps outline
@@ -2702,6 +2703,67 @@ unchanged.
 - `eyeParts` leaves out materials named for an outline (Spec's skin carries an outline pass over the same triangles,
   which counted the skin twice).
 
+### The line's thickness: thinner at the tips and by group (H2-27, 2026-12-05)
+
+**What.** Materials › Toon look › Outline gains **Line at tips** (10–100 %, 100 % to start): how wide the line is at each
+lock's tip against its root, thinning from 30 % of the way along. **Line weight by group** shows a slider per group
+(25–100 %), for a lighter line on whole groups. Both are undo steps ("Line at tips", "Line weight").
+
+**Why.** H2-27 asks for "silhouette and overlap thickness". MToon draws its outline one width everywhere, and B22 left
+this open.
+
+**What MToon can carry.** MToon can't tell a silhouette from one lock lying over another as the view turns. What it
+has is `outlineWidthMultiplyTexture`: a texture that scales the line, read in the vertex shader through the item's own
+UVs (three-vrm on WebGL and on WebGPU, the green channel). Those UVs are the colour atlas's: a band per group, V from
+each lock's root (0) to its tip (1). So the line can thin along every lock, and per group, but not per lock and not per
+view. The two together stand in for the requirement: tips thin like an inked line, and the groups that lie in front
+(a fringe, accents) can be set lighter than the outer layers that make the silhouette. **H2-27 stays Partly.**
+
+**How.**
+- `look.outlineTip` (0.1–1) and `group.line` (0.25–1, lighter only). The outline's width stays the widest line.
+- `lookForItem` gives the writer a `lineWidth` (the weight by group, `lineAlong` for the taper) only when the outline is
+  on and something thins. hair-locks' `writeHairGlb` then writes a `_line` image laid out as the colour atlas
+  (`bandAtlas`, linear bytes, `atlas.band` wide, so strand lines' 32-column bands line up), after every other texture,
+  so the others keep their indices.
+- Without either setting, the item is written byte for byte as before.
+- A baked mirror keeps its group's weight; elements copy the whole group.
+- Edge lines (B24) sit at the tips, so a strong taper thins them too.
+
+**Checked**, on run 2's bob on 5185, a 2 mm outline from the front, pixels changed against no outline:
+
+| What | WebGPU | WebGL (`?renderer=webgl`) |
+|---|---|---|
+| Full width | 13,985 | 13,705 |
+| Line at tips 10 % | 8,689 | 8,317 |
+| The generated fringe at 25 % | 12,543 | |
+| Every hair group at 25 % | 5,753 | 5,388 |
+
+- **30 changes of Line at tips** in Mesh mode: the renderer's geometries and textures stayed at 58 and 24.
+- **Screenshots** with the hair briefly coloured light: at 20 %, the heavy black lines at the lock tips thin to
+  hairlines while the line up each lock stays.
+- **The page:** both controls typed into, and each read back as one undo step; a group's reset clears its weight.
+- **Worn by VRMX Core** (`check-item.mjs`, `lineWidthWorn`, new): the coloured strands, with the tips at 30 % and the
+  first group at half weight, wear the width texture on the character. Its first band reads 128 at the root and falls to
+  38 at the tip. The outline is still 0.8 mm wide, and the other items wear no width texture. `checkItem` finds nothing.
+- The test project was put back as it was (no look, its colours).
+
+**Tests.** `tests/lineWidth.test.js` (7):
+- the look's value only with the outline on and below 100 %;
+- the taper's shape;
+- the texture laid out band by band and row by row, last among the textures;
+- nothing new written without the outline or with nothing thinned, and the shade, rim and matcap indices unchanged;
+- the same layout as the colour atlas's 32-column bands with strand lines on;
+- both values kept through saving and opening;
+- validation, the weight kept by a baked mirror, and an item the checker passes.
+
+The full checks: vitest 417 passed, vue-tsc 13 (the baseline), `npm run check` with no false checks (`lineWidthWorn`
+new), the sample hashes unchanged.
+
+**Not done.**
+- A line per lock: the atlas gives every lock of a group the same texels, the same block clump shading hit (H2-11).
+- A line that thickens at the silhouette as the view turns: not something MToon carries.
+- A starting weight per group (lighter for a fringe by default), and a line weight per layer (H2-15).
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -2743,7 +2805,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-24 | Done | Move, smooth and inflate on the locks' anchors, many locks a stroke (B5), as well as on the generated hair |
 | H2-25 | Done (B8) | Try on with motions and colliders; Stiffness, Gravity and Drag for the hairstyle, in the item; Shake; Turn head by dragging. Not per group |
 | H2-26 | Missing | |
-| H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21); an outline as wide as Spec's (B22); a shadow line set for the hairstyle (B23); lines along open sheets' free edges (B24); a preview light that stays put, as a scene's sun does (B25). Not yet: silhouette and overlap thickness; a shade colour per group is B6's (done) |
+| H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21); an outline as wide as Spec's (B22); a shadow line set for the hairstyle (B23); lines along open sheets' free edges (B24); a preview light that stays put, as a scene's sun does (B25); the line thinner at the tips and lighter by group (2026-12-05), which stands in for silhouette and overlap thickness. Not yet: a line per lock, or one that thickens at the silhouette as the view turns (MToon can't); a shade colour per group is B6's (done) |
 | H2-28 | Partial | Import Head (VRM); no scalp outline or root painting |
 | H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line, lying flat on the head (B20). No lock turned into an editable mesh |
 | H2-30 | Missing | Keys dialog and status-bar hints only |
