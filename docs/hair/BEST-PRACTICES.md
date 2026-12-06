@@ -456,10 +456,12 @@ How to add a note:
   hairline gives the area above the cover's hairline in one step (45% of Spec's head for the usual hairline); a lock
   drawn outside it says so at once, and Curves › Select Locks Rooted Outside finds the rest. Every lock of the sample
   roots inside the usual hairline's area. *Seen (the sample and the empty head, H2-28).*
-- **Put accessories where the head holds the hair: near the roots, on a bun, a tie or the crown.** An accessory
-  item is pinned to the head bone, so it follows the head and not a lock; one placed low on a swinging tail stays where
-  it was put while the tail swings away from it. For a tie on a tail, set the tail's lock Fixed (Bones) or give it a
-  root hold that reaches past the tie. *Rule (VRMX-W pinned items, H2-14).*
+- **Put an accessory on the lock it belongs to, and it goes out with the hair.** One put on the hair follows the
+  lock under it (within 4 cm of a curve of it) and is skinned into the hair item with the weights the lock's hair has
+  there, so it swings with that lock; a pinned item can only follow a humanoid bone (VRMX-W §5.4), so a separate
+  accessory item can't. Keep an accessory meant to be worn with any hair on the head (Follow the lock off): only those
+  go into the accessory item. A tie low on a tail swings with the tail; set the tail Fixed only if the tie should hold
+  it still. *Rule (VRMX-W worn and pinned items, H2-14).*
 - **Shape a widow's peak or drawn-back temples with the hairline's outline, not the three sliders.** The outline
   starts on the sliders' hairline, so turning it on changes nothing; then move only the points that differ (one
   point dragged down the forehead went from 56° to 73°, and the cover dipped there). *Seen (H2-28).*

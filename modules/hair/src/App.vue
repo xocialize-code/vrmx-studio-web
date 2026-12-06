@@ -23,7 +23,10 @@ import Fold from './components/Fold.vue';
 import BonesPanel from './components/BonesPanel.vue';
 import { getMesh, meshWhy, lockWhy } from './core/meshItem.js';
 import { LIBRARY, KINDS, ACCESSORY_LIMITS, getAccessory } from './core/accessory.js';
-import { accessoryItem } from './core/accessoryItem.js';
+import { accessoryItem, headOnly } from './core/accessoryItem.js';
+import { lockFrame } from './core/accessoryFollow.js';
+import { sampleCurves } from './core/wall.js';
+import { getMesh as meshOf } from './core/meshItem.js';
 import HelpPanel from './components/HelpPanel.vue';
 import Walkthrough from './components/Walkthrough.vue';
 import RadialMenu from './components/RadialMenu.vue';
@@ -1197,6 +1200,11 @@ const meshSel = computed<any>(() => { const d = live(); if (ed.sel.curves.length
 // the selected accessory (H2-14), when only one is selected
 const accSel = computed<any>(() => { const d = live(); return ed.sel.accessories.length === 1 && !ed.sel.curves.length ? getAccessory(d, ed.sel.accessories[0]) : null; });
 const accessories = computed<any[]>(() => { void ed.ui.revision; return doc.value.accessories || []; });
+// which accessories follow a lock (H2-14: they go out in the hair item) and how many follow the head (the accessory item)
+const onLocks = computed<Set<string>>(() => { void ed.ui.revision; const d = doc.value, sm = sampleCurves(d); return new Set((d.accessories || []).filter((a: any) => lockFrame(d, a, sm)).map((a: any) => a.id)); });
+const headAccessories = computed(() => accessories.value.filter((a: any) => !onLocks.value.has(a.id)).length);
+// the group of the lock the selected accessory follows, for its panel, or ''
+const accLock = computed(() => { const a = accSel.value; if (!a || !onLocks.value.has(a.id)) return ''; const d = live(); const g = getCurve(d, a.on.ref)?.group ?? meshOf(d, a.on.ref)?.group; return getGroup(d, g)?.name || 'a lock'; });
 const placingName = computed(() => LIBRARY.find((e) => e.id === ed.ui.placing)?.name || '');
 function startPlacing(id: string) { ed.ui.placing = ed.ui.placing === id ? null : id; if (ed.ui.placing && tool.value !== 'select' && tool.value !== 'move') tool.value = 'select'; }
 const kindOf = (k: string): any => (KINDS as Record<string, any>)[k];
@@ -1433,7 +1441,7 @@ const menus = computed<Menu[]>(() => {
       { label: 'Save Hairstyle Only (JSON)', action: saveHairstyle },
       { sep: true },
       { label: 'Export Hair Item…', action: () => openExport('hair') },
-      { label: 'Export Accessories Item…', id: 'export-accessories-menu', disabled: !(doc.value.accessories || []).length, action: () => openExport('accessories') },
+      { label: 'Export Accessories Item…', id: 'export-accessories-menu', disabled: !headAccessories.value, action: () => openExport('accessories') },
       { sep: true },
       { label: 'Open Generated Hair…', action: () => guideInput.value?.click() },
       { label: 'Open Example Hair', id: 'open-example-hair', action: openExampleGuide },
@@ -1947,7 +1955,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
             <div id="accessories" class="hs-accessories">
               <div class="hs-acc-head"><Icon name="sparkles" /><span>Accessories</span><span class="cap">{{ accessories.length || '' }}</span></div>
               <button v-for="a in accessories" :id="`row-${a.id}`" :key="a.id" type="button" :class="['hs-item', { on: ed.sel.accessories.includes(a.id) }]" @click="ed.select('accessory', a.id, { add: $event.shiftKey })">
-                <span class="swatch round" :style="{ background: a.colour }"></span><span>{{ a.name }}</span><span class="cap">{{ a.mirror ? 'pair' : kindOf(a.kind).label.toLowerCase() }}</span>
+                <span class="swatch round" :style="{ background: a.colour }"></span><span>{{ a.name }}</span><span class="cap">{{ (a.mirror ? 'pair' : kindOf(a.kind).label.toLowerCase()) + (onLocks.has(a.id) ? ' · lock' : '') }}</span>
               </button>
               <div class="hs-acc-library" role="group" aria-label="Accessory library">
                 <button v-for="e in LIBRARY" :id="`acc-lib-${e.id}`" :key="e.id" type="button" :class="['hs-acc-pick', { on: ed.ui.placing === e.id }]" :title="`Put a ${e.name.toLowerCase()} on the hair: click here, then on the hair`" @click="startPlacing(e.id)">
@@ -2130,7 +2138,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
 
             <section v-else-if="accSel" id="accessory-panel" class="hs-section">
               <h2>{{ accSel.name }}</h2>
-              <div class="caption">{{ kindOf(accSel.kind).label }} · not hair: it goes out as an accessory item of its own (File › Export Accessories Item…)</div>
+              <div v-if="accLock" id="acc-follows" class="caption">{{ kindOf(accSel.kind).label }} · on a lock of {{ accLock }}: it swings with the lock, and goes out with the hair (File › Export Hair Item…)</div>
+              <div v-else id="acc-follows" class="caption">{{ kindOf(accSel.kind).label }} · on the head: it goes out as an accessory item of its own (File › Export Accessories Item…)</div>
               <label class="hs-flabel" for="acc-name">Name</label>
               <input id="acc-name" class="hs-field" :value="accSel.name" :maxlength="ACCESSORY_LIMITS.name" @change="ed.setAccessory(accSel.id, { name: ($event.target as HTMLInputElement).value.trim() || accSel.name }, 'Rename accessory')" />
               <ColourRow id="acc-colour" name="Colour" :value="accSel.colour" @update:value="(v: string) => ed.setAccessory(accSel.id, { colour: v })" @reset="ed.setAccessory(accSel.id, { colour: LIBRARY.find((e) => e.kind === accSel.kind)?.colour || accSel.colour }, 'Accessory colour')" />
@@ -2139,10 +2148,11 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
               <Slider id="acc-spin" class="mt-2" name="Spin" :value="accSel.spin" :min="ACCESSORY_LIMITS.spin[0]" :max="ACCESSORY_LIMITS.spin[1]" :step="1" :reset-to="0" :display="deg(accSel.spin)" title="Turned about its own middle, on the hair" @update:value="(v: number) => ed.setAccessory(accSel.id, { spin: v })" @release="ed.commitAccessory('Spin accessory')" />
               <Slider id="acc-tilt" class="mt-2" name="Tilt" :value="accSel.tilt" :min="ACCESSORY_LIMITS.tilt[0]" :max="ACCESSORY_LIMITS.tilt[1]" :step="1" :reset-to="0" :display="deg(accSel.tilt)" title="Tipped forward or back off the hair" @update:value="(v: number) => ed.setAccessory(accSel.id, { tilt: v })" @release="ed.commitAccessory('Tilt accessory')" />
               <Slider id="acc-lift" class="mt-2" name="Lift" :value="accSel.lift" :min="ACCESSORY_LIMITS.lift[0]" :max="ACCESSORY_LIMITS.lift[1]" :step="0.001" :reset-to="0" :display="mm(accSel.lift)" title="Out from the hair it sits on (less: into it)" @update:value="(v: number) => ed.setAccessory(accSel.id, { lift: v })" @release="ed.commitAccessory('Lift accessory')" />
-              <div class="hs-setting" style="margin-top: 8px" title="A copy on the other side of the head, for pairs"><span>Pair across the head</span><Toggle id="acc-mirror" :model-value="!!accSel.mirror" label="Pair across the head" @update:model-value="(v: boolean) => ed.setAccessory(accSel.id, { mirror: v }, v ? 'Pair accessory' : 'Single accessory')" /></div>
-              <p class="caption" style="margin-top: 8px; line-height: 1.5">Drag it with Select to slide it over the hair. It follows the head, not a swinging lock: put it where the head holds the hair.</p>
+              <div class="hs-setting" style="margin-top: 8px" title="On: it keeps to the lock under it, while you edit and when it swings. Off: it stays with the head"><span>Follow the lock</span><Toggle id="acc-follow" :model-value="!!accLock" label="Follow the lock" @update:model-value="(v: boolean) => ed.setAccessory(accSel.id, { follow: v }, v ? 'Follow the lock' : 'Follow the head')" /></div>
+              <div class="hs-setting" style="margin-top: 8px" title="A copy on the other side of the head, for pairs. On a lock, the copy follows the mirrored lock when its group is mirrored, else the lock nearest it"><span>Pair across the head</span><Toggle id="acc-mirror" :model-value="!!accSel.mirror" label="Pair across the head" @update:model-value="(v: boolean) => ed.setAccessory(accSel.id, { mirror: v }, v ? 'Pair accessory' : 'Single accessory')" /></div>
+              <p class="caption" style="margin-top: 8px; line-height: 1.5">Drag it with Select to slide it over the hair; let go on a lock and it follows that lock.</p>
               <div class="hs-row">
-                <button id="acc-export" type="button" class="hs-btn grow" @click="openExport('accessories')"><Icon name="download" />Export accessories</button>
+                <button v-if="!accLock" id="acc-export" type="button" class="hs-btn grow" @click="openExport('accessories')"><Icon name="download" />Export accessories</button>
                 <button id="acc-delete" type="button" class="hs-btn" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>
               </div>
             </section>
@@ -2678,8 +2688,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
       <div class="hs-dialog" role="dialog" aria-label="Export the hair item">
         <div class="dh"><Icon name="download" /><h2>{{ exportKind === 'accessories' ? 'Export the Accessories Item' : 'Export the Hair Item' }}</h2></div>
         <div class="body">
-          <p v-if="exportKind === 'accessories'">A VRMXW accessory item of its own: the hairstyle's {{ (doc.accessories || []).length }} accessor{{ (doc.accessories || []).length === 1 ? 'y' : 'ies' }}, pinned to the head, placed for {{ info.clay ? 'Spec\'s head bone' : 'this head' }}. A character can wear it with any hair.</p>
-          <p v-else>A VRMXW hair item: the hair rigged with spring bones, placed for {{ info.clay ? 'Spec\'s head bone' : 'this head' }}, with this hairstyle inside so it opens here again.</p>
+          <p v-if="exportKind === 'accessories'">A VRMXW accessory item of its own: the hairstyle's {{ headAccessories }} accessor{{ headAccessories === 1 ? 'y' : 'ies' }} on the head, pinned to it, placed for {{ info.clay ? 'Spec\'s head bone' : 'this head' }}. A character can wear it with any hair.<template v-if="onLocks.size"> The {{ onLocks.size }} on locks go out with the hair item, swinging with their locks.</template></p>
+          <p v-else>A VRMXW hair item: the hair rigged with spring bones, placed for {{ info.clay ? 'Spec\'s head bone' : 'this head' }}, with this hairstyle inside so it opens here again.<template v-if="onLocks.size"> The {{ onLocks.size }} accessor{{ onLocks.size === 1 ? 'y' : 'ies' }} on locks go{{ onLocks.size === 1 ? 'es' : '' }} in with them.</template></p>
           <label class="hs-flabel" for="export-name">Name</label>
           <input id="export-name" v-model="exportForm.name" class="hs-field" />
           <label class="hs-flabel" for="export-author">Made by</label>

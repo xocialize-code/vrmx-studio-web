@@ -180,23 +180,27 @@ export function accessoryShape(a) {
 }
 
 /**
- * Every accessory's mesh in head-bone space, mirrored copies included. → [{ id, name, colour, pos, nrm, idx, mirror }]
+ * Every accessory's mesh in head-bone space, mirrored copies included. → [{ id, name, colour, pos, nrm, idx, mirror, centre, lock }]
+ * (centre: where it sits; lock: the lock it follows, from `place`, or null)
  * (a mirrored copy reflected across x = 0, its triangles turned so they still face out)
  */
-export function accessoryMeshes(doc) {
+export function accessoryMeshes(doc, { place = null, only = null } = {}) {
   const out = [];
   for (const a of doc.accessories || []) {
-    const s = accessoryShape(a), q = turnOf(a), at = add(a.pos, qrot(q, [0, 0, a.lift || 0]));
+    if (only && !only(a)) continue;
+    // `place`: where it is now (accessoryFollow.js placeOf, for one that follows a lock); without it, where it was put
+    const pl = place ? place(a) : a, at0 = { ...a, pos: pl.pos, rot: pl.rot };
+    const s = accessoryShape(a), q = turnOf(at0), at = add(at0.pos, qrot(q, [0, 0, a.lift || 0]));
     const pos = [], nrm = [];
     for (let i = 0; i < s.pos.length; i += 3) {
       pos.push(...add(at, qrot(q, [s.pos[i], s.pos[i + 1], s.pos[i + 2]])));
       nrm.push(...qrot(q, [s.nrm[i], s.nrm[i + 1], s.nrm[i + 2]]));
     }
-    out.push({ id: a.id, name: a.name, colour: a.colour, pos, nrm, idx: s.idx, mirror: false });
+    out.push({ id: a.id, name: a.name, colour: a.colour, pos, nrm, idx: s.idx, mirror: false, centre: at0.pos, lock: pl.lock || null });
     if (a.mirror) {
       const fx = (arr) => arr.map((v, i) => (i % 3 === 0 ? -v : v)), idx = [];
       for (let i = 0; i < s.idx.length; i += 3) idx.push(s.idx[i], s.idx[i + 2], s.idx[i + 1]);
-      out.push({ id: a.id, name: `${a.name} mirror`, colour: a.colour, pos: fx(pos), nrm: fx(nrm), idx, mirror: true });
+      out.push({ id: a.id, name: `${a.name} mirror`, colour: a.colour, pos: fx(pos), nrm: fx(nrm), idx, mirror: true, centre: [-at0.pos[0], at0.pos[1], at0.pos[2]], lock: pl.lock || null });
     }
   }
   return out;
@@ -238,7 +242,20 @@ export function accessoryProblems(doc, far = 2) {
     if (!within(a.detail, k.range) || (k.whole && !Number.isInteger(a.detail))) err(`${p}.detail`, `is not ${k.range[0]}–${k.range[1]}`);
     if (typeof a.colour !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(a.colour)) err(`${p}.colour`, 'is not #rrggbb');
     if (a.mirror !== undefined && typeof a.mirror !== 'boolean') err(`${p}.mirror`, 'is not true or false');
+    for (const pr of followProblems(a.on, `${p}.on`, far)) out.push(pr);
   });
+  return out;
+}
+
+/** Problems with an accessory's `on`, the lock it follows (accessoryFollow.js): [[path, message]…]. */
+export function followProblems(on, path, far = 2) {
+  if (on === undefined) return [];
+  const num = (v) => typeof v === 'number' && Number.isFinite(v);
+  if (!on || typeof on !== 'object' || typeof on.ref !== 'string' || !on.ref) return [[path, 'is not a lock to follow']];
+  const out = [];
+  if (!num(on.at) || on.at < 0 || on.at > 1) out.push([`${path}.at`, 'is not 0–1']);
+  if (!Array.isArray(on.p) || on.p.length !== 3 || !on.p.every((v) => num(v) && Math.abs(v) <= far)) out.push([`${path}.p`, `is not a point within ${far} m`]);
+  if (!Array.isArray(on.q) || on.q.length !== 4 || !on.q.every(num) || Math.abs(Math.hypot(...on.q) - 1) > 1e-3) out.push([`${path}.q`, 'is not a unit quaternion']);
   return out;
 }
 

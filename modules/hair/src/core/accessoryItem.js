@@ -5,17 +5,24 @@ import { headOf } from '@hair-locks';
 import { createItem, writeItem } from '@vrmxa-core/vrmxw.js';
 import { parseGlb, BinWriter, buildGlb } from '@vrmxa-core/glb.js';
 import { accessoryMeshes, writeAccessoryGlb, ACCESSORY_TYPE } from './accessory.js';
+import { lockFrame } from './accessoryFollow.js';
+import { sampleCurves } from './wall.js';
 import { TOOL } from './export.js';
 import { CREDIT_TEXT, CREDIT_URL } from '../credit.js';
 
+/** Whether an accessory goes in the accessory item: it follows the head (one that follows a lock goes in the hair item). */
+export function headOnly(doc, samples = sampleCurves(doc)) {
+  return (a) => !lockFrame(doc, a, samples);
+}
+
 /**
- * The accessories' GLB, placed by `body` (a VRM's glTF JSON or bytes; without one, the head bone at the origin).
+ * The accessories' GLB (those that follow the head), placed by `body` (a VRM's glTF JSON or bytes; without one, the head bone at the origin).
  * @param {any} doc
  * @param {{ body?: any }} [o]
  */
 export function accessoryGlb(doc, { body } = {}) {
   const json = body ? (body instanceof Uint8Array || body instanceof ArrayBuffer ? parseGlb(new Uint8Array(body)).json : body) : null;
-  return writeAccessoryGlb(accessoryMeshes(doc), { BinWriter, buildGlb }, { ...(json ? headOf(json) : {}), generator: TOOL });
+  return writeAccessoryGlb(accessoryMeshes(doc, { only: headOnly(doc) }), { BinWriter, buildGlb }, { ...(json ? headOf(json) : {}), generator: TOOL });
 }
 
 /**
@@ -25,6 +32,8 @@ export function accessoryGlb(doc, { body } = {}) {
  */
 export async function accessoryItem(doc, { body, meta, name = 'Hair accessories', thumbnail = null } = {}) {
   if (!meta?.authors?.length || !meta.licenseUrl) throw new Error('an item needs its authors and a licence');
+  const samples = sampleCurves(doc);
+  if (!(doc.accessories || []).some(headOnly(doc, samples))) throw new Error('no accessory follows the head: those on locks go out with the hair item');
   const glb = accessoryGlb(doc, { body });
   const item = await createItem({
     model: glb, name, type: ACCESSORY_TYPE, slot: 'accessory', kind: 'pin', attach: 'head', rig: { humanBones: { head: 0 } }, meta,

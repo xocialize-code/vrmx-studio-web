@@ -11,7 +11,10 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { serializeDocument, parseDocument } from '../src/core/document.js';
 import { createEditor } from '../src/editor.js';
-import { hairItem, documentFromItem } from '../src/core/export.js';
+import { hairItem, documentFromItem, hairGlb } from '../src/core/export.js';
+import { attachAccessory, placeOf, lockFrame, lineOf, lineFrame, nearestLock, syncAccessories } from '../src/core/accessoryFollow.js';
+import { sampleCurves } from '../src/core/wall.js';
+import { locksOf } from '../src/core/document.js';
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
 const sampleText = () => readFileSync(path.resolve(__dirname, '../src/samples/sample-hair.json'), 'utf8');
@@ -129,5 +132,38 @@ describe('hair accessories', () => {
     const model = parseGlb(hair.entries.get(hair.manifest.model?.file || 'model.glb')).json;
     expect(model.meshes.length).toBeGreaterThan(0);
     expect(model.meshes.some((m) => /ribbon bow/i.test(m.name || ''))).toBe(false);
+  });
+
+  it('puts an accessory on a lock into the hair item, skinned to that lock\'s chain, which checkItem passes', async () => {
+    const doc = parseDocument(sampleText()).document, samples = sampleCurves(doc);
+    // the sample's longest walled lock, a point 80 % down one of its curves
+    const lock = locksOf(doc).map((l) => ({ l, n: samples.get(l.curves[0]).length })).sort((a, b) => b.n - a.n)[0].l;
+    const ref = lock.curves[0], pts = samples.get(ref), at = pts[Math.round(0.8 * (pts.length - 1))];
+    const a = accessoryFrom(LIBRARY.find((e) => e.kind === 'bow'), at, [0, 0, 1], 'x1');
+    doc.accessories = [a];
+    attachAccessory(doc, a, samples, true);
+    expect(a.on?.ref).toBeTruthy(); // this curve, or another as near (the sample's locks touch there)
+    expect(lineOf(doc, a.on.ref, samples)).toBeTruthy();
+    expect(a.on.at).toBeGreaterThan(0.3);
+    expect(validateDocument(doc).ok).toBe(true);
+    // where it is now: where it was put, the lock unchanged
+    const pl = placeOf(doc, a, samples);
+    pl.pos.forEach((v, k) => expect(v).toBeCloseTo(a.pos[k], 9));
+    // the hair item: a second primitive on the hair's skin, every vertex on the same joints, which are the lock's
+    const { glb, hair } = hairGlb(doc, {});
+    expect(hair.accessories.length).toBe(1);
+    const js = hair.accessories[0].joints;
+    expect(js.some((j) => j > 0)).toBe(true);
+    const names = js.map((j) => hair.rig.joints[j].name || 'head');
+    expect(names.some((n) => /^Hair/.test(n))).toBe(true);
+    const { json, bin } = parseGlb(glb);
+    expect(json.meshes[0].primitives.length).toBe(2);
+    expect(json.materials.length).toBe(2);
+    const J = readAccessor(json, bin, json.meshes[0].primitives[1].attributes.JOINTS_0), Jd = J.data ?? J;
+    for (let i = 4; i < Jd.length; i += 4) for (let q = 0; q < 4; q++) expect(Jd[i + q]).toBe(Jd[q]);
+    const { bytes } = await hairItem(doc, { name: 'Hair with a bow on a lock', meta: META });
+    expect(await checkItem(bytes)).toEqual([]);
+    // and not in the accessory item, which then has nothing to carry
+    await expect(accessoryItem(doc, { meta: META })).rejects.toThrow(/follows the head/);
   });
 });

@@ -98,13 +98,15 @@ function bodyNow() {
   return { hits: (a, b) => stage.value.bodyHits(a, b), facing: (p) => stage.value.bodyFacing(p, d, lift()) };
 }
 
-// While trying on, the overlay shows only the accessories (H2-14): it hangs under the head bone, so they move with the
-// head as the worn item's would; the lines, dots and handles are set aside.
+// While trying on, the overlay shows only the accessories that follow the head (H2-14): it hangs under the head bone, so
+// they move with the head as the accessory item's would; those on locks are in the worn hair item; the lines, dots and
+// handles are set aside.
 let tryingOn = false;
 function onlyAccessories() {
   if (!overlay) return;
   for (const o of overlay.root.children) {
-    o.visible = !!(o.userData.accessory || o.userData.accessoryCopy);
+    // one on a lock is in the worn hair item, swinging with its lock: the editor's still copy is set aside
+    o.visible = !!(o.userData.accessory || o.userData.accessoryCopy) && !o.userData.onLock;
     if (o.visible) o.material?.emissive?.setHex(0x000000); // the item's look, without the selection's glow
   }
 }
@@ -330,11 +332,12 @@ function traceSketches(strokes) {
 }
 
 // ---- hair accessories (H2-14): put on the hair (or the head, the body) where the pointer is, facing out of it ----
-// the first surface under the pointer, accessories left out → { p, n } in head space (n towards the viewer), or null
+// the first surface under the pointer, accessories left out → { p, n, hair } in head space (n towards the viewer;
+// hair: it is the hairstyle's, so the accessory follows the lock nearest it), or null
 function surfaceHit(e) {
-  const ray = rayAt(e), targets = [];
-  for (const o of overlay.root.children) if (o.isMesh && !o.userData.accessory && !o.userData.accessoryCopy && o.material?.visible !== false) targets.push(o);
-  for (const o of view.hairObjects) targets.push(o);
+  const ray = rayAt(e), targets = [], hair = new Set();
+  for (const o of overlay.root.children) if (o.isMesh && !o.userData.accessory && !o.userData.accessoryCopy && o.material?.visible !== false) { targets.push(o); hair.add(o); }
+  for (const o of view.hairObjects) { targets.push(o); hair.add(o); }
   stage.value.model?.scene.traverse((m) => { if (m.isMesh && m.visible && !m.userData.overlay) targets.push(m); });
   const hit = ray.intersectObjects(targets, false)[0];
   if (!hit) return null;
@@ -342,7 +345,7 @@ function surfaceHit(e) {
   if (n.dot(ray.ray.direction) > 0) n.negate(); // a two-sided sheet: the side looked at
   const inv = new THREE.Matrix4().copy(headBone.matrixWorld).invert();
   n.transformDirection(inv);
-  return { p: toHead(hit.point), n: [n.x, n.y, n.z] };
+  return { p: toHead(hit.point), n: [n.x, n.y, n.z], hair: hair.has(hit.object) };
 }
 function accessoryAt(e) {
   return rayAt(e).intersectObjects(overlay.root.children.filter((o) => o.userData.accessory), false)[0]?.object.userData.accessory ?? null;
@@ -355,7 +358,7 @@ function onDownCapture(e) {
     const s = surfaceHit(e);
     if (!s) { ed.ui.message = 'Click on the hair or the head to put it there'; return; }
     stage.value.setOrbit(false);
-    ed.addAccessory(ed.ui.placing, s.p, s.n);
+    ed.addAccessory(ed.ui.placing, s.p, s.n, s.hair);
     ed.ui.placing = null;
     press = { x: e.clientX, y: e.clientY, kind: 'placed' };
     e.target.setPointerCapture?.(e.pointerId);
@@ -471,7 +474,7 @@ function onMove(e) {
   if (press.kind === 'accessory') {
     if (!press.moved && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 3) return;
     const s = surfaceHit(e);
-    if (s) { press.moved = true; ed.placeAccessory(press.id, s.p, s.n); }
+    if (s) { press.moved = true; press.hair = s.hair; ed.placeAccessory(press.id, s.p, s.n); }
     return;
   }
   if (press.kind === 'erase') { eraseAt(e); return; }
@@ -539,7 +542,7 @@ function onUp(e) {
   else if (pr.kind === 'drag') { if (pr.moved) ed.commitMove(pr.ids.length, pr.weights.length); emit('moving', false); }
   else if (pr.kind === 'lockBrush') ed.commitBrush(pr.st.kind);
   else if (pr.kind === 'cage') { if (pr.moved) ed.commitLattice(pr.picked.length); }
-  else if (pr.kind === 'accessory') { if (pr.moved) ed.commitAccessory(`Move ${ed.document.accessories?.find((a) => a.id === pr.id)?.name || 'accessory'}`); }
+  else if (pr.kind === 'accessory') { if (pr.moved) ed.commitAccessory(`Move ${ed.document.accessories?.find((a) => a.id === pr.id)?.name || 'accessory'}`, { id: pr.id, hair: !!pr.hair }); }
   else if (pr.kind === 'sketch') { sketches?.setLive(null); if (pr.pts.length >= 2) emit('sketch', { type: 'add', points: pr.pts, side: pr.side }); }
   else if (pr.kind === 'erase') emit('sketch', { type: 'end' });
   else if (pr.kind === 'roots') ed.commitRoots(!pr.erase);

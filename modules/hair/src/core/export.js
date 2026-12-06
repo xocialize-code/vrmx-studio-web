@@ -29,7 +29,7 @@ export const LICENCES = [
 /** The finished hair as a GLB hair item, placed by `body` (a VRM's glTF JSON, or its bytes). → { glb, hair } */
 export function hairGlb(doc, { body, settings, name = 'Hair', colliders = true, headBox } = {}) {
   // edge lines (B24): a hem along the open sheets' free edges, for the outline to line
-  const hair = rigDocument(doc, { settings, hem: !!lookOf(doc)?.edgeLines });
+  const hair = rigDocument(doc, { settings, hem: !!lookOf(doc)?.edgeLines, accessories: true });
   if (!hair.groups.some((g) => g.mesh.vertexCount)) throw new RangeError('there is no hair to export: wall some curves first');
   const json = body ? (body instanceof Uint8Array || body instanceof ArrayBuffer ? parseGlb(new Uint8Array(body)).json : body) : null;
   // spring colliders fitted to the body (PRD 2.0 H2-12): on its head, neck, upper chest and upper arms

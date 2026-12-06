@@ -27,13 +27,15 @@
 import { planChain, chainWeights, LIMITS, SHADE_FACTOR } from '@hair-locks';
 import { convertDocument, lockTables } from './convert.js';
 import { sampleCurves, SPEC_HEAD } from './wall.js';
-import { getGroup } from './document.js';
+import { getGroup, getCurve } from './document.js';
 import { dist } from './vec.js';
 import { freeEdges, hemRings } from './hem.js';
 import { springsOf } from './springs.js';
 import { lookOf } from './look.js';
 import { boneOf, chainSettings } from './bones.js';
-import { meshSpine } from './meshItem.js';
+import { meshSpine, getMesh } from './meshItem.js';
+import { accessoryMeshes } from './accessory.js';
+import { placeOf, lockFrame, lockLines, nearestLock, nearestOn, FOLLOW } from './accessoryFollow.js';
 
 const HEAD = 'head';
 // a joint key's mirror image: c3:1 ↔ c3~m:1, a clump's c3.1:2 ↔ c3.1~m:2 (the head is its own)
@@ -116,12 +118,19 @@ function spineOf(points) {
  * `settings`: spring settings over the document's own (`springs`, B8, springs.js) over hair-locks' defaults (SPRING_DEFAULTS).
  * `hem`: add a hem along the free edges of open sheets, so the outline lines them too (B24, hem.js); `stats.hem` then
  * counts what it added.
+ * `accessories`: the accessories that follow a lock (H2-14, accessoryFollow.js) as `accessories: [{ id, name, color,
+ * mesh }]`, each skinned to its lock's chain with the weights the lock's hair has where it sits, the same on every
+ * vertex, so it moves with the lock as one piece; a paired copy takes the mirrored chain when its lock's group is
+ * mirrored, else the lock nearest the copy, else the head.
  */
-export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc), settings: given = {}, hem = false } = {}) {
+export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc), settings: given = {}, hem = false, accessories = false } = {}) {
   const settings = { ...springsOf(doc), ...given };
   const strands = !!lookOf(doc)?.strandLines; // strand lines in the texture (H2-11): profile locks' U folded
   const chains = []; // { key, name, joints: [{ position, along }], spring, parent (joint key), group, mirrorOf }
   const locks = []; // per lock table index: { along, weightAt(a), jointBefore(a) }
+  // a lock's weights at a point near it, by the id of a curve of it (or of the mesh it was made into): for accessories
+  const follow = new Map();
+  const onLine = (points, len, weightAt) => (p) => weightAt(nearestOn(points, p).at * len);
   const sym = (groupId) => !!getGroup(doc, groupId)?.sym;
   // the locks a fork joins, as host or branch: they keep one chain (their shared loops carry one skin)
   const forked = new Set();
@@ -201,6 +210,7 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
       };
     }
     locks[li] = info;
+    for (const id of lock.curves) follow.set(id, onLine(T.cent, along[R - 1] || 0, info.weightAt));
     const L = along[R - 1] || 1;
     const out = [];
     parts.forEach((p, pi) => {
@@ -231,6 +241,7 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
       // each clump weighted by its own distance along: a curtain's curves differ in length
       rowW.push(sp.along.map((a) => onChain(plan, chain, HEAD, a)));
       plans.push(plan); made.push(chain); spines.push(sp);
+      for (const id of ids) follow.set(id, onLine(sp.points, sp.length, (a) => onChain(plan, chain, HEAD, a)));
     }
     // what a fork would hang from, were one to (none does: forked locks keep one chain): the middle clump
     const mid = Math.floor(count / 2), L = along[R - 1] || 1, scale = (spines[mid].length || L) / L;
@@ -258,6 +269,7 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
     const plan = own && planChain(spine, rn ? rs / rn : 0.01, own);
     const chain = addChain(item, index, plan, HEAD, kind);
     const rowW = spine.along.map((a) => onChain(plan, chain, HEAD, a));
+    follow.set(item.curve, onLine(spine.points, spine.length, (a) => onChain(plan, chain, HEAD, a)));
     const L = spine.length || 1;
     if (m.vrow) return m.pos.map((_, v) => { const r = m.vrow[v]; return { w: rowW[r], uv: [m.vu[v], spine.along[r] / L], ...(r >= m.splitFrom ? { split: true } : {}) }; });
     return m.pos.map((_, v) => { const r = Math.floor(v / m.cols), j = v % m.cols; return { w: rowW[r], uv: [uOf(j), spine.along[r] / L] }; });
@@ -269,6 +281,7 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
     const plan = own && planChain(spine, radius, own);
     const chain = addChain(k, ki, plan, HEAD, 'm');
     const rowW = spine.along.map((a) => onChain(plan, chain, HEAD, a));
+    follow.set(k.id, onLine(spine.points, spine.length, (a) => onChain(plan, chain, HEAD, a)));
     const L = spine.length || 1;
     // its U as its lock's was: a split flat lock's own, a hair card's edges, a profile round (folded with strand lines), a flat lock's two edges
     const uOf = k.vu ? (v) => k.vu[v] : k.from === 'ribbon' ? (v) => k.vcol[v] : k.card ? (v) => k.vcol[v] / Math.max(1, k.cols - 1) : strands ? (v) => 1 - Math.abs((2 * k.vcol[v]) / k.cols - 1) : (v) => k.vcol[v] / k.cols;
@@ -371,7 +384,30 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
       quads: g.quads, tris: g.tris,
     };
   });
+  // ---- accessories that follow a lock (H2-14) ------------------------------------------------------------------
+  const extras = [];
+  if (accessories && doc.accessories?.length) {
+    const lines = lockLines(doc, samples);
+    const groupOf = (ref) => getCurve(doc, ref)?.group ?? getMesh(doc, ref)?.group;
+    const list = accessoryMeshes(doc, { place: (a) => placeOf(doc, a, samples), only: (a) => !!lockFrame(doc, a, samples) });
+    for (const m of list) {
+      let w = null;
+      if (!m.mirror) w = follow.get(m.lock)?.(m.centre);
+      else if (sym(groupOf(m.lock))) w = follow.get(m.lock)?.([-m.centre[0], m.centre[1], m.centre[2]])?.map(([k, x]) => [mirrorKey(k), x]);
+      else { const n = nearestLock(doc, m.centre, samples, FOLLOW.reach, lines); w = n ? follow.get(n.ref)?.(m.centre) : null; }
+      const sum = new Map();
+      for (const [k, x] of w || [[HEAD, 1]]) { const j = resolve(k); sum.set(j, (sum.get(j) || 0) + x); }
+      const top = normalizeTop(sum), V = m.pos.length / 3;
+      const skinIndex = new Uint16Array(V * 4), skinWeight = new Float32Array(V * 4);
+      for (let i = 0; i < V; i++) top.forEach(([j, x], q) => { skinIndex[i * 4 + q] = j; skinWeight[i * 4 + q] = x; });
+      extras.push({
+        id: m.id, name: m.name, color: rgb(m.colour), joints: top.map(([j]) => j),
+        mesh: { vertexCount: V, positions: new Float32Array(m.pos), normals: new Float32Array(m.nrm), skinIndex, skinWeight, indices: new Uint32Array(m.idx) },
+      });
+    }
+  }
   return {
+    ...(accessories ? { accessories: extras } : {}),
     groups, rig: { joints, springs }, chains,
     stats: { vertices, triangles, joints: joints.length, chains: springs.length, fixedForBudget, ...(hem ? { hem: hemStats } : {}) },
   };

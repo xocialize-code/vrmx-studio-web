@@ -8,6 +8,7 @@ import { zipAt, zipParts } from './core/zip.js';
 import { makeCurtain, CURTAIN_DEFAULTS } from './core/curtain.js';
 import { makeSheet, SHEET } from './core/sheet.js';
 import { LIBRARY, getAccessory, accessoryFrom, clampAccessory, frameOnSurface } from './core/accessory.js';
+import { attachAccessory, detachAccessory, syncAccessories, rebaseAccessories } from './core/accessoryFollow.js';
 import { headSurface, outlineOf } from './core/scalp.js';
 import { newRootArea, paintArea, areaFromHairline, mirroredArea, rootsOutside, areaSize } from './core/roots.js';
 import { sampleCurves } from './core/wall.js';
@@ -63,6 +64,8 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
   }
   /** Record the current document as one undo step. */
   function commit(name) {
+    // accessories on locks (H2-14) settled where their locks now carry them, so a lock deleted leaves them as last seen
+    if (doc.value.accessories?.some((a) => a.on)) syncAccessories(doc.value, sampleCurves(doc.value));
     if (history.commit(doc.value, name)) { save(); ui.message = ''; } // a step done: an old warning no longer applies
     changed();
   }
@@ -380,35 +383,55 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     // ---- hair accessories (H2-14, core/accessory.js) ----
     /**
      * Add the library's `entryId` at `pos` on a surface facing `normal` (head-bone space: where the click met the hair
-     * or the head), one undo step, selected. → the accessory or null
+     * or the head), one undo step, selected. `hair`: the click met the hair, so it follows the lock nearest it
+     * (accessoryFollow.js); else it follows the head. → the accessory or null
      */
-    addAccessory(entryId, pos, normal) {
+    addAccessory(entryId, pos, normal, hair = false) {
       const d = doc.value, entry = LIBRARY.find((e) => e.id === entryId);
       if (!entry) return null;
       if ((d.accessories || []).length >= 64) { ui.message = 'The hairstyle has as many accessories as it may (64)'; return null; }
       const a = accessoryFrom(entry, pos, normal, newId(d, 'x'));
+      attachAccessory(d, a, sampleCurves(d), hair);
       (d.accessories ||= []).push(a);
       clearSelection(); sel.group = null; sel.accessories = [a.id];
       commit(`Add ${a.name}`);
       return a;
     },
-    /** Change an accessory's settings live (size, detail, spin, tilt, lift, colour, mirror, name); `name` makes it a step. */
+    /**
+     * Change an accessory's settings live (size, detail, spin, tilt, lift, colour, mirror, name); `name` makes it a step.
+     * `follow`: true puts it on the lock nearest it (or leaves it on the head when none is near), false on the head where
+     * it is now.
+     */
     setAccessory(id, props, name = null) {
       const a = getAccessory(doc.value, id);
       if (!a) return;
+      if ('follow' in props) {
+        const samples = sampleCurves(doc.value);
+        if (props.follow) { detachAccessory(doc.value, a, samples); attachAccessory(doc.value, a, samples, true); if (!a.on) ui.message = 'No lock near it: it stays on the head'; }
+        else detachAccessory(doc.value, a, samples);
+      }
       for (const [k, v] of Object.entries(props)) if (['size', 'detail', 'spin', 'tilt', 'lift', 'colour', 'name', 'mirror'].includes(k)) a[k] = v;
       if (!a.mirror) delete a.mirror;
       clampAccessory(a);
       if (name) commit(name); else changed();
     },
-    /** Slide an accessory to `pos` on a surface facing `normal`, live (commitMove-like: commitAccessory). */
+    /**
+     * Slide an accessory to `pos` on a surface facing `normal`, live (commitMove-like: commitAccessory). While it slides
+     * it is where the pointer is; commitAccessory puts it on the lock it ends on.
+     */
     placeAccessory(id, pos, normal) {
       const a = getAccessory(doc.value, id);
       if (!a) return;
       a.pos = pos.slice(); a.rot = frameOnSurface(normal);
+      delete a.on;
       changed();
     },
-    commitAccessory(name) { commit(name); },
+    /** One undo step for a slide; `id` and `hair` (it ended on the hair): it follows the lock nearest where it ended. */
+    commitAccessory(name, { id = null, hair = false } = {}) {
+      const a = id && getAccessory(doc.value, id);
+      if (a) attachAccessory(doc.value, a, sampleCurves(doc.value), hair);
+      commit(name);
+    },
     /** Done with the lattice: the bends stay, the cage goes. */
     endLattice() { lattice = null; ui.lattice = null; },
 
@@ -867,9 +890,10 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
      */
     makeMeshes(curveIds) {
       const d = doc.value, made = [], refused = [], samples = sampleCurves(d); // each curve samples on its own anchors
+      syncAccessories(d, samples); // accessories on these locks (H2-14) stay where they are, on the meshes
       for (const id of curveIds) {
         const r = makeMesh(d, id, { samples });
-        if (r.error) refused.push([id, r.error]); else made.push(r.id);
+        if (r.error) refused.push([id, r.error]); else { made.push(r.id); rebaseAccessories(d, id, r.id, samples); }
       }
       if (made.length) {
         clearSelection(); sel.group = null; sel.meshes = made;
@@ -882,8 +906,10 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     /** The meshes on `meshIds` back to the locks they came from (their brushing lost), one undo step; the curves selected. */
     backToLocks(meshIds) {
       // on a copy, checked: the kept lock may have come in with someone's item or element
-      const d = structuredClone(doc.value), curves = [], refused = [];
-      for (const id of meshIds) { const r = backToLock(d, id); if (r.error) refused.push(r.error); else curves.push(r.curve); }
+      const d = structuredClone(doc.value), curves = [], refused = [], back = [];
+      syncAccessories(d, sampleCurves(d));
+      for (const id of meshIds) { const r = backToLock(d, id); if (r.error) refused.push(r.error); else { curves.push(r.curve); back.push([id, r.curve]); } }
+      if (back.length) { const sm = sampleCurves(d); for (const [m, c] of back) rebaseAccessories(d, m, c, sm); } // the accessories on them (H2-14) go back with them
       if (curves.length) {
         const v = validateDocument(d);
         if (!v.ok) { ui.message = `Couldn’t go back to the lock: ${v.errors[0]?.path} ${v.errors[0]?.message}`; return []; }

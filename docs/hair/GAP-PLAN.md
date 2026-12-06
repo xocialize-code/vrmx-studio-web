@@ -3585,6 +3585,62 @@ tail swings (the help and the panel say to put them where the head holds the hai
 can be placed yet, and the library has no picture per entry, only a colour swatch. An accessory on the hair item isn't
 part of its thumbnail.
 
+### Accessories that follow their lock (H2-14, 2026-12-05)
+
+**What.** An accessory put on the hair now follows the lock under it. It moves when the lock is edited (an anchor
+drag, a brush, the lattice), keeps to it through Make Editable Mesh and Back to the Lock, and stays where it was last
+seen, on the head, when the lock is deleted (Undo puts it back on the lock). In the hair item it is skinned to the lock's
+chain, so it swings with the lock when worn. Its panel says what it follows ("on a lock of Back…") and has **Follow the
+lock** (off: it stays with the head where it is). Sliding it ends on whatever lock it is let go on. One put on the
+head, or with nothing near, follows the head as before.
+
+**Why.** The operator asked for it, after the first cut followed the head only. This changes where such an accessory
+goes: a pinned item can only follow a humanoid bone (VRMX-W §5.4), and hair is a worn item whose meshes are skinned to
+humanoid bones or its own spring chains (§5.3), so an accessory that swings with a lock has to be in the hair item.
+Only accessories that follow the head go into the accessory item now. PRD Q4's wording is updated to match.
+
+**How.**
+- `core/accessoryFollow.js`: an accessory may carry `on` { ref, at, p, q }: the curve it sits on (a lock turned into a
+  mesh keeps its curve's place under the mesh's id, handed over both ways), how far along it (a share), and the lock's
+  frame there when last settled. Where it is now is its stored place carried from that frame to the lock's frame now
+  (`placeOf`); drawing, picking, the panel and both exports read it. The frame: along the curve, out of the head square
+  to it, across. The editor settles every following accessory at each step (`syncAccessories`), so a lock gone leaves
+  it as last seen. A lock is a walled lock's curve, a profile or flat lock, or a mesh lock; the crown, loops and bare
+  curves aren't (they stay on the head). It attaches only when the click met the hair, to the lock nearest within 4 cm.
+- `core/rig.js` keeps each lock's weights at a point by curve or mesh id (a clumped lock by the clump of the curve, a
+  forked lock through its trunk), and with `accessories` gives each following accessory as a mesh skinned with the
+  lock's weights where it sits, the same on every vertex, so it moves as one piece. A paired copy takes the mirrored
+  chain when the lock's group is mirrored, else the lock nearest the copy, else the head. A Fixed lock, or one with no
+  chain, gives the head (or its parent joint).
+- `hair-locks/glb.js`: each such accessory is another primitive of the hair's mesh, on its skin, with a plain MToon
+  material in its own colour. Without accessories on locks the file is byte for byte as before (the sample hashes
+  unchanged).
+- Try On wears them in the hair item; the editor's still copies of those are hidden there, and those on the head stay
+  shown under the head bone.
+
+**Checked** on 5185 with real clicks, on the sample from the right: Big ribbon put low on the back hair: on c150
+(Back) 70 % down, the panel reading "on a lock of Back". A proportional drag of an anchor above it carried the lock back
+and the ribbon with it (stored z −0.077 → −0.084 m, turned with the lock). Try On: the ribbon is the worn hair's own
+primitive (`Big ribbon_MToon`, on the hair's 50-bone skin), the editor's copy hidden; in Sway a ribbon vertex measured
+in the head bone's frame moved up to 8 cm over 1.5 s, so it swings with the lock, not the head. Stop showed every line.
+Follow the lock off ("Follow the head": the caption reads on the head, Export accessories shows) and on again (back on
+c150). No console errors from the page.
+
+**Tests.** `tests/accessoryFollow.test.js` (6): put on the lock it is put on and how far along (and none on the head);
+moves with its lock while edited (a whole-lock shift carries it exactly; a bend of the tip half leaves one near the
+root within 5 mm) and is settled at the step; deleted lock: stays as last seen, Undo puts it back on the lock; to an
+editable mesh and back, where it was; Follow the lock off and on; skinned to its lock's profile chain, the head for a
+Fixed lock, and a pair in the mirrored Sides on the mirrored chain, reflected. `tests/accessory.test.js` adds the item:
+an accessory on a sample lock gives the hair GLB a second primitive and material, every vertex on the same joints, a
+chain's, the hair item passing `checkItem` with no findings, and the accessory item refusing with nothing on the head.
+531 tests in all; vue-tsc 13; `npm run check` passes; the sample hashes unchanged.
+
+**Not done.** Splitting, joining, baking a mirror or cutting and pasting a lock gives it new curves: an accessory on it
+then stays where it was last seen, on the head (drag it back onto the lock). It follows the lock's curve, not its waves
+or curls, so on a curly profile lock it sits on the curl's centre line. A paired copy in a group that isn't mirrored
+follows the lock nearest it only in the item; in the editor it is the first one's mirror image. The accessory item's
+own thumbnail is still none.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -3613,7 +3669,7 @@ Read from the code, not the README. **Done 28, partly done 5, missing 0.**
 | H2-11 | Partly | Strand lines in the colour and shade textures, opt in (2026-12-05: Materials › Toon look › Strand lines); the highlight band as a matcap set per group (B12), not a second UV set, since a band along each lock can't make a ring. No clump or nape shading: MToon 1.0 ignores vertex colours, and the band atlas has no place per lock to bake it |
 | H2-12 | Done | Colliders fitted to the body inside its skin, and each joint's hit radius kept to its room at rest (2026-12-05), written into the item, used in Try on; a capsule in each eye (2026-12-05) |
 | H2-13 | Done | Curves per spring chain (B7, 2026-12-04): a wide lock in one line of walls gets a chain per few curves, blended between them; a curtain starts at 3. Locks from a generated hair's chains: a strand of cards each, on its own chain (B17) |
-| H2-14 | Done (2026-12-05) | Accessories in the editor (Q4 settled): a library of 11 of our own (balls, bows, pins, bands, a crown) placed on the hair, slid, sized, turned, paired; exported as a pinned accessory item of their own. They follow the head, not a lock |
+| H2-14 | Done (2026-12-05) | Accessories in the editor (Q4 settled): a library of 11 of our own (balls, bows, pins, bands, a crown) placed on the hair, slid, sized, turned, paired. One on the hair follows its lock, while edited and swinging, and goes out in the hair item skinned to the lock's chain; one on the head goes out as a pinned accessory item of its own |
 | H2-15 | Done | Bottom, Mid, Top and Accent layers |
 | H2-16 | Done (B14) | Whole hairstyles (Block out, the sample, Empty, from the example generated hair, your own) and seven built-in elements (fringe, side locks, back, ringlet, upturned strand, flat lock, bun) with pictures, added in one step; your own saved as hairstyles or elements in the browser. Not yet in the project's ZIP or shared between browsers |
 | H2-17 | Partly | Width, depth and twist graphs on profile locks, from named shapes (B10), and width and twist on flat locks (2026-12-05); graph shapes of your own, kept in this browser (2026-12-05); not on wall locks (a graph would move their curves) |

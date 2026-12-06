@@ -123,7 +123,7 @@ export const HELP_TOPICS = [
     body: [
       'Accessories, under the outliner on the Locks tab, holds a small library: balls, ribbon bows, hair pins, bands and a crown. Click one, then click on the hair where it goes; it sits on the surface, facing out.',
       'Drag a placed accessory to slide it over the hair. Its panel sets size, the detail its kind has (a bow\'s tails, a crown\'s points), spin, tilt, lift and colour; Pair across the head adds its mirror image.',
-      'Accessories move with the head, not with swinging locks: put them where the head holds the hair (near the roots, on a bun or a tie). File › Export Accessories Item… writes them as an item of their own, pinned to the head.',
+      'One put on the hair follows the lock under it: it moves when you edit the lock, and swings with it once worn, so it goes out in the hair item (File › Export Hair Item…). Follow the lock in its panel turns that off; one put on the head, or with nothing near, follows the head and goes out as an item of its own (File › Export Accessories Item…).',
     ],
     show: 'accessories', tab: 'locks',
   },

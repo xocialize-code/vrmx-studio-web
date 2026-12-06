@@ -306,6 +306,39 @@ export function writeHairGlb(hair, options = {}) {
   const lineWidth = look?.lineWidth && look.mtoon?.outlineWidthFactor > 0 ? look.lineWidth : null;
   const lineView = lineWidth ? view(encodePng(atlas.width, atlas.height, bandAtlas(groups, (g) => { const k = lineWidth.of(g); return [k, k, k]; }, lineWidth.along, { band: atlas.band }).rgba)) : null;
   const lineTex = shadeTex + (ownShade ? 1 : 0);
+  // accessories that follow a lock (the hair editor's H2-14): each a primitive of the hair's mesh, on its skin, with a
+  // plain MToon material in its own colour; without them the file is as it was
+  const extraPrims = [], extraMats = [];
+  for (const x of (hair.accessories || []).filter((a) => a.mesh?.vertexCount > 0)) {
+    const m = x.mesh, n = m.vertexCount;
+    const xp = new Float32Array(n * 3), xn = new Float32Array(n * 3);
+    const xmin = [Infinity, Infinity, Infinity], xmax = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < n; i++) {
+      const p = rotate([m.positions[i * 3], m.positions[i * 3 + 1], m.positions[i * 3 + 2]]);
+      const nn = rotate([m.normals[i * 3], m.normals[i * 3 + 1], m.normals[i * 3 + 2]]);
+      for (let c = 0; c < 3; c++) {
+        const value = Math.fround(p[c] + t[c]);
+        xp[i * 3 + c] = value; xn[i * 3 + c] = nn[c];
+        if (value < xmin[c]) xmin[c] = value;
+        if (value > xmax[c]) xmax[c] = value;
+      }
+    }
+    const a0 = accessors.length;
+    accessors.push(
+      { bufferView: view(xp, 34962), componentType: 5126, count: n, type: 'VEC3', min: xmin, max: xmax },
+      { bufferView: view(xn, 34962), componentType: 5126, count: n, type: 'VEC3' },
+      { bufferView: view(m.skinIndex, 34962), componentType: 5123, count: n, type: 'VEC4' },
+      { bufferView: view(m.skinWeight, 34962), componentType: 5126, count: n, type: 'VEC4' },
+      { bufferView: view(m.indices, 34963), componentType: 5125, count: m.indices.length, type: 'SCALAR' },
+    );
+    const lin = (x.color || [0.8, 0.2, 0.3]).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    extraPrims.push({ attributes: { POSITION: a0, NORMAL: a0 + 1, JOINTS_0: a0 + 2, WEIGHTS_0: a0 + 3 }, indices: a0 + 4, material: 1 + extraMats.length, mode: 4 });
+    extraMats.push({
+      name: `${x.name || 'Accessory'}_MToon`, doubleSided: true,
+      pbrMetallicRoughness: { baseColorFactor: [...lin, 1], metallicFactor: 0, roughnessFactor: 1 },
+      extensions: { VRMC_materials_mtoon: { specVersion: '1.0', shadeColorFactor: lin.map((v) => v * 0.55) } },
+    });
+  }
   const bin = new Uint8Array(length + ((4 - (length % 4)) % 4));
   let at = 0;
   for (const c of chunks) { bin.set(c, at); at += c.length; }
@@ -318,7 +351,7 @@ export function writeHairGlb(hair, options = {}) {
     scenes: [{ nodes: [0, meshNode, ...Object.values(humanBones).filter((i) => i > 0)] }],
     nodes,
     skins: [{ name, skeleton: 0, joints: joints.map((_, k) => k), inverseBindMatrices: 6 }],
-    meshes: [{ name, primitives: [{ attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2, JOINTS_0: 3, WEIGHTS_0: 4 }, indices: 5, material: 0, mode: 4 }] }],
+    meshes: [{ name, primitives: [{ attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2, JOINTS_0: 3, WEIGHTS_0: 4 }, indices: 5, material: 0, mode: 4 }, ...extraPrims] }],
     materials: [{
       name: `${name}_MToon`,
       doubleSided: true,
@@ -328,7 +361,7 @@ export function writeHairGlb(hair, options = {}) {
         ...(look ? { ...look.mtoon, rimMultiplyTexture: { index: 1 }, matcapTexture: { index: 2 } } : {}),
         ...(lineWidth ? { outlineWidthMultiplyTexture: { index: lineTex } } : {}),
       } },
-    }],
+    }, ...extraMats],
     textures: [{ sampler: 0, source: 0 }, ...lookViews.map((_, k) => ({ sampler: 0, source: k + 1 })), ...(ownShade ? [{ sampler: 0, source: shadeTex }] : []), ...(lineWidth ? [{ sampler: 0, source: lineTex }] : [])],
     samplers: [{ magFilter: 9729, minFilter: 9729, wrapS: 33071, wrapT: 33071 }],
     images: [
