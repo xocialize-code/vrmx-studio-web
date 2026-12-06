@@ -12,10 +12,31 @@ own licence and notices.
 
 | Folder | What | Licence |
 |---|---|---|
+| `src/` | The shell: the module selector and switching (`Shell.vue`, `ModuleSwitch.vue`, `modules.ts`) | the repository's |
 | `modules/hair/` | The hair designer: VRMXA Hair Editor 2.0 (alpha), on the VRMXG engine. Hair editor based on Stylized HairMesh Creator / HairHarpy by catarackta | Apache-2.0, with its [NOTICE](modules/hair/NOTICE) |
 
-Each module is its own Vite project for now (`npm ci`, `npm run build`, serve its `dist/`). A shared shell that puts
-the modules in one app comes later, when there is a second module.
+## One app: the shell
+
+Since 2026-12-06 (phase 1 step 2 of `vrmx-studio/Docs/plans/AVATAR-EDITOR-PHASE-1-PLAN.md`) the modules are one app,
+built from this folder:
+
+```bash
+npm install          # here, once: the modules are one npm workspace (modules/*), one node_modules, one lock
+npm run build        # fetches the VRMXG engine first if it isn't there, then writes dist/
+python3 -m http.server 5180 --bind 127.0.0.1 --directory dist   # or any static server pointed at dist/
+```
+
+- **The shell** (`src/`) shows one module at a time, each drawing the whole window, with the **module selector** in
+  the module's top row (one icon per module; ⌥1, ⌥2 … switch). A module is mounted when it is first opened and kept
+  as it was while another is in front. `?module=hair` opens one directly. The modules are listed in `src/modules.ts`,
+  each on the day it is built (no placeholders). The design: `docs/avatar/DESIGN.md`.
+- **One origin.** The modules share the browser's storage, so the Avatar Editor can reach the hair designer's project.
+  The hair designer's storage names are unchanged, so a project kept by its old page on the same address (host and
+  port) is still there.
+- **Beside this repository** the build reads `VRMX/vrmx-specification` (Spec), `VRMX/vrmx-core` (read by path, never
+  copied) and the engine (`modules/hair/vrmxg.json` pins it).
+- `npm test` and `npm run check` run the hair module's tests and checks; `npm run typecheck` checks the shell and what
+  it loads (the hair module's 13 known errors included). A module can still be built on its own from its folder.
 
 ## Where the hair module came from
 

@@ -101,10 +101,15 @@ repository. The steps:
 
 ## Driving the editor from a session
 
-**Build and serve.** From `modules/hair`, run `npm run build`; it fetches the engine the first time. The build
-**empties `dist/`**, so anything you put there for the browser (a test GLB, a document) has to be copied in again
-after each build. Serve `dist/` with any static server, started in the background. The user's own launch entry
-(`VRMX/vrmx-studio/.claude/launch.json`, `vrmx-studio-web-hair`) serves it on 127.0.0.1:5180.
+**Build and serve.** Since 2026-12-06 the hair designer runs inside VRMX Studio for the web, the shell at the
+repository's root. From the root, run `npm install` once (one npm workspace) and `npm run build`; it fetches the engine
+the first time and writes the root's `dist/`. The build **empties `dist/`**, so anything you put there for the browser
+(a test GLB, a document) has to be copied in again after each build. Serve `dist/` with any static server, started in
+the background. The user's own launch entry (`VRMX/vrmx-studio/.claude/launch.json`, `vrmx-studio-web`) serves the
+root's `dist/` on 127.0.0.1:5180. `modules/hair` still builds on its own (`npm run build` there, into its `dist/`),
+but that is no longer the page the operator uses. The tests and checks still run from `modules/hair`.
+- **Inside the shell** the editor's title gives way to the module selector; `?module=hair` opens it directly, and the
+  handle and links below are unchanged.
 
 - **The user's origin holds their work.** Projects autosave to IndexedDB, and IndexedDB is kept per origin (host and
   port). Use only non-destructive actions there.
@@ -153,7 +158,7 @@ page load, and anything you added to `window` is lost on a reload.
 - **Dialogs:** the browser pane suppresses `confirm()`. Set `window.confirm = () => true` before an action that asks.
 - **The walkthrough's offer:** a first visit to an origin with nothing in the address shows a small card (Start /
   Not now) over the viewport's corner. Any link parameter (`?preset=…`) skips it; Not now stores that it was seen.
-- **Third-party pictures, and hairs made from them,** go to the browser from `work/`, copied into `dist/` for the run.
+- **Third-party pictures, and hairs made from them,** go to the browser from `work/`, copied into the served `dist/` for the run.
   They never go into the repository.
 
 ## Model facts that have bitten

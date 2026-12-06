@@ -8,8 +8,11 @@ Apache-2.0 with the credit and terms in [NOTICE](NOTICE).
 
 ## Build and run
 
+Inside VRMX Studio for the web, the hair designer is built with the shell from the repository's root (its README):
+that is the page the launch entry serves. Built on its own, from this folder:
+
 ```bash
-npm install
+npm install          # at the repository's root: the modules are one npm workspace
 npm run build        # fetches the VRMXG engine first if it isn't there, then writes dist/
 npx serve dist       # or any static web server pointed at dist/
 ```

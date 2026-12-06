@@ -1,6 +1,6 @@
 // Builds mockup.html from mockup.template.html: inlines the studio's tokens and the lucide icons the page uses,
 // so the mockup opens straight from the disk (file://) with no server and no script from elsewhere.
-//   node docs/avatar/design/make-mockup.mjs        (from the repository root, after `npm install` in modules/hair)
+//   node docs/avatar/design/make-mockup.mjs        (from the repository root, after `npm install` there)
 // Icons: lucide (ISC licence), read from the hair module's lucide-vue-next. Tokens: modules/hair/src/studio/styles/tokens.css;
 // the path moves to the shell's src/ when the shell lands (phase 1 step 2).
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '../../..');
 const hair = join(root, 'modules/hair');
-const iconsDir = join(hair, 'node_modules/lucide-vue-next/dist/esm/icons');
+// lucide: in the workspace's node_modules at the root (since 2026-12-06), else the hair module's own
+const iconsDir = [join(root, 'node_modules'), join(hair, 'node_modules')].map((d) => join(d, 'lucide-vue-next/dist/esm/icons')).find((d) => existsSync(d));
+if (!iconsDir) throw new Error('lucide-vue-next not installed: run npm install at the repository root');
 
 const template = readFileSync(join(here, 'mockup.template.html'), 'utf8');
 const tokens = readFileSync(join(hair, 'src/studio/styles/tokens.css'), 'utf8');

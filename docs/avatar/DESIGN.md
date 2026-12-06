@@ -11,8 +11,8 @@ build from in step 3 of that plan. Nothing here is built yet.
 - **Pictures:** `design/face-light.png`, `design/hair-fit-dark.png`, `design/body-appear-dark.png` and
   `design/eyes-light.png`.
 - **Rebuilding the mockup:** edit `design/mockup.template.html`, then run `node docs/avatar/design/make-mockup.mjs`
-  from the repository root. It needs `npm install` in `modules/hair`, because it reads the tokens and the lucide icons
-  (ISC licence) from there. When the shell lands (plan step 2), the tokens move to the shell's `src/`, and the
+  from the repository root. It needs `npm install` at the root, because it reads the lucide icons (ISC licence) from the
+  workspace and the tokens from `modules/hair`. When the shell lands (plan step 2), the tokens move to the shell's `src/`, and the
   script's path moves with them.
 - **The figure is a plain mannequin.** It is not Spec and not any character. The values on the panels are examples.
 
