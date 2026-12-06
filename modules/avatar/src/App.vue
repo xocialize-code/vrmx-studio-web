@@ -46,11 +46,14 @@ function offerDownload(bytes: Uint8Array, name: string, type = 'application/zip'
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
-// the saved character's picture: the stage's, when it shows everything the character wears (it shows the hair and what
-// is pinned to the head, not clothes yet); else vrmx-core draws it from avatar.vrm (the store's fallback)
+// the saved character's picture: the stage's, when the stage shows the character as its avatar.vrm is (Spec with its
+// edits, the eyes, and everything it wears: the hair and what is pinned to the head); else vrmx-core draws it from
+// avatar.vrm (the store's fallback). Not the stage's for a character on another base (shown on Spec), a locked edit
+// document (not applied), skin layers (not on the stage yet) or worn items the stage doesn't show (clothes).
 async function stageThumbnail() {
   const s = stage.value, b = store.bundle();
   if (!s || !b) return null;
+  if (ch.refusal || ch.base?.known === false || (b.docs.skin as any)?.layers?.length) return null;
   const closet = closetOf(b);
   const shown = new Set(shownEntries(closet).map((e: any) => e.id));
   if ((closet.worn?.items || []).some((id: string) => !shown.has(id))) return null;
@@ -658,7 +661,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="hs-panel-body">
             <p v-if="ch.refusal && panel !== 'character'" class="hs-note av-refused" role="alert">This character's edits can't be changed here: {{ ch.refusal }}</p>
-            <BodyPanel v-if="panel === 'body'" :edits="ch.edits" :disabled="!canEdit" :act="act" :measurements="ch.measurements" :specMeasurements="ch.specMeasurements" :measuring="ch.measuring" />
+            <BodyPanel v-if="panel === 'body'" :edits="ch.edits" :disabled="!canEdit" :act="act" :measurements="ch.measurements" :specMeasurements="ch.specMeasurements" :measuring="ch.measuring" :canMeasure="ch.open && !ch.refusal && ch.base?.known !== false" />
             <FacePanel v-else-if="panel === 'face'" :edits="ch.edits" :morphs="ch.morphs" :disabled="!canEdit" :act="act" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
             <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />

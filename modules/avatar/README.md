@@ -221,16 +221,18 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
 
 - **Save** writes the look (the edits, when edited; the eyes), then:
   - **the thumbnail,** when the look changed or the file has none: the stage's picture (a bust from the front, neutral,
-    eyes open, 512 px, the rings, gizmo and marks hidden) when the stage shows everything worn, is visible and isn't
-    building up; otherwise vrmx-core's `drawThumbnail` from `avatar.vrm` (plain JavaScript, also what the tests use). A
-    picture that fails never fails the Save;
+    eyes open, 512 px, transparent, the rings, gizmo and marks hidden) when the stage shows the character as its
+    `avatar.vrm` is (everything worn shown, Spec as its base, its edits read, no skin layers) and is visible and not
+    building up; otherwise vrmx-core's `drawThumbnail` from `avatar.vrm` (plain JavaScript, transparent too, and what
+    the tests use). A picture that fails never fails the Save;
   - **the measurements** (`appearance/measurements.json`, vrmx-core `measureEdits`), when the file has none or theirs
     are of another base or edit document (`of.edits` is the hash of the edit document as stored). Not for a locked
     edit document or another base.
   So a new or edited character saves with no findings. Same inputs give the same bytes: the tests write a scripted
   character twice and compare.
 - **The Body panel's measurements** are Spec with these body edits, measured 0.6 s after the body changes (about
-  0.2 s), beside Spec's own: stature, bust, underbust, waist, hip, shoulder breadth and crotch height, in cm.
+  0.2 s), beside Spec's own: stature, bust, underbust, waist, hip, shoulder breadth and crotch height, in cm. A
+  character on another base or with a locked edit document isn't measured, and the panel says so.
 - **Export VRM** (File, ⇧⌘E) writes a plain VRM of the character as it is now, unsaved edits included, through
   vrmx-core's `exportVrm` on a copy of the bundle: the character, its revision, its undo list and whether it is saved
   don't change. What a VRM leaves out (the eyes' and mouth's other states, the closet beyond what is worn) is listed in

@@ -6,7 +6,7 @@ import Slider from '@/components/Slider.vue';
 import Group from './Group.vue';
 import { BODY_GROUPS, BODY_PRESETS, presetChanges, presetOf, valueOf, isChanged, sliderValue } from '../character/look.js';
 
-const props = defineProps<{ edits: any; disabled?: boolean; measurements?: any; specMeasurements?: any; measuring?: boolean; act: { edit: (path: string, value: any) => void; editMany: (changes: [string, any][], label: string) => void } }>();
+const props = defineProps<{ edits: any; disabled?: boolean; measurements?: any; specMeasurements?: any; measuring?: boolean; canMeasure?: boolean; act: { edit: (path: string, value: any) => void; editMany: (changes: [string, any][], label: string) => void } }>();
 const preset = computed(() => presetOf(props.edits?.body));
 // the figures the old studio showed (VRMX-A §6), lengths and girths in cm beside Spec's
 const ROWS = [['stature', 'Stature'], ['bust', 'Bust'], ['underbust', 'Underbust'], ['waist', 'Waist'], ['hip', 'Hip'], ['shoulderBreadth', 'Shoulder breadth'], ['crotchHeight', 'Crotch height']];
@@ -37,9 +37,9 @@ const changedIn = (g: { sliders: any[] }) => g.sliders.filter((s) => isChanged(p
     <table id="av-measurements" class="av-measures" :aria-busy="measuring">
       <thead><tr><th scope="col">cm</th><th scope="col">Character</th><th scope="col">Spec</th></tr></thead>
       <tbody>
-        <tr v-for="r in rows" :key="r.id" :data-id="r.id" :class="{ changed: r.changed }"><th scope="row">{{ r.name }}</th><td>{{ measurements ? r.value : '…' }}</td><td>{{ specMeasurements ? r.spec : '…' }}</td></tr>
+        <tr v-for="r in rows" :key="r.id" :data-id="r.id" :class="{ changed: r.changed }"><th scope="row">{{ r.name }}</th><td>{{ measurements ? r.value : canMeasure === false ? '—' : '…' }}</td><td>{{ specMeasurements ? r.spec : '…' }}</td></tr>
       </tbody>
     </table>
-    <p class="caption av-later">{{ measuring ? 'Measuring…' : 'Taken of Spec with these body edits, a moment after the body changes. Saved with the character, and taken again when the body changes.' }}</p>
+    <p class="caption av-later">{{ canMeasure === false ? 'Not measured: this character is made on another base, or its edits are newer than this editor reads. Its file keeps the measurements it has.' : measuring ? 'Measuring…' : 'Taken of Spec with these body edits, a moment after the body changes. Saved with the character, and taken again when the body changes.' }}</p>
   </section>
 </template>
