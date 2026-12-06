@@ -35,7 +35,7 @@ import { lookOf } from './look.js';
 import { boneOf, chainSettings } from './bones.js';
 import { meshSpine, getMesh } from './meshItem.js';
 import { accessoryMeshes } from './accessory.js';
-import { placeOf, lockFrame, lockLines, nearestLock, nearestOn, FOLLOW } from './accessoryFollow.js';
+import { placeOf, copyPlaceOf, lockFrame, lockLines, nearestLock, nearestOn, FOLLOW } from './accessoryFollow.js';
 
 const HEAD = 'head';
 // a joint key's mirror image: c3:1 ↔ c3~m:1, a clump's c3.1:2 ↔ c3.1~m:2 (the head is its own)
@@ -389,12 +389,12 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
   if (accessories && doc.accessories?.length) {
     const lines = lockLines(doc, samples);
     const groupOf = (ref) => getCurve(doc, ref)?.group ?? getMesh(doc, ref)?.group;
-    const list = accessoryMeshes(doc, { place: (a) => placeOf(doc, a, samples), only: (a) => !!lockFrame(doc, a, samples) });
+    const list = accessoryMeshes(doc, { place: (a) => placeOf(doc, a, samples), copy: (a) => copyPlaceOf(doc, a, samples), only: (a) => !!lockFrame(doc, a, samples) });
     // a lock's weights at a point, or its mirror image's (flip: the mirrored chain, at the point reflected back)
     const at = (ref, flip, p) => (flip ? follow.get(ref)?.([-p[0], p[1], p[2]])?.map(([k, x]) => [mirrorKey(k), x]) : follow.get(ref)?.(p));
     for (const m of list) {
       let w = null;
-      if (!m.mirror) w = at(m.lock, m.flip, m.centre);
+      if (!m.mirror || m.own) w = at(m.lock, m.flip, m.centre); // the accessory, or a copy on a lock of its own
       else if (sym(groupOf(m.lock))) w = at(m.lock, !m.flip, m.centre); // the copy on the lock's other half
       else { const n = nearestLock(doc, m.centre, samples, FOLLOW.reach, lines); w = n ? at(n.ref, n.flip, m.centre) : null; }
       const sum = new Map();

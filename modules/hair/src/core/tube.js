@@ -269,6 +269,25 @@ export function applyCurlWave(tube, F) {
   return { P: F.map((f, i) => add(f.p, off[i])), turn, ...(out ? { out, coilR } : {}) };
 }
 
+// more samples for a lock that curls or waves a lot (V1's extraRings); a loop neither curls nor waves
+function samplesOf(tube, loop = false) {
+  let n = NS;
+  if (!loop && tube.curl) n = Math.max(n, curlTurns(tube.curl) * 24 + 24);
+  if (!loop && tube.wave?.amp > 0) n = Math.max(n, (tube.wave.freq || 1) * 16 + 24);
+  return Math.min(Math.round(n), 900);
+}
+
+/**
+ * A tube's centre line as its rings are carried on (tubeRings): the curve's samples resampled, curled and waved when
+ * it curls or waves; null when the line is too short. Accessories on the lock (H2-14) follow this line.
+ */
+export function centreLine(tube, line, center = [0, 0, 0]) {
+  if (!line || line.length < 2 || polylineLength(line) < 1e-6) return null;
+  if (tube.braid || !(tube.curl || tube.wave?.amp > 0)) return line;
+  const F = framesAlong(resample(line, samplesOf(tube)), center, { outward: tube.face === 'head' });
+  return applyCurlWave(tube, F).P;
+}
+
 /**
  * The rings of a tube: its loops placed along its centre line (curled and waved when it has them) by the group's loop
  * settings, each the profile at that share of the curve, sized, turned (rotation, twist, a following curl) and carried
@@ -278,11 +297,7 @@ export function tubeRings(tube, line, { conv = CONV_DEFAULTS, center = [0, 0, 0]
   if (!line || line.length < 2 || polylineLength(line) < 1e-6) return null;
   // a loop (H2-9): a closed curve whose samples end on its first point
   const loop = !!closed && line.length >= 4 && dist(line[0], line[line.length - 1]) < 1e-6;
-  // more samples for a lock that curls or waves a lot (V1's extraRings); a loop neither curls nor waves
-  let n = NS;
-  if (!loop && tube.curl) n = Math.max(n, curlTurns(tube.curl) * 24 + 24);
-  if (!loop && tube.wave?.amp > 0) n = Math.max(n, (tube.wave.freq || 1) * 16 + 24);
-  n = Math.min(Math.round(n), 900);
+  const n = samplesOf(tube, loop);
   const P0 = resample(line, n);
   const outward = tube.face === 'head';
   let F = framesAlong(P0, center, { outward, closed: loop }), turn = null;

@@ -23,7 +23,7 @@ import Fold from './components/Fold.vue';
 import BonesPanel from './components/BonesPanel.vue';
 import { getMesh, meshWhy, lockWhy } from './core/meshItem.js';
 import { LIBRARY, KINDS, ACCESSORY_LIMITS, getAccessory } from './core/accessory.js';
-import { accessoryItem, headOnly } from './core/accessoryItem.js';
+import { accessoryItem, accessoryGlb, headOnly } from './core/accessoryItem.js';
 import { lockFrame } from './core/accessoryFollow.js';
 import { sampleCurves } from './core/wall.js';
 import { getMesh as meshOf } from './core/meshItem.js';
@@ -1013,7 +1013,11 @@ async function doExportAccessories() {
   busy.value = true;
   try {
     const body = await bodyForTryOn();
-    const { bytes } = await accessoryItem(ed.document, { body, name: exportForm.name.trim() || 'Hair accessories', meta: { authors: [exportForm.author.trim()], licenseUrl: exportForm.licence } });
+    // its picture for closet lists: the accessories worn on the head at rest, from the front, as the hair item's
+    let thumbnail: Uint8Array | null = null;
+    try { thumbnail = await view.value?.thumbnail(accessoryGlb(ed.document, { body }), { size: 256 }) || null; } catch { thumbnail = null; }
+    const { bytes } = await accessoryItem(ed.document, { body, name: exportForm.name.trim() || 'Hair accessories', meta: { authors: [exportForm.author.trim()], licenseUrl: exportForm.licence }, thumbnail });
+    if (!thumbnail) ed.ui.message = 'Exported without a picture: the stage couldn\'t draw one';
     try { localStorage.setItem(AUTHOR_KEY, exportForm.author.trim()); } catch { /* private mode */ }
     download(bytes, `${fileName(exportForm.name)}.vrmxw`, 'application/zip');
     dialog.value = null;
@@ -1205,6 +1209,8 @@ const onLocks = computed<Set<string>>(() => { void ed.ui.revision; const d = doc
 const headAccessories = computed(() => accessories.value.filter((a: any) => !onLocks.value.has(a.id)).length);
 // the group of the lock the selected accessory follows, for its panel, or ''
 const accLock = computed(() => { const a = accSel.value; if (!a || !onLocks.value.has(a.id)) return ''; const d = live(); const g = getCurve(d, a.on.ref)?.group ?? meshOf(d, a.on.ref)?.group; return (getGroup(d, g)?.name || 'a lock') + (a.on.flip ? ' (its mirrored side)' : ''); });
+// a paired copy on a lock of its own (a group that isn't mirrored): that lock's group, or ''
+const accPairLock = computed(() => { const d = live(), a = accSel.value; if (!accLock.value || !a?.mirror || !a.on?.pair) return ''; const r = a.on.pair.ref, g = getCurve(d, r)?.group ?? meshOf(d, r)?.group; return getGroup(d, g)?.name || 'a lock'; });
 const placingName = computed(() => LIBRARY.find((e) => e.id === ed.ui.placing)?.name || '');
 function startPlacing(id: string) { ed.ui.placing = ed.ui.placing === id ? null : id; if (ed.ui.placing && tool.value !== 'select' && tool.value !== 'move') tool.value = 'select'; }
 const kindOf = (k: string): any => (KINDS as Record<string, any>)[k];
@@ -2138,7 +2144,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
 
             <section v-else-if="accSel" id="accessory-panel" class="hs-section">
               <h2>{{ accSel.name }}</h2>
-              <div v-if="accLock" id="acc-follows" class="caption">{{ kindOf(accSel.kind).label }} · on a lock of {{ accLock }}: it swings with the lock, and goes out with the hair (File › Export Hair Item…)</div>
+              <div v-if="accLock" id="acc-follows" class="caption">{{ kindOf(accSel.kind).label }} · on a lock of {{ accLock }}: it swings with the lock, and goes out with the hair (File › Export Hair Item…)<template v-if="accPairLock">. Its copy follows the lock of {{ accPairLock }} nearest it</template></div>
               <div v-else id="acc-follows" class="caption">{{ kindOf(accSel.kind).label }} · on the head: it goes out as an accessory item of its own (File › Export Accessories Item…)</div>
               <label class="hs-flabel" for="acc-name">Name</label>
               <input id="acc-name" class="hs-field" :value="accSel.name" :maxlength="ACCESSORY_LIMITS.name" @change="ed.setAccessory(accSel.id, { name: ($event.target as HTMLInputElement).value.trim() || accSel.name }, 'Rename accessory')" />
@@ -2149,7 +2155,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
               <Slider id="acc-tilt" class="mt-2" name="Tilt" :value="accSel.tilt" :min="ACCESSORY_LIMITS.tilt[0]" :max="ACCESSORY_LIMITS.tilt[1]" :step="1" :reset-to="0" :display="deg(accSel.tilt)" title="Tipped forward or back off the hair" @update:value="(v: number) => ed.setAccessory(accSel.id, { tilt: v })" @release="ed.commitAccessory('Tilt accessory')" />
               <Slider id="acc-lift" class="mt-2" name="Lift" :value="accSel.lift" :min="ACCESSORY_LIMITS.lift[0]" :max="ACCESSORY_LIMITS.lift[1]" :step="0.001" :reset-to="0" :display="mm(accSel.lift)" title="Out from the hair it sits on (less: into it)" @update:value="(v: number) => ed.setAccessory(accSel.id, { lift: v })" @release="ed.commitAccessory('Lift accessory')" />
               <div class="hs-setting" style="margin-top: 8px" title="On: it keeps to the lock under it, while you edit and when it swings. Off: it stays with the head"><span>Follow the lock</span><Toggle id="acc-follow" :model-value="!!accLock" label="Follow the lock" @update:model-value="(v: boolean) => ed.setAccessory(accSel.id, { follow: v }, v ? 'Follow the lock' : 'Follow the head')" /></div>
-              <div class="hs-setting" style="margin-top: 8px" title="A copy on the other side of the head, for pairs. On a lock, the copy follows the mirrored lock when its group is mirrored, else the lock nearest it"><span>Pair across the head</span><Toggle id="acc-mirror" :model-value="!!accSel.mirror" label="Pair across the head" @update:model-value="(v: boolean) => ed.setAccessory(accSel.id, { mirror: v }, v ? 'Pair accessory' : 'Single accessory')" /></div>
+              <div class="hs-setting" style="margin-top: 8px" title="A copy on the other side of the head, for pairs. On a lock, the copy follows the mirrored lock when its group is mirrored, else the lock nearest the copy, as the accessory follows its own"><span>Pair across the head</span><Toggle id="acc-mirror" :model-value="!!accSel.mirror" label="Pair across the head" @update:model-value="(v: boolean) => ed.setAccessory(accSel.id, { mirror: v }, v ? 'Pair accessory' : 'Single accessory')" /></div>
               <p class="caption" style="margin-top: 8px; line-height: 1.5">Drag it with Select to slide it over the hair; let go on a lock and it follows that lock.</p>
               <div class="hs-row">
                 <button v-if="!accLock" id="acc-export" type="button" class="hs-btn grow" @click="openExport('accessories')"><Icon name="download" />Export accessories</button>

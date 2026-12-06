@@ -462,6 +462,10 @@ How to add a note:
   accessory item can't. Keep an accessory meant to be worn with any hair on the head (Follow the lock off): only those
   go into the accessory item. A tie low on a tail swings with the tail; set the tail Fixed only if the tie should hold
   it still. *Rule (VRMX-W worn and pinned items, H2-14).*
+- **Click a pair's accessory on the lock strip itself, and pair it after.** A click between two lock strips meets the
+  head, and the accessory then follows the head (a first click low on Sides' far half did, 6 mm off the lock's line).
+  In a group that isn't mirrored, Pair across the head gives the copy the lock nearest it on the other side (the
+  sample's Back: c150 → c222), and the copy then follows that lock, not the first one's mirror image. *Seen (H2-14).*
 - **Shape a widow's peak or drawn-back temples with the hairline's outline, not the three sliders.** The outline
   starts on the sliders' hairline, so turning it on changes nothing; then move only the points that differ (one
   point dragged down the forehead went from 56° to 73°, and the cover dipped there). *Seen (H2-28).*

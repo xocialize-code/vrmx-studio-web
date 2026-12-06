@@ -5,9 +5,10 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createEditor } from '../src/editor.js';
-import { getCurve } from '../src/core/document.js';
-import { sampleCurves } from '../src/core/wall.js';
-import { placeOf, lockFrame, lineFrame, nearestOn } from '../src/core/accessoryFollow.js';
+import { getCurve, tubeOfCurve, validateDocument } from '../src/core/document.js';
+import { sampleCurves, SPEC_HEAD } from '../src/core/wall.js';
+import { placeOf, copyPlaceOf, lockFrame, lineFrame, lineOf, nearestOn } from '../src/core/accessoryFollow.js';
+import { centreLine, curlTurns } from '../src/core/tube.js';
 import { qrot } from '../src/core/accessory.js';
 import { hairGlb } from '../src/core/export.js';
 
@@ -126,10 +127,88 @@ describe('accessories that follow a lock', () => {
     const c = getCurve(ed.document, 'c232'), before = placeOf(ed.document, a, sampleCurves(ed.document)).pos.slice();
     ed.setAnchors(new Map(c.anchors.map((id) => [id, ed.document.anchors[id].map((v, k) => v + (k === 0 ? 0.01 : 0))])));
     const now = placeOf(ed.document, a, sampleCurves(ed.document)).pos;
-    near(now, [before[0] - 0.01, before[1], before[2]], 1e-6);
+    near(now, [before[0] - 0.01, before[1], before[2]], 1e-3); // c232 curls: its coil's frames face out from the head's centre, which didn't move
     // in the item: the mirrored chain
     const hair = hairGlb(ed.document, {}).hair;
     const names = hair.accessories[0].joints.map((j) => hair.rig.joints[j].name || 'head');
     expect(names.some((n) => /^HairProfile_\d+m_/.test(n))).toBe(true);
+  });
+});
+
+describe('accessories that follow a lock, as locks change', () => {
+  const open = (key) => { const ed = createEditor({ storage: memory(), key }); ed.open(sampleText()); return ed; };
+  const centre = (d, ref) => centreLine(tubeOfCurve(d, ref), sampleCurves(d).get(ref), SPEC_HEAD.center);
+
+  it('sits on a curled lock\'s coil, not the curve it winds round, and keeps to it as the curl changes', () => {
+    const ed = open('follow-curl'), d = ed.document, u = tubeOfCurve(d, 'c232');
+    const f = lineFrame(centre(d, 'c232'), 0.5);
+    const a = ed.addAccessory('ball-small', f.p, qrot(f.q, [0, 0, 1]), true);
+    expect(a.on.ref).toBe('c232');
+    const raw = nearestOn(sampleCurves(d).get('c232'), placeOf(d, a, sampleCurves(d)).pos).d;
+    expect(raw).toBeGreaterThan(0.001); // off the curve by the coil's radius
+    ed.setCurl(u.id, { turns: curlTurns(u.curl) + 2 });
+    const now = placeOf(ed.document, a, sampleCurves(ed.document)).pos;
+    near(now, lineFrame(centre(ed.document, 'c232'), a.on.at).p, 1e-9); // on the new coil
+  });
+
+  it('stays where it was when its curve is cut, on the part it was on', () => {
+    const ed = open('follow-cut');
+    const pts = centre(ed.document, 'c232');
+    const [hi, lo] = [0.2, 0.85].map((t) => { const f = lineFrame(pts, t); return ed.addAccessory('ball-small', f.p, qrot(f.q, [0, 0, 1]), true); });
+    const seen = [hi, lo].map((a) => placeOf(ed.document, a, sampleCurves(ed.document)).pos.slice());
+    const c = getCurve(ed.document, 'c232');
+    ed.clearSelection();
+    ed.select('anchor', c.anchors[4]);
+    ed.splitAtAnchor();
+    const d = ed.document, sm = sampleCurves(d);
+    [hi, lo].forEach((x, k) => {
+      const a = d.accessories.find((y) => y.id === x.id);
+      near(placeOf(d, a, sm).pos, seen[k], 1e-9); // not moved by the cut
+      if (a.on) expect(nearestOn(lineOf(d, a.on.ref, sm, !!a.on.flip), a.pos).d).toBeLessThan(0.04);
+    });
+    expect(d.accessories.find((y) => y.id === hi.id).on.ref).toBe('c232'); // the root part keeps its id
+    expect(d.accessories.find((y) => y.id === hi.id).on.at).not.toBeCloseTo(0.2, 2); // a share of a shorter curve
+  });
+
+  it('goes onto the baked curves when its mirrored half is baked', () => {
+    const ed = open('follow-bake');
+    const pts = centre(ed.document, 'c232').map((p) => [-p[0], p[1], p[2]]);
+    const f = lineFrame(pts, 0.6);
+    const a0 = ed.addAccessory('ball-small', f.p, qrot(f.q, [0, 0, 1]), true);
+    expect(a0.on.flip).toBe(true);
+    const seen = placeOf(ed.document, a0, sampleCurves(ed.document)).pos.slice();
+    const m = ed.bakeMirror(getCurve(ed.document, 'c232').group);
+    const d = ed.document, a = d.accessories.find((y) => y.id === a0.id);
+    expect(a.on.flip).toBeUndefined();
+    expect(getCurve(d, a.on.ref).group).toBe(m.id);
+    near(placeOf(d, a, sampleCurves(d)).pos, seen, 1e-9);
+  });
+
+  it('pairs onto a lock of its own in a group that isn\'t mirrored, and the copy follows that lock', () => {
+    const ed = open('follow-pair'), sm0 = sampleCurves(ed.document);
+    const f = lineFrame(sm0.get('c150'), 0.7);
+    const a0 = ed.addAccessory('ball-small', f.p, qrot(f.q, [0, 0, 1]), true);
+    ed.setAccessory(a0.id, { mirror: true }, 'Pair accessory');
+    const a = () => ed.document.accessories.find((y) => y.id === a0.id);
+    const pr = a().on.pair;
+    expect(pr).toBeTruthy();
+    expect(ed.document.anchors[getCurve(ed.document, pr.ref).anchors[0]][0]).toBeGreaterThan(0); // a lock on the other side
+    const cp0 = copyPlaceOf(ed.document, a(), sampleCurves(ed.document)).pos.slice();
+    near(cp0, [-a().pos[0], a().pos[1], a().pos[2]], 1e-9); // where its mirror image is
+    // the copy's lock moved: the copy with it, the accessory not
+    const first = placeOf(ed.document, a(), sampleCurves(ed.document)).pos.slice();
+    const c = getCurve(ed.document, pr.ref);
+    ed.setAnchors(new Map(c.anchors.map((id) => [id, ed.document.anchors[id].map((v, k) => v + (k === 2 ? 0.01 : 0))])));
+    ed.commitMove(c.anchors.length);
+    near(copyPlaceOf(ed.document, a(), sampleCurves(ed.document)).pos, [cp0[0], cp0[1], cp0[2] + 0.01], 1e-4); // the frame turns a little: it faces out from the head's centre
+    near(placeOf(ed.document, a(), sampleCurves(ed.document)).pos, first, 1e-9);
+    // in the item: the copy on its own lock's chain
+    const hair = hairGlb(ed.document, {}).hair;
+    expect(hair.accessories.length).toBe(2);
+    expect(hair.accessories[1].joints).not.toEqual(hair.accessories[0].joints);
+    const xs = hair.accessories[1].mesh.positions;
+    expect(xs[0]).toBeGreaterThan(0); // the copy on the other side
+    const v = validateDocument(ed.document);
+    expect(v.errors).toEqual([]);
   });
 });

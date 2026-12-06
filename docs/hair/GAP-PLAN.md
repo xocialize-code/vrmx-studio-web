@@ -3645,11 +3645,55 @@ an accessory on a sample lock gives the hair GLB a second primitive and material
 chain's, the hair item passing `checkItem` with no findings, and the accessory item refusing with nothing on the head.
 532 tests in all; vue-tsc 13; `npm run check` passes; the sample hashes unchanged.
 
-**Not done.** Splitting, joining, baking a mirror or cutting and pasting a lock gives it new curves: an accessory on it
-then stays where it was last seen, on the head (drag it back onto the lock). It follows the lock's curve, not its waves
-or curls, so on a curly profile lock it sits on the curl's centre line. A paired copy in a group that isn't mirrored
-follows the lock nearest it only in the item; in the editor it is the first one's mirror image. The accessory item's
-own thumbnail is still none.
+**Not done.** Done since (next entry): cut, carried-on and baked locks, curls and waves, pairs in groups that aren't
+mirrored, and the accessory item's picture.
+
+### Accessories through cuts, coils and pairs (H2-14, 2026-12-05)
+
+**What.** Four gaps left by the entry above, closed. (1) An accessory stays where it is when its lock's curve is cut,
+carried on from its tip, or given anchors, and is put back on the lock nearest there (the part of a cut curve it was on);
+one on a mirrored group's other half goes onto the baked curves when the group's mirror is baked. Before, a cut left a
+share of a shorter curve, so it jumped along the lock, and a bake left it on the head. (The entry above also named
+joining and cut-and-paste; the editor has neither: joining locks is done at conversion and changes no curve.) (2) On a
+profile lock that curls or waves it sits on the coil, and keeps to it as the curl changes, not on the curve the coil
+winds round. (3) A paired accessory on a lock of a group that isn't mirrored: its copy follows a lock of its own, the one
+nearest the copy, in the editor as in the item; its panel says "Its copy follows the lock of Back nearest it". (4)
+Export Accessories Item puts a picture in the item (`thumbnail.png`), the accessories worn on the head at rest from the
+front, as the hair item has.
+
+**How.**
+- `on.run`: the curve's first and last anchors and how many it has, when last settled (`runOf`). When it differs,
+  `placeOf` keeps the accessory where it was (as a curve grows from its tip, between steps), and `syncAccessories` puts
+  it back on the lock nearest its stored place. One with `flip` whose group is no longer mirrored is put back the same
+  way, which takes it onto the baked curves.
+- `tube.js centreLine`: a profile lock's centre line as its rings are carried on (curled and waved with the same samples
+  and frames as `tubeRings`); `lineOf` uses it for profile locks. `tubeRings`' sample count is now `samplesOf`, shared.
+- `on.pair` { ref, at, p, q, flip?, run?, pos, rot }: the copy's own lock and its settled place as a mirror image, made
+  when the accessory is attached or paired (the lock nearest its mirror image), carried and settled as the accessory is,
+  put back on the nearest lock when its curve's run changes, made afresh when its lock is gone, and handed over with
+  Make Editable Mesh and Back. `copyPlaceOf` gives where it is now; `accessoryMeshes({ copy })` draws it there (the
+  accessory's shape turned over: placed at the mirror image of the copy's place, then reflected), and the rig skins it to
+  its own lock. A mirrored group's copy needs none: it is on the lock's other half.
+- The validator checks `run` and `pair`. App.vue: `accPairLock` for the caption; the accessory item's picture is
+  `view.thumbnail(accessoryGlb(doc, { body }))`.
+
+**Checked** on 5185 with real clicks, the sample from the back: a small ball on c150 (Back), Pair across the head: the
+copy on c222 (root x +0.064) and the caption saying so; c222 moved 15 mm back: the drawn copy moved 15.6 mm with it, the
+ball didn't. Export Accessories Item with a ball on the head (download caught in the page): `thumbnail.png`, 256 × 256,
+the ball in the middle on a clear ground with a corner of the head. A ball on the far half of Sides attached with
+`flip` (the entry above). No errors from this page load.
+
+**Tests.** `tests/accessoryFollow.test.js` (11): the four above as tests: on c232's coil (off the curve by the coil's
+radius) and on the new coil after two more turns; a cut of c232 leaves balls at 20 % and 85 % where they were, the root
+one still on c232 at a new share; a ball on Sides' other half goes onto the baked curve, without `flip`, where it was;
+a pair on c150 has its copy on a lock across the head, which moves with that lock (the ball doesn't), skinned to other
+joints than the ball's in the item, and the document valid. The flip test's tolerance is 1 mm now: c232 curls, and its
+coil's frames face out from the head's centre, which doesn't move with the lock. 536 tests in all; vue-tsc 13; `npm run
+check` passes; the sample hashes unchanged.
+
+**Not done.** A copy whose lock is deleted becomes the accessory's mirror image again (the accessory itself stays as
+last seen). The accessory item's picture is framed on the accessories alone, so one small ball fills it. Flat locks'
+waves are not followed (flat locks have none so far).
 
 ### Running the challenge
 

@@ -184,26 +184,37 @@ export function accessoryShape(a) {
  * (centre: where it sits; lock: the lock it follows, from `place`, or null)
  * (a mirrored copy reflected across x = 0, its triangles turned so they still face out)
  */
-export function accessoryMeshes(doc, { place = null, only = null } = {}) {
+export function accessoryMeshes(doc, { place = null, copy = null, only = null } = {}) {
   const out = [];
   for (const a of doc.accessories || []) {
     if (only && !only(a)) continue;
     // `place`: where it is now (accessoryFollow.js placeOf, for one that follows a lock); without it, where it was put
-    const pl = place ? place(a) : a, at0 = { ...a, pos: pl.pos, rot: pl.rot };
-    const s = accessoryShape(a), q = turnOf(at0), at = add(at0.pos, qrot(q, [0, 0, a.lift || 0]));
-    const pos = [], nrm = [];
-    for (let i = 0; i < s.pos.length; i += 3) {
-      pos.push(...add(at, qrot(q, [s.pos[i], s.pos[i + 1], s.pos[i + 2]])));
-      nrm.push(...qrot(q, [s.nrm[i], s.nrm[i + 1], s.nrm[i + 2]]));
-    }
-    out.push({ id: a.id, name: a.name, colour: a.colour, pos, nrm, idx: s.idx, mirror: false, centre: at0.pos, lock: pl.lock || null, flip: !!pl.flip });
+    const pl = place ? place(a) : a, s = accessoryShape(a);
+    const { pos, nrm } = placed(a, s, pl.pos, pl.rot);
+    out.push({ id: a.id, name: a.name, colour: a.colour, pos, nrm, idx: s.idx, mirror: false, centre: pl.pos, lock: pl.lock || null, flip: !!pl.flip });
     if (a.mirror) {
-      const fx = (arr) => arr.map((v, i) => (i % 3 === 0 ? -v : v)), idx = [];
+      // `copy`: where the copy is now when it follows a lock of its own (copyPlaceOf, as a mirror image); without it,
+      // the accessory's mirror image
+      const cp = copy ? copy(a) : null, fx = (arr) => arr.map((v, i) => (i % 3 === 0 ? -v : v)), idx = [];
       for (let i = 0; i < s.idx.length; i += 3) idx.push(s.idx[i], s.idx[i + 2], s.idx[i + 1]);
-      out.push({ id: a.id, name: `${a.name} mirror`, colour: a.colour, pos: fx(pos), nrm: fx(nrm), idx, mirror: true, centre: [-at0.pos[0], at0.pos[1], at0.pos[2]], lock: pl.lock || null, flip: !!pl.flip });
+      const m = cp ? placed(a, s, [-cp.pos[0], cp.pos[1], cp.pos[2]], [cp.rot[0], -cp.rot[1], -cp.rot[2], cp.rot[3]]) : { pos, nrm };
+      out.push({
+        id: a.id, name: `${a.name} mirror`, colour: a.colour, pos: fx(m.pos), nrm: fx(m.nrm), idx, mirror: true,
+        centre: cp ? cp.pos : [-pl.pos[0], pl.pos[1], pl.pos[2]], lock: cp ? cp.lock : pl.lock || null, flip: cp ? !!cp.flip : !!pl.flip, own: !!cp,
+      });
     }
   }
   return out;
+}
+// an accessory's shape `s` put at `pos`, turned `rot` (then its spin, tilt and lift): → { pos, nrm } (flat lists)
+function placed(a, s, at0, rot) {
+  const q = turnOf({ ...a, rot }), at = add(at0, qrot(q, [0, 0, a.lift || 0]));
+  const pos = [], nrm = [];
+  for (let i = 0; i < s.pos.length; i += 3) {
+    pos.push(...add(at, qrot(q, [s.pos[i], s.pos[i + 1], s.pos[i + 2]])));
+    nrm.push(...qrot(q, [s.nrm[i], s.nrm[i + 1], s.nrm[i + 2]]));
+  }
+  return { pos, nrm };
 }
 
 // ---- in the document -----------------------------------------------------------------------------------------
@@ -257,6 +268,16 @@ export function followProblems(on, path, far = 2) {
   if (!Array.isArray(on.p) || on.p.length !== 3 || !on.p.every((v) => num(v) && Math.abs(v) <= far)) out.push([`${path}.p`, `is not a point within ${far} m`]);
   if (!Array.isArray(on.q) || on.q.length !== 4 || !on.q.every(num) || Math.abs(Math.hypot(...on.q) - 1) > 1e-3) out.push([`${path}.q`, 'is not a unit quaternion']);
   if (on.flip !== undefined && on.flip !== true) out.push([`${path}.flip`, 'is not true (or left out)']);
+  if (on.pair !== undefined) {
+    const pr = on.pair;
+    if (!pr || typeof pr !== 'object' || pr.pair !== undefined) out.push([`${path}.pair`, 'is not a copy\'s lock']);
+    else {
+      out.push(...followProblems({ ...pr, pos: undefined, rot: undefined }, `${path}.pair`, far));
+      if (!Array.isArray(pr.pos) || pr.pos.length !== 3 || !pr.pos.every((v) => num(v) && Math.abs(v) <= far)) out.push([`${path}.pair.pos`, `is not a point within ${far} m`]);
+      if (!Array.isArray(pr.rot) || pr.rot.length !== 4 || !pr.rot.every(num) || Math.abs(Math.hypot(...pr.rot) - 1) > 1e-3) out.push([`${path}.pair.rot`, 'is not a unit quaternion']);
+    }
+  }
+  if (on.run !== undefined && !(Array.isArray(on.run) && on.run.length === 3 && typeof on.run[0] === 'string' && typeof on.run[1] === 'string' && Number.isInteger(on.run[2]) && on.run[2] >= 2)) out.push([`${path}.run`, 'is not [first anchor, last anchor, count]']);
   return out;
 }
 

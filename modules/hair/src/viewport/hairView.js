@@ -10,7 +10,7 @@ import { litEdges, triangleFaces, sourceMatches } from '../core/sources.js';
 import { SAMPLES_PER_SPAN } from '../core/wall.js';
 import { LAYERS } from '../core/document.js';
 import { accessoryMeshes } from '../core/accessory.js';
-import { placeOf } from '../core/accessoryFollow.js';
+import { placeOf, copyPlaceOf } from '../core/accessoryFollow.js';
 const LAYER_COLOR = Object.fromEntries(LAYERS.filter((l) => l.id !== 'mid').map((l) => [l.id, l.color]));
 
 const CURVE = '#e8e8e8', CURVE_SEL = null, ANCHOR = '#ffffff', GHOST = '#ffaa33', GUIDE = '#5fe39a', CAGE = '#ffb347', ROOTS = '#7ee081', OUTLINE = '#ffd166';
@@ -144,7 +144,7 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
       meshes = [];
       // hair accessories (H2-14), in both modes: picked and slid with Select and Move; a mirrored copy faint
       const selAcc = new Set(selection.accessories || []);
-      for (const a of accessoryMeshes(doc, { place: (x) => placeOf(doc, x, samples) })) {
+      for (const a of accessoryMeshes(doc, { place: (x) => placeOf(doc, x, samples), copy: (x) => copyPlaceOf(doc, x, samples) })) {
         const pts = [], faces = [];
         for (let i = 0; i < a.pos.length; i += 3) pts.push([a.pos[i], a.pos[i + 1], a.pos[i + 2]]);
         for (let i = 0; i < a.idx.length; i += 3) faces.push([a.idx[i], a.idx[i + 1], a.idx[i + 2]]);
