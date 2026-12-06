@@ -16,7 +16,7 @@
 // its size, as V1 does. The draw surface can include the generated hair (H2-32), so locks can be traced over it.
 // With keepOut (B1, core/body.js), where the way between two drawn points cuts through the body, points are put
 // between on the body's surface on the side the view looks from, so the curve goes over the shoulder, not through it.
-import { ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue';
+import { ref, shallowRef, onMounted, onBeforeUnmount, watch, inject } from 'vue';
 import * as THREE from 'three';
 import { createStage, hasWebGL } from './stage.js';
 import { createOverlay } from './overlay.js';
@@ -763,7 +763,10 @@ watch(() => props.guide, (g, old) => {
   if (g && stage.value) stage.value.addGuide(g.object);
 });
 
+// inside VRMX Studio's shell, only while the hair designer is in front
+const shell = inject('vrmx-studio-shell', null);
 function onKey(e) {
+  if (shell?.active && shell.active.value !== 'hair') return;
   if (e.target?.closest?.('input, textarea, select')) return;
   if (ed.ui.placing && e.key === 'Escape') { ed.ui.placing = null; e.preventDefault(); return; } // not putting it on after all
   if (ed.ui.lattice && e.key === 'Escape') { ed.endLattice(); e.preventDefault(); return; } // done with the lattice

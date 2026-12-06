@@ -1,0 +1,22 @@
+{
+  "name": "vrmx-avatar-editor",
+  "private": true,
+  "version": "0.1.0",
+  "description": "VRMX Studio's Avatar Editor (VRMX-A) for the web: a character made from Spec, its look, eyes and hair, saved as a .vrmxa.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "3.5.5",
+    "@xocialize/stage-effects": "0.1.0",
+    "fflate": "0.8.3",
+    "lucide-vue-next": "1.0.0",
+    "three": "0.187.0",
+    "vue": "3.5.46"
+  },
+  "devDependencies": {
+    "vitest": "5.1.0"
+  }
+}

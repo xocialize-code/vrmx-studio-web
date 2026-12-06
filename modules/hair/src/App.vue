@@ -74,7 +74,9 @@ import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
 import { APP_NAME, CREDIT_TEXT, CREDIT_URL } from './credit.js';
 // Inside VRMX Studio for the web, the shell's module selector takes the title's place (the shell's src/shell.ts); built on
 // its own, the editor shows its title as before.
-const shell = inject<{ switcher: Component } | null>('vrmx-studio-shell', null);
+const shell = inject<{ switcher: Component; active?: { value: string } } | null>('vrmx-studio-shell', null);
+// inside VRMX Studio's shell, the keys are this module's only while it is in front (the others stay mounted, hidden)
+const inFront = () => !shell?.active || shell.active.value === 'hair';
 
 // A visit opened by a link (?guide=, ?preset=, ?locks=1 …) shows that state and keeps nothing: the hairstyle kept in
 // this browser, like the project (projectStore), is read but not written, so a test link never replaces the work here.
@@ -1402,6 +1404,7 @@ const onHair = () => (tool.value === 'sculpt' && sculptTarget.value === 'guide')
 function undo() { if (tool.value === 'sketch' && undoSketch()) return; if (onHair() && meshUndo.length) undoStroke(); else ed.undo(); }
 function redo() { if (tool.value === 'sketch' && redoSketch()) return; if (onHair() && meshRedo.length) redoStroke(); else ed.redo(); }
 function onKey(e: KeyboardEvent) {
+  if (!inFront()) return;
   const t = e.target as HTMLElement;
   if (t?.closest?.('input, textarea, select')) return;
   const mod = e.metaKey || e.ctrlKey;
@@ -1722,6 +1725,7 @@ function onPointerTrack(e: PointerEvent) {
 // before every other key handler (the menus', the viewport's, onKey): the walkthrough's Esc, the held key's repeats,
 // and the radial menus' keys are taken here and go no further
 function onKeyCapture(e: KeyboardEvent) {
+  if (!inFront()) return;
   const k = e.key.toLowerCase(), take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
   if (e.key === 'Escape' && radial.value) { radial.value = null; take(); return; }
   if (e.key === 'Escape' && walk.steps) { endWalk(false); take(); return; }
@@ -1736,6 +1740,7 @@ function onKeyCapture(e: KeyboardEvent) {
 }
 // no field guard here: a key let go while a slider has focus must still close what its hold opened
 function onKeyUp(e: KeyboardEvent) {
+  if (!inFront()) return;
   if (e.key.toLowerCase() !== heldKey) return;
   heldKey = ''; clearTimeout(heldTimer);
   if (radial.value) { pickRadial(radial.value.hot); return; }

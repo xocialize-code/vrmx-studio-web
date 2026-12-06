@@ -1,0 +1,475 @@
+// The Avatar Editor's stage: the character on the VRMXG engine's render host, with the edits applied live and the
+// appear animation (@xocialize/stage-effects) when it first shows. Ported from VRMXA Avatar Studio's stage
+// (app/src/stage/engine.js), cut down to what phase 1 step 3 needs: no motion clips, worn items, heat map, handles or
+// pictures yet (they come with the steps that use them).
+//
+// The world is a SceneTree that never steps: an Environment (transparent background, the engine's room environment and
+// ambient, Neutral tone mapping) and a DirectionalLight, the key light, aimed from the camera each frame. The model and
+// the floor rings hang under the tree's `stage` node. WebGPU where the page has it, else WebGL (`?renderer=webgpu|webgl`);
+// on WebGPU characters load with the engine's patched MToonNodeMaterial (host.mtoonMaterial), and the reveal takes its
+// TSL path.
+//
+//   createStage(host, { onFrame, renderer, onLost, look }) →
+//     { load(bytes, { reveal }), applyEdits(edits), setView(view), view, setExpression(name), expressions, blink(),
+//       appear(o), reveal(obj, o), compile(), backend, frames, model, renderer, scene, camera, controls, dispose() }
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { VRMLoaderPlugin, MToonMaterialLoaderPlugin, VRMUtils } from '@vrmxg/three-vrm';
+import { RenderHost } from '@vrmxg/render';
+import { SceneTree } from '@vrmxg/core';
+import { m0Registry } from '@vrmxg/registry/m0';
+import { reveal as playReveal, revealDuration } from '@xocialize/stage-effects';
+import { createLiveEdits } from '@vrmxa-core/edit/three/live.js';
+import { parseGlb } from '@vrmxa-core/glb.js';
+import { STAGE_FOV, cameraFor, ringRadii, keyLightOffset } from '@/stage/framing.js';
+import { untone } from '@/stage/tonemap.js';
+import { VIEWS, RELAXED, COMPILE_WAIT_MS, rendererChoice, framingOf } from './views.js';
+
+export { VIEWS, rendererChoice };
+
+// The stage's world, in the engine's scene format: the old studio's (the sample scenes' look on a transparent
+// background, so the page's own stage colours show behind the model), and one key light that follows the camera.
+export const STAGE_ENVIRONMENT = Object.freeze({ background: 'transparent', environment: 'room', environmentIntensity: 0.35, ambientIntensity: 0.5, toneMapping: 'neutral', exposure: 1 });
+export const KEY_LIGHT = Object.freeze({ intensity: 2.4, castShadow: true, shadowPreset: 'high', shadowExtent: 1.5 });
+const STAGE_DOC = {
+  format: 'vrmxs', version: 1, id: 'vrmx-avatar-editor-stage', assets: [], connections: [],
+  nodes: [
+    { id: 'root', type: 'Node3D' },
+    { id: 'env', type: 'Environment', parent: 'root', props: { ...STAGE_ENVIRONMENT } },
+    { id: 'key', type: 'DirectionalLight', parent: 'root', props: { ...KEY_LIGHT } },
+    { id: 'stage', type: 'Node3D', parent: 'root' },
+  ],
+};
+
+/**
+ * Make a stage in `host` (an element): resolves once its renderer is ready.
+ * `look()`: the appear animation's colours and blending for the look in front ({ wireColor, bandColor, blending }).
+ * `onLost(message)`: the GPU was lost and the stage couldn't draw again (it tries once, as the engine's editor does).
+ */
+/**
+ * @param {HTMLElement} host
+ * @param {{ onFrame?: (frames: number) => void, renderer?: string, onLost?: (message: string) => void, look?: () => object }} [opts]
+ */
+export async function createStage(host, { onFrame, renderer: choice = rendererChoice(), onLost, look = () => ({}) } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'stage-gl';
+  canvas.style.display = 'block';
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  host.appendChild(canvas);
+
+  let rh = await RenderHost.create({ canvas, backend: rendererChoice(choice) });
+  // node materials (WebGPU, and three's WebGL2 fallback after a lost device) take the reveal's TSL path
+  const nodesFor = async (h) => (h.renderer.isWebGPURenderer ? { ...(await import('three/tsl')), MeshBasicNodeMaterial: (await import('three/webgpu')).MeshBasicNodeMaterial } : null);
+  let nodes = await nodesFor(rh);
+
+  const tree = new SceneTree({ registry: m0Registry() }).instantiate(structuredClone(STAGE_DOC));
+  const keyNode = tree.find('key');
+  const stage = tree.find('stage').object3d;
+  const camera = new THREE.PerspectiveCamera(STAGE_FOV, 1, 0.01, 100);
+  camera.position.set(0, 1, 6);
+  function adopt(h) {
+    rh = h;
+    rh.interpolate = false; // nothing steps: the tree is drawn as it is
+    rh.camera = camera;
+    rh.renderer.setClearColor?.(0x000000, 0);
+    if (rh.tree !== tree) rh.attach(tree);
+  }
+  adopt(rh);
+  rh.onLost = (lost) => recover(lost);
+
+  // A colour as it should show: WebGLRenderer draws a material marked toneMapped: false as it is; three r187's
+  // WebGPURenderer tone-maps the whole frame, so there the colour goes in pre-compensated (tonemap.js).
+  const shown = (c) => { const color = new THREE.Color(c); return rh.renderer.isWebGPURenderer ? untone(color) : color; };
+  // the reveal on this stage. Drawn normally (the light look) its colours go in as they should show; the dark look's
+  // additive glow is a sum, tone-mapped as a sum on WebGPU, so its colours go in as they are (the old studio's rule)
+  const reveal = (obj, o = {}) => {
+    const l = { ...look(), ...o };
+    const exact = l.blending === 'normal';
+    if (exact && l.wireColor != null) l.wireColor = shown(l.wireColor);
+    if (exact && l.bandColor != null) l.bandColor = shown(l.bandColor);
+    return playReveal(obj, { renderer: rh.renderer, nodes, ...l });
+  };
+
+  const rings = new THREE.Group();
+  rings.name = 'floor-rings';
+  const ringMaterial = new THREE.LineBasicMaterial({ color: 0x8a8f99, transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false });
+  stage.add(rings);
+
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.12;
+  controls.screenSpacePanning = true;
+  controls.minDistance = 0.15;
+  controls.maxDistance = 20;
+  controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+  let moved = false;
+  const onStart = () => { moved = true; };
+  controls.addEventListener('start', onStart);
+
+  let disposed = false;
+  const state = { vrm: null, root: null, box: null, head: null, view: 'front', live: null, lost: null, reveal: null, ready: null, expression: 'neutral' };
+  const blinking = { t: -1 };
+  const BLINK_TIME = 0.22;
+  const v3 = new THREE.Vector3();
+  const Z = new THREE.Vector3(0, 0, 1);
+
+  // The key light: the node stands at `target`, its +Z towards the light's offset from the camera's direction (it shines
+  // along the node's -Z), so the side and the back are lit the way the front is.
+  function aimLight(target, toCamera) {
+    const off = keyLightOffset([toCamera.x, toCamera.y, toCamera.z]);
+    const o = keyNode.object3d;
+    o.position.copy(target);
+    o.quaternion.setFromUnitVectors(Z, new THREE.Vector3(off[0], off[1], off[2]).normalize());
+    o.updateMatrixWorld(true);
+  }
+  function lightExtent() {
+    if (!state.box) return;
+    const size = Math.max(state.box.max[0] - state.box.min[0], state.box.max[1] - state.box.min[1], state.box.max[2] - state.box.min[2]);
+    const extent = Math.max(0.5, +(size * 0.75).toFixed(2));
+    if (keyNode.props.shadowExtent !== extent) keyNode.props = { ...keyNode.props, shadowExtent: extent };
+  }
+
+  function buildRings() {
+    for (const c of rings.children) c.geometry.dispose();
+    rings.clear();
+    if (!state.box) return;
+    const height = state.box.max[1] - state.box.min[1];
+    for (const r of ringRadii(height)) {
+      const pts = [];
+      // a closed Line, not a LineLoop: r187's WebGPURenderer draws no LineLoop
+      for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); }
+      rings.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMaterial));
+    }
+    const cx = (state.box.min[0] + state.box.max[0]) / 2, cz = (state.box.min[2] + state.box.max[2]) / 2;
+    rings.position.set(cx, state.box.min[1], cz);
+  }
+
+  function frame() {
+    if (!state.box) return;
+    const f = framingOf(state.view);
+    const cam = cameraFor({ box: state.box, head: state.head }, f.framing, f.side, camera.fov);
+    controls.target.fromArray(cam.target);
+    camera.position.fromArray(cam.position);
+    camera.near = Math.max(cam.distance / 200, 0.005);
+    camera.far = cam.distance * 40;
+    camera.updateProjectionMatrix();
+    controls.update();
+    moved = false;
+  }
+
+  // hidden: the module isn't in front (the shell keeps it mounted, display: none) or the page is hidden
+  const hidden = () => host.clientWidth === 0 || host.clientHeight === 0;
+  function resize() {
+    if (hidden()) return; // nothing to size to: kept as it was until shown again
+    const w = host.clientWidth, h = host.clientHeight;
+    rh.resize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    if (!moved) frame(); // keep the view's placement until the person turns or zooms
+  }
+  const ro = new ResizeObserver(resize);
+  ro.observe(host);
+  resize();
+
+  // Timer replaces the deprecated Clock (three r183); connect() keeps a hidden page from returning one huge delta.
+  const timer = new THREE.Timer();
+  timer.connect(document);
+  let raf = 0;
+  let frames = 0;
+  function stepBlink(dt) {
+    const em = state.vrm?.expressionManager;
+    if (!em || blinking.t < 0) return;
+    blinking.t += dt;
+    const k = blinking.t / BLINK_TIME;
+    if (k >= 1) { blinking.t = -1; em.setValue('blink', 0); return; }
+    em.setValue('blink', Math.sin(Math.PI * k));
+  }
+  function step(dt) {
+    controls.update();
+    v3.copy(camera.position).sub(controls.target).normalize();
+    aimLight(controls.target, v3);
+    stepBlink(dt);
+    state.vrm?.update(dt);
+    state.live?.step(dt);
+  }
+  function loop(now) {
+    raf = requestAnimationFrame(loop);
+    timer.update(now);
+    const dt = Math.min(timer.getDelta(), 0.05);
+    // nothing drawn while hidden: the GPU stays free for the module in front. The reveal runs on its own clock, so one
+    // that was playing when the module was hidden has finished when it is shown again.
+    if (rh.lost || hidden()) return;
+    step(dt);
+    rh.render(1, false);
+    frames++;
+    onFrame?.(frames);
+  }
+  loop();
+
+  // The GPU device (or WebGL context) was lost. The stage makes a host in its place on the same canvas and backend, as
+  // the engine's editor does (OrbitControls listen on the canvas), with the same tree; WebGL waits for the browser to
+  // restore the context first.
+  let recovering = false;
+  async function recover(lost) {
+    if (recovering || disposed) return;
+    recovering = true;
+    console.warn(`[avatar stage] the GPU was lost (${lost?.api}: ${lost?.reason ?? 'no reason'}: ${lost?.message}); drawing again`);
+    try {
+      const old = rh;
+      if (old.backend === 'webgl') await contextRestored(canvas, 15000);
+      const next = await RenderHost.replace(old, { canvas, backends: [old.backend === 'webgl' ? 'webgl' : 'webgpu'] });
+      if (disposed) { next.dispose(); return; }
+      adopt(next);
+      nodes = await nodesFor(next);
+      state.lost = null;
+      resize();
+    } catch (e) {
+      state.lost = `The GPU was lost and the stage couldn't draw again (${e?.message ?? e}). Reload the page to draw again.`;
+      onLost?.(state.lost);
+    } finally { recovering = false; }
+    if (!state.lost && !disposed) rh.onLost = (l) => recover(l);
+  }
+
+  function removeModel() {
+    state.reveal?.cancel(); // the reveal puts the materials back first, then they are disposed
+    state.reveal = null;
+    state.live?.dispose?.();
+    state.live = null;
+    if (!state.root) return;
+    stage.remove(state.root);
+    VRMUtils.deepDispose(state.root);
+    state.vrm = null;
+    state.root = null;
+  }
+
+  /** Put `root` on layer 1, which the stage's camera doesn't draw; restore() puts each object back as it was. */
+  function hideFromCamera(root) {
+    const saved = new Map();
+    root.traverse((o) => { saved.set(o, o.layers.mask); o.layers.set(1); });
+    return { restore() { root.traverse((o) => { if (saved.has(o)) o.layers.mask = saved.get(o); else o.layers.set(0); }); } };
+  }
+
+  /**
+   * Compile everything in the stage's scene, whatever layer it is on: the render host's warmUp, through a copy of the
+   * view camera with every layer on, without its draw into a target nobody sees (the old studio's measurements: the draw
+   * cost seconds in a cold web view and saved nothing). Best effort: a failure leaves it to the first draw. → ms
+   */
+  let compiling = null; // the compile in flight: dispose() lets the renderer go only after it
+  async function compileAll(wait = Infinity) {
+    const t0 = performance.now();
+    const job = rh.warmUp(rh.scene, { camera, draw: false }).catch((e) => { if (!disposed) console.info('[avatar stage] compile:', e?.message ?? e); });
+    compiling = job;
+    job.finally(() => { if (compiling === job) compiling = null; });
+    let late = false;
+    await (Number.isFinite(wait) ? Promise.race([job, new Promise((res) => setTimeout(() => { late = true; res(); }, wait))]) : job);
+    if (late) console.info(`[avatar stage] compiling took more than ${wait} ms: shown before it finished`);
+    return Math.round(performance.now() - t0);
+  }
+
+  // A skinned mesh's WebGPU bone buffer is sized for its skeleton when its material is built; a live edit that binds
+  // another skeleton or swaps its skin attributes after that needs its materials rebuilt. Not needed on WebGL.
+  const skins = new WeakMap();
+  const skinKey = (o) => ({ skeleton: o.skeleton, bones: o.skeleton?.bones.length ?? 0, skinIndex: o.geometry.attributes.skinIndex, skinWeight: o.geometry.attributes.skinWeight });
+  function noteSkins(root) { root?.traverse((o) => { if (o.isSkinnedMesh) skins.set(o, skinKey(o)); }); }
+  function refreshSkins() {
+    if (!rh.renderer.isWebGPURenderer || !state.root) return;
+    state.root.traverse((o) => {
+      if (!o.isSkinnedMesh || !skins.has(o)) return;
+      const was = skins.get(o), now = skinKey(o);
+      if (was.skeleton === now.skeleton && was.bones === now.bones && was.skinIndex === now.skinIndex && was.skinWeight === now.skinWeight) return;
+      for (const m of [].concat(o.material)) if (m) m.needsUpdate = true;
+      skins.set(o, now);
+    });
+  }
+
+  function expressionNames() {
+    const em = state.vrm?.expressionManager;
+    if (!em) return [];
+    return em.expressions.map((e) => e.expressionName);
+  }
+  function setExpression(name = 'neutral') {
+    const em = state.vrm?.expressionManager;
+    state.expression = name || 'neutral';
+    if (!em) return false;
+    for (const e of em.expressions) if (e.expressionName !== 'blink') em.setValue(e.expressionName, 0);
+    if (state.expression !== 'neutral') em.setValue(state.expression, 1);
+    return true;
+  }
+
+  const api = {
+    get renderer() { return rh.renderer; },
+    get scene() { return rh.scene; },
+    camera, controls, stage,
+    /** Which backend it draws on: 'webgpu', 'webgl' or 'webgl-fallback'. */
+    get backend() { return rh.backend; },
+    get lost() { return state.lost; },
+    get frames() { return frames; },
+    get model() { return state.vrm || state.root; },
+    get view() { return state.view; },
+    get expression() { return state.expression; },
+    /** The expressions the character has (VRM 1.0 names), in the file's order. */
+    get expressions() { return expressionNames(); },
+    /** The live edits on the model shown (vrmx-core createLiveEdits), or null. */
+    get live() { return state.live; },
+    /** The appear animation running now, or null. */
+    get revealing() { return state.reveal; },
+    /** The appear animation on this stage's renderer and materials (TSL on node materials). */
+    reveal: (obj, o = {}) => reveal(obj, o),
+    /** Compile everything on the stage, whatever layer it is on. → ms */
+    compile: () => compileAll(),
+
+    /**
+     * Parse a .vrm from its bytes and show it, with its edits applied live once `edits` are given (applyEdits).
+     * With `reveal` (true, or the reveal's options), it builds up from the floor once its materials are compiled.
+     * → { ready: Promise<{ compileMs, revealCompileMs } | null>, finished: Promise, isVrm, title, height, backend }
+     */
+    async load(bytes, { reveal: revealOpts = true, edits = null } = {}) {
+      const loader = new GLTFLoader();
+      // MToon as the engine loads it: the render host's material class (MToonNodeMaterial on WebGPU), else three-vrm's
+      const mt = rh.mtoonMaterial;
+      loader.register((parser) => new VRMLoaderPlugin(parser, mt ? { mtoonMaterialPlugin: new MToonMaterialLoaderPlugin(parser, { materialType: mt }) } : undefined));
+      const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      const ab = u8.byteOffset === 0 && u8.byteLength === u8.buffer.byteLength ? u8.buffer : u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+      const gltf = await loader.parseAsync(ab, '');
+      if (disposed) { VRMUtils.deepDispose(gltf.scene); return null; }
+      const vrm = gltf.userData.vrm || null;
+      removeModel();
+      let root = gltf.scene;
+      if (vrm) {
+        VRMUtils.removeUnnecessaryVertices(vrm.scene);
+        VRMUtils.combineSkeletons(vrm.scene);
+        VRMUtils.rotateVRM0(vrm);
+        for (const [bone, z] of RELAXED) { const n = vrm.humanoid?.getNormalizedBoneNode(bone); if (n) n.rotation.z = z; }
+        vrm.update(0);
+        root = vrm.scene;
+      }
+      // which primitive of the file each mesh draws, and which file node each object is (live edits find them so)
+      root.traverse((o) => {
+        const a = gltf.parser.associations.get(o);
+        if (o.isMesh && a && a.meshes !== undefined) o.userData.piece = `${a.meshes}/${a.primitives ?? 0}`;
+        if (a && a.nodes !== undefined) o.userData.node = a.nodes;
+        // as the engine draws a character: never culled (skinned bounds lag the pose), casting and taking shadows
+        if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; }
+      });
+      stage.add(root);
+      root.updateMatrixWorld(true);
+      state.vrm = vrm;
+      state.root = root;
+      if (vrm) {
+        try { state.live = createLiveEdits(vrm, parseGlb(u8)); } catch (e) { console.info('[avatar stage] live edits unavailable:', e?.message || e); }
+      }
+      if (edits && state.live) state.live.apply(edits, { lift: 0 });
+      setExpression(state.expression);
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root);
+      state.box = { min: box.min.toArray(), max: box.max.toArray() };
+      const head = vrm?.humanoid?.getRawBoneNode('head');
+      state.head = head ? head.getWorldPosition(new THREE.Vector3()).toArray() : null;
+      buildRings();
+      lightExtent();
+      frame();
+      // Shown only once its materials are compiled (a cold WebGPU compiles MToon's pipelines for seconds, which would
+      // stall the stage and eat the reveal); meanwhile it is on layer 1, which the camera doesn't draw. Then the reveal
+      // is made (paused, so the cut and the wire it adds compile too, before its clock runs) and played.
+      const hiddenModel = hideFromCamera(root);
+      const ready = (async () => {
+        await new Promise((res) => setTimeout(res, 0));
+        if (disposed || state.root !== root) return null;
+        noteSkins(root);
+        const compileMs = await compileAll(COMPILE_WAIT_MS);
+        if (disposed || state.root !== root) return null;
+        const r = revealOpts ? reveal(root, { kind: 'model', autoplay: false, ...(typeof revealOpts === 'object' ? revealOpts : {}) }) : null;
+        state.reveal = r;
+        const revealCompileMs = r ? await compileAll(COMPILE_WAIT_MS) : 0;
+        if (disposed || state.root !== root) return null;
+        hiddenModel.restore();
+        refreshSkins();
+        r?.play();
+        r?.finished.then(() => { if (state.reveal === r) state.reveal = null; });
+        return { compileMs, revealCompileMs, reveal: r };
+      })();
+      state.ready = ready;
+      const meta = vrm?.meta || {};
+      return {
+        ready: ready.then((x) => (x ? { compileMs: x.compileMs, revealCompileMs: x.revealCompileMs } : null)),
+        finished: ready.then((x) => (x?.reveal ? x.reveal.finished : undefined)),
+        isVrm: !!vrm, title: meta.name || meta.title || null, height: +(box.max.y - box.min.y).toFixed(3), backend: rh.backend,
+      };
+    },
+
+    /** Apply a character's edits (readEdits(doc).edits) to the model shown. Never reloads it. */
+    applyEdits(edits) {
+      if (!state.live || !edits) return false;
+      state.live.apply(edits, { lift: 0 });
+      refreshSkins();
+      return true;
+    },
+
+    /**
+     * The appear animation again on the model shown (the options row's Appear). `autoplay: false` gives the handle
+     * paused, for a session to `seek(t)` it; it is compiled before it is handed back either way.
+     */
+    async appear({ autoplay = true, ...o } = {}) {
+      if (!state.root) return null;
+      state.reveal?.cancel();
+      const r = reveal(state.root, { kind: 'model', autoplay: false, ...o });
+      state.reveal = r;
+      await compileAll(COMPILE_WAIT_MS);
+      if (state.reveal !== r) return r;
+      if (autoplay) r.play();
+      r.finished.then(() => { if (state.reveal === r) state.reveal = null; });
+      return r;
+    },
+
+    /** 'front' (the full figure), 'side' or 'face' (head and shoulders, close). Puts the camera back for it. */
+    setView(view = 'front') {
+      state.view = VIEWS.includes(view) ? view : 'front';
+      frame();
+      return state.view;
+    },
+    /** Put the camera back to the view's own placement. */
+    reframe: () => frame(),
+
+    /** Show one of the character's expressions at full weight ('neutral' clears them). */
+    setExpression,
+    /** Blink once. */
+    blink() { if (!state.vrm?.expressionManager) return false; blinking.t = 0; return true; },
+
+    dispose() {
+      disposed = true;
+      cancelAnimationFrame(raf);
+      timer.dispose();
+      ro.disconnect();
+      controls.removeEventListener('start', onStart);
+      controls.dispose();
+      rh.onLost = null;
+      canvas.remove();
+      // a compile still in flight makes pipelines from these materials on this renderer: the GPU side goes after it
+      const old = rh;
+      const gone = () => {
+        removeModel();
+        for (const c of rings.children) c.geometry.dispose();
+        ringMaterial.dispose();
+        old.dispose();
+        if (old.renderer.isWebGLRenderer) old.renderer.forceContextLoss();
+      };
+      if (compiling) compiling.finally(gone); else gone();
+    },
+  };
+  return api;
+}
+
+/** Resolves when the canvas has its WebGL context back (the browser restores a lost one), or rejects after `ms`. */
+function contextRestored(canvas, ms) {
+  const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+  if (gl && !gl.isContextLost()) return Promise.resolve();
+  return new Promise((ok, fail) => {
+    const done = () => { clearTimeout(t); canvas.removeEventListener('webglcontextrestored', done); ok(); };
+    const t = setTimeout(() => { canvas.removeEventListener('webglcontextrestored', done); fail(new Error('the WebGL context was not restored')); }, ms);
+    canvas.addEventListener('webglcontextrestored', done);
+  });
+}
+
+export { revealDuration };

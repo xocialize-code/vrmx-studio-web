@@ -13,7 +13,10 @@ own licence and notices.
 | Folder | What | Licence |
 |---|---|---|
 | `src/` | The shell: the module selector and switching (`Shell.vue`, `ModuleSwitch.vue`, `modules.ts`) | the repository's |
+| `src/studio/` | The studio kit every module shares (the `@` alias): components, icons, tokens, and the stage's framing and tone helpers. Some files come from VRMXA Avatar Studio (Xocialize's own), and the hair module uses them under its Apache-2.0 | the repository's; Apache-2.0 within the hair module |
+| `packages/stage-effects/` | `@xocialize/stage-effects`: the appear animation (the build-up reveal), from VRMXA Avatar Studio | the repository's |
 | `modules/hair/` | The hair designer: VRMXA Hair Editor 2.0 (alpha), on the VRMXG engine. Hair editor based on Stylized HairMesh Creator / HairHarpy by catarackta | Apache-2.0, with its [NOTICE](modules/hair/NOTICE) |
+| `modules/avatar/` | The Avatar Editor (VRMX-A): a character made from Spec, opened from and saved to a `.vrmxa`. Being built (phase 1); its [README](modules/avatar/README.md) says how far it is | the repository's |
 
 ## One app: the shell
 
@@ -28,15 +31,17 @@ python3 -m http.server 5180 --bind 127.0.0.1 --directory dist   # or any static 
 
 - **The shell** (`src/`) shows one module at a time, each drawing the whole window, with the **module selector** in
   the module's top row (one icon per module; ⌥1, ⌥2 … switch). A module is mounted when it is first opened and kept
-  as it was while another is in front. `?module=hair` opens one directly. The modules are listed in `src/modules.ts`,
+  as it was while another is in front, and stops drawing and taking keys while hidden. `?module=hair` or
+  `?module=avatar` opens one directly. The modules are listed in `src/modules.ts`,
   each on the day it is built (no placeholders). The design: `docs/avatar/DESIGN.md`.
 - **One origin.** The modules share the browser's storage, so the Avatar Editor can reach the hair designer's project.
   The hair designer's storage names are unchanged, so a project kept by its old page on the same address (host and
   port) is still there.
 - **Beside this repository** the build reads `VRMX/vrmx-specification` (Spec), `VRMX/vrmx-core` (read by path, never
   copied) and the engine (`modules/hair/vrmxg.json` pins it).
-- `npm test` and `npm run check` run the hair module's tests and checks; `npm run typecheck` checks the shell and what
-  it loads (the hair module's 13 known errors included). A module can still be built on its own from its folder.
+- `npm test` runs the tests of `packages/stage-effects`, the Avatar Editor and the hair module; `npm run check` runs the
+  hair module's checks; `npm run typecheck` checks the shell and what it loads (the hair module's 13 known errors
+  included). The hair module can still be built on its own from its folder; the Avatar Editor is built only here.
 
 ## Where the hair module came from
 

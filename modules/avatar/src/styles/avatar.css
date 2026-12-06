@@ -1,0 +1,12 @@
+/* The Avatar Editor's own few rules. Its frame is the hair designer's (modules/hair/src/styles/studio.css: the .hs-
+   regions at their sizes, docs/avatar/DESIGN.md §1), so switching modules never moves it; what is here is only what the
+   Avatar Editor adds inside that frame, prefixed av-. */
+.av-stage .av-view-name { position: absolute; left: 12px; top: 10px; z-index: 5; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hs-label); pointer-events: none; }
+.av-dock .hs-section h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.av-dock .hs-kv dd { overflow-wrap: anywhere; }
+.av-dock .av-worn { margin-top: 12px; }
+.av-dock .av-msg { margin-top: 10px; }
+.av-findings { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 11px; line-height: 1.45; color: var(--hs-para); }
+.av-findings b { font-weight: 700; text-transform: capitalize; margin-right: 4px; color: var(--hs-heading); }
+.av-findings .error b { color: #ff9f8a; }
+.av-findings .warning b { color: var(--c-warn-text); }

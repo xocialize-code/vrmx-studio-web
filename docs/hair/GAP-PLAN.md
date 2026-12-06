@@ -3730,6 +3730,33 @@ move to the shell when the Avatar Editor needs them. A module behind another kee
 offers `active` for that, and this module doesn't read it yet (it is the only module so far). Not checked by me: the
 operator's own project on 5180, which shows once the launch entry is restarted.
 
+### The studio kit at the shell, and the hair designer behind another module (2026-12-06)
+
+**What.** Step 3 of the phase 1 plan (the Avatar Editor's frame) added a second module, so this module now shares the
+window:
+- **The studio kit** (`src/studio`: components, icons, tokens, the stage's framing and tone helpers) moved to the
+  repository's root `src/studio`, shared by every module. It is still the `@` alias here (`vite.config.ts`,
+  `tsconfig.json`, `scripts/alias.mjs`).
+- **Keys:** inside the shell, the window key handlers (`App.vue` `onKey`, `onKeyCapture`, `onKeyUp`; `Viewport.vue`
+  `onKey`) act only while this module is in front. They read the shell's `active`.
+- **The stage** draws nothing while its host is hidden (the Avatar Editor in front).
+
+The Avatar Editor draws its frame with this module's `styles/studio.css` and `components/MenuBar.vue`, as they are, so
+the two modules share one frame.
+
+**Checked.** From `modules/hair`, before and after: vitest 536 passed; vue-tsc 13; `npm run check` exit 0, its output
+the same line for line; the sample hash `39ad51481be06810`. In the shell's build (5188):
+- With Hair in front, D picks Draw and 1 leaves the Avatar Editor's view alone. With the Avatar Editor in front, D
+  leaves the hair tool alone and 1 sets its view.
+- The hidden module's stage draws 0 frames a second.
+- Switching back and forth keeps each module's size and work. No console errors.
+
+**Not done.**
+- The engine's pin is still `modules/hair/vrmxg.json`. Nothing yet needs it moved: the Avatar Editor builds with the
+  same engine through the root's build.
+- The frame's stylesheet and menu bar stay in this module until the frame is drawn in both looks. Then they move into
+  the kit for both modules.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or

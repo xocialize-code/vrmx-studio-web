@@ -3,7 +3,8 @@
 2026-12-05. The first design pass for the Avatar Editor (VRMX-A), the second module of VRMX Studio for the web. The
 operator authorized it as "an initial design pass for something that will be suitable for eventual integration in the
 macOS app" (phase 1 plan, decision 13: `vrmx-studio/Docs/plans/AVATAR-EDITOR-PHASE-1-PLAN.md`). It is a proposal to
-build from in step 3 of that plan. Nothing here is built yet.
+build from in step 3 of that plan. **Step 3 built the frame on 2026-12-06** (`modules/avatar`, its README). Where
+the build differs from this pass, the section says so under "Built".
 
 - **The mockup:** `design/mockup.html`, a static page made with the studio's own tokens and icons. It opens from disk
   with no server. Click the rail to change panels. The sun/moon button switches the look. **Appear** replays the
@@ -39,6 +40,13 @@ window. The shell should change those tokens to what the modules use when it tak
 
 **Narrow windows (under 900 px):** the dock floats over the stage as a card, the stage keeps the full width, and the
 menus shorten. The mockup does this.
+
+**Built (step 3):**
+- The Avatar Editor draws its frame with the hair designer's own stylesheet and menu bar, so the two modules share
+  one frame exactly.
+- Narrow windows therefore follow the hair designer's layout: under 860 px the dock goes under the stage. It does not
+  float.
+- The tokens' old `--w-rail` / `--w-left` / `--w-right` are left as they are: neither module reads them.
 
 ## 2. The top row is the NavBar
 
@@ -76,6 +84,12 @@ it, and the change holds until they pick another panel.
 With the Hair panel in front, the options row also has **Fit**, a choice of Move (W), Turn (E) and Size (R) for the
 gizmo (section 6).
 
+**Built (step 3):**
+- View (keys 1, 2, 3), Expression, Blink and Appear.
+- Face frames the head and shoulders: the studio kit's `bust` framing, because its `face` framing cut off the crown on
+  the tall stage.
+- Each panel's own view comes with the panels.
+
 ## 4. The rail and the panels
 
 | Panel | Icon | What it holds (plan §6; the groups are `look.js`'s) |
@@ -94,6 +108,14 @@ gizmo (section 6).
 - **Each eye is named twice:** by the character's side ("Right eye") and by where it appears ("Seen on your left").
   The old studio did the same, because the two are easy to confuse.
 
+**Built (step 3): a Character panel** (`id-card`), not in the table above.
+- What it shows: the file, the character's name, revision and base; what its edits change; its sections and database;
+  what it wears; the last save and its findings.
+- What it does: New, Open and Save.
+- Why: so the rail has a real panel before the look's panels are built (no placeholders). The panels above are added
+  to the rail as they are built, from step 4. Whether Character stays a panel or moves to the File menu's dialogs is
+  for the hand test.
+
 ## 5. The stage
 
 The stage shows Spec, with the edits live (`createLiveEdits`), on the studio's stage gradient, with a faint floor.
@@ -108,7 +130,13 @@ The stage shows Spec, with the edits live (`createLiveEdits`), on the studio's s
 
   That is `@xocialize/stage-effects`' own timeline. The mockup draws it in 2D with the reveal tokens
   (`--c-reveal-wire` and `--c-reveal-band`): accent on the light stage, a glow on the dark one. In the module it is the
-  real package, brought over in step 3. It has **not been brought over yet**.
+  real package, brought over in step 3.
+
+**Built (step 3):**
+- The package is at `packages/stage-effects`, unchanged from the old studio's `ad3ac56`.
+- It plays when the character first shows, on New and on Open, and on Appear. It was checked on WebGPU and WebGL.
+- It plays in and out when the hair is changed from step 6.
+- The view's name is at the top left. The view box is not built yet.
 
 ![One frame of the appear animation, dark look](design/body-appear-dark.png)
 
@@ -151,6 +179,9 @@ captions, the 4–32 spacing, and 6 / 10 / 12 px radii. `html.dark` switches the
 decides. The gizmo's axis colours (red, green, blue) are the one exception to the one-accent rule, because every 3D
 tool uses them.
 
+**Built (step 3):** dark only, as the hair designer is: the shell sets the dark look, and the switch comes with the
+frame drawn in both looks.
+
 ## 8. On the Mac
 
 The Mac app is VRMX Studio (`vrmx-studio`). Its window has an Engine face (the web stage in `StageHost`) and a Pixel
@@ -183,8 +214,8 @@ Either way:
   drafts when built.
 - **The module icons** (`spline` for Hair, `user-round` for Avatar) are lucide's, for now. A set of our own can come
   later.
-- **The hair designer's top row** shows "VRMXA Hair Editor 2.0" where the selector goes. When it moves into the shell,
-  its title gives way to the selector.
+- ~~**The hair designer's top row** shows "VRMXA Hair Editor 2.0" where the selector goes.~~ Done in step 2: inside the
+  shell its title gives way to the selector.
 - **Not designed yet:** the File menu's dialogs (New, Open, Save `.vrmxa`, Export VRM), the empty state before Spec
   has loaded, error states, and the measurements' layout once real values are in.
 - **Not covered by the mockup:** dragging the handles (the mockup's gizmo is a picture), the dock's resize, and

@@ -1,0 +1,274 @@
+<script setup lang="ts">
+// The Avatar Editor's frame (docs/avatar/DESIGN.md §1–§5): the hair designer's regions at its sizes, so switching modules
+// never moves the frame (the top row with the menus and the module selector, the options row, the rail, the stage, the
+// dock's edge, the dock and the status bar), drawn with the hair designer's frame stylesheet. Phase 1 step 3: the stage
+// with the character and its appear animation, the Character panel, New / Open / Save, and the handle. The look's
+// panels (Body, Face, Skin, Eyes, Hair) are added to the rail as they are built, from step 4: none is drawn before.
+import { computed, inject, markRaw, onBeforeUnmount, onMounted, reactive, ref, shallowRef, type Component } from 'vue';
+import MenuBar from '@hair/components/MenuBar.vue';
+import Icon from '@/components/Icon.vue';
+import { createCharacterStore, editsSummary } from './character/store.js';
+import { createStage } from './stage/stage.js';
+import { VIEWS, VIEW_NAMES, expressionMenu, revealLook } from './stage/views.js';
+import { installHandle } from './handle.js';
+
+const MODULE_ID = 'avatar';
+const shell = inject<{ switcher: Component; active?: { value: string } } | null>('vrmx-studio-shell', null);
+// inside the shell, the keys are this module's only while it is in front
+const inFront = () => !shell?.active || shell.active.value === MODULE_ID;
+
+// ---- the character -------------------------------------------------------------------------------------------------
+async function fetchSpec() {
+  const res = await fetch(`${import.meta.env.BASE_URL}models/spec.vrm`);
+  if (!res.ok) throw new Error(`Spec (models/spec.vrm) is not in this build (${res.status})`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+function offerDownload(bytes: Uint8Array, name: string) {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/zip' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+const store = createCharacterStore({ spec: fetchSpec, download: offerDownload });
+const ch = store.state;
+
+// ---- the stage -----------------------------------------------------------------------------------------------------
+const stageHost = ref<HTMLElement | null>(null);
+const stage = shallowRef<any>(null);
+const ui = reactive({ view: 'front', expression: 'neutral', expressions: [] as string[], loading: 'Loading Spec…', failed: '', backend: '' });
+const darkLook = () => document.documentElement.classList.contains('dark');
+const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const look = () => revealLook({ dark: darkLook(), wire: cssVar('--c-reveal-wire'), band: cssVar('--c-reveal-band') });
+
+// the character on the stage: Spec with its edits live, built up from the floor
+async function showCharacter({ appear = true } = {}) {
+  const s = stage.value;
+  if (!s?.model) return;
+  s.applyEdits(ch.edits);
+  if (appear) await s.appear();
+}
+
+async function startStage() {
+  try {
+    const s = await createStage(stageHost.value as HTMLElement, { look, onLost: (m: string) => (ui.failed = m) });
+    stage.value = markRaw(s);
+    ui.backend = s.backend;
+    const spec = await store.specBytes();
+    // a new character from Spec while Spec's materials compile; the load makes its build-up before it shows anything,
+    // so the figure never flashes whole first
+    const made = store.newCharacter({ name: 'Untitled' });
+    const shown = await s.load(spec, { reveal: true });
+    await made;
+    s.applyEdits(ch.edits);
+    ui.expressions = s.expressions;
+    ui.loading = '';
+    await shown?.ready;
+  } catch (e: any) {
+    ui.loading = '';
+    ui.failed = `The stage could not start: ${e?.message || e}`;
+    console.error('[avatar]', e);
+  }
+}
+
+function setView(v: string) { ui.view = stage.value?.setView(v) ?? v; }
+function setExpression(name: string) { ui.expression = name; stage.value?.setExpression(name); }
+const expressions = computed(() => expressionMenu(ui.expressions));
+
+// ---- files ---------------------------------------------------------------------------------------------------------
+const fileInput = ref<HTMLInputElement | null>(null);
+async function newCharacter() {
+  if (ch.dirty && ch.revision > 0 && !confirm(`${ch.name} has changes that are not saved. Make a new character anyway?`)) return;
+  await store.newCharacter({ name: 'Untitled' });
+  await showCharacter();
+}
+async function openBytes(bytes: Uint8Array, name: string) {
+  const r = await store.openCharacter(bytes, name);
+  if (r.ok) await showCharacter();
+  return r;
+}
+async function onFile(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const f = input.files?.[0];
+  input.value = '';
+  if (f) await openBytes(new Uint8Array(await f.arrayBuffer()), f.name);
+}
+function onDrop(e: DragEvent) {
+  const f = [...(e.dataTransfer?.files || [])].find((x) => /\.vrmxa$/i.test(x.name));
+  if (f) f.arrayBuffer().then((b) => openBytes(new Uint8Array(b), f.name));
+}
+async function save() {
+  if (!ch.open || ch.busy) return null;
+  try { return await store.saveCharacter(); } catch { return null; }
+}
+
+const menus = computed(() => [
+  { id: 'avFile', label: 'File', items: [
+    { id: 'av-new', label: 'New Character', action: newCharacter },
+    { id: 'av-open', label: 'Open…', key: '⌘O', action: () => fileInput.value?.click() },
+    { sep: true },
+    { id: 'av-save', label: 'Save', key: '⌘S', action: save, disabled: !ch.open || !!ch.busy },
+  ] },
+  { id: 'avView', label: 'View', items: [
+    ...VIEWS.map((v, i) => ({ id: `av-view-${v}`, label: VIEW_NAMES[v as keyof typeof VIEW_NAMES], key: String(i + 1), checked: ui.view === v, action: () => setView(v) })),
+    { sep: true },
+    { id: 'av-reframe', label: 'Reset the View', action: () => stage.value?.reframe() },
+    { id: 'av-appear', label: 'Play the Appear Animation', action: () => stage.value?.appear() },
+  ] },
+]);
+
+// ---- the dock ------------------------------------------------------------------------------------------------------
+const DOCK_KEY = 'vrmx-avatar-dock';
+const dock = ref(Math.min(480, Math.max(240, Number(localStorage.getItem(DOCK_KEY)) || 300)));
+function dragEdge(e: PointerEvent) {
+  const x0 = e.clientX, w0 = dock.value;
+  const el = e.currentTarget as HTMLElement;
+  el.setPointerCapture(e.pointerId);
+  const move = (m: PointerEvent) => { dock.value = Math.min(480, Math.max(240, w0 - (m.clientX - x0))); };
+  const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); localStorage.setItem(DOCK_KEY, String(dock.value)); };
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', up);
+}
+
+const kb = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} KB`);
+const savedState = computed(() => {
+  if (!ch.open) return '';
+  if (ch.busy) return ch.busy;
+  if (ch.dirty) return ch.revision === 0 ? 'Not saved yet' : 'Changed since saved';
+  return `Saved · revision ${ch.revision}`;
+});
+const wornText = computed(() => {
+  const parts = [];
+  if (ch.worn.hair) parts.push('hair');
+  if (ch.worn.items) parts.push(`${ch.worn.items} item${ch.worn.items === 1 ? '' : 's'}`);
+  return parts.join(' and ');
+});
+const findings = computed(() => ch.lastSave?.problems || []);
+const editsText = computed(() => {
+  const e = editsSummary(ch.edits);
+  const parts = [];
+  if (e.face) parts.push(`face (${e.face})`);
+  if (e.body) parts.push(`body (${e.body})`);
+  if (e.hair) parts.push('drawn hair');
+  return parts.join(', ') || 'none: as Spec';
+});
+const backendName = computed(() => ({ webgpu: 'WebGPU', webgl: 'WebGL', 'webgl-fallback': 'WebGL (fallback)' } as Record<string, string>)[ui.backend] || ui.backend);
+
+// ---- keys ----------------------------------------------------------------------------------------------------------
+function onKey(e: KeyboardEvent) {
+  if (!inFront() || e.defaultPrevented) return;
+  const mod = e.metaKey || e.ctrlKey;
+  const k = e.key.toLowerCase();
+  if (mod && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); save(); return; }
+  if (mod && !e.shiftKey && !e.altKey && k === 'o') { e.preventDefault(); fileInput.value?.click(); return; }
+  if (mod || e.altKey || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
+  const n = ['1', '2', '3'].indexOf(e.key);
+  if (n >= 0) { e.preventDefault(); setView(VIEWS[n]); }
+}
+
+onMounted(() => {
+  installHandle({
+    store,
+    stage: () => stage.value,
+    commands: {
+      newCharacter: async (o: { name?: string } = {}) => { const r = await store.newCharacter(o); await showCharacter(); return r; },
+      open: (bytes: Uint8Array, name = 'character.vrmxa') => openBytes(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), name),
+      save: (o: { download?: boolean } = {}) => store.saveCharacter(o),
+      setView, setExpression,
+      blink: () => stage.value?.blink(),
+      appear: (o = {}) => stage.value?.appear(o),
+    },
+  });
+  window.addEventListener('keydown', onKey);
+  startStage();
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey);
+  stage.value?.dispose();
+});
+</script>
+
+<template>
+  <div class="app hs av" :style="{ '--dock': `${dock}px` }" @dragover.prevent @drop.prevent="onDrop">
+    <main class="hs-main">
+      <header class="hs-top">
+        <MenuBar :menus="menus" />
+        <div v-if="shell" class="hs-modules"><component :is="shell.switcher" /></div>
+        <div v-else class="hs-title"><span>Avatar Editor</span></div>
+        <input ref="fileInput" type="file" aria-label="Open a character" accept=".vrmxa,application/zip" hidden @change="onFile" />
+      </header>
+
+      <div class="hs-options" role="toolbar" aria-label="What the stage shows">
+        <span class="hs-opt-title"><Icon name="user-round" />Avatar</span>
+        <div id="av-views" class="hs-seg2" role="group" aria-label="View">
+          <button v-for="(v, i) in VIEWS" :id="`av-view-${v}-btn`" :key="v" type="button" :class="{ on: ui.view === v }" :title="`${VIEW_NAMES[v as keyof typeof VIEW_NAMES]} (${i + 1})`" @click="setView(v)">{{ VIEW_NAMES[v as keyof typeof VIEW_NAMES] }}</button>
+        </div>
+        <span class="hs-label">Expression</span>
+        <span class="hs-select" style="width: 132px"><select id="av-expression" :value="ui.expression" aria-label="Expression" :disabled="!ui.expressions.length" @change="setExpression(($event.target as HTMLSelectElement).value)"><option v-for="x in expressions" :key="x.value" :value="x.value">{{ x.label }}</option></select><Icon name="chevron-down" class="chev" /></span>
+        <button id="av-blink" type="button" class="hs-btn" :disabled="!ui.expressions.includes('blink')" title="Blink once" @click="stage?.blink()"><Icon name="eye" />Blink</button>
+        <button id="av-appear-btn" type="button" class="hs-btn" :disabled="!stage?.model" title="Play the appear animation again" @click="stage?.appear()"><Icon name="sparkles" />Appear</button>
+      </div>
+
+      <nav class="hs-rail" aria-label="Panels">
+        <button id="av-panel-character" type="button" class="hs-slot on" title="Character: the file, its name and what it holds" aria-label="Character" aria-pressed="true"><Icon name="id-card" /></button>
+      </nav>
+
+      <section class="hs-stage av-stage" aria-label="Stage">
+        <div ref="stageHost" class="stage-canvas"></div>
+        <div class="av-view-name">{{ VIEW_NAMES[ui.view as keyof typeof VIEW_NAMES] }}</div>
+        <div v-if="ui.loading" class="stage-message">{{ ui.loading }}</div>
+        <div v-else-if="ui.failed" class="stage-message warn">{{ ui.failed }}</div>
+      </section>
+
+      <div class="hs-edge" role="separator" aria-orientation="vertical" aria-label="Dock width" @pointerdown="dragEdge"></div>
+
+      <aside class="hs-dock av-dock" aria-label="Character">
+        <div class="hs-panel hs-right">
+          <div class="hs-tabs"><button type="button" class="on">Character</button></div>
+          <div class="hs-panel-body">
+            <section class="hs-section">
+              <h2 id="av-name">{{ ch.open ? ch.name : 'No character' }}</h2>
+              <dl class="hs-kv">
+                <dt>File</dt><dd id="av-file">{{ ch.fileName || 'Not saved yet' }}</dd>
+                <dt>Revision</dt><dd id="av-revision">{{ ch.revision || '—' }}</dd>
+                <dt>Made on</dt><dd id="av-base">{{ ch.base ? (ch.base.known ? 'Spec' : `another base (${(ch.base.sha256 || '').slice(0, 8)}…)`) : '—' }}</dd>
+                <dt>Edits</dt><dd id="av-edits">{{ editsText }}</dd>
+                <dt>Sections</dt><dd>{{ ch.sections.length ? ch.sections.join(', ') : 'none' }}</dd>
+                <dt>Database</dt><dd>{{ ch.database ? 'character.sqlite' : 'none' }}</dd>
+              </dl>
+              <p v-if="wornText" class="hs-note info av-worn">It wears {{ wornText }}. They stay in the file as they are; the stage doesn't show worn hair and clothes yet.</p>
+              <div class="hs-row">
+                <button id="av-new-btn" type="button" class="hs-btn grow" :disabled="!!ch.busy" @click="newCharacter"><Icon name="plus" />New</button>
+                <button id="av-open-btn" type="button" class="hs-btn grow" :disabled="!!ch.busy" @click="fileInput?.click()"><Icon name="folder-open" />Open…</button>
+                <button id="av-save-btn" type="button" class="hs-btn grow primary" :disabled="!ch.open || !!ch.busy" @click="save"><Icon name="save" />Save</button>
+              </div>
+              <p v-if="ch.error" class="hs-note av-msg" role="alert">{{ ch.error }}</p>
+              <p v-else-if="ch.notice" class="caption av-msg">{{ ch.notice }}</p>
+            </section>
+            <section v-if="ch.lastSave" class="hs-section">
+              <h3>Last save</h3>
+              <dl class="hs-kv">
+                <dt>File</dt><dd>{{ ch.lastSave.fileName }}</dd>
+                <dt>Size</dt><dd>{{ kb(ch.lastSave.size) }}</dd>
+                <dt>Check</dt><dd id="av-check">{{ findings.length ? `${findings.length} finding${findings.length === 1 ? '' : 's'}` : 'no findings' }}</dd>
+              </dl>
+              <ul v-if="findings.length" class="av-findings">
+                <li v-for="(p, i) in findings" :key="i" :class="p.severity"><b>{{ p.severity }}</b> {{ p.message }}</li>
+              </ul>
+            </section>
+          </div>
+        </div>
+      </aside>
+
+      <footer class="hs-status">
+        <span id="av-saved">{{ savedState }}</span>
+        <span v-if="backendName">{{ backendName }}</span>
+        <span class="msg" :class="{ warn: !!ch.error }">{{ ch.error || '' }}</span>
+      </footer>
+    </main>
+  </div>
+</template>

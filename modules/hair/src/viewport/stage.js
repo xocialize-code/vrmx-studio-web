@@ -231,7 +231,8 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     raf = requestAnimationFrame(loop);
     timer.update(now);
     const dt = Math.min(timer.getDelta(), 0.05);
-    if (rh.lost) return;
+    // nothing drawn while its host is hidden (another module of the shell in front): the GPU is that module's
+    if (rh.lost || host.clientWidth === 0) return;
     controls.update();
     aimLight();
     unturnHandHead();
