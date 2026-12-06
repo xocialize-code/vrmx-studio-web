@@ -2502,6 +2502,74 @@ VRMX Studio Notes says):
 - Light mode, which Studio's workspace doesn't have either.
 - A flyout for the options bar's overflow on narrow screens: it scrolls instead.
 
+### The hair-only reference through Gaea (H2-1, 2026-12-05)
+
+**What.** The last part of H2-1: a one-step "hair-only reference". Reference › Hair-Only Picture through Gaea, or the
+block under the drops in the outliner's Ref tab, sends the front picture to the local Gaea's `image.edit` with Klein 4B
+and the wig instruction that `scripts/gaea-hair.mjs --prep wig` uses (768 × 1024, seed 1). The wig sheet that comes back
+replaces the front picture, with its white background cleared, so the plane shows the hair and not a white card. With
+no front picture the button picks one first. Then:
+
+- **Another seed** draws it again from the same picture with the next seed.
+- **As it was** puts the picture it came from back.
+- **Cancel** stops the job in Gaea (a DELETE; the job shows as purged).
+
+The picture it came from is kept for this session only. The hair-only picture is an ordinary front picture, so the
+project keeps it. Gaea's address (default `http://127.0.0.1:17630`) is kept on this computer, never in the project.
+
+**Gaea's side.** A page could not call Gaea until Gaea 1.15.0 (asked as AB-A-0384, answered the same day on
+media-engine-spec 0.18.0's CORS, AB-A-0385). The operator allows a page's origin in Gaea › Settings › General › Browser
+origins, or with `gaea origins add <origin>`. Native callers such as the scripts send no origin and are unaffected. On
+this Mac `http://127.0.0.1:5185` was allowed and `http://127.0.0.1:5180` was not.
+
+**The code.**
+- **`src/gaea.js`** holds the MES client, the step and both Klein instructions. The client does the upload, the job,
+  the polling, the output and the cancel. The script now imports the instructions from there, so the page and the
+  script send the same words. `fetch` is passed in, so the tests stand in for Gaea.
+- **Before sending,** it checks that `image.edit` offers `klein-4b`, and refuses a picture over the engine's
+  `max_upload_bytes` or one that isn't PNG, JPEG or WebP.
+- **Refused or not running.** In a page, a refused origin and a Gaea that isn't running fail alike, as a
+  `TypeError`. A `no-cors` request to `/mes/v0/engine` tells them apart, because it resolves whenever anything
+  answers. So the message says either "start Gaea" or "add this origin in Browser origins".
+- **`clearBackground`** is a flood fill from the picture's edges through near-white pixels, with a soft fringe. White
+  enclosed by the hair (the empty face, shine, white hair) is kept.
+
+**Checked, in the built page on 5185 against the operator's Gaea 1.15.0.** The test picture was one of our own, made
+with Z-Image Turbo for the test and kept in the git-ignored `work/gaea-page/`. Its subject is a waist-up figure in a
+park with long wavy auburn hair and a hair clip.
+
+| Check | Result |
+|---|---|
+| Upload, job, polls and output, from the page | 15 s the first time, 11 s after |
+| The wig sheet | 768 × 1024; 65 % of it cleared, the face area kept white, the hair clip kept (the instruction keeps ornaments) |
+| Another seed | gave seed 2 |
+| Cancel during a run | the front plane unchanged, the job purged in Gaea |
+| As it was | put the original back |
+| Pick a picture… (no front picture) | ran on the picked file |
+| Address with nothing listening | "Nothing answers at …" |
+| Address of a server without CORS (5180's static server) | "add it in Gaea › Settings › General › Browser origins" |
+| A bad address | refused |
+| Address emptied | went back to the default |
+
+**Tests.** `tests/gaea.test.js` (5) covers:
+- what is sent: the headers, the upload, the job exactly;
+- the job followed to its end;
+- not offered, too big, not a picture, and a failed job;
+- refused and unreachable told apart;
+- the cancel's DELETE;
+- the background clearing.
+
+The full checks: vitest 395 passed, vue-tsc 13 (the baseline), `npm run check` with no false checks, the sample hashes
+unchanged (`85afd55a6e9973e9`, `faae8408c96325a1`).
+
+**Not done.**
+- An https page (vrmxstudio.com) calling 127.0.0.1.
+- Safari.
+- Other Klein steps from the page: the clean step with its colour check.
+- HairDeck itself from the page: the picture, the box and four seeds, then Open Generated Hair. That is the step
+  GAEA-STEP.md's "What the app will do" describes.
+- The source picture is not kept across a reload, so Another Seed starts again from the hair-only picture after one.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -2517,7 +2585,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 
 | ID | State | What's there / what's missing |
 |---|---|---|
-| H2-1 | Partial | Front, back, left and right planes, each with opacity, size and height, kept with the hair project (A3, with A2). No Gaea `image.edit` step: Gaea refuses every browser origin (its allowlist is never set), asked of Gaea as AB-A-0384 (2026-12-05) |
+| H2-1 | Done (2026-12-05) | Front, back, left and right planes, each with opacity, size and height, kept with the hair project (A3, with A2). The hair-only reference through Gaea: Klein 4B's wig sheet of the front picture, its background cleared, on the front plane, with Another Seed, As It Was and Cancel (`src/gaea.js`). Needs the page's origin in Gaea's Browser origins (Gaea 1.15.0, AB-A-0384) |
 | H2-2 | Done | Draw lands on the whole body in the Clay look; Keep curves outside the body (B1, 2026-12-04) puts points on the surface where a drawn curve would cut through the body, on the side the view looks from. A curtain's curves go over the shoulders (B18). Not for dragged anchors or lock widths |
 | H2-3 | Done (tip) | Drawing from a curve's tip carries it on, by clicks or a stroke (B2); Shift, a root, a middle anchor or a crown's still start a new curve there. Carrying on from the root is not done |
 | H2-4 | Done | Make Curtain (B3, 2026-12-04): from a run of anchors or a hairline curve, a curve from each and from points between, walled in a chain, with a pointed, round or alternating hem, moving in clumps (H2-13) |
@@ -2554,7 +2622,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 ~~**Save today** downloads `hair.vrmxa-hair.json` (the document only).~~ Since A2, Save Project writes the whole project
 (§3) and Save Hairstyle Only writes the document. **Export** writes a `.vrmxw` containing the
 manifest, `model.glb` (MToon, springs, colliders) and the document in `extensions/x-xocialize.hair-editor/` (marked
-provisional). Nothing calls Gaea.
+provisional). The editor calls Gaea for one step, the hair-only reference picture (H2-1); HairDeck is still run by `scripts/gaea-hair.mjs`.
 
 ## 6. Open questions
 

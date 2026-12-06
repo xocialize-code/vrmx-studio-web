@@ -1,6 +1,6 @@
 // The Gaea step by hand (gap plan A6, docs/hair/GAEA-STEP.md): one picture → hair items from the local Gaea's HairDeck,
-// on Spec, one per seed, with everything needed to make them again. Nothing in the app calls Gaea yet; this is the step
-// the app will take.
+// on Spec, one per seed, with everything needed to make them again. The editor takes the Klein wig step itself
+// (Reference › Hair-Only Picture through Gaea, H2-1); its instructions are shared from src/gaea.js.
 //
 //   node scripts/gaea-hair.mjs PICTURE (--box X,Y,W,H | --locate) [--prep clean|wig] [--seeds 1,2,3,4]
 //                              [--out DIR] [--body BODY.vrm] [--quality standard] [--texture atlas|none] [--no-physics]
@@ -18,6 +18,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync } from '
 import { join, extname, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { WIG_INSTRUCTION, CLEAN_INSTRUCTION, WIG_SIZE } from '../src/gaea.js';
 
 const args = process.argv.slice(2);
 const arg = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
@@ -42,13 +43,8 @@ if (!existsSync(body)) { console.log(`no body at ${body} (set VRMXA_SPEC_VRM or 
 if (prep && !['clean', 'wig'].includes(prep)) { console.log('--prep is clean or wig'); process.exit(2); }
 mkdirSync(out, { recursive: true });
 
-// The two Klein instructions of docs/hair/GAEA-STEP.md, step 2 (tried on 2026-12-04: gap plan, "A1b and A6").
-const WIG = 'Show only this character\'s hair, from the front, as a wig on an invisible head: keep the bangs, side locks, '
-  + 'ponytails or tails, curls, ribbons and hair ornaments exactly as they are, with the same colours, shapes and lengths, hanging down naturally. '
-  + 'Remove the body, the clothes and the background. Leave the face area empty white. Plain white background.';
-const CLEAN = 'Remove every ribbon, bow, hair tie, hair clip, crown, bun cover and hair ornament from this character\'s hair, and fill the hair in '
-  + 'where they were with the same hair colours and strand direction. Keep the hair\'s shape, length, parting, bangs, curls and colours exactly as they are. '
-  + 'Keep buns and other shapes made of hair. Change nothing else in the picture.';
+// The two Klein instructions of docs/hair/GAEA-STEP.md, step 2 (tried on 2026-12-04: gap plan, "A1b and A6"), shared with the editor.
+const WIG = WIG_INSTRUCTION, CLEAN = CLEAN_INSTRUCTION;
 // The wig sheet fills the picture: its box is the whole sheet less a little at the sides, as the 2026-12-04 runs used
 const WIG_BOX = { x: 0.04, y: 0, width: 0.92, height: 1 };
 
@@ -129,7 +125,7 @@ writeFileSync(join(out, basename(picture)), readFileSync(picture));
 if (prep) {
   const instruction = prep === 'wig' ? WIG : CLEAN;
   // the wig sheet at 768 × 1024; a cleaned picture at its own aspect, about a megapixel, sides a multiple of 16
-  let size = { width: 768, height: 1024 };
+  let size = { ...WIG_SIZE };
   if (prep === 'clean') {
     const dims = execFileSync('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', picture], { encoding: 'utf8' });
     const w = Number(/pixelWidth: (\d+)/.exec(dims)[1]), h = Number(/pixelHeight: (\d+)/.exec(dims)[1]), k = Math.sqrt(1048576 / (w * h));

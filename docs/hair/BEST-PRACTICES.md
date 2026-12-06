@@ -147,6 +147,11 @@ How to add a note:
   saturation ×0.89 and brightness ×1.05, and said nothing was wrong: black has no hue to compare, so it measured the
   picture's red accents instead. Look at the Klein picture yourself for dark or grey hair. *Measured (one picture,
   2026-12-05).*
+- **As a reference picture, clear the wig sheet's white from its edges inwards, not by colour.** A flood fill through
+  near-white pixels from the picture's edges clears the background and keeps every white the hair encloses: the empty
+  face, shine highlights, white hair. Clearing all white would hole the highlights. On our test picture the fill cleared
+  65 % of the sheet. Klein kept the picture's hair clip, as the wig instruction asks. Each seed takes 11–15 s on this
+  Mac. *Seen (one picture, two seeds, 2026-12-05).*
 - **TRELLIS.2 on a wig sheet makes a sculpted shape, not a hair item.** Through Gaea's `mesh.generate`
   (`trellis2-512`, about 70 s), the princess wig sheet gave a good textured shape of the hairstyle: 286,000 triangles,
   solid strands, no bones or springs, about 1 m tall and centred on the origin. It came out a deeper orange than the

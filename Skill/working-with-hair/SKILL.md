@@ -29,7 +29,8 @@ finding goes into BEST-PRACTICES, not into this file:
    sweep): an original picture has none of a third-party picture's limits. Hair that blows sideways, or a small full-body standing
    picture, spreads into a wide cape. The Klein **wig sheet** (`--prep wig`, which needs `--box`) gives a tidy hair,
    but it comes out symmetric and loses plaits. `--prep clean` can recolour very dark hair, and the colour check can't
-   see it (black has no hue).
+   see it (black has no hue). For a picture to trace, not a hair item, the editor makes the wig sheet itself:
+   Reference › Hair-Only Picture through Gaea, which puts it on the front plane with its background cleared.
 2. **Through Gaea:** from `modules/hair`, run
    `node scripts/gaea-hair.mjs PICTURE --box x,y,w,h --seeds 42,7,3,11 [--prep wig|clean]`. Output goes to the
    git-ignored `work/gaea-hair/`.
@@ -130,6 +131,10 @@ page load, and anything you added to `window` is lost on a reload.
 - `commands` holds `newDocument`, `openExampleGuide`, `convert`, `saveProject`, `openProject` and `projectFiles`.
 - **Switching the workspace:** set the `<select>` whose options include `locks` (also `generated`, `references`) and
   dispatch `change`.
+- **Gaea from the page** (the hair-only reference) works only from an origin the operator allowed in Gaea ›
+  Settings › General › Browser origins. On this Mac that is 5185, not 5180, as of 2026-12-05. The error under the
+  button says which is wrong: Gaea not running, or the origin not allowed. Don't add origins yourself: the list is the
+  operator's.
 - **Links that open a state:** `?guide=PATH.glb` (a generated hair from the same site), `&fit=1`, `&locks=1`,
   `&view=front|back|left|right|top`, `&mode=mesh`, `&preset=blockout|sample|empty`, `&left=locks|meshes|guides|ref`.
   The full list is in `App.vue`, above `openFromAddress`.

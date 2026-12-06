@@ -266,6 +266,18 @@ label.hs-flabel { display: block; font-size: 11px; color: #a6a6a6; margin: 10px 
 .hs-drop.has b { background: #262626d0; padding: 2px 6px; border-radius: 3px; }
 .hs-drop.over { border-color: var(--c-accent); background-color: #0a84ff88; }
 .hs-drop .x { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 4px; background: #262626d0; display: grid; place-items: center; color: #d8d8d8; }
+/* the hair-only picture through Gaea (H2-1), under the drops in the Ref tab */
+.hs-gaea { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--hs-hairline); display: flex; flex-direction: column; gap: 7px; }
+.hs-gaea h3 { margin: 0; font-size: 11px; font-weight: 700; color: #d8d8d8; }
+.hs-gaea .caption { line-height: 1.5; }
+.hs-gaea-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.hs-gaea-busy { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #d8d8d8; }
+.hs-gaea-busy .hs-btn { margin-left: auto; }
+.hs-spin { animation: hs-spin 1s linear infinite; }
+@keyframes hs-spin { to { transform: rotate(360deg); } }
+.hs-gaea-error { color: #ff9f8a; }
+.hs-gaea-base { display: flex; align-items: center; gap: 6px; font-size: 10px; color: #8f8f8f; }
+.hs-gaea-base input { flex: 1; min-width: 0; height: 22px; padding: 0 6px; border-radius: 4px; border: 1px solid #ffffff14; background: #00000040; color: #cfcfcf; font: inherit; font-size: 10px; }
 
 /* status bar (24 px, as Studio's): the tool and selection, the workspace, the mesh budget, then the hint or message */
 .hs-status { grid-area: status; display: flex; align-items: center; gap: 16px; height: 24px; padding: 0 12px; background: var(--hs-status-bg); border-top: 1px solid var(--hs-divider); font-size: 11px; color: var(--hs-status); white-space: nowrap; overflow: hidden; }

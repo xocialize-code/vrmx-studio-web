@@ -44,6 +44,7 @@ import * as THREE from 'three';
 import { curlWay, createEditor } from './editor.js';
 import { loadGenerated, fitToScalp, warpGuide, unwarpGuide, peelWarp } from './viewport/generated.js';
 import { SIDES } from './viewport/references.js';
+import { gaeaClient, hairOnlyPicture, clearBackground, GAEA_DEFAULT } from './gaea.js';
 import { SPEC_HEAD_BONE } from './viewport/stage.js';
 import { fitAroundHead, placeOnSpec, betterPlacing, SPEC_HAIR } from './core/fitAround.js';
 import { writeProject, readProject, projectFiles, projectFromFiles, licenceOf, withLicence, newId, stamp, folderName } from './core/project.js';
@@ -449,6 +450,67 @@ async function onDropAnywhere(e: DragEvent) {
 }
 function refUpdate(side: string, o: any) { view.value?.references?.update(side, o); refsRev.value++; }
 function setOwnView(v: boolean) { refOwnView.value = v; if (view.value?.references) view.value.references.onlyOwnView = v; }
+
+// ---- the hair-only reference through Gaea (H2-1) ----
+// Klein 4B redraws the front picture's hair alone, from the front, as a wig sheet (src/gaea.js), which then replaces the
+// front picture, its white background cleared. The picture it came from is kept for this session, for Another Seed and
+// Picture as It Was. Gaea's address is this computer's, never the project's.
+const GAEA_KEY = 'vrmxa-hair-editor:gaea';
+const gaea = reactive({ base: localStorage.getItem(GAEA_KEY) || GAEA_DEFAULT, busy: false, seconds: 0, error: '', seed: 0, made: '', from: null as null | { bytes: Uint8Array, type: string, name: string } });
+/** The front plane shows the step's picture (not one loaded since) */
+const hairOnlyShown = computed(() => !!gaea.from && !!gaea.made && refs.value?.front?.name === gaea.made);
+let gaeaStop: AbortController | null = null;
+const gaeaInput = ref<HTMLInputElement | null>(null);
+function setGaeaBase(v: string) {
+  const s = v.trim().replace(/\/+$/, '') || GAEA_DEFAULT;
+  try { new URL(s); } catch { gaea.error = `${v} isn't an address`; return; }
+  gaea.base = s; gaea.error = '';
+  try { if (s === GAEA_DEFAULT) localStorage.removeItem(GAEA_KEY); else localStorage.setItem(GAEA_KEY, s); } catch { /* private mode */ }
+}
+/** The wig sheet as a PNG with its background cleared (the canvas reads and writes it). */
+async function clearedPng(bytes: Uint8Array, type: string): Promise<Uint8Array> {
+  const bmp = await createImageBitmap(new Blob([bytes as BlobPart], { type }));
+  const c = Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height }), g = c.getContext('2d')!;
+  g.drawImage(bmp, 0, 0);
+  const img = g.getImageData(0, 0, c.width, c.height);
+  clearBackground(img.data, c.width, c.height);
+  g.putImageData(img, 0, 0);
+  const blob: Blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('no PNG'))), 'image/png'));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+/** Run the step: on `source` if given, else the front picture as it was, else the front picture; none, pick one. */
+async function hairOnlyReference(source?: { bytes: Uint8Array, type: string, name: string }, seed = 1) {
+  if (gaea.busy) return;
+  const from = source || (hairOnlyShown.value ? gaea.from : refFiles.front);
+  if (!from) { gaeaInput.value?.click(); return; }
+  gaea.busy = true; gaea.error = ''; gaea.seconds = 0;
+  gaeaStop = new AbortController();
+  const client = gaeaClient({ base: gaea.base });
+  ed.ui.message = 'Gaea: Klein 4B is drawing the hair alone…';
+  try {
+    const r = await hairOnlyPicture(client, from.bytes, from.type, { seed, signal: gaeaStop.signal, progress: (_j: any, s: number) => { gaea.seconds = s; } });
+    const png = await clearedPng(r.bytes, r.type);
+    const base = from.name.replace(/\.[^.]+$/, '');
+    const made = `${base} hair only s${seed}.png`;
+    await setReference('front', new File([png as BlobPart], made, { type: 'image/png' }));
+    gaea.from = from; gaea.seed = seed; gaea.made = made;
+    ed.ui.message = `Hair-only picture on the front plane, seed ${seed}, in ${r.seconds.toFixed(0)} s. Klein makes every hair a symmetric front wig: check it keeps the style.`;
+  } catch (e: any) {
+    gaea.error = e?.code === 'cancelled' ? '' : (e?.message || String(e));
+    ed.ui.message = e?.code === 'cancelled' ? 'Hair-only picture cancelled; the front picture is as it was.' : `Gaea: ${gaea.error}`;
+  } finally { gaea.busy = false; gaeaStop = null; }
+}
+function onGaeaFile(e: Event) {
+  const t = e.target as HTMLInputElement, f = t.files?.[0]; t.value = '';
+  if (!f) return;
+  f.arrayBuffer().then((b) => hairOnlyReference({ bytes: new Uint8Array(b), type: f.type, name: f.name }));
+}
+async function pictureAsItWas() {
+  const f = gaea.from;
+  if (!f) return;
+  await setReference('front', new File([f.bytes as BlobPart], f.name, { type: f.type }));
+  gaea.from = null; gaea.seed = 0; gaea.made = '';
+}
 
 // ---- files ----
 function download(bytes: BlobPart, name: string, type: string) {
@@ -1228,6 +1290,9 @@ const menus = computed<Menu[]>(() => {
       { sep: true },
       { label: 'Show Each Only in Its Own View', checked: refOwnView.value, action: () => setOwnView(!refOwnView.value) },
       { label: 'Clear Pictures', disabled: !hasRefs.value, action: () => { for (const s of SIDES) setReference(s, null); } },
+      { sep: true },
+      { label: 'Hair-Only Picture through Gaea', id: 'gaea-menu', disabled: gaea.busy, action: () => { leftTab.value = 'ref'; hairOnlyReference(); } },
+      { label: 'Front Picture as It Was', disabled: !hairOnlyShown.value || gaea.busy, action: pictureAsItWas },
     ] },
     { id: 'preview', label: 'Preview', items: [
       { label: 'Front View', key: 'F', action: () => viewFrom('front') },
@@ -1354,6 +1419,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
       <input ref="guideInput" type="file" aria-label="Open a generated hair" accept=".glb,.vrm,model/gltf-binary" hidden @change="onGuideFile" />
       <input ref="headInput" type="file" aria-label="Import a head" accept=".vrm,.glb" hidden @change="onHeadFile" />
       <input ref="refInput" type="file" aria-label="Load a reference picture" accept="image/*" hidden @change="onRefFile" />
+      <input ref="gaeaInput" type="file" aria-label="A picture to redraw as hair only" accept="image/png,image/jpeg,image/webp" hidden @change="onGaeaFile" />
     </header>
 
     <div class="hs-options" role="toolbar" aria-label="Tool options">
@@ -1555,7 +1621,24 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
               </div>
             </div>
             <div class="hs-setting" style="margin-top: 10px"><span>Each only in its own view</span><Toggle :model-value="refOwnView" label="Each only in its own view" @update:model-value="setOwnView" /></div>
-            <p class="caption" style="margin-top: 8px; line-height: 1.5">Pictures sit behind the head and stay for this session. Opacity, size and height are in Display.</p>
+            <p class="caption" style="margin-top: 8px; line-height: 1.5">Pictures sit behind the head and are kept with the project. Opacity, size and height are on the Main tab.</p>
+            <div class="hs-gaea" aria-label="Hair-only picture through Gaea">
+              <h3>Hair only, through Gaea</h3>
+              <p class="caption">Klein 4B on this Mac's Gaea redraws the front picture's hair alone, from the front, and puts it on the front plane in its place.</p>
+              <div v-if="gaea.busy" class="hs-gaea-busy" role="status">
+                <Icon name="loader" class="hs-spin" /><span>Drawing… {{ gaea.seconds.toFixed(0) }} s</span>
+                <button id="gaea-cancel" type="button" class="hs-btn" @click="gaeaStop?.abort()">Cancel</button>
+              </div>
+              <template v-else>
+                <button id="gaea-hair-only" type="button" class="hs-btn primary" style="width: 100%" :title="refs?.front?.url ? 'Redraw the front picture\'s hair alone' : 'Pick a picture, then redraw its hair alone'" @click="hairOnlyReference()"><Icon name="sparkles" />{{ hairOnlyShown ? 'Again from the picture' : refs?.front?.url ? 'Hair-only picture' : 'Pick a picture…' }}</button>
+                <div v-if="hairOnlyShown" class="hs-gaea-row">
+                  <button id="gaea-another" type="button" class="hs-btn" :title="`Draw it again with seed ${gaea.seed + 1}`" @click="hairOnlyReference(gaea.from!, gaea.seed + 1)"><Icon name="repeat" />Another seed</button>
+                  <button id="gaea-original" type="button" class="hs-btn" title="Put the picture it came from back on the front plane" @click="pictureAsItWas"><Icon name="rotate-ccw" />As it was</button>
+                </div>
+              </template>
+              <p v-if="gaea.error" id="gaea-error" class="caption hs-gaea-error" role="alert">{{ gaea.error }}</p>
+              <label class="hs-gaea-base"><span>Gaea</span><input id="gaea-address" type="url" :value="gaea.base" spellcheck="false" aria-label="Gaea's address" @change="setGaeaBase(($event.target as HTMLInputElement).value)" /></label>
+            </div>
           </div>
         </div>
       </aside>
