@@ -262,14 +262,24 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     if (!state.lost && !disposed) rh.onLost = (l) => recover(l);
   }
 
-  function removeModel() {
+  // a model kept on screen while the one replacing it compiles (a quiet load): dropped when that one shows
+  let leaving = null;
+  function dropLeaving() {
+    if (!leaving) return;
+    stage.remove(leaving);
+    VRMUtils.deepDispose(leaving);
+    leaving = null;
+  }
+  // the model shown taken out of the stage's state; with `keep` it stays drawn (as `leaving`) until dropLeaving()
+  function removeModel({ keep = false } = {}) {
     state.reveal?.cancel(); // the reveal puts the materials back first, then they are disposed
     state.reveal = null;
     state.live?.dispose?.();
     state.live = null;
+    dropLeaving();
     if (!state.root) return;
-    stage.remove(state.root);
-    VRMUtils.deepDispose(state.root);
+    if (keep) leaving = state.root;
+    else { stage.remove(state.root); VRMUtils.deepDispose(state.root); }
     state.vrm = null;
     state.root = null;
   }
@@ -301,6 +311,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
   // A skinned mesh's WebGPU bone buffer is sized for its skeleton when its material is built; a live edit that binds
   // another skeleton or swaps its skin attributes after that needs its materials rebuilt. Not needed on WebGL.
   const skins = new WeakMap();
+  const tints = new WeakMap(); // a hair material's own colour factors, while tintHair has them changed
   const skinKey = (o) => ({ skeleton: o.skeleton, bones: o.skeleton?.bones.length ?? 0, skinIndex: o.geometry.attributes.skinIndex, skinWeight: o.geometry.attributes.skinWeight });
   function noteSkins(root) { root?.traverse((o) => { if (o.isSkinnedMesh) skins.set(o, skinKey(o)); }); }
   function refreshSkins() {
@@ -353,9 +364,11 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     /**
      * Parse a .vrm from its bytes and show it, with its edits applied live once `edits` are given (applyEdits).
      * With `reveal` (true, or the reveal's options), it builds up from the floor once its materials are compiled.
+     * With `keepShown` the model shown stays drawn until the new one is ready to show, so a change (the hair's colour)
+     * swaps in place without a gap.
      * → { ready: Promise<{ compileMs, revealCompileMs } | null>, finished: Promise, isVrm, title, height, backend }
      */
-    async load(bytes, { reveal: revealOpts = true, edits = null, adjusts = null } = {}) {
+    async load(bytes, { reveal: revealOpts = true, keepShown = false, edits = null, adjusts = null } = {}) {
       const seq = ++loadSeq;
       const loader = new GLTFLoader();
       // MToon as the engine loads it: the render host's material class (MToonNodeMaterial on WebGPU), else three-vrm's
@@ -366,7 +379,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       const gltf = await loader.parseAsync(ab, '');
       if (disposed || seq !== loadSeq) { VRMUtils.deepDispose(gltf.scene); return null; }
       const vrm = gltf.userData.vrm || null;
-      removeModel();
+      removeModel({ keep: keepShown });
       let root = gltf.scene;
       if (vrm) {
         VRMUtils.removeUnnecessaryVertices(vrm.scene);
@@ -415,6 +428,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         const revealCompileMs = r ? await compileAll(COMPILE_WAIT_MS) : 0;
         if (disposed || state.root !== root) return null;
         hiddenModel.restore();
+        dropLeaving();
         refreshSkins();
         r?.play();
         r?.finished.then(() => { if (state.reveal === r) state.reveal = null; });
@@ -427,6 +441,34 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         finished: ready.then((x) => (x?.reveal ? x.reveal.finished : undefined)),
         isVrm: !!vrm, title: meta.name || meta.title || null, height: +(state.box.max[1] - state.box.min[1]).toFixed(3), backend: rh.backend,
       };
+    },
+
+    /**
+     * A live look at the hair in another colour while one is being chosen (phase 1 plan §5): the hair pieces' materials
+     * (`extras.vrmxaHair` 'piece', vrmx-core's merge) have their colour and shade factors multiplied by the ratio of the
+     * colour chosen to the hair's own (`from`, `to`: #rrggbb), in linear light. Only a preview: the recolour that follows
+     * remakes the item, and the model loads again. Without colours the hair's own factors come back. → materials tinted
+     */
+    tintHair(from = null, to = null) {
+      if (!state.root) return 0;
+      const a = from && to ? new THREE.Color(from) : null, b = a ? new THREE.Color(to) : null;
+      const k = a ? [b.r / Math.max(a.r, 0.01), b.g / Math.max(a.g, 0.01), b.b / Math.max(a.b, 0.01)].map((v) => Math.min(v, 16)) : null;
+      let n = 0;
+      state.root.traverse((o) => {
+        if (!o.isMesh) return;
+        for (const m of [].concat(o.material)) {
+          if (m?.userData?.vrmxaHair !== 'piece') continue;
+          let was = tints.get(m);
+          if (!was) { was = { color: m.color?.clone?.(), shadeColorFactor: m.shadeColorFactor?.clone?.() }; tints.set(m, was); }
+          for (const key of ['color', 'shadeColorFactor']) {
+            if (!was[key] || !m[key]?.copy) continue;
+            m[key].copy(was[key]);
+            if (k) { m[key].r *= k[0]; m[key].g *= k[1]; m[key].b *= k[2]; }
+          }
+          n++;
+        }
+      });
+      return n;
     },
 
     /** The fine-tuning of the worn hair and pinned items ({ itemId: adjust }, VRMX-A §7.5), live. Never reloads. */

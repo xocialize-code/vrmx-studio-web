@@ -82,7 +82,7 @@ const blank = () => ({
   /** what the closet wears: the hair and the number of items */
   worn: { hair: null, items: 0 },
   /** the hair worn, as the Hair panel shows it, and the closet's hair pieces (the one worn among them) */
-  hair: /** @type {null | { id: string, name: string, thumbnail: string | null, designer: boolean, source: string | null, adjust: any }} */ (null),
+  hair: /** @type {null | { id: string, name: string, thumbnail: string | null, designer: boolean, source: string | null, adjust: any, model?: string, accessories?: string[], recolourOf?: string | null }} */ (null),
   hairs: /** @type {{ id: string, name: string, worn: boolean }[]} */ ([]),
   /** what the stage shows of the closet, as a key: when it changes the stage loads the model again */
   shownKey: '',
@@ -187,8 +187,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     const items = Array.isArray(closet?.items) ? closet.items : [];
     const e = items.find((x) => x.id === closet?.hair) || null;
     const wornIds = new Set(closet?.worn?.items || []);
-    const withIt = e ? items.filter((x) => x.origin?.withHair === e.id && wornIds.has(x.id)).map((x) => x.name) : [];
-    state.hair = e ? { id: e.id, model: e.model, name: e.name, thumbnail: e.thumbnail || null, designer: hasDesignerDocument(e), source: e.source ?? null, adjust: e.fitting?.adjust || null, accessories: withIt } : null;
+    const root = e?.origin?.recolourOf || e?.id; // a recolour wears the accessories of the hair it was made from
+    const withIt = e ? items.filter((x) => (x.origin?.withHair === root || x.origin?.withHair === e.id) && wornIds.has(x.id)).map((x) => x.name) : [];
+    state.hair = e ? { id: e.id, model: e.model, name: e.name, thumbnail: e.thumbnail || null, designer: hasDesignerDocument(e), source: e.source ?? null, adjust: e.fitting?.adjust || null, accessories: withIt, recolourOf: e.origin?.recolourOf ?? null } : null;
     state.hairs = items.filter((x) => x.slot === 'hair').map((x) => ({ id: x.id, name: x.name, worn: x.id === closet?.hair }));
     state.shownKey = JSON.stringify(shownEntries(closet).map((x) => [x.id, x.model]));
     state.sections = Object.entries(b.docs).filter(([, v]) => v != null).map(([k]) => k).sort();
@@ -508,8 +509,13 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     if (id == null || !raw.addedHere.has(id)) return;
     const c = closetOps.closetOf(b);
     if (c.hair === id || c.worn.items.includes(id) || (c.outfits || []).some((o) => (o.items || []).includes(id))) return;
+    // a recolour's source goes with it, when this session brought that too and nothing else needs it
+    const base = c.items.find((e) => e.id === id)?.origin?.recolourOf;
     await closetOps.removeItem(b, id);
+    if (base && base !== id && !closetOps.closetOf(b).items.some((e) => e.origin?.recolourOf === base && e.id !== id)) await dropIfOurs(b, base);
   }
+  // a hair and its recolours are one hair (origin.recolourOf): the id they share
+  const rootOf = (b, id) => (id ? closetOps.closetOf(b).items.find((e) => e.id === id)?.origin?.recolourOf || id : null);
 
   /**
    * Wear a hair item (a .vrmxw's bytes): added to the closet (or, already there, the same item worn again; a newer
@@ -561,8 +567,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   // the accessories linked to a hair (VRMX-W §11 withHair) go with it: the old hair's taken off (and dropped when this
   // session brought them), the new hair's put on
   async function swapLinked(b, was, now) {
-    const linked = (id) => (id ? closetOps.closetOf(b).items.filter((e) => e.origin?.withHair === id).map((e) => e.id) : []);
-    if (was && was !== now) {
+    // (a recolour of a hair is that hair: its accessories stay worn)
+    const linked = (id) => (id ? closetOps.closetOf(b).items.filter((e) => e.origin?.withHair && (e.origin.withHair === id || e.origin.withHair === rootOf(b, id))).map((e) => e.id) : []);
+    if (was && was !== now && rootOf(b, was) !== rootOf(b, now)) {
       for (const id of linked(was)) {
         if (closetOps.closetOf(b).worn.items.includes(id)) await closetOps.takeOff(b, id);
         await dropIfOurs(b, id);
@@ -596,6 +603,41 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   }
 
   /**
+   * The worn hair in one colour (`hex`, #rrggbb), as a new item (hair/recolour.js), worn in its place: one undo step.
+   * A recolour starts from the hair it was made from (origin.recolourOf) while that is in the closet, so colours never
+   * pile up; the recolour it replaces goes. `thumbnail(glb)` draws the new item's picture. → { id, changed }
+   */
+  async function recolourHair(hex, { thumbnail } = {}) {
+    canChangeCloset();
+    const c = closetOps.closetOf(raw.bundle);
+    const cur = c.items.find((e) => e.id === c.hair);
+    if (!cur) throw new Error('no hair is worn');
+    const baseId = cur.origin?.recolourOf && c.items.some((e) => e.id === cur.origin.recolourOf) ? cur.origin.recolourOf : cur.id;
+    const s = await specBytes();
+    const { recolourItem } = await import('../hair/recolour.js');
+    const made = await recolourItem(closetOps.copyOut(raw.bundle, baseId), hex, { spec: s, baseId, thumbnail, newId: () => crypto.randomUUID() });
+    const { changed } = await closetStep(`Hair colour: ${hex.toLowerCase()}`, async (b) => {
+      const was = closetOps.closetOf(b).hair;
+      await closetOps.addItem(b, made.bytes, { source: cur.source ?? null, spec: s });
+      raw.addedHere.add(made.id);
+      await closetOps.changeHair(b, made.id);
+      await swapLinked(b, was, made.id);
+      if (was !== baseId) await dropIfOurs(b, was);
+    });
+    return { id: made.id, changed };
+  }
+
+  /** The colour (#rrggbb) of a hair in the closet (the worn hair by default), or null. @param {string | null} [id] */
+  async function hairColour(id = null) {
+    if (!raw.bundle) return null;
+    const c = closetOps.closetOf(raw.bundle);
+    const at = id || c.hair;
+    if (!at || !c.items.some((e) => e.id === at)) return null;
+    const { hairColour: colourOf } = await import('../hair/recolour.js');
+    return colourOf(closetOps.copyOut(raw.bundle, at));
+  }
+
+  /**
    * The worn hair for the hair designer's "Edit": its item's bytes, and the manifest ({ id, revision, created }) of the
    * accessories worn with it, so the designer's next items are the same ones at their next revisions. → null without hair
    */
@@ -603,7 +645,8 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     if (!raw.bundle) return null;
     const c = closetOps.closetOf(raw.bundle);
     if (!c.hair) return null;
-    const accId = c.items.find((e) => e.origin?.withHair === c.hair && c.worn.items.includes(e.id))?.id;
+    const root = c.items.find((e) => e.id === c.hair)?.origin?.recolourOf || c.hair;
+    const accId = c.items.find((e) => (e.origin?.withHair === root || e.origin?.withHair === c.hair) && c.worn.items.includes(e.id))?.id;
     const am = accId ? (await closetOps.itemOf(raw.bundle, accId)).manifest : null;
     return { bytes: closetOps.copyOut(raw.bundle, c.hair), accessories: am ? { id: am.id, revision: am.revision ?? 1, created: am.created } : null };
   }
@@ -631,7 +674,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     newCharacter, openCharacter, saveCharacter,
     setEdit, setEdits, undo, redo,
     setEyePreset, setEyeSettings,
-    wearHair, wearClosetHair, takeOffHair, wornHairForDesigner, shownModel, shownAdjusts,
+    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, wornHairForDesigner, shownModel, shownAdjusts,
     /** A closet entry's thumbnail (PNG bytes), by its path in the bundle. */
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),
     /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */

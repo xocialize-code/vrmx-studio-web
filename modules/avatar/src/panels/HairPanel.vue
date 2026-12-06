@@ -1,14 +1,16 @@
 <!-- The Hair panel (docs/avatar/DESIGN.md §4, §6; phase 1 plan §5): the hair the character wears, the bundled presets,
      the hair designer's hair (and the worn hair edited there), the closet's other hair pieces, and a hair item opened
      from a file, each worn through vrmx-core's closet as one undo step, with the head accessories made with it. The
-     hair follows the head's size and shape by itself (vrmx-core's head fit). -->
+     hair follows the head's size and shape by itself (vrmx-core's head fit). Its colour: one for the whole hair, shown
+     on the stage while it is picked and then made into a new item (App.vue, hair/recolour.js). -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import Btn from '@/components/Btn.vue';
 import ListRow from '@/components/ListRow.vue';
+import ColourRow from '@/components/ColourRow.vue';
 import { HAIR_PRESETS, hairThumbOf } from '../hair/presets-browser.js';
 
-type Hair = { id: string; model?: string; name: string; thumbnail: string | null; designer: boolean; source: string | null; adjust: any; accessories?: string[] };
+type Hair = { id: string; model?: string; name: string; thumbnail: string | null; designer: boolean; source: string | null; adjust: any; accessories?: string[]; recolourOf?: string | null };
 const props = defineProps<{
   hair: Hair | null;
   hairs: { id: string; name: string; worn: boolean }[];
@@ -18,7 +20,13 @@ const props = defineProps<{
   disabled?: boolean;
   /** inside the studio's shell, beside the hair designer */
   designer?: boolean;
+  /** the worn hair's colour (#rrggbb), or the one being picked */
+  colour?: string | null;
+  /** a recolour is being made: picks go on (the last one is made next) */
+  recolouring?: boolean;
   act: {
+    colour: (hex: string) => void;
+    resetColour: () => void;
     preset: (id: string) => void;
     fromDesigner: () => void;
     editInDesigner: () => void;
@@ -39,7 +47,10 @@ watch(() => [props.hair?.thumbnail, props.hair?.model], () => {
 onBeforeUnmount(() => { if (thumb.value) URL.revokeObjectURL(thumb.value); });
 
 const off = computed(() => props.disabled || !!props.lock);
-const spares = computed(() => props.hairs.filter((h) => !h.worn && !HAIR_PRESETS.some((p) => p.item === h.id)));
+const colourOff = computed(() => !!props.lock || (!!props.disabled && !props.recolouring));
+// (not the hair the worn one was recoloured from: its colour's Reset wears it again)
+const spares = computed(() => props.hairs.filter((h) => !h.worn && h.id !== props.hair?.recolourOf && !HAIR_PRESETS.some((p) => p.item === h.id)));
+const recoloured = computed(() => !!props.hair?.recolourOf && props.hairs.some((h) => h.id === props.hair?.recolourOf));
 const presets = HAIR_PRESETS;
 const input = ref<HTMLInputElement | null>(null);
 async function onFile(e: Event) {
@@ -61,6 +72,9 @@ async function onFile(e: Event) {
     <p v-else class="caption">No hair. Choose a hair below.</p>
     <p v-if="hair?.accessories?.length" id="av-hair-accessories" class="caption">Worn with it: {{ hair.accessories.join(', ') }}</p>
     <Btn v-if="hair && designer && hair.designer" id="av-hair-edit" icon="spline" block :disabled="off" title="Open this hair in the hair designer; Use on Avatar there brings it back" @click="act.editInDesigner()">Edit in Hair Designer</Btn>
+    <template v-if="hair && colour">
+      <ColourRow id="av-hair-colour" :class="{ disabled: colourOff }" name="Hair colour" caption="One colour for the whole hair, its light and shade kept" :value="colour" :changed="recoloured" @update:value="!colourOff && act.colour($event)" @reset="!off && act.resetColour()" />
+    </template>
     <p v-if="hair" class="caption">The hair follows the head's size and shape by itself.</p>
 
     <template v-if="presets.length">

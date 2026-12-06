@@ -1672,7 +1672,7 @@ let takeBack: (() => void) | null = null;
 async function onReady(r: any) {
   Object.assign(info, r); if (r.note) ed.ui.message = r.note; refsRev.value++; await restoreProject(); openFromAddress();
   // offered once the kept project is back, so the Avatar never takes an empty hairstyle by mistake
-  takeBack = shell?.provide?.('hair', { itemsForAvatar, openFromAvatar, askAuthor: () => openExport('avatar'), state: () => ({ curves: ed.document.curves.length, name: exportForm.name, item: project.item }) }) || null;
+  takeBack = shell?.provide?.('hair', { itemsForAvatar, openFromAvatar, askAuthor: () => openExport('avatar'), thumbnail: async (glb: Uint8Array) => (await view.value?.thumbnail(glb, { size: 256 })) || null, state: () => ({ curves: ed.document.curves.length, name: exportForm.name, item: project.item }) }) || null;
 }
 // Links that open the editor in a given state, for showing a step in a browser that can't click (Craft Anything's panel)
 // or sharing it: ?example=1 (the example generated hair) · ?guide=PATH (a generated hair from this site, in place of the

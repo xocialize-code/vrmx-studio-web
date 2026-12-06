@@ -76,12 +76,17 @@ async function loadShown() {
   if (!s) return;
   const token = ++loadToken;
   const key = ch.shownKey;
+  const hairId = ch.hair?.id || null;
+  // a recolour swaps the model in place, without the build-up
+  const quiet = quietLoad;
+  quietLoad = false;
   try {
     const bytes = await store.shownModel();
     if (token !== loadToken) return;
     loadedKey = key;
-    const shown = await s.load(bytes, { reveal: true, edits: ch.edits, adjusts: store.shownAdjusts() });
+    const shown = await s.load(bytes, { reveal: !quiet, keepShown: quiet, edits: ch.edits, adjusts: store.shownAdjusts() });
     if (!shown || token !== loadToken) return;
+    shownHairId = hairId;
     showEyes();
     ui.expressions = s.expressions;
     await shown.ready;
@@ -249,7 +254,81 @@ async function wearPreset(id: string) {
   if (!p) throw new Error(`no hair preset "${id}"`);
   return store.wearHair(await readHairPreset(id), { source: 'the presets' });
 }
+// the hair's colour (plan §5: one colour for the whole hair). The worn hair's colour is read when the hair changes; a
+// pick tints the stage at once, and when the picking rests the hair is made again in that colour (a new item, one undo
+// step, hair/recolour.js), loaded quietly in place of the tinted one. Picks made meanwhile wait for it and the last goes.
+const colours = new Map<string, string | null>();
+const hairColour = ref<string | null>(null); // the worn hair's own colour
+const pickedColour = ref<string | null>(null); // a colour chosen and not made yet
+let shownHairId: string | null = null; // the hair in the model on the stage
+let quietLoad = false;
+async function colourOf(id: string | null) {
+  if (!id) return null;
+  if (!colours.has(id)) colours.set(id, await store.hairColour(id).catch(() => null));
+  return colours.get(id) ?? null;
+}
+watch(() => ch.hair?.id, async (id) => {
+  const c = await colourOf(id || null);
+  if ((ch.hair?.id || null) === (id || null)) hairColour.value = c;
+}, { immediate: true });
+// the new hair's picture, drawn by the hair designer's stage as its own exports' are (inside the studio's shell)
+async function hairPicture(glb: Uint8Array) {
+  if (!shell?.handle) return null;
+  const h = await shell.handle('hair');
+  return (await h?.thumbnail?.(glb)) || null;
+}
+async function recolourNow(hex: string) {
+  quietLoad = true;
+  try {
+    const r = await store.recolourHair(hex, { thumbnail: hairPicture });
+    if (!r?.changed) quietLoad = false;
+    if (r?.id) colours.set(r.id, hex.toLowerCase());
+    return r;
+  } catch (e) { quietLoad = false; throw e; }
+}
+const RECOLOURING = 'Changing the hair colour…';
+let colourTimer = 0;
+let pendingColour: string | null = null;
+let recolouring = false;
+async function pickColour(hex: string) {
+  pickedColour.value = hex;
+  const from = await colourOf(shownHairId);
+  if (from && pickedColour.value === hex) stage.value?.tintHair(from, hex);
+  clearTimeout(colourTimer);
+  colourTimer = window.setTimeout(() => recolourSoon(hex), 700);
+}
+async function recolourSoon(hex: string) {
+  pendingColour = hex;
+  if (recolouring) return;
+  recolouring = true;
+  try {
+    while (pendingColour) {
+      const next = pendingColour;
+      pendingColour = null;
+      if (next.toLowerCase() === hairColour.value?.toLowerCase() && !ch.hair?.recolourOf) continue;
+      await hairStep(RECOLOURING, () => recolourNow(next));
+    }
+  } finally {
+    recolouring = false;
+    pickedColour.value = null;
+  }
+}
+// the hair the worn one was recoloured from, worn again (one undo step)
+async function resetColour() {
+  clearTimeout(colourTimer);
+  pendingColour = null;
+  pickedColour.value = null;
+  stage.value?.tintHair();
+  const base = ch.hair?.recolourOf;
+  if (!base || !ch.hairs.some((h: any) => h.id === base)) return false;
+  quietLoad = true;
+  const r = await hairStep('Putting the hair\'s own colour back…', () => store.wearClosetHair(base));
+  if (!r) quietLoad = false;
+  return r;
+}
 const hairAct = {
+  colour: (hex: string) => pickColour(hex),
+  resetColour: () => resetColour(),
   preset: (id: string) => hairStep('Putting on the hair…', () => wearPreset(id)),
   fromDesigner: () => hairStep('Bringing the hair designer\'s hair…', fromDesigner),
   editInDesigner: () => hairStep('Opening the hair in the hair designer…', editInDesigner),
@@ -397,6 +476,8 @@ onMounted(() => {
       hairFromDesigner: async () => { await ready; return fromDesigner(); },
       editHairInDesigner: async () => { await ready; return editInDesigner(); },
       takeOffHair: async () => { await ready; return store.takeOffHair(); },
+      hairColour: async () => { await ready; return store.hairColour(); },
+      recolourHair: async (hex: string) => { await ready; return recolourNow(hex); },
       showPanel,
       blink: () => stage.value?.blink(),
       appear: (o = {}) => stage.value?.appear(o),
@@ -462,7 +543,7 @@ onBeforeUnmount(() => {
             <BodyPanel v-if="panel === 'body'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
             <FacePanel v-else-if="panel === 'face'" :edits="ch.edits" :morphs="ch.morphs" :disabled="!canEdit" :act="act" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
-            <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :act="hairAct" />
+            <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :act="hairAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ch.eyes" :lock="ch.eyesLock" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :act="eyeAct" />
             <template v-else>
             <section class="hs-section">
