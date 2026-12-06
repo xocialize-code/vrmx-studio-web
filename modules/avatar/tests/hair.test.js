@@ -181,6 +181,31 @@ describe('wearing hair', () => {
   });
 });
 
+describe('a hair back from the hair designer', () => {
+  // Edit in Hair Designer makes a bundled preset's hair a new item; Use on Avatar wears it with the fit the preset had
+  // (the operator's word, 2026-12-06). "Other hair" stands in for the designer's new item here.
+  it('takes the fit of the hair it came from, in the same undo step', async () => {
+    const { store } = newStore();
+    await store.newCharacter();
+    await store.wearHair(fileHair, { source: 'the presets' });
+    await store.setHairFit({ size: 1.05, up: 0.004, turn: 2 }, { label: 'Hair fit: move' });
+    const steps = store.state.history.undo.length;
+    await store.wearHair(otherHair, { source: 'the hair designer', fitFrom: fileHairId });
+    expect(store.state.hair).toMatchObject({ id: otherId, adjust: { size: 1.05, up: 0.004, turn: 2 } });
+    expect(store.state.history.undo.length).toBe(steps + 1);
+    store.undo();
+    expect(store.state.hair).toMatchObject({ id: fileHairId, adjust: { size: 1.05, up: 0.004, turn: 2 } });
+  });
+  it('starts with no fit when it names no hair to take it from', async () => {
+    const { store } = newStore();
+    await store.newCharacter();
+    await store.wearHair(fileHair, { source: 'the presets' });
+    await store.setHairFit({ size: 1.05 });
+    await store.wearHair(otherHair, { source: 'a file' });
+    expect(store.state.hair.adjust ?? null).toBeNull();
+  });
+});
+
 describe('the hair\'s accessories (VRMX-W §11 withHair)', () => {
   it('wears them with their hair, takes them off with it, and undoes both as one step', async () => {
     const { store } = newStore();

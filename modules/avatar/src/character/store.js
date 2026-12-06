@@ -631,11 +631,13 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
    */
   /**
    * With `accessories` (the hair designer's head accessories, an item whose origin.withHair names this hair, VRMX-W §11
-   * W36), those are added or updated and worn with it, in the same step.
+   * W36), those are added or updated and worn with it, in the same step. With `fitFrom` (a hair in the closet), the new
+   * hair takes that hair's fit (`fitting.adjust`), in the same step: the hair a bundled preset's copy came back from the
+   * hair designer for (Edit in Hair Designer makes a preset's hair a new item).
    * @param {Uint8Array} bytes
-   * @param {{ source?: string | null, label?: string | null, accessories?: Uint8Array | null }} [opts]
+   * @param {{ source?: string | null, label?: string | null, accessories?: Uint8Array | null, fitFrom?: string | null }} [opts]
    */
-  async function wearHair(bytes, { source = null, label = null, accessories = null } = {}) {
+  async function wearHair(bytes, { source = null, label = null, accessories = null, fitFrom = null } = {}) {
     canChangeCloset();
     const s = await specBytes();
     const item = await readWearable(bytes, s, source);
@@ -650,8 +652,15 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       const was = closetOps.closetOf(b).hair;
       await addOrUpdate(b, item, source, async () => { if (closetOps.closetOf(b).hair === m.id) await closetOps.changeHair(b, null); });
       if (acc) await addOrUpdate(b, acc, source, async () => { if (closetOps.closetOf(b).worn.items.includes(acc.manifest.id)) await closetOps.takeOff(b, acc.manifest.id); });
+      const carried = fitFrom && fitFrom !== m.id ? closetOps.closetOf(b).items.find((e) => e.id === fitFrom)?.fitting?.adjust || null : null;
       await closetOps.changeHair(b, m.id);
       await swapLinked(b, was, m.id);
+      if (carried) {
+        const cc = closetOps.closetOf(b);
+        const e = cc.items.find((x) => x.id === m.id);
+        await closetOps.setFitting(b, e.id, withAdjust(e.fitting, carried));
+        for (const a of accessoriesWith(cc, e.id)) await closetOps.setFitting(b, a.id, withAdjust(a.fitting, movesOf(carried)));
+      }
       if (was !== m.id) await dropIfOurs(b, was);
     });
     return { id: m.id, changed };

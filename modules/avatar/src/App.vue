@@ -256,18 +256,29 @@ async function editInDesigner() {
   if (!h) throw new Error('the hair designer isn\'t ready');
   // a bundled preset is shared by every character: what the designer makes from it is a new item, naming the preset
   const preset = HAIR_PRESETS.find((p) => p.item === ch.hair?.id);
-  const r = await h.openFromAvatar(worn.bytes, preset ? { asNew: true, source: `the ${preset.name} preset (VRMX Studio)` } : { accessories: worn.accessories });
+  const source = preset ? `the ${preset.name} preset (VRMX Studio)` : null;
+  const r = await h.openFromAvatar(worn.bytes, preset ? { asNew: true, source } : { accessories: worn.accessories });
   if (r.cancelled) return false;
   if (!r.ok) throw new Error(r.message);
+  // what comes back from a preset is a new item: it takes this hair's fit (a hair of the person's own comes back as a
+  // newer revision of itself, which keeps its fit in the closet)
+  sentToDesigner = preset && source ? { source, from: ch.hair!.id } : null;
   shell?.open?.('hair');
   return true;
 }
+// the preset sent to the hair designer by Edit in Hair Designer, while its copy there is the designer's project
+let sentToDesigner: { source: string; from: string } | null = null;
 // what the hair designer's Use on Avatar calls: the items worn by the open character, one undo step → { ok, message }
 async function wearHairItems({ hair, accessories = null, source = 'the hair designer' }: { hair: Uint8Array; accessories?: Uint8Array | null; source?: string }) {
   await ready;
   try {
     if (!ch.open) { await store.newCharacter(); await showCharacter(); }
-    await store.wearHair(hair, { source, accessories });
+    // the designer's project is still the preset sent there, and that preset is still worn: the fit goes over
+    const sent = sentToDesigner;
+    const project = sent ? (await shell?.handle?.('hair'))?.state?.()?.item : null;
+    const fitFrom = sent && project?.source === sent.source && ch.hair?.id === sent.from ? sent.from : null;
+    await store.wearHair(hair, { source, accessories, fitFrom });
+    if (fitFrom) sentToDesigner = null;
     showPanel('hair');
     return { ok: true };
   } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }

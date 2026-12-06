@@ -41,14 +41,14 @@ so both of those stay yours (rows 1.1, 1.2, 2.1).
 
 ## What's left at a glance
 
-**❓ Your call**
-1. **Edit in Hair Designer, then Use on Avatar, drops the fit** set in the Avatar Editor, for a preset's hair (row 3.2).
-   The designer makes a preset's hair into a new item, and the fit (`fitting.adjust`) belongs to the old one. Should
-   the new item take the old one's fit? The designer may have changed the hair's shape, so carrying it over could be
-   wrong too.
-2. **Push It Out after a big move** (row 3.4). With the hair moved 30 mm down into the head, Push It Out made it 11.5 %
-   larger rather than moving it back up: the least change by its measure (the 95th percentile of how far the hair's
-   points move). The hair then sits low over the eyes. Is that the answer a person expects?
+**❓ Your call: answered 2026-12-06** (both 🔁 below)
+1. **Edit in Hair Designer, then Use on Avatar, dropped the fit** for a preset's hair (row 3.2). Answered: carry it
+   over. The new item now takes the preset's fit in the same undo step, and the clearance check warns if the
+   designer's changes no longer fit. A hair of your own already kept its fit (it comes back as a newer revision of
+   itself).
+2. **Push It Out after a big move** (row 3.4) made the hair 11.5 % larger rather than moving it back up. Answered:
+   prefer keeping its size. It now moves the hair or takes back some of the fit first (the move reaches up to 6 cm),
+   and grows or loosens it only when that moves the hair less than half as far.
 
 **👀 Your eye**
 - **The thumbnail's framing** (row 1.4): on the long presets the top of the hair touches the picture's top edge.
@@ -58,6 +58,8 @@ so both of those stay yours (rows 1.1, 1.2, 2.1).
   "Not yet" (the skin tone in the dark look on WebGPU; drawn hair in the build-up on WebGPU).
 
 **🔁 Re-check (fixed in `4967df9` and after)**
+- **The fit through Edit in Hair Designer** (row 3.2) and **Push It Out after a big move** (row 3.4), as answered
+  above.
 - A new character's first Save is **revision 1** (it was 2). The status bar reads "Saved · revision 1".
 - **Reloading or closing the tab with unsaved work asks first** (it lost the work without a word).
 - The Skin panel's caption no longer says the Eyes panel "comes next".
@@ -108,16 +110,19 @@ so both of those stay yours (rows 1.1, 1.2, 2.1).
 ## 3. Hair
 
 - [x] **3.1 Wear a preset.** Hair panel, click a preset: worn at once, "Undo: Hair: <name>". *Session run:* passed.
-- [ ] **3.2 Edit in Hair Designer and bring it back.** ❓ Wear a preset and fit it (row 3.3). Edit in Hair Designer: the
+- [ ] **3.2 Edit in Hair Designer and bring it back.** 🔁 Wear a preset and fit it (row 3.3). Edit in Hair Designer: the
   hair designer opens with the hair (on 5180 it first asks before clearing your project: see "How to run it"). File ›
   Use on Avatar, fill in Made by, Use on Avatar: back in the Avatar Editor, wearing the hair "from the hair designer",
-  and the body's unsaved changes are still there. *Session run:* passed, but the fit set before was gone (❓ 1).
+  and the body's unsaved changes are still there, and the hair keeps the fit you set. *Session run:* passed, but the fit
+  set before was gone (❓ 1). *Re-run after the fix:* a new item, wearing the preset's fit (size 1.03, up 3 mm, turn
+  1.5°), in one undo step; ⌘Z gives back the preset with its fit.
 - [x] **3.3 The fit gizmo.** Move: drag an arrow on the stage. The hair moves; one drag is one Undo step. Esc ends the
   fit. *Session run:* passed.
-- [ ] **3.4 The clearance check.** ❓ Drag the hair down into the head: under the fit buttons, "Some of the hair is
+- [ ] **3.4 The clearance check.** 🔁 Drag the hair down into the head: under the fit buttons, "Some of the hair is
   inside the head: … points, up to … mm.". Show Where marks them in red. Push It Out clears it in one step ("Hair fit:
-  Push it out") and says what it changed. *Session run:* passed, 1444 points, up to 28.1 mm; Push It Out "made a
-  little larger" (❓ 2).
+  Push it out") and says what it changed, keeping the hair's size. *Session run:* passed, 1444 points, up to 28.1 mm;
+  Push It Out "made a little larger" (❓ 2). *Re-run after the fix:* 1539 points, up to 28.3 mm; Push It Out "with
+  less of its fit": back where it was made, the same size.
 - [x] **3.5 The hair follows the head.** Face › a head shape (Square): the hair follows, no warning. *Session run:*
   passed.
 - [ ] **3.6 Recolour, Take Off, a hair from a file.** Hair colour: pick a colour; the stage tints at once, then the new

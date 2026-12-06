@@ -270,7 +270,9 @@ const TURNS = ['tilt', 'turn', 'lean'];
 function levers(a, out) {
   const v = (k) => adjustValue(a, k);
   const list = [
-    { name: 'move', at: (t) => ({ ...a, up: clampTo('up', v('up') + out[1] * 0.03 * t), forward: clampTo('forward', v('forward') + out[2] * 0.03 * t), right: clampTo('right', v('right') - out[0] * 0.03 * t) }) },
+    // up to 6 cm along the way out (the controls' ±3 cm still bound it), so a hair moved to the end of a control can
+    // come all the way back even when the way out runs partly forward
+    { name: 'move', at: (t) => ({ ...a, up: clampTo('up', v('up') + out[1] * 0.06 * t), forward: clampTo('forward', v('forward') + out[2] * 0.06 * t), right: clampTo('right', v('right') - out[0] * 0.06 * t) }) },
     { name: 'size', at: (t) => ({ ...a, size: clampTo('size', v('size') + (CONTROL.size.max - v('size')) * t) }) },
     { name: 'loose', at: (t) => ({ ...a, loose: clampTo('loose', v('loose') + (CONTROL.loose.max - v('loose')) * t) }) },
   ];
@@ -280,11 +282,18 @@ function levers(a, out) {
   return list;
 }
 
+// the ways out that keep the hair as large and as close as it is (the operator's word, 2026-12-06: after a hair was
+// moved 3 cm down, Push It Out made it 11.5 % larger, which moved its points less but isn't what a person expects)
+const KEEPS_SIZE = new Set(['move', 'ease', 'turn']);
+// a larger or looser hair is chosen over those only when it moves the hair less than half as far
+const GROW_ONLY_UNDER = 0.5;
+
 /**
  * Push the hair out: each way out (a move along the buried points' direction from the head's centre, a larger size, a
  * looser fit, less of the whole fit, less of its turn) is tried, each by the least amount that leaves nothing more than `wanted` inside (found
- * by halving), and the one that moves the hair least is kept (shiftOf); when none clears it, the one that leaves the least
- * inside, if that is less than before. → { adjust (the fit to set, null for none), before, after (measureClearance's,
+ * by halving). Of those that clear, the one that moves the hair least (shiftOf) among the ways that keep its size (a
+ * move, less of the fit, less of its turn) is kept, unless a larger or looser hair moves it less than half as far; when
+ * none clears it, the one that leaves the least inside, if that is less than before. → { adjust (the fit to set, null for none), before, after (measureClearance's,
  *   after at the `wanted` tolerance), lever (the way chosen), cleared }
  */
 export function pushOut(model, adjust = null, { wanted = -CLEARANCE } = {}) {
@@ -312,7 +321,9 @@ export function pushOut(model, adjust = null, { wanted = -CLEARANCE } = {}) {
   }
   for (const t of tried) t.shift = shiftOf(model, adjust, t.fit);
   const cleared = tried.filter((t) => t.cleared).sort((x, y) => x.shift - y.shift);
-  const pick = cleared[0] || tried.filter((t) => t.m.inside < before.inside).sort((x, y) => x.m.inside - y.m.inside || x.shift - y.shift)[0];
+  const keep = cleared.find((t) => KEEPS_SIZE.has(t.lever)), grow = cleared.find((t) => !KEEPS_SIZE.has(t.lever));
+  const best = keep && (!grow || grow.shift >= keep.shift * GROW_ONLY_UNDER) ? keep : grow;
+  const pick = best || tried.filter((t) => t.m.inside < before.inside).sort((x, y) => x.m.inside - y.m.inside || x.shift - y.shift)[0];
   if (!pick) return { adjust: null, before, after: before, lever: null, cleared: false };
   const fit = Object.keys(pick.fit).length ? pick.fit : null;
   return { adjust: fit, before, after: measureClearance(model, fit), lever: pick.lever, cleared: pick.cleared };

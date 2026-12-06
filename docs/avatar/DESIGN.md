@@ -211,7 +211,7 @@ The hair's fit has two layers (decisions 11 and 12):
   formula does. For a very long hair that is near the chin.
 - **The clearance check** shows its warning under the fit buttons, in the warning colours, only while something is
   more than 1 mm inside. Push It Out keeps the least change that clears (a move, a size, a looser fit, less of the
-  fit or less of its turn) and says which. Show Where marks the points in a warning red, drawn over everything. What
+  fit or less of its turn), preferring those that keep the hair's size, and says which. Show Where marks the points in a warning red, drawn over everything. What
   a hair has inside the head as made is not counted.
 
 ## 7. Looks

@@ -51,6 +51,18 @@ describe('the clearance check', () => {
     expect((await store.hairClearance()).inside).toBe(r.inside);
   }, 60000);
 
+  it('brings a hair moved far down back up rather than making it larger (the hand test, 2026-12-06)', async () => {
+    const store = await wearing('long-bangs');
+    await store.setHairFit({ up: -0.03 }, { label: 'Hair fit: move' });
+    expect((await store.hairClearance()).inside).toBeGreaterThan(100);
+    const pushed = await store.pushHairOut();
+    expect(pushed).toMatchObject({ changed: true, cleared: true });
+    expect(['move', 'ease']).toContain(pushed.lever);
+    expect(store.state.hair.adjust?.size ?? 1).toBe(1);
+    expect(store.state.hair.adjust?.up ?? 0).toBeGreaterThan(-0.03);
+    expect((await store.hairClearance()).inside).toBe(0);
+  }, 60000);
+
   it('does not count what is inside the head as made (a ponytail\'s root) or the inner walls of strands', async () => {
     const store = await wearing('long-black');
     const r = await store.hairClearance();

@@ -20,8 +20,8 @@ root.
 | Face | **Head shape tiles** (Spec, egg, round, oval, heart, square), head, lower face, nose and cheek sliders, and 43 of Spec's face shapes as a resting face |
 | Skin | **Colours that tint Spec's art**: skin, blush and its strength, eyebrows, eyeline, mouth |
 | Eyes | **A preset on each eye, or one for both**: Preset 1–4 (the Mac Eye Designer's first four designs), the iris colour, shading and highlight, the iris size; seamed into Spec's eye textures on Save |
-| Hair | **A hair item worn from the closet**: four presets of our own, the hair designer's hair (Use on Avatar there, or Wear the Hair Designer's Hair here), a `.vrmxw` file, the closet's other hair; Edit in Hair Designer; one colour for the whole hair (a new item); the hair follows the head's shape |
-| The fit | **Move, Size and Turn** (`fitting.adjust`, VRMX-A §7.5), a gizmo on the stage and exact sliders, each drag one Undo step. **The clearance check**: a warning when hair is more than 1 mm inside the head, Push It Out (the least change that clears) and Show Where |
+| Hair | **A hair item worn from the closet**: four presets of our own, the hair designer's hair (Use on Avatar there, or Wear the Hair Designer's Hair here), a `.vrmxw` file, the closet's other hair; Edit in Hair Designer (a preset's hair comes back as a new item with the preset's fit); one colour for the whole hair (a new item); the hair follows the head's shape |
+| The fit | **Move, Size and Turn** (`fitting.adjust`, VRMX-A §7.5), a gizmo on the stage and exact sliders, each drag one Undo step. **The clearance check**: a warning when hair is more than 1 mm inside the head, Push It Out (the least change that clears, keeping the hair's size where it can) and Show Where |
 | Undo and Redo | **Every change is one step** (⌘Z, ⇧⌘Z, Edit menu), named in the status bar; each panel's Reset puts only its own edits back |
 | The handle | **`window.__avatarEditor`** for sessions, the stand-in for the Mac app's MCP (below) |
 
@@ -176,8 +176,11 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
     1 mm inside, the panel says how much and offers **Push It Out** and **Show Where** (marks on the stage, carried by
     the head bone, drawn over everything). Push It Out tries each way out (a move along the buried points' direction,
     a larger size, a looser fit, less of the whole fit, less of its turn), each by the least amount that leaves nothing
-    within 1 mm of the skin (found by halving), keeps the one that moves the hair least (the 95th percentile of its
-    vertices' moves), and sets it as one undo step; when none clears, the one that leaves least, and it says so.
+    within 1 mm of the skin (found by halving), and sets one as one undo step. Of those that clear it keeps the one that
+    moves the hair least (the 95th percentile of its vertices' moves) among the ways that keep the hair's size (a move,
+    reaching up to 6 cm along the way out; less of the fit; less of its turn), unless a larger or looser hair moves it
+    less than half as far (the operator's word after the hand test: a hair moved 3 cm down had come back 11.5 % larger).
+    When none clears, the one that leaves least, and it says so.
     Loose alone rarely clears: it swells each strand's tube, so the inner wall goes in. Measuring takes about 200 ms
     the first time for a hair and an edit, then about 12 ms; a push 100 to 350 ms.
   - **On the stage** the model is Spec with the hair merged (vrmx-core `mergeWorn`), loaded again only when what it
