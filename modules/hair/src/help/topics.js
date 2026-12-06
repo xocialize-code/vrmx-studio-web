@@ -157,6 +157,13 @@ export const HELP_TOPICS = [
     show: 'try-on',
   },
   {
+    id: 'bones', title: 'Bones: how each lock swings', words: 'bones swing stiff fixed free hold root physics chain spring per lock',
+    body: [
+      'Select a lock (or several) and open Bones on the Main tab. Free swings with the hairstyle\'s springs; Stiff swings less and comes back sooner; Fixed has no spring chain and moves with the head.',
+      'Own root hold sets how much of the lock, from the root, moves with the head only; the rest swings. Without it the head holds half the lock, at most 20 cm.',
+    ],
+  },
+  {
     id: 'save', title: 'Saving and exporting', words: 'save project zip export item vrmxw hairstyle json open',
     body: [
       'Your work is kept in this browser between visits. Save Project (⌘S) writes everything as one ZIP; Open brings it back.',

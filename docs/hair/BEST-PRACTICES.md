@@ -482,6 +482,10 @@ How to add a note:
   separately.*
 - **Expect no colliders in a generated hair.** HairDeck writes none and Spec has none, so the hair passes through the
   body in motion. The VRMX-A editor must supply colliders for a body without them. *Seen; by design.*
+- **Don't write VRMC_springBone_limit into an item yet.** The engine's three-vrm (3.5.5) doesn't read it, so a cone or
+  hinge limit would change nothing in Try On or the game. To keep a lock from swinging far, set it Stiff (a stiffer
+  spring) or Fixed (no chain), or give it a larger root hold. *Seen (no reader in three-vrm's springbone package or
+  the engine, 2026-12-05).*
 - **Export the item with Spring Colliders on.** They are made on Spec but sit on humanoid bones, so vrmx-core's merge
   puts them on the wearer's own head, neck, chest and arms, and the springs hang under the wearer's head. *Measured
   (`check-item.mjs`, on Spec and on Spec made taller).*

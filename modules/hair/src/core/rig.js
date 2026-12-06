@@ -19,6 +19,11 @@
 // one to the other, so the surface bends between clumps rather than tearing. A ring of walls, a branching lock, and any
 // lock a fork joins (host or branch) keep one chain: a fork's shared loops must carry one skin. A lock's clump chains
 // go into the skeleton together or not at all.
+//
+// Bone controls per lock (H2-26, bones.js): a lock set Fixed has no chain and follows its parent (the head, or the
+// joint a branch hangs from); Stiff raises its chain's stiffness; its own hold sets how much of it, from the root, the
+// head holds. A walled lock takes the strictest swing and the largest hold of its curves. A fixed lock is no chain
+// dropped for the bone budget: it is not counted in fixedForBudget.
 import { planChain, chainWeights, LIMITS, SHADE_FACTOR } from '@hair-locks';
 import { convertDocument, lockTables } from './convert.js';
 import { sampleCurves, SPEC_HEAD } from './wall.js';
@@ -27,6 +32,7 @@ import { dist } from './vec.js';
 import { freeEdges, hemRings } from './hem.js';
 import { springsOf } from './springs.js';
 import { lookOf } from './look.js';
+import { boneOf, chainSettings } from './bones.js';
 
 const HEAD = 'head';
 // a joint key's mirror image: c3:1 ↔ c3~m:1, a clump's c3.1:2 ↔ c3.1~m:2 (the head is its own)
@@ -158,16 +164,17 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
     let fork = -1;
     meta.forEach((m, r) => { if (m && m.host != null && locks[m.host]) fork = r; });
 
-    const clumps = fork < 0 && !forked.has(li) ? clumpsOf(lock, lock.conv?.clump) : null;
-    if (clumps) return clumpAttr(lock, li, parts, clumps, spine);
+    const bone = boneOf(doc, lock.curves), own = chainSettings(settings, bone); // own: null for a fixed lock
+    const clumps = own && fork < 0 && !forked.has(li) ? clumpsOf(lock, lock.conv?.clump) : null;
+    if (clumps) return clumpAttr(lock, li, parts, clumps, spine, own);
 
     let info;
     if (fork < 0) {
-      const plan = planChain(spine, radius, settings);
+      const plan = own && planChain(spine, radius, own);
       const chain = addChain(lock, li, plan, HEAD);
-      const own = (a) => onChain(plan, chain, HEAD, a);
+      const mine = (a) => onChain(plan, chain, HEAD, a);
       info = {
-        along, rowWeights: along.map(own), weightAt: own,
+        along, rowWeights: along.map(mine), weightAt: mine,
         jointBefore: (a) => lastJointBefore(plan, chain, a, HEAD),
       };
     } else {
@@ -175,19 +182,20 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
       const forkA = along[fork], hostForkA = H.along[meta[fork].hostRow];
       const parent = H.jointBefore(hostForkA);
       const branch = fork < R - 1 ? spineOf(T.cent.slice(fork)) : null;
-      const plan = branch && branch.length > 0 ? planChain(branch, radius, { ...settings, hold: 0 }) : null;
+      // a branch holds nothing at its root (it starts where it leaves its host) unless it has a hold of its own
+      const plan = own && branch && branch.length > 0 ? planChain(branch, radius, { ...own, hold: bone.hold ?? 0 }) : null;
       const chain = addChain(lock, li, plan, parent);
-      const own = (a) => onChain(plan, chain, parent, a - forkA);
+      const mine = (a) => onChain(plan, chain, parent, a - forkA);
       // a trunk loop takes the host's weights at the host's own loop; a loop between trunk loops, at its distance
       // back from the fork along the host
       const rowWeights = along.map((a, r) => {
-        if (r > fork) return own(a);
+        if (r > fork) return mine(a);
         const m = meta[r];
         return H.weightAt(m && m.host === meta[fork].host ? H.along[m.hostRow] : hostForkA - (forkA - a));
       });
       info = {
         along, rowWeights,
-        weightAt: (a) => (a <= forkA ? H.weightAt(hostForkA - (forkA - a)) : own(a)),
+        weightAt: (a) => (a <= forkA ? H.weightAt(hostForkA - (forkA - a)) : mine(a)),
         jointBefore: (a) => (a <= forkA ? H.jointBefore(hostForkA - (forkA - a)) : lastJointBefore(plan, chain, a - forkA, parent)),
       };
     }
@@ -205,7 +213,7 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
 
   // a lock in clumps: a chain per clump along its curves' mean loops, each vertex weighted by the clump of its curve,
   // blended across a wall between two clumps
-  function clumpAttr(lock, li, parts, { count, order, of }, spine) {
+  function clumpAttr(lock, li, parts, { count, order, of }, spine, own) {
     const T = lock.table, R = T.count, { along } = spine;
     // the gap between neighbouring curves, so a clump's hit radius covers half of it either side
     let gs = 0, gn = 0;
@@ -217,7 +225,7 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
       const sp = spineOf(meanRows(T, ids));
       let ws = 0, wn = 0;
       for (let r = 0; r < R - 1; r++) for (const id of ids) { ws += dist(T.rows.get(id)[r], sp.points[r]); wn++; }
-      const plan = planChain(sp, (wn ? ws / wn : 0) + gap / 2, settings);
+      const plan = planChain(sp, (wn ? ws / wn : 0) + gap / 2, own);
       const chain = addChain(lock, li, plan, HEAD, 'c', k);
       // each clump weighted by its own distance along: a curtain's curves differ in length
       rowW.push(sp.along.map((a) => onChain(plan, chain, HEAD, a)));
@@ -245,7 +253,8 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
     let rs = 0, rn = 0;
     if (m.vrow) m.pos.forEach((p, v) => { if (m.vrow[v] < m.rows - 1) { rs += dist(p, m.cent[m.vrow[v]]); rn++; } }); // rows of their own sizes (a split flat lock)
     else for (let k = 0; k < m.rows - 1; k++) for (let j = 0; j < m.cols; j++) { rs += dist(m.pos[k * m.cols + j], m.cent[k]); rn++; }
-    const plan = planChain(spine, rn ? rs / rn : 0.01, settings);
+    const own = chainSettings(settings, boneOf(doc, [item.curve]));
+    const plan = own && planChain(spine, rn ? rs / rn : 0.01, own);
     const chain = addChain(item, index, plan, HEAD, kind);
     const rowW = spine.along.map((a) => onChain(plan, chain, HEAD, a));
     const L = spine.length || 1;

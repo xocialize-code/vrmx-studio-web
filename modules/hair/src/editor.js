@@ -22,6 +22,7 @@ import { setAlong } from './core/along.js';
 import { LATTICE, fitLattice, restPoints, latticeCoords, latticePoint } from './core/lattice.js';
 import { LOOK_DEFAULTS } from './core/look.js';
 import { extractElement, insertElement } from './core/element.js';
+import { setBones } from './core/bones.js';
 
 export const AUTOSAVE_KEY = 'vrmxa-hair-editor:document';
 const CURL_R_MAX = 0.06, CURL_D_MAX = 8; // the curl sliders' reach (document.js checks radii to 0.5 m, turns a quarter to 8)
@@ -786,6 +787,16 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
      * The tips of the profile locks on `curveIds` together (B19: collapse, tipLen, tipWidth; core/tips.js setTips),
      * live; `name` makes it an undo step (a slider's release), one for all of them.
      */
+    /**
+     * The bone controls of the locks on `curveIds` (H2-26, core/bones.js): `swing` ('free', 'stiff', 'fixed') and/or
+     * `hold` (a share from the root, or null for hair-locks' own), on every curve of each lock; live, or one undo step
+     * with `name`. → the curves written
+     */
+    setLockBones(curveIds, props, name = null) {
+      const out = setBones(doc.value, curveIds, props);
+      if (name) commit(name); else changed();
+      return out;
+    },
     setLockTips(curveIds, props, name = null) {
       const n = setTips(tubesOn(doc.value, curveIds), props);
       if (name) commit(name); else changed();

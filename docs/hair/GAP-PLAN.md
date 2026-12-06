@@ -3359,6 +3359,65 @@ The full checks: vitest 490 passed, vue-tsc 13, `npm run check` exits 0, the sam
 - The settings at the pointer are the options bar's; a tool with nothing in the bar (Select without Proportional
   editing on) shows little.
 
+### Bone controls per lock: swing and root hold (H2-26, 2026-12-05)
+
+**What.**
+- A **Bones** fold on the Main tab, for one curve (its whole lock) or many selected together (the many-locks panel
+  counts locks, not curves):
+  - **Swing**: Free (the hairstyle's springs), **Stiff** (the chain's stiffness three times the hairstyle's, at least
+    2, at most 4) or **Fixed** (no spring chain: the lock moves with the head; a fork's branch, with the joint it
+    leaves its host from).
+  - **Own root hold**: a slider of 0–90 % of the lock, from the root, held by the head; the rest swings. Off, hair-locks'
+    own: half the lock, at most 20 cm.
+- Each choice is one undo step; the slider is live and its release one step. Loops (which stay on the head) and bare
+  curves (no lock yet) say why they take none. Try On says to start it again to see a change (it shows the hair as it
+  started, as for any change).
+- A Help topic, Bones: how each lock swings.
+
+**Why.** H2-26 asks for bone controls. What the item's spring bones can carry is per-chain springs and where a chain
+starts, and that is what was built.
+
+**How.**
+- `core/bones.js`: a curve's `swing` ('stiff' | 'fixed') and `hold` (0–0.9), kept out of `CURVE_DEFAULTS` as `layer`
+  is, so a document that sets neither reads, writes and rigs as before (the sample hashes are unchanged). A walled lock
+  takes the strictest swing and the largest hold of its curves, and the setter writes every curve of the lock, so they
+  agree. Profile and flat locks read their one curve.
+- `rig.js` reads them on every path: the trunk (`lockAttr`), a lock in clumps (every clump the same; Fixed makes no
+  clump chains), a fork's branch (held 0 at the fork unless it has a hold of its own, which is then a share of the
+  branch), and profile and flat locks (`alongChain`). A fixed lock makes no chain; it is not one dropped for the bone
+  budget, so `fixedForBudget` doesn't count it.
+- The fields are checked when a document is read (`swing` free, stiff or fixed; `hold` 0–0.9), and carried by a split
+  wall's middle curve, a flat lock turned into walls, a baked mirror, elements, and the document inside an exported
+  item.
+
+**What the PRD's words come to here.**
+- *Rotation limits per bone (free, limited, locked)*: VRMC_springBone_limit (cone, hinge, spherical) exists, but the
+  engine's three-vrm (3.5.5) doesn't read it, so a limit written into the item would do nothing in Try On or the game.
+  Stiff stands in for "limited" (a stiffer spring swings less and comes back sooner, but has no hard angle), and the
+  panel says so; Fixed is "locked".
+- *Physics on or off per bone*: a spring chain is one run of joints from root to tip, so physics can be off only along
+  a root stretch: that is the root hold.
+
+**Checked** on 5185, the sample:
+- a Fringe curve selected: Bones under Group; a real click on Fixed wrote both curves of its lock ("Swing: Fixed");
+  Stiff then Free by click and by the handle;
+- Try On with the lock Free: 15 spring chains, 34 joints; Fixed: 14 and 33. Shake with it fixed: no tearing at its
+  edges (a look at the screenshot, not a measurement);
+- the Back group's locks selected (8 curves): "4 locks"; Own root hold on by click set 30 % on all eight curves, and a
+  real drag of the slider to 61 % was one undo step ("Root hold"); undo took it back to 30 %, again took the hold away,
+  and again the Fixed.
+
+**Tests.** `tests/bones.test.js` (9): a document without the fields keeps its rig and writes no new fields; Fixed
+(no chain, its hair on the head, not counted for the budget, the neighbour still free); Stiff (2 from 0.6, 3 from 1,
+4 at most); a hold moves the first joint, 0 holds nothing, the largest governs, null takes it away; profile and flat
+locks; clumps; a fork (fixed branch, fixed host, a branch's own hold); why a loop or bare curve takes none, and the
+panel's summary; checking, a split wall, a baked mirror and an exported item (checkItem: no findings). 499 tests in all;
+vue-tsc 13 (the baseline); the sample hashes unchanged (39ad51481be06810, 23867ee918cc472c).
+
+**Not done.** A chain shared by several locks (their mean path; B7's clumps do that inside one wide lock), child chains
+under a hair root (forks give a tree already), rotation limits the game reads (wait for three-vrm to read
+VRMC_springBone_limit, then write it), the bone weights shown, a pose preview, and a Show Bones view of the chains.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -3399,7 +3458,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-23 | Done | Live mirrored groups; proportional editing of anchors, along the locks or straight (B13). Groups that aren't mirrored get no paired edit |
 | H2-24 | Done | Move, smooth and inflate on the locks' anchors, many locks a stroke (B5), as well as on the generated hair |
 | H2-25 | Done (B8) | Try on with motions and colliders; Stiffness, Gravity and Drag for the hairstyle, in the item; Shake; Turn head by dragging. Not per group |
-| H2-26 | Missing | |
+| H2-26 | Partly | Bone controls per lock (2026-12-05): swing Free, Stiff (a stiffer spring, standing in for angle limits the engine doesn't read) or Fixed (no chain), and a root hold of the lock's own, on one lock or many. Forks (child chains) and B7's clumps (chains across curves) were there already. Not a chain shared by several locks, real rotation limits, weights shown or a pose preview |
 | H2-27 | Partly | A highlight band with jagged edges and a rim light, carried by the item's MToon, so Try On shows what the game will (B12), and Mesh mode too, kept up while editing (B21); an outline as wide as Spec's (B22); a shadow line set for the hairstyle (B23); lines along open sheets' free edges (B24); a preview light that stays put, as a scene's sun does (B25); the line thinner at the tips and lighter by group (2026-12-05), which stands in for silhouette and overlap thickness. Not yet: a line per lock, or one that thickens at the silhouette as the view turns (MToon can't); a shade colour per group is B6's (done) |
 | H2-28 | Done (2026-12-05) | Import Head (VRM); the scalp cover's hairline as 12 points dragged on the head; the root area painted with Paint Roots (R), from the hairline, mirrored, kept in the hairstyle, a warning when a lock is drawn outside it and Select Locks Rooted Outside. A guide only: nothing stops or moves a lock |
 | H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line, lying flat on the head (B20). No lock turned into an editable mesh |

@@ -69,6 +69,8 @@ export const LAYERS = Object.freeze([
   { id: 'top', name: 'Top', color: '#e0b24f' },
   { id: 'accent', name: 'Accent', color: '#e0587a' },
 ]);
+// a curve's layer and bone controls (H2-26), for a curve made from it (a split wall's middle, a flat lock's edges)
+const boneAndLayer = (c) => Object.fromEntries(['layer', 'swing', 'hold'].filter((k) => c && c[k] !== undefined).map((k) => [k, c[k]]));
 export const layerOf = (c) => (c && LAYERS.some((l) => l.id === c.layer) ? c.layer : 'mid');
 export const WALL_DEFAULTS = Object.freeze({ bulge: 0.15, segs: 1, flip: false });
 // V1's guide defaults: density 1 (it only lines the loops up), radius 4 loop steps, blend 1 (V1: guideDefaults)
@@ -322,7 +324,7 @@ export function splitWall(doc, wallId, points) {
   const w = getWall(doc, wallId);
   if (!w || points.length < 2) return null;
   const host = getCurve(doc, w.a);
-  const c = addCurve(doc, points, { group: host?.group || w.group, ...(host?.layer ? { layer: host.layer } : {}) });
+  const c = addCurve(doc, points, { group: host?.group || w.group, ...boneAndLayer(host) });
   const segs = Math.max(1, Math.floor((w.segs || 1) / 2));
   const b = w.b;
   Object.assign(w, { b: c.id, bulge: 0, segs });
@@ -493,7 +495,7 @@ export function convertRibbon(doc, ribbonId, samples, { per = 16 } = {}) {
       const host = doc.curves.find((h) => h.id !== c.id && h.anchors.indexOf(end) > 0);
       if (host) ids.unshift(...host.anchors.slice(0, host.anchors.indexOf(end)));
     }
-    const n = { id: newId(doc, 'c'), group: c.group, name: nextName(doc.curves, 'Curve'), anchors: ids, ...CURVE_DEFAULTS, ...(c.layer ? { layer: c.layer } : {}) };
+    const n = { id: newId(doc, 'c'), group: c.group, name: nextName(doc.curves, 'Curve'), anchors: ids, ...CURVE_DEFAULTS, ...boneAndLayer(c) };
     doc.curves.push(n);
     return n;
   };
@@ -683,6 +685,9 @@ export function validateDocument(doc) {
     else if (c.closed && Array.isArray(c.anchors) && c.anchors.length < 3) err(`${p}.closed`, 'a loop needs at least 3 anchors');
     if (c.closed === true) closedCurves.add(c.id);
     if (c.layer !== undefined && !LAYERS.some((l) => l.id === c.layer)) err(`${p}.layer`, 'is not bottom, mid, top or accent');
+    // bone controls (H2-26, bones.js): kept out of CURVE_DEFAULTS, as `layer` is
+    if (c.swing !== undefined && !['free', 'stiff', 'fixed'].includes(c.swing)) err(`${p}.swing`, 'is not free, stiff or fixed');
+    if (c.hold !== undefined && (!isNum(c.hold) || c.hold < 0 || c.hold > 0.9)) err(`${p}.hold`, 'is not 0–0.9');
   });
   doc.walls.forEach((w, i) => {
     const p = `walls[${i}]`;

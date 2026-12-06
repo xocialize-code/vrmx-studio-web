@@ -20,6 +20,7 @@ import ViewCube from './components/ViewCube.vue';
 import CurtainPanel from './components/CurtainPanel.vue';
 import AlongPanel from './components/AlongPanel.vue';
 import Fold from './components/Fold.vue';
+import BonesPanel from './components/BonesPanel.vue';
 import HelpPanel from './components/HelpPanel.vue';
 import Walkthrough from './components/Walkthrough.vue';
 import RadialMenu from './components/RadialMenu.vue';
@@ -2109,6 +2110,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
                 <Slider id="many-length-by" class="mt-2" name="Longer by" :value="lengthBy" :min="LENGTH_LIMITS.by[0]" :max="LENGTH_LIMITS.by[1]" :step="0.005" centred :reset-to="0" :display="signedMm(lengthBy)" title="Every selected lock longer (right) or shorter (left) by the same amount: its root and the part before From stay put, the rest stretches along its own line and the tip carries on straight. Type a length in mm; one undo step" @update:value="(v: number) => lengthMany(v)" @release="(v: number) => lengthMany(v, true)" />
                 <Slider id="many-length-from" class="mt-2" name="From" :value="lengthFrom" :min="LENGTH_LIMITS.from[0]" :max="LENGTH_LIMITS.from[1]" :step="0.05" :reset-to="LENGTH_DEFAULTS.from" :display="pct(lengthFrom)" title="Where along each lock the change starts, as a share of its length: the part before it stays as it is" @update:value="(v: number) => (lengthFrom = v)" />
               </Fold>
+              <BonesPanel :editor="ed" :ids="many.ids" prefix="many" :trying-on="tryOn.on" />
               <label class="hs-flabel" for="many-group">Group</label>
               <select id="many-group" class="hs-field" value="" @change="ed.moveToGroup(($event.target as HTMLSelectElement).value); ($event.target as HTMLSelectElement).value = ''">
                 <option value="" disabled>Move to a group…</option>
@@ -2132,6 +2134,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
               <select id="curve-group" class="hs-field" :value="curve.group" @change="ed.moveToGroup(($event.target as HTMLSelectElement).value)">
                 <option v-for="g in doc.groups" :key="g.id" :value="g.id">{{ g.name }}</option>
               </select>
+              <BonesPanel :editor="ed" :ids="[curve.id]" prefix="curve" :trying-on="tryOn.on" />
               <template v-if="tube">
                 <Fold k="profile" :title="`Profile · ${tube.name}`">
                 <select id="profile-preset" class="hs-field" value="" aria-label="Profile preset" @change="pickProfile">
