@@ -38,3 +38,7 @@
 .av-eyes .av-eye-tiles img { width: 40px; height: 40px; border-radius: 50%; background: #e9e9e9; object-fit: cover; }
 .av-eyes .av-eye-spec { width: 40px; height: 40px; border-radius: 50%; background: radial-gradient(circle at 50% 50%, #5a4a7a 0 30%, #e9e9e9 32%); }
 .av-eyes .av-eye + .av-eye { margin-top: 6px; }
+/* the Hair panel (step 6) */
+.av-hair .av-hair-tiles { grid-template-columns: repeat(2, 1fr); margin-bottom: 4px; }
+.av-hair .av-hair-tiles img, .av-hair .av-hair-swatch { width: 72px; height: 72px; border-radius: 6px; background: #e9e9e9; object-fit: cover; }
+.av-hair #av-hair-edit { margin-top: 6px; }

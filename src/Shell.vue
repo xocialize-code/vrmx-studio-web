@@ -26,7 +26,27 @@ function open(id: string) {
   setTitle();
 }
 
-provide<StudioShell>(SHELL_KEY, { modules: MODULES, active, open, switcher: markRaw(ModuleSwitch) });
+// the modules' handles (shell.ts): offered once a module is mounted; asking mounts it hidden and waits for its offer
+const handles = new Map<string, object>();
+const waiting = new Map<string, ((h: object | null) => void)[]>();
+function offer(id: string, handle: object) {
+  handles.set(id, handle);
+  for (const done of waiting.get(id) || []) done(handle);
+  waiting.delete(id);
+  return () => { if (handles.get(id) === handle) handles.delete(id); };
+}
+function handle<T = any>(id: string): Promise<T | null> {
+  if (handles.has(id)) return Promise.resolve(handles.get(id) as T);
+  if (!MODULES.some((m) => m.id === id)) return Promise.resolve(null);
+  opened.value = new Set([...opened.value, id]); // mounted, still hidden
+  return new Promise((resolve) => {
+    const done = (h: object | null) => { clearTimeout(timer); resolve(h as T | null); };
+    const timer = setTimeout(() => { waiting.set(id, (waiting.get(id) || []).filter((d) => d !== done)); resolve(null); }, 30000);
+    waiting.set(id, [...(waiting.get(id) || []), done]);
+  });
+}
+
+provide<StudioShell>(SHELL_KEY, { modules: MODULES, active, open, switcher: markRaw(ModuleSwitch), provide: offer, handle });
 
 // ⌥1, ⌥2 … bring the modules to the front, in the selector's order (e.code: ⌥ changes e.key on a Mac)
 function onKey(e: KeyboardEvent) {

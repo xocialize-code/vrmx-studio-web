@@ -23,7 +23,8 @@ export function installHandle({ store, stage, commands, look = null, panel = () 
     info: {
       module: 'avatar',
       what: 'VRMX Studio for the web: the Avatar Editor (VRMX-A). A character made from Spec, opened from or saved to a .vrmxa.',
-      step: 'phase 1 step 5: the Body, Face, Skin and Eyes panels with undo and redo, on the step 3 frame (the stage with the appear animation, New / Open / Save). Hair comes in step 6.',
+      step: 'phase 1 step 6 (being built): the Hair panel (presets, the hair designer\'s hair, a file, the closet; Edit in Hair Designer), beside the Body, Face, Skin and Eyes panels with undo and redo, on the step 3 frame.',
+      hair: 'commands.hairPreset(id) wears a bundled preset; commands.hairFromDesigner() wears the hair designer\'s hairstyle with its accessories; commands.editHairInDesigner() opens the worn hair there; commands.wearHair(bytes, source) a .vrmxw. Each is one undo step. state.hair reads it back.',
       eyes: 'commands.eyePreset(side, id) puts a bundled preset (store.presets.list) on the left, right or both eyes (null: Spec\'s own); commands.eyeSettings(side, { colour: [r, g, b], overlay, highlight }) changes one eye. state.eyes reads them back.',
       edits: 'commands.setEdit(path, value) changes one edit (paths as in look.panelPaths: body.height, face.shapes.noseSize, face.colors.skin, face.headShape, face.morphs.KEY); null puts it back to Spec\'s. Each is one undo step; one path changed again within a second joins the step.',
       save: 'commands.save({ download: false }) returns the bytes and vrmx-core\'s findings without a download.',

@@ -80,6 +80,9 @@ export function projectFiles(p) {
     if (g.warp?.length) m.generated.warp = g.warp.map((w) => ({ mesh: w.mesh, file: `Design/warp-${w.mesh}.bin` }));
     for (const w of g.warp || []) later.push([`Design/warp-${w.mesh}.bin`, new Uint8Array(w.delta.buffer, w.delta.byteOffset, w.delta.byteLength)]);
   }
+  // the items this project last made for a character (the Avatar's round trip): { hair, accessories } manifests
+  // ({ id, revision, created }) and the meta they carried, so the next is the same item at its next revision
+  if (p.item?.hair?.id || p.item?.source) m.item = p.item;
   const lic = p.licences || [];
   if (lic.length) m.licences = lic;
   if (lic.length || p.madeFromGenerated) m.madeFrom = 'generated';
@@ -144,7 +147,7 @@ export function projectFromFiles(byPath) {
   if (!(m.version <= PROJECT_VERSION)) return { ok: false, message: `This hair project is version ${m.version}; this editor reads up to ${PROJECT_VERSION}` };
   const need = (path) => { const b = path ? byPath.get(path) : null; if (path && !b) throw new Error(`${path} is missing`); return b || null; };
   try {
-    const p = { id: m.id, name: m.name, created: m.created, modified: m.modified, licences: m.licences || [], madeFromGenerated: m.madeFrom === 'generated' };
+    const p = { id: m.id, name: m.name, created: m.created, modified: m.modified, licences: m.licences || [], madeFromGenerated: m.madeFrom === 'generated', item: m.item?.hair?.id || m.item?.source ? m.item : null };
     p.document = m.hairstyle ? dec.decode(need(m.hairstyle)) : null;
     if (m.generated?.file) {
       const g = m.generated;

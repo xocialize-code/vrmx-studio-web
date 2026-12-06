@@ -8,7 +8,11 @@ import { readZip, writeZip } from '@vrmxa-core/zip.js';
 import { readBundle } from '@vrmxa-core/index.js';
 import { readItem, writeItem } from '@vrmxa-core/vrmxw.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
+import { checkItem } from '@vrmxa-core/checker.js';
 import { createCharacterStore, shownEntries } from '../src/character/store.js';
+import { newDocument } from '../../hair/src/core/document.js';
+import { LIBRARY, accessoryFrom } from '../../hair/src/core/accessory.js';
+import { accessoryItem } from '../../hair/src/core/accessoryItem.js';
 
 const spec = fileURLToPath(new URL('../../../../vrmx-specification/', import.meta.url));
 const full = new Uint8Array(readFileSync(`${spec}fixtures/characters/full.vrmxa`));
@@ -22,7 +26,7 @@ function newStore() {
 }
 
 // the full fixture's hair, and a copy of it as another item (a new id and name)
-let fileHair, fileHairId, otherHair, otherId, thirdHair;
+let fileHair, fileHairId, otherHair, otherId, thirdHair, accessory, accId, looseAccessory;
 beforeAll(async () => {
   const b = await readBundle(full);
   fileHairId = b.docs.closet.hair;
@@ -36,6 +40,14 @@ beforeAll(async () => {
   };
   ({ id: otherId, bytes: otherHair } = await copy('Other hair'));
   ({ bytes: thirdHair } = await copy('Third hair'));
+  // a head accessory made with "Other hair" (VRMX-W §11 withHair), by the hair designer's own export, and one made
+  // with some other hair
+  const doc = newDocument();
+  doc.accessories = [accessoryFrom(LIBRARY[0], [0, 0.16, -0.08], [0, 0.3, -1], 'x1')];
+  const meta = { authors: ['tests'], licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' };
+  const made = await accessoryItem(doc, { body: specVrm, meta, name: 'Hair clip', withHair: otherId });
+  accessory = made.bytes; accId = made.item.manifest.id;
+  looseAccessory = (await accessoryItem(doc, { body: specVrm, meta, name: 'Other clip', withHair: randomUUID() })).bytes;
 });
 
 describe('wearing hair', () => {
@@ -166,5 +178,88 @@ describe('wearing hair', () => {
     const opened = await s2.openCharacter(newer, 'newer.vrmxa');
     expect(opened.ok).toBe(false);
     expect(opened.error).toMatch(/no closet\.json listing it/);
+  });
+});
+
+describe('the hair\'s accessories (VRMX-W §11 withHair)', () => {
+  it('wears them with their hair, takes them off with it, and undoes both as one step', async () => {
+    const { store } = newStore();
+    await store.openCharacter(full, 'full.vrmxa');
+    const wornBefore = (await readBundle(full)).docs.closet.worn.items;
+    await store.wearHair(otherHair, { source: 'the hair designer', accessories: accessory });
+    // putting the clip on takes nothing else off (an accessory displaces nothing, CLOSET §5.2)
+    const mid = await readBundle((await store.saveCharacter({ download: false })).bytes);
+    expect(mid.docs.closet.worn.items).toEqual(expect.arrayContaining([...wornBefore, accId]));
+    expect(store.state.hair?.accessories).toEqual(['Hair clip']);
+    expect(store.state.history.undo.length).toBe(1);
+    const shown = JSON.parse(store.state.shownKey).map(([id]) => id);
+    expect(shown).toEqual(expect.arrayContaining([otherId, accId]));
+    // another hair: the clip goes (this session brought it), the file's own items stay
+    await store.wearHair(thirdHair);
+    expect(JSON.parse(store.state.shownKey).map(([id]) => id)).not.toContain(accId);
+    let saved = await store.saveCharacter({ download: false });
+    expect((await readBundle(saved.bytes)).docs.closet.items.some((e) => e.id === accId)).toBe(false);
+    store.undo();
+    expect(store.state.hair?.id).toBe(otherId);
+    expect(store.state.hair?.accessories).toEqual(['Hair clip']);
+    await store.takeOffHair();
+    saved = await store.saveCharacter({ download: false });
+    const b = await readBundle(saved.bytes);
+    expect(b.docs.closet.worn.items).not.toContain(accId);
+    expect(b.docs.closet.items.some((e) => e.id === accId)).toBe(false);
+  });
+
+  it('refuses accessories made with another hair, changing nothing', async () => {
+    const { store } = newStore();
+    await store.openCharacter(full, 'full.vrmxa');
+    await expect(store.wearHair(otherHair, { accessories: looseAccessory })).rejects.toThrow(/was not made with "Other hair"/);
+    expect(store.state.history.undo).toEqual([]);
+  });
+
+  it('hands the worn hair and its accessories to the hair designer', async () => {
+    const { store } = newStore();
+    await store.newCharacter();
+    expect(await store.wornHairForDesigner()).toBeNull();
+    await store.wearHair(otherHair, { accessories: accessory });
+    const worn = await store.wornHairForDesigner();
+    expect(worn.bytes).toEqual(otherHair);
+    expect(worn.accessories).toMatchObject({ id: accId, revision: 1 });
+    // a newer revision of both from the designer updates the same items
+    const next = async (bytes) => { const it = await readItem(bytes); it.manifest.revision = 2; it.manifest.name += ' 2'; return writeItem(it); };
+    await store.wearHair(await next(otherHair), { accessories: await next(accessory) });
+    expect(store.state.hair).toMatchObject({ id: otherId, name: 'Other hair 2', accessories: ['Hair clip 2'] });
+    expect(store.state.hairs.length).toBe(1);
+    const saved = await store.saveCharacter({ download: false });
+    expect(saved.problems.filter((p) => p.severity === 'error')).toEqual([]);
+  });
+});
+
+describe('the hair presets', () => {
+  const lib = fileURLToPath(new URL('../../../src/assets/library/hair/', import.meta.url));
+  const list = JSON.parse(readFileSync(`${lib}index.json`, 'utf8'));
+  it('are our own hair items, each passing the item checker with its own fixed id', async () => {
+    expect(list.length).toBeGreaterThanOrEqual(1);
+    expect(new Set(list.map((p) => p.item)).size).toBe(list.length);
+    for (const p of list) {
+      const bytes = new Uint8Array(readFileSync(`${lib}${p.id}/item.vrmxw`));
+      expect((await checkItem(bytes)).filter((f) => f.severity === 'error')).toEqual([]);
+      const it = await readItem(bytes);
+      expect(it.manifest).toMatchObject({ id: p.item, name: p.name, slot: 'hair', revision: 1 });
+      expect(it.manifest.meta.authors).toEqual(['VRMX Studio']);
+      expect(it.manifest.origin.tool).toMatch(/Hair Editor/);
+      // made from our corpus hairs by HairDeck: its licence record travels (DINOv3's attribution)
+      expect(it.manifest.madeWith).toEqual([expect.objectContaining({ model: 'HairDeck', seed: 42, license: expect.objectContaining({ attribution: 'Built with DINOv3' }) })]);
+      expect(it.manifest.madeWith[0].input).toMatch(/^[0-9a-f]{64}$/);
+      expect(readFileSync(`${lib}${p.id}/thumb.png`).subarray(1, 4).toString()).toBe('PNG');
+    }
+  });
+  it('are worn on a new character and saved', async () => {
+    const { store } = newStore();
+    await store.newCharacter();
+    const p = list[0];
+    await store.wearHair(new Uint8Array(readFileSync(`${lib}${p.id}/item.vrmxw`)), { source: 'the presets' });
+    expect(store.state.hair).toMatchObject({ id: p.item, designer: true });
+    const saved = await store.saveCharacter({ download: false });
+    expect(saved.problems.filter((x) => x.severity === 'error')).toEqual([]);
   });
 });

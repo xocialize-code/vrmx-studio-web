@@ -810,7 +810,10 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         root.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(root), c = box.getCenter(new THREE.Vector3()), dim = box.getSize(new THREE.Vector3());
         shift = 0; resize(); // centred: the crop is the middle of the canvas
-        const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
+        let w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
+        // a stage not on screen (the designer hidden behind another module of the studio) has no size of its own: drawn
+        // on a square canvas of the picture's size, twice over, for the time it takes
+        if (w < 64 || h < 64) { w = h = size * 2; rh.resize(w, h); camera.aspect = 1; camera.clearViewOffset(); camera.updateProjectionMatrix(); }
         const half = w >= h ? THREE.MathUtils.degToRad(camera.fov) / 2 : Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect);
         // seen along z from the front or back, along x from a side: across it the width, along it the depth
         const sideOn = from === 'left' || from === 'right', across = sideOn ? dim.z : dim.x, deep = sideOn ? dim.x : dim.z;

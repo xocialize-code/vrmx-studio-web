@@ -1,0 +1,26 @@
+[
+  {
+    "id": "long-bangs",
+    "item": "71a596ec-2dc2-4207-b0f1-6e41ab9b87b4",
+    "name": "Long, with bangs",
+    "colour": "#5b3724"
+  },
+  {
+    "id": "long-black",
+    "item": "5af568f4-8d7d-4da2-842e-5f863bdc272b",
+    "name": "Long, black, side bangs",
+    "colour": "#1f1f1f"
+  },
+  {
+    "id": "very-long-dark",
+    "item": "b2016bd8-5204-47ed-b750-d2cff65c5aad",
+    "name": "Very long, dark brown",
+    "colour": "#37251e"
+  },
+  {
+    "id": "swept-auburn",
+    "item": "79214590-1fac-4548-a305-37c22dbfd850",
+    "name": "Swept fringe, auburn",
+    "colour": "#4d1c1a"
+  }
+]

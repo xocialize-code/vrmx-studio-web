@@ -84,6 +84,17 @@ describe('hair accessories', () => {
     expect(item.manifest.type).toBe('x-xocialize.hairAccessory');
   });
 
+  it('names the hair made with it (VRMX-W §11 withHair) and keeps its id from one export to the next', async () => {
+    const doc = docWith(LIBRARY[0]);
+    const hair = 'a7f0c2d4-1b3e-4c5a-9d6f-0e1f2a3b4c5d';
+    const first = await accessoryItem(doc, { meta: META, withHair: hair });
+    expect(first.item.manifest.origin.withHair).toBe(hair);
+    expect((await checkItem(first.bytes)).filter((f) => f.severity === 'error')).toEqual([]);
+    const next = await accessoryItem(doc, { meta: META, withHair: hair, previous: first.item.manifest });
+    expect(next.item.manifest).toMatchObject({ id: first.item.manifest.id, revision: 2 });
+    expect((await readItem(next.bytes)).manifest.origin.withHair).toBe(hair);
+  });
+
   it('keeps the head bone\'s space: on a body whose head is moved and turned, the head node carries it', () => {
     const doc = docWith(LIBRARY[0]);
     const t = [0.1, 1.4, -0.03], h = Math.SQRT1_2, r = [0, h, 0, h]; // a quarter turn about up

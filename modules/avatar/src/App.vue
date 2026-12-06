@@ -21,9 +21,10 @@ import { LOOK_PANELS, panelPaths } from './character/look.js';
 import { createStage } from './stage/stage.js';
 import { VIEWS, VIEW_NAMES, expressionMenu, revealLook } from './stage/views.js';
 import { installHandle } from './handle.js';
+import { HAIR_PRESETS, readHairPreset } from './hair/presets-browser.js';
 
 const MODULE_ID = 'avatar';
-const shell = inject<{ switcher: Component; active?: { value: string } } | null>('vrmx-studio-shell', null);
+const shell = inject<{ switcher: Component; active?: { value: string }; open?: (id: string) => void; provide?: (id: string, h: object) => () => void; handle?: (id: string) => Promise<any> } | null>('vrmx-studio-shell', null);
 // inside the shell, the keys are this module's only while it is in front
 const inFront = () => !shell?.active || shell.active.value === MODULE_ID;
 
@@ -210,7 +211,48 @@ async function hairStep(busy: string, run: () => Promise<any>) {
   hairBusy.value = busy;
   try { return await run(); } catch (e) { return failed(e); } finally { hairBusy.value = ''; }
 }
+// the hair designer (the shell's other module, plan §5): its hair worn here, and the worn hair edited there
+const designer = computed(() => !!shell?.handle);
+async function fromDesigner() {
+  const h = await shell?.handle?.('hair');
+  if (!h) throw new Error('the hair designer isn\'t ready');
+  const r = await h.itemsForAvatar();
+  if (r.needsAuthor) { shell?.open?.('hair'); h.askAuthor(); return false; }
+  if (!r.ok) throw new Error(r.message);
+  return store.wearHair(r.hair, { source: 'the hair designer', accessories: r.accessories });
+}
+async function editInDesigner() {
+  const worn = await store.wornHairForDesigner();
+  if (!worn) return false;
+  const h = await shell?.handle?.('hair');
+  if (!h) throw new Error('the hair designer isn\'t ready');
+  // a bundled preset is shared by every character: what the designer makes from it is a new item, naming the preset
+  const preset = HAIR_PRESETS.find((p) => p.item === ch.hair?.id);
+  const r = await h.openFromAvatar(worn.bytes, preset ? { asNew: true, source: `the ${preset.name} preset (VRMX Studio)` } : { accessories: worn.accessories });
+  if (r.cancelled) return false;
+  if (!r.ok) throw new Error(r.message);
+  shell?.open?.('hair');
+  return true;
+}
+// what the hair designer's Use on Avatar calls: the items worn by the open character, one undo step → { ok, message }
+async function wearHairItems({ hair, accessories = null, source = 'the hair designer' }: { hair: Uint8Array; accessories?: Uint8Array | null; source?: string }) {
+  await ready;
+  try {
+    if (!ch.open) { await store.newCharacter(); await showCharacter(); }
+    await store.wearHair(hair, { source, accessories });
+    showPanel('hair');
+    return { ok: true };
+  } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
+}
+async function wearPreset(id: string) {
+  const p = HAIR_PRESETS.find((x) => x.id === id);
+  if (!p) throw new Error(`no hair preset "${id}"`);
+  return store.wearHair(await readHairPreset(id), { source: 'the presets' });
+}
 const hairAct = {
+  preset: (id: string) => hairStep('Putting on the hair…', () => wearPreset(id)),
+  fromDesigner: () => hairStep('Bringing the hair designer\'s hair…', fromDesigner),
+  editInDesigner: () => hairStep('Opening the hair in the hair designer…', editInDesigner),
   wearFile: (bytes: Uint8Array, name: string) => hairStep(`Putting on ${name}…`, () => store.wearHair(bytes, { source: name })),
   wearCloset: (id: string) => hairStep('Changing the hair…', () => store.wearClosetHair(id)),
   takeOff: () => hairStep('Taking the hair off…', () => store.takeOffHair()),
@@ -351,6 +393,9 @@ onMounted(() => {
       eyeSettings: async (side: string, changes: Record<string, any>) => { await ready; return store.setEyeSettings(side, changes); },
       wearHair: async (bytes: Uint8Array, source: string | null = null) => { await ready; return store.wearHair(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), { source }); },
       wearClosetHair: async (id: string) => { await ready; return store.wearClosetHair(id); },
+      hairPreset: async (id: string) => { await ready; return wearPreset(id); },
+      hairFromDesigner: async () => { await ready; return fromDesigner(); },
+      editHairInDesigner: async () => { await ready; return editInDesigner(); },
       takeOffHair: async () => { await ready; return store.takeOffHair(); },
       showPanel,
       blink: () => stage.value?.blink(),
@@ -358,9 +403,12 @@ onMounted(() => {
     },
   });
   window.addEventListener('keydown', onKey);
+  takeBack = shell?.provide?.(MODULE_ID, { wearHairItems }) || null;
   startStage();
 });
+let takeBack: (() => void) | null = null;
 onBeforeUnmount(() => {
+  takeBack?.();
   window.removeEventListener('keydown', onKey);
   stage.value?.dispose();
 });
@@ -414,7 +462,7 @@ onBeforeUnmount(() => {
             <BodyPanel v-if="panel === 'body'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
             <FacePanel v-else-if="panel === 'face'" :edits="ch.edits" :morphs="ch.morphs" :disabled="!canEdit" :act="act" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :disabled="!canEdit" :act="act" />
-            <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :act="hairAct" />
+            <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :act="hairAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ch.eyes" :lock="ch.eyesLock" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :act="eyeAct" />
             <template v-else>
             <section class="hs-section">

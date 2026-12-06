@@ -28,9 +28,11 @@ export function accessoryGlb(doc, { body } = {}) {
 /**
  * The accessories as a .vrmxw item. → { bytes, item } (meta: { authors, licenseUrl }, as the hair item's)
  * @param {any} doc
- * @param {{ body?: any, meta?: any, name?: string, thumbnail?: Uint8Array | null }} [o]
+ *   withHair: the id of the hair item made with them (VRMX-W §11 `origin.withHair`, W36): a closet wears and changes them
+ *   with that hair. previous: the manifest of the item this replaces ({ id, revision, created }), as the hair item's.
+ * @param {{ body?: any, meta?: any, name?: string, thumbnail?: Uint8Array | null, withHair?: string | null, previous?: any }} [o]
  */
-export async function accessoryItem(doc, { body, meta, name = 'Hair accessories', thumbnail = null } = {}) {
+export async function accessoryItem(doc, { body, meta, name = 'Hair accessories', thumbnail = null, withHair = null, previous = null } = {}) {
   if (!meta?.authors?.length || !meta.licenseUrl) throw new Error('an item needs its authors and a licence');
   const samples = sampleCurves(doc);
   if (!(doc.accessories || []).some(headOnly(doc, samples))) throw new Error('no accessory follows the head: those on locks go out with the hair item');
@@ -38,8 +40,9 @@ export async function accessoryItem(doc, { body, meta, name = 'Hair accessories'
   const item = await createItem({
     model: glb, name, type: ACCESSORY_TYPE, slot: 'accessory', kind: 'pin', attach: 'head', rig: { humanBones: { head: 0 } }, meta,
     ...(thumbnail ? { thumbnail } : {}),
+    ...(previous?.id ? { id: previous.id, revision: (previous.revision || 1) + 1, created: previous.created } : {}),
     generator: TOOL,
-    origin: { made: 'authored', tool: TOOL, credit: `${CREDIT_TEXT} (${CREDIT_URL})` },
+    origin: { made: 'authored', tool: TOOL, credit: `${CREDIT_TEXT} (${CREDIT_URL})`, ...(withHair ? { withHair } : {}) },
   });
   return { bytes: await writeItem(item), item };
 }

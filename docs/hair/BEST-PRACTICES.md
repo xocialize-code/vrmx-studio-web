@@ -630,4 +630,8 @@ How to add a note:
 - **Look at other hair tools as a user would; never open their files, presets or output.** *Rule (vrmx-studio
   `CLAUDE.md`).*
 - **Keep HairDeck's licence record ("Built with DINOv3") in every hair it made**, through editing and export.
-  *Rule (DINOv3 licence).*
+  *Rule (DINOv3 licence).* Since 2026-12-06 the hair item carries it as the item core's `madeWith` (the project's
+  licence records, `madeWithOf`), and opening the item again takes it back into the project. *Measured (tests).*
+- **A corpus hair taken through the link pipeline (`?guide=…&fit=1&scalp=1&locks=1`) plus a scalp cover looks like
+  hair from the front without hand work**, enough for a preset: all four corpus hairs did (2026-12-06, the Avatar's
+  presets). The sample hairstyle doesn't: its few locks leave the temples bare. *Seen.*

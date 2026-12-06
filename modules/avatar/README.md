@@ -110,8 +110,28 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   then worn (`changeHair`), each change one undo step. The undo list keeps the closet's snapshot (vrmx-core
   `closetSnapshot`, `restoreCloset`), so a change of hair undone saves with only the manifest changed. A hair this
   session brought goes when it is replaced or taken off; one the file brought stays in its closet as a spare, and the
-  panel lists it to wear again. So far the panel has the hair worn, the closet's other hair pieces, a hair item from a
-  file, and Take off.
+  panel lists it to wear again. The panel has the hair worn (Take off; Edit in Hair Designer), the presets, the hair
+  designer's hair, the closet's other hair pieces and a hair item from a file.
+  - **Hair presets** (`src/assets/library/hair/`, `src/hair/presets-browser.js`): four hair items of our own, made by
+    `scripts/make-hair-presets.mjs` from our corpus hairs (`corpus/hair`: our own pictures through the local Gaea's
+    HairDeck). Each was taken through the hair designer as the hair pipeline does (Open Generated Hair, Fit to Head,
+    Fit to Scalp, Make Locks from Its Spring Chains as strands, a scalp cover) and kept as its hairstyle in
+    `sources/`; the script exports each with the designer's own `hairItem`, keeps only what vrmx-core's checker passes,
+    and gives each a fixed item id. HairDeck's licence record goes in each as `madeWith` ("Built with DINOv3"). Their
+    licence is the export dialog's first, VRM Public License 1.0, until the operator settles it. To make them again:
+    run the script with `--glb DIR`, draw each GLB with the hair designer's stage on a served build
+    (`__hairEditor.view().thumbnail(glb, { size: 256 })`), save the pictures as `DIR2/<id>.png`, and run it again with
+    `--thumbs DIR2`. It needs the corpus's HairDeck meshes from Git LFS.
+  - **The hair designer** (the shell's other module, through its handle, `src/shell.ts`): "Wear the Hair Designer's
+    Hair" makes the designer's hairstyle into a hair item as Export does (its thumbnail, head box, colliders, licence
+    records), mounting the designer hidden if it hasn't been opened; with no author set yet it brings the designer
+    forward with its Use on Avatar dialog. The designer's File › Use on Avatar does the same from its side. "Edit in
+    Hair Designer" opens the worn hair there, asking before it replaces the designer's project; the designer keeps the
+    item's id (`project.item`), so its next Use on Avatar updates the same item at its next revision. A preset is
+    shared by every character, so an edited preset becomes a new item whose `origin.source` names the preset.
+  - **Accessories come with the hair.** The designer's head accessories go as their own item, its `origin.withHair`
+    naming the hair (VRMX-W §11, W36, proposed). The store wears, updates, takes off and drops them with their hair, in
+    the same undo step (`wearHair(bytes, { accessories })`, `swapLinked`).
   - **On the stage** the model is Spec with the hair merged (vrmx-core `mergeWorn`), loaded again only when what it
     shows changes, with the build-up. It shows the hair and items pinned to the head (the hair designer's
     accessories); clothes and other accessories stay in the file, not shown, until the Item Designer. The hair follows
@@ -154,7 +174,8 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   - `eyePreset(side, id)`: `'left'`, `'right'` or `'both'`, a preset id (`store.presets.list`) or null for Spec's own;
   - `eyeSettings(side, { colour: [r, g, b], overlay, highlight })`, the strengths from 0 to 1. `state.eyes` reads
     each eye back (`kind`: `spec`, `presets` or `own`);
-  - `wearHair(bytes, source)`, `wearClosetHair(id)`, `takeOffHair()`. `state.hair` is the hair worn, `state.hairs` the
+  - `wearHair(bytes, source)`, `wearClosetHair(id)`, `takeOffHair()`, `hairPreset(id)`, `hairFromDesigner()`,
+    `editHairInDesigner()`. `state.hair` is the hair worn (with the accessories worn with it), `state.hairs` the
     closet's hair pieces;
   - `setView`, `setExpression`, `blink`, `appear`.
 
@@ -171,7 +192,7 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   cut node materials, so the drawn hair shows whole while the figure builds up. On WebGL it is cut. To settle with the
   Hair step (6).
 - **Not built yet:**
-  - the Hair panel, and the work kept in the browser between visits;
+  - the hair's recolour, fit and clearance (step 6, being built), and the work kept in the browser between visits;
   - Export VRM;
   - worn hair and clothes on the stage;
   - the skin's layered textures on the stage, and the eyes' states other than `default` (an expression shows the

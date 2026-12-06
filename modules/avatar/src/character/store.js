@@ -186,7 +186,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     state.worn = { hair: closet?.hair ?? null, items: closet?.worn?.items?.length ?? 0 };
     const items = Array.isArray(closet?.items) ? closet.items : [];
     const e = items.find((x) => x.id === closet?.hair) || null;
-    state.hair = e ? { id: e.id, name: e.name, thumbnail: e.thumbnail || null, designer: hasDesignerDocument(e), source: e.source ?? null, adjust: e.fitting?.adjust || null } : null;
+    const wornIds = new Set(closet?.worn?.items || []);
+    const withIt = e ? items.filter((x) => x.origin?.withHair === e.id && wornIds.has(x.id)).map((x) => x.name) : [];
+    state.hair = e ? { id: e.id, model: e.model, name: e.name, thumbnail: e.thumbnail || null, designer: hasDesignerDocument(e), source: e.source ?? null, adjust: e.fitting?.adjust || null, accessories: withIt } : null;
     state.hairs = items.filter((x) => x.slot === 'hair').map((x) => ({ id: x.id, name: x.name, worn: x.id === closet?.hair }));
     state.shownKey = JSON.stringify(shownEntries(closet).map((x) => [x.id, x.model]));
     state.sections = Object.entries(b.docs).filter(([, v]) => v != null).map(([k]) => k).sort();
@@ -505,7 +507,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   async function dropIfOurs(b, id) {
     if (id == null || !raw.addedHere.has(id)) return;
     const c = closetOps.closetOf(b);
-    if (c.hair === id || (c.outfits || []).some((o) => (o.items || []).includes(id))) return;
+    if (c.hair === id || c.worn.items.includes(id) || (c.outfits || []).some((o) => (o.items || []).includes(id))) return;
     await closetOps.removeItem(b, id);
   }
 
@@ -515,34 +517,58 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
    * brought it, and stays a spare when the file did. One undo step. → { id, changed }
    */
   /**
+   * With `accessories` (the hair designer's head accessories, an item whose origin.withHair names this hair, VRMX-W §11
+   * W36), those are added or updated and worn with it, in the same step.
    * @param {Uint8Array} bytes
-   * @param {{ source?: string | null, label?: string | null }} [opts]
+   * @param {{ source?: string | null, label?: string | null, accessories?: Uint8Array | null }} [opts]
    */
-  async function wearHair(bytes, { source = null, label = null } = {}) {
+  async function wearHair(bytes, { source = null, label = null, accessories = null } = {}) {
     canChangeCloset();
-    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     const s = await specBytes();
-    const { readItem } = await import('@vrmxa-core/vrmxw.js');
-    let item;
-    try { item = await readItem(u8, { spec: s }); } catch (e) {
-      const why = e instanceof RefusedError ? refusalText(e.problems) : e?.message || String(e);
-      throw new Error(`${source || 'That file'} is not a hair item this app can wear: ${why}`);
-    }
+    const item = await readWearable(bytes, s, source);
     const m = item.manifest;
     if (m.slot !== 'hair') throw new Error(`"${m.name}" is a ${m.slot} item, not a hair piece`);
+    let acc = null;
+    if (accessories) {
+      acc = await readWearable(accessories, s, `${source || 'The'} accessories`);
+      if (acc.manifest.origin?.withHair !== m.id) throw new Error(`"${acc.manifest.name}" was not made with "${m.name}"`);
+    }
     const { changed } = await closetStep(label || `Hair: ${m.name}`, async (b) => {
-      const c = closetOps.closetOf(b);
-      const was = c.hair;
-      const there = c.items.find((e) => e.id === m.id);
-      if (!there) { await closetOps.addItem(b, u8, { source, spec: s }); raw.addedHere.add(m.id); }
-      else if ((await closetOps.itemOf(b, m.id)).manifest.revision < (m.revision ?? 1)) {
-        if (c.hair === m.id) await closetOps.changeHair(b, null);
-        await closetOps.updateItem(b, u8, { source });
-      }
+      const was = closetOps.closetOf(b).hair;
+      await addOrUpdate(b, item, source, async () => { if (closetOps.closetOf(b).hair === m.id) await closetOps.changeHair(b, null); });
+      if (acc) await addOrUpdate(b, acc, source, async () => { if (closetOps.closetOf(b).worn.items.includes(acc.manifest.id)) await closetOps.takeOff(b, acc.manifest.id); });
       await closetOps.changeHair(b, m.id);
+      await swapLinked(b, was, m.id);
       if (was !== m.id) await dropIfOurs(b, was);
     });
     return { id: m.id, changed };
+  }
+  async function readWearable(bytes, s, source) {
+    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const { readItem } = await import('@vrmxa-core/vrmxw.js');
+    try { return Object.assign(await readItem(u8, { spec: s }), { bytes: u8 }); } catch (e) {
+      const why = e instanceof RefusedError ? refusalText(e.problems) : e?.message || String(e);
+      throw new Error(`${source || 'That file'} is not an item this app can wear: ${why}`);
+    }
+  }
+  // an item into the closet: added (and marked as this session's), or a newer revision of one there replacing it
+  // (`loosen` first takes it off where vrmx-core won't update what is worn); the same or an older one is left alone
+  async function addOrUpdate(b, item, source, loosen) {
+    const m = item.manifest;
+    if (!closetOps.closetOf(b).items.some((e) => e.id === m.id)) { await closetOps.addItem(b, item.bytes, { source, spec: await specBytes() }); raw.addedHere.add(m.id); return; }
+    if ((await closetOps.itemOf(b, m.id)).manifest.revision < (m.revision ?? 1)) { await loosen(); await closetOps.updateItem(b, item.bytes, { source }); }
+  }
+  // the accessories linked to a hair (VRMX-W §11 withHair) go with it: the old hair's taken off (and dropped when this
+  // session brought them), the new hair's put on
+  async function swapLinked(b, was, now) {
+    const linked = (id) => (id ? closetOps.closetOf(b).items.filter((e) => e.origin?.withHair === id).map((e) => e.id) : []);
+    if (was && was !== now) {
+      for (const id of linked(was)) {
+        if (closetOps.closetOf(b).worn.items.includes(id)) await closetOps.takeOff(b, id);
+        await dropIfOurs(b, id);
+      }
+    }
+    for (const id of linked(now)) if (!closetOps.closetOf(b).worn.items.includes(id)) await closetOps.putOn(b, id);
   }
 
   /** Wear one of the closet's own hair pieces again (by id). One undo step. → whether anything changed */
@@ -553,6 +579,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     return (await closetStep(`Hair: ${e.name}`, async (b) => {
       const was = closetOps.closetOf(b).hair;
       await closetOps.changeHair(b, id);
+      await swapLinked(b, was, id);
       if (was !== id) await dropIfOurs(b, was);
     })).changed;
   }
@@ -563,8 +590,22 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     return (await closetStep('Take off the hair', async (b) => {
       const was = closetOps.closetOf(b).hair;
       await closetOps.changeHair(b, null);
+      await swapLinked(b, was, null);
       await dropIfOurs(b, was);
     })).changed;
+  }
+
+  /**
+   * The worn hair for the hair designer's "Edit": its item's bytes, and the manifest ({ id, revision, created }) of the
+   * accessories worn with it, so the designer's next items are the same ones at their next revisions. → null without hair
+   */
+  async function wornHairForDesigner() {
+    if (!raw.bundle) return null;
+    const c = closetOps.closetOf(raw.bundle);
+    if (!c.hair) return null;
+    const accId = c.items.find((e) => e.origin?.withHair === c.hair && c.worn.items.includes(e.id))?.id;
+    const am = accId ? (await closetOps.itemOf(raw.bundle, accId)).manifest : null;
+    return { bytes: closetOps.copyOut(raw.bundle, c.hair), accessories: am ? { id: am.id, revision: am.revision ?? 1, created: am.created } : null };
   }
 
   /**
@@ -590,7 +631,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     newCharacter, openCharacter, saveCharacter,
     setEdit, setEdits, undo, redo,
     setEyePreset, setEyeSettings,
-    wearHair, wearClosetHair, takeOffHair, shownModel, shownAdjusts,
+    wearHair, wearClosetHair, takeOffHair, wornHairForDesigner, shownModel, shownAdjusts,
     /** A closet entry's thumbnail (PNG bytes), by its path in the bundle. */
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),
     /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */

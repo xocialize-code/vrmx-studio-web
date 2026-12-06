@@ -74,13 +74,14 @@ import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
 import { APP_NAME, CREDIT_TEXT, CREDIT_URL } from './credit.js';
 // Inside VRMX Studio for the web, the shell's module selector takes the title's place (the shell's src/shell.ts); built on
 // its own, the editor shows its title as before.
-const shell = inject<{ switcher: Component; active?: { value: string } } | null>('vrmx-studio-shell', null);
+const shell = inject<{ switcher: Component; active?: { value: string }; open?: (id: string) => void; provide?: (id: string, h: object) => () => void; handle?: (id: string) => Promise<any> } | null>('vrmx-studio-shell', null);
 // inside VRMX Studio's shell, the keys are this module's only while it is in front (the others stay mounted, hidden)
 const inFront = () => !shell?.active || shell.active.value === 'hair';
 
 // A visit opened by a link (?guide=, ?preset=, ?locks=1 …) shows that state and keeps nothing: the hairstyle kept in
 // this browser, like the project (projectStore), is read but not written, so a test link never replaces the work here.
-const linkVisit = typeof location !== 'undefined' && [...new URLSearchParams(location.search).keys()].some((k) => k !== 'renderer');
+// (the shell's ?module= only says which module is in front: a visit by it keeps and restores the project as any other)
+const linkVisit = typeof location !== 'undefined' && [...new URLSearchParams(location.search).keys()].some((k) => k !== 'renderer' && k !== 'module');
 const ed: any = createEditor({ autosave: !linkVisit });
 // a first visit (nothing kept from before) starts with the usual groups, empty and ready to draw into: the fringe, the
 // mirrored side fringe and sides, the back, an under-layer (PRD H2-5) and accents
@@ -746,7 +747,7 @@ async function deleteCustom(r: any) {
 
 // ---- the hair project (gap plan A2): everything above in the Library's layout, saved as one ZIP and kept in the
 // browser between visits (projectStore) ----
-const project = reactive<any>({ id: newId(), created: stamp(), licences: [] as any[] });
+const project = reactive<any>({ id: newId(), created: stamp(), licences: [] as any[], item: null });
 const lastItem = shallowRef<Uint8Array | null>(null);
 const lastThumb = shallowRef<Uint8Array | null>(null); // the last item's picture, also Output/thumbnail.png
 let editedCache: { rev: number, bytes: Uint8Array | null } | null = null;
@@ -770,6 +771,7 @@ function projectParts() {
     document: ed.saveText(), generated, licences: project.licences, references, onlyOwnView: refOwnView.value,
     sketches: sketch.strokes, sketchOwnView: sketch.ownView,
     output: lastItem.value ? { bytes: lastItem.value, thumbnail: lastThumb.value } : null,
+    item: project.item,
   };
 }
 function saveProject() {
@@ -780,7 +782,7 @@ function saveProject() {
 // put a project's parts back: the generated hair with its edits, placement and Fit to head's reshaping, the pictures,
 // the last item; the document too unless `keepDocument` (a reload, where localStorage's copy is the newer one)
 async function applyProject(p: any, { keepDocument = false } = {}) {
-  project.id = p.id || newId(); project.created = p.created || stamp(); project.licences = [...(p.licences || [])];
+  project.id = p.id || newId(); project.created = p.created || stamp(); project.licences = [...(p.licences || [])]; project.item = p.item || null;
   exportForm.name = p.name || 'Hair';
   if (!keepDocument && p.document) ed.open(p.document);
   if (p.generated?.bytes) {
@@ -854,11 +856,14 @@ async function openProjectBytes(bytes: Uint8Array) {
 }
 async function newProject() {
   if (!window.confirm('Start a new hair project? The open hairstyle, generated hair, pictures and item are cleared here (save the project first to keep them).')) return;
+  await clearProject();
+}
+async function clearProject() {
   closeGuide();
   for (const side of SIDES) await setReference(side, null);
   sketch.strokes = []; sketchUndo.length = 0; sketchRedo.length = 0; sketchRev.value++;
   lastItem.value = null; lastThumb.value = null;
-  project.id = newId(); project.created = stamp(); project.licences = [];
+  project.id = newId(); project.created = stamp(); project.licences = []; project.item = null;
   exportForm.name = 'Hair';
   ed.clearAll();
   leftTab.value = 'locks'; workspace.value = 'locks';
@@ -892,7 +897,8 @@ async function onDocFile(e: Event) {
   if (/\.zip$/i.test(f.name)) await openProjectBytes(new Uint8Array(await f.arrayBuffer()));
   else if (/\.vrmxw$/i.test(f.name)) {
     const r = await documentFromItem(new Uint8Array(await f.arrayBuffer()));
-    if (r.ok) ed.open(serializeDocument(r.document)); else ed.ui.message = r.message;
+    const it: any = (r as any).item;
+    if (r.ok) { ed.open(serializeDocument(r.document)); takeLicences((r as any).licences); project.item = { hair: manifestRef(it), accessories: null, meta: it.meta }; exportForm.name = it.name || exportForm.name; } else ed.ui.message = r.message;
   } else if (/\.(glb|vrm)$/i.test(f.name)) {
     await openGuide(new Uint8Array(await f.arrayBuffer()), f.name);
   } else ed.open(await f.text());
@@ -1005,8 +1011,8 @@ const AUTHOR_KEY = 'vrmxa-hair-editor:author';
 const exportForm = reactive({ name: 'Hair', author: (typeof localStorage !== 'undefined' && localStorage.getItem(AUTHOR_KEY)) || '', licence: LICENCES[0].url });
 const exportError = ref('');
 // the export dialog makes the hair item, or the accessories' own item (H2-14): it leaves the hair item kept as it was
-const exportKind = ref<'hair' | 'accessories'>('hair');
-function openExport(kind: 'hair' | 'accessories') {
+const exportKind = ref<'hair' | 'accessories' | 'avatar'>('hair');
+function openExport(kind: 'hair' | 'accessories' | 'avatar') {
   exportKind.value = kind; exportError.value = '';
   if (kind === 'accessories' && (!exportForm.name || exportForm.name === 'Hair')) exportForm.name = 'Hair accessories';
   if (kind === 'hair' && exportForm.name === 'Hair accessories') exportForm.name = 'Hair';
@@ -1030,6 +1036,7 @@ async function doExportAccessories() {
 }
 async function doExport() {
   if (exportKind.value === 'accessories') return doExportAccessories();
+  if (exportKind.value === 'avatar') return useOnAvatar();
   exportError.value = '';
   if (!exportForm.author.trim()) { exportError.value = 'Who made this hair? An item names its authors.'; return; }
   busy.value = true;
@@ -1039,13 +1046,87 @@ async function doExport() {
     // the item's picture for closet lists: the hair worn at rest, from the front (a failure leaves the item without one)
     let thumbnail: Uint8Array | null = null;
     try { thumbnail = await view.value?.thumbnail(hairGlb(ed.document, { body, colliders: useColliders.value, headBox }).glb, { size: 256 }) || null; } catch { thumbnail = null; }
-    const { bytes } = await hairItem(ed.document, { body, name: exportForm.name.trim() || 'Hair', meta: { authors: [exportForm.author.trim()], licenseUrl: exportForm.licence }, colliders: useColliders.value, headBox, thumbnail });
+    const { bytes } = await hairItem(ed.document, { body, name: exportForm.name.trim() || 'Hair', meta: { authors: [exportForm.author.trim()], licenseUrl: exportForm.licence }, colliders: useColliders.value, headBox, thumbnail, licences: project.licences });
     try { localStorage.setItem(AUTHOR_KEY, exportForm.author.trim()); } catch { /* private mode */ }
     download(bytes, `${fileName(exportForm.name)}.vrmxw`, 'application/zip');
     lastItem.value = bytes; lastThumb.value = thumbnail;
     if (!thumbnail) ed.ui.message = 'Exported without a picture: the stage couldn\'t draw one';
     dialog.value = null;
   } catch (e: any) { exportError.value = String(e?.message || e); } finally { busy.value = false; }
+}
+
+// ---- the Avatar's round trip (VRMX Studio for the web, Avatar plan §5): the hair as items for a character, worn there
+// by Use on Avatar or the Avatar's own "From the hair designer"; and a character's hair opened here by its "Edit in Hair
+// Designer". The items keep their ids from one trip to the next (project.item), so the character's closet updates the
+// same item at its next revision. The head accessories go as their own item, linked to the hair (VRMX-W §11 withHair).
+const manifestRef = (m: any) => (m?.id ? { id: m.id, revision: m.revision ?? 1, created: m.created } : null);
+let forAvatar: { rev: number, name: string, result: any } | null = null;
+async function itemsForAvatar() {
+  if (ed.ui.drawing) ed.finishDrawing();
+  const name = exportForm.name.trim() || 'Hair';
+  if (forAvatar && forAvatar.rev === ed.ui.revision && forAvatar.name === name) return forAvatar.result;
+  const authors = exportForm.author.trim() ? [exportForm.author.trim()] : project.item?.meta?.authors;
+  if (!authors?.length) return { ok: false, needsAuthor: true, message: 'Who made this hair? An item names its authors: set it in the hair designer.' };
+  const meta = { authors, licenseUrl: exportForm.licence };
+  const body = await bodyForTryOn(), headBox = view.value?.head?.box || undefined;
+  let thumbnail: Uint8Array | null = null;
+  try { thumbnail = await view.value?.thumbnail(hairGlb(ed.document, { body, colliders: useColliders.value, headBox }).glb, { size: 256 }) || null; } catch { thumbnail = null; }
+  const { bytes, item } = await hairItem(ed.document, { body, name, meta, colliders: useColliders.value, headBox, thumbnail, previous: project.item?.hair || null, licences: project.licences, source: project.item?.source || null });
+  let accessories: Uint8Array | null = null, acc: any = null;
+  if (headAccessories.value) {
+    let at: Uint8Array | null = null;
+    try { at = await view.value?.thumbnail(accessoryGlb(ed.document, { body }), { size: 256 }) || null; } catch { at = null; }
+    ({ bytes: accessories, item: acc } = await accessoryItem(ed.document, { body, name: `${name} accessories`, meta, thumbnail: at, withHair: item.manifest.id, previous: project.item?.accessories || null }));
+  }
+  project.item = { hair: manifestRef(item.manifest), accessories: manifestRef(acc?.manifest), meta, source: project.item?.source || null };
+  lastItem.value = bytes; lastThumb.value = thumbnail;
+  autosaveSoon();
+  const result = { ok: true, hair: bytes, accessories, name, id: item.manifest.id };
+  forAvatar = { rev: ed.ui.revision, name, result };
+  return result;
+}
+// File › Use on Avatar: the items worn by the Avatar Editor's character, which comes to the front
+async function useOnAvatar() {
+  exportError.value = '';
+  if (!shell?.handle) return;
+  busy.value = true;
+  try {
+    const r = await itemsForAvatar();
+    if (r.needsAuthor) { if (dialog.value === 'export') exportError.value = r.message; else openExport('avatar'); return; }
+    if (exportForm.author.trim()) try { localStorage.setItem(AUTHOR_KEY, exportForm.author.trim()); } catch { /* private mode */ }
+    const avatar = await shell.handle('avatar');
+    if (!avatar?.wearHairItems) { ed.ui.message = 'The Avatar Editor isn\'t ready'; return; }
+    const w = await avatar.wearHairItems({ hair: r.hair, accessories: r.accessories, source: 'the hair designer' });
+    if (!w?.ok) { exportError.value = ed.ui.message = w?.message || 'The Avatar Editor couldn\'t wear it'; return; }
+    dialog.value = null;
+    shell.open?.('avatar');
+  } catch (e: any) { exportError.value = String(e?.message || e); ed.ui.message = String(e?.message || e); } finally { busy.value = false; }
+}
+// a character's hair, to edit here: replaces the open project after asking, unless it is this very item already.
+// `asNew` (a bundled preset, whose id every character shares): what is made here is a new item of the person's own,
+// its origin naming `source`, the preset it started from
+async function openFromAvatar(bytes: Uint8Array, { accessories = null, asNew = false, source = null }: { accessories?: any, asNew?: boolean, source?: string | null } = {}) {
+  const r: any = await documentFromItem(bytes);
+  if (!r.ok) return { ok: false, message: r.message };
+  const here = project.item?.hair;
+  if (!asNew && here?.id === r.item.id && (here.revision ?? 1) >= (r.item.revision ?? 1)) return { ok: true, same: true };
+  if (asNew && project.item?.source === source && !here && ed.document.curves.length) return { ok: true, same: true };
+  const empty = !ed.document.curves.length && !(ed.document.accessories || []).length && !guide.value;
+  if (!empty && !window.confirm(`Open “${r.item.name}” from the Avatar Editor? The open hair project is cleared here (save it first to keep it).`)) return { ok: false, cancelled: true };
+  await clearProject();
+  ed.open(serializeDocument(r.document));
+  takeLicences(r.licences);
+  exportForm.name = r.item.name || 'Hair';
+  if (asNew) project.item = { hair: null, accessories: null, meta: null, source };
+  else {
+    // who made it and its licence stay the item's unless changed here
+    if (r.item.meta?.authors?.length) exportForm.author = r.item.meta.authors.join(', ');
+    if (LICENCES.some((l) => l.url === r.item.meta?.licenseUrl)) exportForm.licence = r.item.meta.licenseUrl;
+    project.item = { hair: manifestRef(r.item), accessories: manifestRef(accessories), meta: r.item.meta, source: null };
+  }
+  forAvatar = null;
+  autosaveSoon();
+  return { ok: true };
 }
 
 // ---- tools ----
@@ -1454,6 +1535,7 @@ const menus = computed<Menu[]>(() => {
       { sep: true },
       { label: 'Export Hair Item…', action: () => openExport('hair') },
       { label: 'Export Accessories Item…', id: 'export-accessories-menu', disabled: !headAccessories.value, action: () => openExport('accessories') },
+      ...(shell?.handle ? [{ label: 'Use on Avatar', id: 'use-on-avatar', disabled: busy.value, action: useOnAvatar }] : []),
       { sep: true },
       { label: 'Open Generated Hair…', action: () => guideInput.value?.click() },
       { label: 'Open Example Hair', id: 'open-example-hair', action: openExampleGuide },
@@ -1586,7 +1668,12 @@ const commands = {
 async function copyText(text: string, done: string) {
   try { await navigator.clipboard.writeText(text); ed.ui.message = done; } catch { ed.ui.message = 'The clipboard isn\'t available here'; }
 }
-async function onReady(r: any) { Object.assign(info, r); if (r.note) ed.ui.message = r.note; refsRev.value++; await restoreProject(); openFromAddress(); }
+let takeBack: (() => void) | null = null;
+async function onReady(r: any) {
+  Object.assign(info, r); if (r.note) ed.ui.message = r.note; refsRev.value++; await restoreProject(); openFromAddress();
+  // offered once the kept project is back, so the Avatar never takes an empty hairstyle by mistake
+  takeBack = shell?.provide?.('hair', { itemsForAvatar, openFromAvatar, askAuthor: () => openExport('avatar'), state: () => ({ curves: ed.document.curves.length, name: exportForm.name, item: project.item }) }) || null;
+}
 // Links that open the editor in a given state, for showing a step in a browser that can't click (Craft Anything's panel)
 // or sharing it: ?example=1 (the example generated hair) · ?guide=PATH (a generated hair from this site, in place of the
 // example) · ?locks=1 (its spring chains as locks) · ?fit=1 (fitted to the
@@ -1767,7 +1854,7 @@ onMounted(() => {
   watchCamera();
   (window as any).__hairEditor = { info, editor: ed, tool, view: () => view.value, guide: () => guide.value, commands };
 });
-onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('pointermove', onPointerTrack); window.removeEventListener('pointerdown', onPointerDownAnywhere, true); window.removeEventListener('blur', onBlurAll); clearTimeout(heldTimer); window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', closeFlyout, true); cancelAnimationFrame(raf); });
+onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKeyCapture, true); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('pointermove', onPointerTrack); window.removeEventListener('pointerdown', onPointerDownAnywhere, true); window.removeEventListener('blur', onBlurAll); clearTimeout(heldTimer); window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', closeFlyout, true); cancelAnimationFrame(raf); });
 </script>
 
 <template>
@@ -2701,9 +2788,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
     </div>
     <div v-show="dialog === 'export'" class="hs-scrim" @click.self="dialog = null">
       <div class="hs-dialog" role="dialog" aria-label="Export the hair item">
-        <div class="dh"><Icon name="download" /><h2>{{ exportKind === 'accessories' ? 'Export the Accessories Item' : 'Export the Hair Item' }}</h2></div>
+        <div class="dh"><Icon name="download" /><h2>{{ exportKind === 'accessories' ? 'Export the Accessories Item' : exportKind === 'avatar' ? 'Use on Avatar' : 'Export the Hair Item' }}</h2></div>
         <div class="body">
           <p v-if="exportKind === 'accessories'">A VRMXW accessory item of its own: the hairstyle's {{ headAccessories }} accessor{{ headAccessories === 1 ? 'y' : 'ies' }} on the head, pinned to it, placed for {{ info.clay ? 'Spec\'s head bone' : 'this head' }}. A character can wear it with any hair.<template v-if="onLocks.size"> The {{ onLocks.size }} on locks go out with the hair item, swinging with their locks.</template></p>
+          <p v-else-if="exportKind === 'avatar'">The hair goes to the Avatar Editor's character as a hair item<template v-if="headAccessories">, with its {{ headAccessories }} head accessor{{ headAccessories === 1 ? 'y' : 'ies' }} as an item worn with it</template>. Who made it and its licence go with it.</p>
           <p v-else>A VRMXW hair item: the hair rigged with spring bones, placed for {{ info.clay ? 'Spec\'s head bone' : 'this head' }}, with this hairstyle inside so it opens here again.<template v-if="onLocks.size"> The {{ onLocks.size }} accessor{{ onLocks.size === 1 ? 'y' : 'ies' }} on locks go{{ onLocks.size === 1 ? 'es' : '' }} in with them.</template></p>
           <label class="hs-flabel" for="export-name">Name</label>
           <input id="export-name" v-model="exportForm.name" class="hs-field" />
@@ -2711,12 +2799,12 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
           <input id="export-author" v-model="exportForm.author" class="hs-field" placeholder="Your name or handle" />
           <label class="hs-flabel" for="export-licence">Licence</label>
           <select id="export-licence" v-model="exportForm.licence" class="hs-field"><option v-for="l in LICENCES" :key="l.url" :value="l.url">{{ l.name }}</option></select>
-          <div v-if="exportKind === 'hair'" class="hs-setting" style="margin-top: 10px"><span>Spring colliders on the head, eyes, neck, shoulders and arms</span><Toggle :model-value="useColliders" label="Spring colliders" @update:model-value="setColliders" /></div>
+          <div v-if="exportKind !== 'accessories'" class="hs-setting" style="margin-top: 10px"><span>Spring colliders on the head, eyes, neck, shoulders and arms</span><Toggle :model-value="useColliders" label="Spring colliders" @update:model-value="setColliders" /></div>
           <div v-if="exportError" class="hs-note" style="margin-top: 10px">{{ exportError }}</div>
         </div>
         <div class="df">
           <button id="export-cancel" type="button" class="hs-btn" @click="dialog = null">Cancel</button>
-          <button id="export-go" type="button" class="hs-btn primary" :disabled="busy" @click="doExport"><Icon name="download" />Export</button>
+          <button id="export-go" type="button" class="hs-btn primary" :disabled="busy" @click="doExport"><Icon :name="exportKind === 'avatar' ? 'user-round' : 'download'" />{{ exportKind === 'avatar' ? 'Use on Avatar' : 'Export' }}</button>
         </div>
       </div>
     </div>
