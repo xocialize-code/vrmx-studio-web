@@ -671,6 +671,22 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       } else changed();
       return n;
     },
+    /** Select these locks (the eye check's): curves and walls. → how many */
+    selectLocks({ curves = [], walls = [] } = {}) {
+      const d = doc.value;
+      clearSelection();
+      sel.group = null;
+      sel.curves = [...new Set(curves)].filter((id) => getCurve(d, id));
+      sel.walls = [...new Set(walls)].filter((id) => getWall(d, id));
+      return sel.curves.length + sel.walls.length;
+    },
+    /** The eye check's move clear (src/core/eyes.js clearEyes): its anchor moves as one undo step. → anchors moved */
+    moveClearOfEyes(moves) {
+      if (!moves?.length) return 0;
+      api.setAnchors(moves);
+      commit('Move Hair Clear of the Eyes');
+      return moves.length;
+    },
     /** Select every curve of a group, so its locks can be set together. */
     selectGroupLocks(groupId) {
       const ids = doc.value.curves.filter((c) => c.group === groupId).map((c) => c.id);

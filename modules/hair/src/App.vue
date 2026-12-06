@@ -36,6 +36,8 @@ import { rootHexOf, shadeHexOf } from './core/rig.js';
 import { PROPORTIONAL_DEFAULTS, PROPORTIONAL_LIMITS, FALLOFF_NAMES } from './core/proportional.js';
 import { generateSample } from './samples/generate.js';
 import { convertDocument } from './core/convert.js';
+import { eyeCheck, clearEyes } from './core/eyes.js';
+import { headSurface } from './core/scalp.js';
 import { hairItem, hairGlb, documentFromItem, LICENCES } from './core/export.js';
 import { createLiveBuild } from './core/liveBuild.js';
 import { serializeDocument, getCurve, getWall, getGroup, getGuide, GROUP_COLORS, tubeOfCurve, ribbonOfCurve, curveTaken, newDocument, addGroup, fillDefaults, addCurve, addTube, parseDocument, LAYERS, layerOf } from './core/document.js';
@@ -235,6 +237,53 @@ async function fitScalp() {
       : `Already clear of the head: nothing moved.${left}`;
     ed.ui.message = scalp.result;
   } catch (e: any) { ed.ui.message = `Fit to scalp: ${e?.message || e}`; } finally { busy.value = false; }
+}
+
+// ---- the eye check: hair inside the eye sockets (core/eyes.js) ----
+/** Check the eyes from seven angles round the head and select the locks in them; `move`: and move them clear. */
+async function checkEyes(move = false) {
+  const v = view.value;
+  const eyes = v?.stage?.eyeParts();
+  if (!eyes) { ed.ui.message = 'The eye check needs a head with eye whites (Spec, or a VRoid model): none were found on this head'; return; }
+  busy.value = true;
+  await new Promise((r) => setTimeout(r, 30)); // let "Working…" show: converting and looking from seven angles takes a moment
+  try {
+    const head = v.head, doc = ed.document;
+    const convert = (d: any) => convertDocument(d, { head });
+    const names = (locks: any[]) => { const n = locks.map((l: any) => l.name); return n.length > 4 ? `${n.slice(0, 4).join(', ')} and ${n.length - 4} more` : n.join(', '); };
+    const seen = (l: any) => (l.eyes.length === 2 ? 'both eyes' : `the ${l.eyes[0]} eye`);
+    const select = (locks: any[]) => ed.selectLocks({ curves: locks.filter((l: any) => l.kind === 'curve').flatMap((l: any) => l.curves), walls: locks.filter((l: any) => l.kind === 'wall').map((l: any) => l.id) });
+    if (!move) {
+      const r: any = eyeCheck(doc, convert(doc), eyes);
+      if (r.clear) { ed.ui.message = `No hair in the eyes: checked from ${r.views.length} angles, ${r.views[0].angle}° to ${r.views[r.views.length - 1].angle}° round the head.`; return; }
+      const movable = r.locks.filter((l: any) => l.movable), fixed = r.locks.filter((l: any) => !l.movable);
+      if (movable.length) select(movable);
+      const one = r.locks[0];
+      ed.ui.message = `Hair in the eyes: ${names(r.locks)} (${r.locks.length === 1 ? `${seen(one)}, from ${one.angles.length} of ${r.views.length} angles, ${(one.gap * 1000).toFixed(1)} mm from the eye` : `seen from up to ${Math.max(...r.locks.map((l: any) => l.angles.length))} of ${r.views.length} angles`}).`
+        + (movable.length ? ` ${movable.length === 1 ? 'It is' : 'They are'} selected: Move Hair Clear of the Eyes moves ${movable.length === 1 ? 'it' : 'them'} out to the side at eye height.` : '')
+        + (fixed.length ? ` ${names(fixed)} can't be moved this way: edit ${fixed.length === 1 ? 'it' : 'them'} by hand.` : '');
+      return;
+    }
+    const sf = v.scalpField(), surf = sf ? headSurface(sf) : null;
+    // a moved anchor stays 2 mm off the head: at an eye the head's surface is the eye white, so a lock moved back can't sink into it
+    const keepOut = surf ? (p: number[]) => {
+      const c = surf.centre, d = [p[0] - c[0], p[1] - c[1], p[2] - c[2]], L = Math.hypot(d[0], d[1], d[2]);
+      if (L < 1e-9) return p;
+      const u = d.map((x) => x / L), rad = surf.radius(u);
+      return rad && L < rad + 0.002 ? u.map((x, k) => c[k] + x * (rad + 0.002)) : p;
+    } : undefined;
+    const r: any = clearEyes(doc, { eyes, convert, keepOut });
+    if (r.before.clear) { ed.ui.message = 'No hair in the eyes: nothing to move.'; return; }
+    const n = ed.moveClearOfEyes(r.moves);
+    const moved = r.locks.map((l: any) => `${l.name} ${Math.round(l.out * 1000)} mm out and ${l.way < 0 ? 'back' : 'forward'}`).join(', ');
+    if (r.cleared) {
+      ed.ui.message = `Moved clear of the eyes, checked from ${r.after.views.length} angles: ${moved} (${n} anchors at eye height, tapering above and below). Undo takes it back.`;
+    } else {
+      select(r.after.locks.filter((l: any) => l.movable));
+      ed.ui.message = (n ? `Moved ${moved}, ` : '') + `but hair is still in the eyes: ${names(r.after.locks)}${n ? ' (selected)' : ''}.`
+        + (r.unmovable.length ? ` ${names(r.unmovable)} can't be moved this way.` : '') + ' Edit it by hand' + (n ? ', or undo the move.' : '.');
+    }
+  } catch (e: any) { ed.ui.message = `Eye check: ${e?.message || e}`; } finally { busy.value = false; }
 }
 
 async function presetFromExample() {
@@ -1271,6 +1320,8 @@ const menus = computed<Menu[]>(() => {
       { label: 'Wires', checked: g?.look.mode === 'wire', disabled: !g, action: () => guideLook({ mode: 'wire' }) },
       { label: 'Draw onto Generated Hair', checked: surface.value === 'guide', disabled: !g, action: onGuide },
       { label: 'Keep Curves Outside the Body', checked: keepOut.value, action: () => (keepOut.value = !keepOut.value) },
+      { label: 'Check Hair in the Eyes', id: 'check-eyes', action: () => checkEyes(false) },
+      { label: 'Move Hair Clear of the Eyes', id: 'clear-eyes', action: () => checkEyes(true) },
       { label: 'Make Locks from Its Spring Chains', disabled: !g, action: locksFromGuide },
       { label: 'Fit Generated Hair to Head', disabled: !g, action: fitToHead },
       { label: 'Fit Generated Hair to Scalp', disabled: !g, action: fitScalp },
@@ -1335,6 +1386,9 @@ const commands = {
   saveProject: () => writeProject(projectParts()),
   openProject: (bytes: Uint8Array) => openProjectBytes(bytes),
   projectFiles: () => projectFiles(projectParts()),
+  /** The eye check's own result (core/eyes.js), with its options; null without eye whites on the head. */
+  eyeCheck: (o = {}) => { const eyes = view.value?.stage?.eyeParts(); return eyes ? eyeCheck(ed.document, convertDocument(ed.document, { head: view.value?.head }), eyes, o) : null; },
+  checkEyes,
 };
 async function copyText(text: string, done: string) {
   try { await navigator.clipboard.writeText(text); ed.ui.message = done; } catch { ed.ui.message = 'The clipboard isn\'t available here'; }

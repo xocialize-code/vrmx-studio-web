@@ -198,6 +198,13 @@ How to add a note:
   30 from 25° to the side. Moving each lock's eye-height anchors out and back, tapered to nothing at root and tip, cleared
   every angle from −40° to 40°: 8 mm out and 8 mm back for one, 10 mm out and 12 mm back for the other. Near-black hair
   hides the wedge; a mid colour shows it. *Measured (run 2's bob, ray checks over seven angles, 2026-12-05).*
+- **Use the editor's eye check (Meshes › Check Hair in the Eyes), and move the lock past the eye's corner, not into
+  it.** On run 2's bob, Move Hair Clear of the Eyes took the two side locks 12 and 14 mm out and back at eye height (two
+  anchors each), and an independent ray test (perspective rays from the camera, its own code) then read zero at −40°,
+  −25°, 0°, 25° and 40°, in front of the eyes and just behind them. The hand fix above (8–12 mm over seven anchors) left
+  nothing visible in front of the eyes (one ray at −40°), but pushed part of both locks up to 6 mm behind the eye whites'
+  outer corners, inside the head: hidden, yet hair inside the eyeball, which the check counts (5–27 rays at 0°, ±25° and
+  ±40°). *Measured (run 2's bob, 2026-12-05).*
 - **Look before keeping a fit on a hair that already cleared the head.** The fit can make it worse (1 % → 9 % inside).
   *Measured, one case.*
 - **Fit to head before Fit to scalp.** Fit to scalp pushes single vertices out and leaves anything deeper than 30 mm

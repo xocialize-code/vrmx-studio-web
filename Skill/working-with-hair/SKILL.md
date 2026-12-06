@@ -57,11 +57,14 @@ finding goes into BEST-PRACTICES, not into this file:
    strands standing off the head are.
 6. **Colour:** set the base and shade from the picture's hair, on every hair group, the cover and any extra lock. Then
    check it in Try On's light.
-7. **Try On**, held still and in Sway. Strands must stay put held still. The fix for sprawl is colliders inside the
+7. **Check the eyes:** Meshes › Check Hair in the Eyes looks from seven angles and selects any lock inside an eye
+   socket; Move Hair Clear of the Eyes moves them out (one undo step). From a session: `commands.eyeCheck()` for the
+   raw result, `commands.checkEyes(true)` to move.
+8. **Try On**, held still and in Sway. Strands must stay put held still. The fix for sprawl is colliders inside the
    skin (a7e6de4).
-8. **Export Hair Item…** to `.vrmxw`. Run vrmx-core's `checkItem`; expect no findings. The browser download needs the
+9. **Export Hair Item…** to `.vrmxw`. Run vrmx-core's `checkItem`; expect no findings. The browser download needs the
    user to click Save, after which the file is in `~/Downloads`.
-9. **Write the run up** (if it's a challenge run) in `docs/hair/challenge/run-N.md`: steps with numbers, how close it
+10. **Write the run up** (if it's a challenge run) in `docs/hair/challenge/run-N.md`: steps with numbers, how close it
    came, gaps found, not exercised. Add the findings to BEST-PRACTICES.
 
 What HairDeck can't give, so expect to make it by hand: flat ringlets, ornaments that come out as cards, a thick tail
@@ -128,7 +131,8 @@ page load, and anything you added to `window` is lost on a reload.
   - history and files: `undo`, `redo`, `saveText`, `open`.
 
   Prefer them over synthetic clicks, and read `ui.undoName` / `ui.message` afterwards to confirm what happened.
-- `commands` holds `newDocument`, `openExampleGuide`, `convert`, `saveProject`, `openProject` and `projectFiles`.
+- `commands` holds `newDocument`, `openExampleGuide`, `convert`, `saveProject`, `openProject`, `projectFiles`,
+  `eyeCheck` and `checkEyes`.
 - **Switching the workspace:** set the `<select>` whose options include `locks` (also `generated`, `references`) and
   dispatch `change`.
 - **Gaea from the page** (the hair-only reference) works only from an origin the operator allowed in Gaea ›

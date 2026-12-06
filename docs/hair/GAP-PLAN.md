@@ -2632,7 +2632,75 @@ unchanged.
   showing as hair-coloured wedges in the eye whites (BEST-PRACTICES, "Check the eyes"). They were moved out and back by
   hand in that project. The editor has no check for it: the head field sees the socket as a dent, so Fit and Keep
   outside miss it. An eye check (rays over the eye whites from several angles, as used to find and clear these two) is
-  to do.
+  to do. *Done the same day: the eye check, below.*
+
+### The eye check: hair inside the eye sockets (2026-12-05)
+
+**What.** Meshes › **Check Hair in the Eyes** names and selects the locks lying inside an eye socket. **Move Hair Clear
+of the Eyes** moves them out, as one undo step ("Move Hair Clear of the Eyes").
+
+**Why.** The strand lines showed run 2's face-framing side locks inside the eye sockets (above). Nothing in the editor
+could see it: the head field puts the head's surface at the eye white, so Fit to Head, Fit to Scalp and Keep outside
+take the socket for a dent.
+
+**How** (`src/core/eyes.js`, plain maths):
+- **The eyes.** `stage.eyeParts()` hands over the eye whites, irises and face skin as triangles in head-bone space,
+  found by their materials' names (VRoid's EyeWhite, EyeIris, Face_00_SKIN). It is null for a head without them (the
+  clay head), and the page says the check can't run.
+- **The check** (`eyeCheck`). From seven angles round the head (−40° to 40°), parallel rays 0.5 mm apart cover each eye.
+  A ray that reaches an eye white or iris the skin doesn't hide counts every hair face within 6 mm of the eye along it:
+  in front, the lock is inside the socket (legitimate fringe lies 14–18 mm in front); just behind, it is inside the
+  eyeball, which no hair should be either. Counting behind too means sinking a lock into the eye can't read as clear.
+  Every face in that band counts, not only the nearest, so a fringe in front doesn't hide a lock in the socket. Each
+  face says what made it (convertDocument's `src`): a curve, a wall's two curves (named by both), a crown or a scalp
+  cover (named, can't be moved). A mirrored group's faces name the original curve. A lock counts when it meets 2 rays
+  or more at some angle.
+- **Move clear** (`clearEyes`). Each named lock's anchors at eye height (the eye whites' height, 4 mm more each way,
+  tapering to nothing over 20 mm; never a curve's root) move out to the side and back, 2 mm more each round while the
+  lock still meets an eye, at most 20 mm. A lock that going back hasn't helped after three rounds goes forward instead.
+  Moved anchors are kept 2 mm off the head (the scalp field, as the brushes use). Locks a move uncovers join in. The
+  whole document is converted and checked again each round, so a shared anchor's effect on a neighbour is seen.
+
+**Checked**, on run 2's bob on 5185. Reloaded, the project had the two side locks where they were before the hand fix
+(above): in the same places, and the same counts from the front.
+
+| What | Result |
+|---|---|
+| The check | Curve 16 and Curve 40 (the two side locks), from all 7 angles, 2–5 mm in front of the eyes' outer corners. It took 0.2 s |
+| The hand fix applied again, for comparison | nothing in front of the eyes (one ray at −40°), but both locks up to 6 mm behind the eye whites' outer corners, inside the head: the check names both (5–27 rays at 0°, ±25°, ±40°). Undone |
+| An independent test (perspective rays from the camera at front, triangle by triangle in world space, its own code) | agreed: 105 rays of the right eye and 10 of the left from the front, the skin open over them |
+| Move clear | Curve 16 12 mm out and back, Curve 40 14 mm, 4 anchors; the check clear at every angle. 0.7 s once the head is measured; 9 s the first time, which measures the head |
+| The independent test after | 0 rays at −40°, −25°, 0°, 25° and 40°, both eyes |
+| Screenshots, front and 35° | both eyes whole, the outer corners and eyelines showing |
+| Undo, then move clear again | the same moves, the same message |
+| Reload | the move kept (autosaved); the check clear |
+| A head without eye whites (`eyeParts` stood in as null) | the message says the check needs a head with eye whites |
+| From the side | the locks' line smooth; the side silhouette unchanged to the eye |
+
+**Tests.** `tests/eyes.test.js` (8), on a made-up face (a skin plane with two openings, the eye whites 5 mm behind):
+- a lock 3 mm in front of an eye is named, with its curve, the eye and the gap;
+- hair 2 mm behind the eye white is named too;
+- a fringe 15 mm in front, and locks on the temples beside the eyes, read clear from every angle;
+- a mirrored profile lock (convertDocument's faces) names its own curve for both eyes;
+- a wall lock is named by both its curves, and move clear moves both;
+- a scalp cover in a socket is named, can't be moved, and move clear says so;
+- move clear moves the eye-height anchors (out, kept off the head, tapered), leaves the root and the document alone, and
+  the check agrees afterwards;
+- move clear says so when it can't clear within its reach.
+
+The full checks: vitest 410 passed, vue-tsc 13 (the baseline), `npm run check` with no false checks, the sample hashes
+unchanged.
+
+**Not done.**
+- Only yaw angles: no look from above or below, where a fringe over the eyes might show differently.
+- The 6 mm band was measured on Spec. A head whose eyes sit deeper or shallower may want another.
+- Moves are straight out to the side and back. A lock that clips from in front of the face goes forward instead, which
+  can't be right for every hairstyle, so it says what it did and undo takes it back.
+- The check runs on demand, not while editing or before export.
+- The taper goes by height (20 mm). Where a lock's anchors lie further apart than that, only the anchors at eye height
+  move (two on run 2's side locks), so the bend is shorter than a hand move over more anchors would give.
+- `eyeParts` leaves out materials named for an outline (Spec's skin carries an outline pass over the same triangles,
+  which counted the skin twice).
 
 ### Running the challenge
 

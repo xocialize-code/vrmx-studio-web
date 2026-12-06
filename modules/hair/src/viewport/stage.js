@@ -618,6 +618,41 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       return field;
     },
     /**
+     * The head's eyes for the eye check (src/core/eyes.js): the eye whites, the irises and the face's skin as triangle
+     * lists (9 numbers a triangle) in head-bone space, as the head stands, found by their materials' names (VRoid's:
+     * EyeWhite, EyeIris, Face_00_SKIN). → { white, iris, skin }, or null when the head has no eye whites (the clay head,
+     * a model whose materials are named otherwise). Measured once per head and pose.
+     */
+    eyeParts() {
+      if (!state.root || !state.headBone) return null;
+      state.root.updateWorldMatrix(true, true);
+      const bone = state.headBone;
+      const key = [state.root.uuid, ...bone.matrixWorld.elements.map((v) => v.toFixed(5))].join(',');
+      if (state.eyeCache?.key === key) return state.eyeCache.parts;
+      const kinds = [['white', /eye_?white|sclera/i], ['iris', /eye_?iris/i], ['skin', /face.*skin/i]];
+      const out = { white: [], iris: [], skin: [] };
+      const v = new THREE.Vector3(), toHead = bone.matrixWorld.clone().invert();
+      state.root.traverse((o) => {
+        if (!o.isMesh || o.userData.overlay) return;
+        const own = o.userData.lookOriginal || o.material, mats = Array.isArray(own) ? own : [own];
+        const index = 'fullIndex' in o.userData ? o.userData.fullIndex : o.geometry.index;
+        const n = index ? index.count : o.geometry.attributes.position.count;
+        const groups = Array.isArray(own) && o.geometry.groups.length ? o.geometry.groups : [{ start: 0, count: n, materialIndex: 0 }];
+        const at = (i) => { o.getVertexPosition(i, v); return v.applyMatrix4(o.matrixWorld).applyMatrix4(toHead); };
+        for (const g of groups) {
+          const name = mats[g.materialIndex]?.name || '';
+          const kind = !/outline/i.test(name) && kinds.find(([, re]) => re.test(name))?.[0]; // a skin's outline pass covers the same triangles
+          if (!kind) continue;
+          for (let k = g.start; k + 2 < Math.min(n, g.start + g.count); k += 3) {
+            for (let c = 0; c < 3; c++) { const p = at(index ? index.getX(k + c) : k + c); out[kind].push(p.x, p.y, p.z); }
+          }
+        }
+      });
+      const parts = out.white.length ? { white: Float32Array.from(out.white), iris: Float32Array.from(out.iris), skin: Float32Array.from(out.skin) } : null;
+      state.eyeCache = { key, parts };
+      return parts;
+    },
+    /**
      * Where the straight way from a to b (head-bone space, metres) crosses the body as it stands on the stage (gap plan
      * B1): → [{ t (0–1 along the way), point }] in order. Rays hit a posed copy of the body (bodySnapshot), the whole of
      * it even when the Bust look trims it, as V1's collision meshes count while hidden.
