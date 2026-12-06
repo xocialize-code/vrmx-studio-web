@@ -7,6 +7,7 @@
 //   Design/edited.glb      that hair with its vertex edits (the fit's lengths, Fit to scalp, the brushes), not yet placed:
 //                          hair.json's `generated.placement` says where it sits (Export GLB bakes it in)
 //   References/<side>.<ext>  the reference pictures (ours; never inside an item)
+//                          and hair.json's `sketches`: strokes drawn over them to plan the hairstyle (H2-31)
 //   Output/<Name>.vrmxw    the last hair item exported
 //   Output/thumbnail.png   its picture (the same as the item's own thumbnail.png)
 //
@@ -14,6 +15,7 @@
 // fractions (what Swift's .iso8601 reads), the id an upper-case UUID. A design is known by its id, not its folder's name.
 // Pure: no DOM, so the checks run it in Node.
 import { writeZip, readZip } from '../vendor/vrmxa-core/zip.js';
+import { readSketches, writeSketches } from './sketch.js';
 
 export const PROJECT_FORMAT = 'vrmx-studio-hair-design';
 export const PROJECT_VERSION = 1;
@@ -51,6 +53,7 @@ const sortKeys = (v) => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 
  *   generated: { bytes, name, edited: Uint8Array | null, placement, look, warp: [{ mesh, delta: Float32Array }] } | null,
  *   licences: [licenceOf records]: every generated hair this design took from, kept when it's closed or replaced,
  *   references: { [side]: { bytes, type, name, opacity, scale, lift, visible } }, onlyOwnView,
+ *   sketches: [{ id, side, colour, width, points }] (H2-31, core/sketch.js), sketchOwnView,
  *   output: { bytes, thumbnail?: PNG bytes } | null,
  * }
  * → { manifest, files: Map(path → Uint8Array) }
@@ -90,6 +93,8 @@ export function projectFiles(p) {
     later.push([file, r.bytes]);
   }
   if (Object.keys(refs).length) m.references = { ...refs, onlyOwnView: p.onlyOwnView !== false };
+  // the sketches (H2-31): a plan of the hairstyle drawn over the pictures, kept in the manifest itself (they are small)
+  if (p.sketches?.length) m.sketches = { ownView: p.sketchOwnView !== false, strokes: writeSketches(p.sketches) };
   if (p.output?.bytes) {
     m.output = { item: `Output/${folderName(name)}.vrmxw` };
     later.push([m.output.item, p.output.bytes]);
@@ -156,6 +161,8 @@ export function projectFromFiles(byPath) {
       p.references[side] = { bytes: need(r.file), type: TYPE[/\.(\w+)$/.exec(r.file)?.[1]?.toLowerCase()] || 'image/png', name: r.name || '', opacity: r.opacity, scale: r.scale, lift: r.lift, visible: r.visible };
     }
     p.onlyOwnView = m.references?.onlyOwnView !== false;
+    p.sketches = readSketches(m.sketches?.strokes);
+    p.sketchOwnView = m.sketches?.ownView !== false;
     p.output = m.output?.item ? { bytes: need(m.output.item), name: m.output.item.split('/').pop(), thumbnail: need(m.output.thumbnail) } : null;
     return { ok: true, project: p, manifest: m };
   } catch (e) { return { ok: false, message: `The hair project is incomplete: ${e?.message || e}` }; }

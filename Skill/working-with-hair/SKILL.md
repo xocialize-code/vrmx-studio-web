@@ -172,7 +172,7 @@ From `modules/hair`:
 - `npx vitest run`: all pass.
 - `npx vue-tsc --noEmit -p .`: no more errors than the baseline. Take the baseline from the last GAP-PLAN entry; it
   has been 13.
-- `npm run check`: no `":false` in its `checks:` lines.
+- `npm run check`: it exits 0 (a script that throws prints no failing line), and no `":false` in its `checks:` lines.
 - **If the change could touch conversion or export:** the converted hair of the sample document
   (`src/samples/sample-hair.json`) must not change. Hash its export before and after.
 - **For UI changes,** check in the built page.

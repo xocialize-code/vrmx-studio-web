@@ -248,6 +248,24 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       return c;
     },
 
+    /** Sketches traced into locks (H2-31): each a list of anchors, made a curve (a flat lock while Draw makes flat
+     *  locks, facing `view`), all in one step and selected. → the curves */
+    addStrokes(lists, { view = null } = {}) {
+      const ok = (lists || []).filter((pts) => pts?.length >= 2);
+      if (!ok.length) return [];
+      if (ui.drawing) api.finishDrawing();
+      const d = doc.value, made = [];
+      for (const pts of ok) {
+        const c = addCurve(d, pts, { group: api.targetGroup(), layer: ui.layer });
+        if (ui.lock) addRibbon(d, c.id, { w: ui.lockWidth / 2, view: view || ui.view });
+        made.push(c);
+      }
+      clearSelection();
+      sel.curves = made.map((c) => c.id);
+      commit(made.length === 1 ? `Trace a sketch into ${made[0].name}` : `Trace ${made.length} sketches into locks`);
+      return made;
+    },
+
     // ---- selection ----
     select(kind, id, { add = false } = {}) {
       const key = { curve: 'curves', wall: 'walls', anchor: 'anchors', guide: 'guides' }[kind];

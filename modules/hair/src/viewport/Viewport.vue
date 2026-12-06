@@ -6,6 +6,8 @@
 //   select   click an anchor, a curve or a wall (Shift adds); drag an anchor to move it over the head's surface
 //   move     the gizmo (three's TransformControls) on the selected anchors
 //   guide, scissors, twist   as in 1.0
+//   sketch   (H2-31, core/sketch.js) freehand strokes on the plane of the side the view looks from, to plan the hairstyle;
+//            the eraser (or Shift) rubs out whole strokes it touches
 //   sculpt   (2.0) move, smooth or inflate brushes on the generated hair shown as a guide, or (B5, core/sculpt.js) on
 //            the locks' anchors when `sculpt.target` is 'locks'
 // Alt + left drag always turns the view, right drag pans, the wheel zooms. Points are lifted off the head by 1.2 % of
@@ -21,6 +23,8 @@ import { selectionOfSource, selectionTargets } from '../core/sources.js';
 import { getCurve as curveOf, getWall as wallOf, getGroup as groupOf } from '../core/document.js';
 import { createBrush } from './generated.js';
 import { createReferences } from './references.js';
+import { createSketchLayer } from './sketches.js';
+import { SKETCH, SKETCH_SIDES, sideOfView, sidePlane, onPlane, strokesAt, traceStroke } from '../core/sketch.js';
 import { headFrame } from '../core/wall.js';
 import { placeCrown, CROWN_TEMPLATE } from '../core/crown.js';
 import { resample } from '../core/curve.js';
@@ -52,14 +56,16 @@ const props = defineProps({
   proportional: { type: Object, default: null },
   hover: { type: Object, default: null }, // the outliner row under the pointer: { kind: 'curve' | 'wall' | 'group', id }, lit
   keepOut: { type: Boolean, default: true }, // keep drawn curves outside the body (B1)
+  // the sketches (H2-31): { strokes, colour, width, mode: 'pen' | 'erase', ownView, shown }
+  sketch: { type: Object, default: null },
 });
-const emit = defineEmits(['ready', 'failed', 'converted', 'stroke', 'cursor', 'place', 'picked', 'cards', 'moving']);
+const emit = defineEmits(['ready', 'failed', 'converted', 'stroke', 'cursor', 'place', 'picked', 'cards', 'moving', 'sketch']);
 
 const host = ref(null);
 const status = ref('Loading the head…');
 const failed = ref('');
 const stage = shallowRef(null);
-let overlay = null, view = null, headBone = null, head = null, ro = null, brushTool = null, refs = null;
+let overlay = null, view = null, headBone = null, head = null, ro = null, brushTool = null, refs = null, sketches = null;
 const ed = props.editor;
 
 const v3 = new THREE.Vector3();
@@ -203,6 +209,41 @@ function cageDrag(e, pr) {
 let press = null;
 const FREEHAND_PX = 6;
 
+// ---- sketches (H2-31) ----
+// the point under the pointer on a side's plane: the camera's ray through it, in head-bone space
+function sketchPoint(e, plane) {
+  const rect = host.value.getBoundingClientRect();
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), stage.value.camera);
+  headBone.updateWorldMatrix(true, false);
+  const inv = new THREE.Matrix4().copy(headBone.matrixWorld).invert();
+  const o = ray.ray.origin.clone().applyMatrix4(inv), d = ray.ray.direction.clone().transformDirection(inv);
+  return onPlane(plane, [o.x, o.y, o.z], [d.x, d.y, d.z]);
+}
+function eraseAt(e) {
+  const ids = strokesAt(props.sketch?.strokes || [], toScreen, e.clientX, e.clientY, 8, (s) => sketches.shows(s));
+  if (ids.length) emit('sketch', { type: 'erase', ids });
+}
+function showSketches() {
+  const k = props.sketch;
+  sketches?.set(k?.strokes || [], { own: k?.ownView !== false, shown: k?.shown !== false });
+}
+watch(() => props.sketch && [props.sketch.strokes, props.sketch.ownView, props.sketch.shown], showSketches);
+/**
+ * Strokes traced onto the body, each fitted with anchors about every 2.5 cm (as a freehand stroke drawn on the head
+ * is), kept outside the body where keeping out is on. → [{ id, side, anchors }]
+ */
+function traceSketches(strokes) {
+  if (!stage.value?.bodyFacing) return [];
+  return strokes.map((s) => {
+    const n = SKETCH_SIDES[s.side], dir = [-n[0], -n[1], -n[2]];
+    const traced = traceStroke(s, (p, d) => stage.value.bodyFacing(p, d, lift()));
+    const body = props.keepOut && stage.value.bodyHits ? { hits: (a, b) => stage.value.bodyHits(a, b), facing: (p) => stage.value.bodyFacing(p, dir, lift()) } : null;
+    const kept = body ? outsidePath(traced, body) : traced;
+    return { id: s.id, side: s.side, anchors: outsideCurve(strokeAnchors(kept, 0.025, resample), body) };
+  });
+}
+
 function onDownCapture(e) {
   if (!stage.value || !view || e.button !== 0 || e.altKey) return; // Alt + drag: the view turns whatever the tool
   if (props.headHandle && stage.value.tryingOn) {
@@ -227,6 +268,19 @@ function onDownCapture(e) {
     if (!brushTool.begin(props.guide.meshes, e, props.sculpt)) return; // off the hair: the view turns
     stage.value.setOrbit(false);
     press = { x: e.clientX, y: e.clientY, kind: 'sculpt' };
+  } else if (props.tool === 'sketch') {
+    if (!sketches || !props.sketch) return;
+    stage.value.setOrbit(false);
+    if (props.sketch.mode === 'erase' || e.shiftKey) {
+      press = { x: e.clientX, y: e.clientY, kind: 'erase' };
+      emit('sketch', { type: 'begin' });
+      eraseAt(e);
+    } else {
+      const side = sideOfView(sketches.viewerDir()), plane = sidePlane(side, head?.center);
+      const p = sketchPoint(e, plane);
+      if (!p) { stage.value.setOrbit(true); return; }
+      press = { x: e.clientX, y: e.clientY, kind: 'sketch', side, plane, pts: [p], last: [e.clientX, e.clientY] };
+    }
   } else if (props.tool === 'draw') {
     const dir = new THREE.Vector3();
     stage.value.camera.getWorldDirection(dir);
@@ -285,6 +339,15 @@ function onMove(e) {
   if (press.kind === 'sculpt') { brushTool.drag(e); return; }
   if (press.kind === 'lockBrush') { lockBrushDab(e, press.st); return; }
   if (press.kind === 'cage') { cageDrag(e, press); return; }
+  if (press.kind === 'erase') { eraseAt(e); return; }
+  if (press.kind === 'sketch') {
+    if (Math.hypot(e.clientX - press.last[0], e.clientY - press.last[1]) < SKETCH.stepPx || press.pts.length >= SKETCH.most) return;
+    const p = sketchPoint(e, press.plane);
+    if (!p) return;
+    press.pts.push(p); press.last = [e.clientX, e.clientY];
+    sketches.setLive(press.pts, props.sketch);
+    return;
+  }
   if (press.kind === 'scissors') {
     const w = wallHit(e, press.wall);
     const last = press.stroke[press.stroke.length - 1];
@@ -339,6 +402,8 @@ function onUp(e) {
   else if (pr.kind === 'drag') { if (pr.moved) ed.commitMove(pr.ids.length, pr.weights.length); emit('moving', false); }
   else if (pr.kind === 'lockBrush') ed.commitBrush(pr.st.kind);
   else if (pr.kind === 'cage') { if (pr.moved) ed.commitLattice(pr.picked.length); }
+  else if (pr.kind === 'sketch') { sketches?.setLive(null); if (pr.pts.length >= 2) emit('sketch', { type: 'add', points: pr.pts, side: pr.side }); }
+  else if (pr.kind === 'erase') emit('sketch', { type: 'end' });
   else if (pr.kind === 'twist') ed.commitProps('Paint twist');
   else if (pr.kind === 'guide') { view.setStroke(null); ed.addGuide(guideHits(pr.from, pr.to)); }
   else if (pr.kind === 'scissors') { view.setStroke(null); ed.cutWallAlong(pr.wall, strokeAnchors(pr.stroke, 0.025, resample)); }
@@ -580,7 +645,7 @@ function measureHead(root, bone) {
 /** Put a head on the stage: a VRM's bytes, or null for the clay head. */
 async function setHead(bytes) {
   const s = stage.value;
-  view?.dispose(); overlay?.dispose(); refs?.dispose();
+  view?.dispose(); sketches?.dispose(); overlay?.dispose(); refs?.dispose();
   let loaded;
   if (bytes) {
     loaded = await s.load(bytes);
@@ -592,6 +657,8 @@ async function setHead(bytes) {
   view = createHairView(overlay, { accent: props.accent, head });
   refs = createReferences(s);
   refs.attach();
+  sketches = createSketchLayer(overlay, s);
+  showSketches();
   overlay.setSize(host.value.clientWidth, host.value.clientHeight);
   render();
   view.setCage(ed.ui.lattice);
@@ -655,6 +722,11 @@ defineExpose({
   /** The head's shape for a scalp cover (core/scalp.js): the head field, resampled small, its centre in head-bone space. */
   scalpField: () => { const c = head?.center; const f = c && stage.value?.headField({ centre: c }); return f ? scalpField(f, c) : null; },
   /** The body a curtain is kept outside of (B18): the stage's posed body, as drawing's (B1); null when keeping out is off. */
+  traceSketches: (strokes) => traceSketches(strokes),
+  /** Whether a stroke shows from the view as it is now. */
+  sketchShows: (s) => !!sketches?.shows(s),
+  /** The side the view looks from (sketch.js's sides). */
+  sketchSide: () => (sketches ? sideOfView(sketches.viewerDir()) : 'front'),
   curtainBody: () => (props.keepOut && stage.value?.bodyHits ? { hits: (a, b) => stage.value.bodyHits(a, b) } : null),
 });
 
@@ -662,7 +734,7 @@ onMounted(async () => {
   window.addEventListener('keydown', onKey);
   if (!hasWebGL()) { failed.value = 'This browser cannot draw 3D (no WebGPU or WebGL).'; status.value = ''; emit('failed', failed.value); return; }
   try {
-    const s = await createStage(host.value, { onFrame: () => refs?.tick(), onLost: (m) => { failed.value = m; emit('failed', m); } });
+    const s = await createStage(host.value, { onFrame: () => { refs?.tick(); sketches?.tick(); }, onLost: (m) => { failed.value = m; emit('failed', m); } });
     stage.value = s;
     s.setHeadLook(props.headLook);
     s.setPreviewLight(lightDir(props.previewLight));
@@ -700,6 +772,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey);
   ro?.disconnect();
   view?.dispose();
+  sketches?.dispose();
   overlay?.dispose();
   refs?.dispose();
   stage.value?.dispose();
@@ -707,7 +780,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section id="viewport" :class="['stage', 'hs-stage', { drawing: tool === 'draw', sculpting: tool === 'sculpt' }]" aria-label="Viewport">
+  <section id="viewport" :class="['stage', 'hs-stage', { drawing: tool === 'draw' || tool === 'sketch', sculpting: tool === 'sculpt' }]" aria-label="Viewport">
     <slot />
     <div ref="host" class="stage-canvas" @pointerdown.capture="onDownCapture" @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp" @dblclick="onDouble" @contextmenu.prevent></div>
     <div v-if="status" class="stage-message caption" role="status">{{ status }}</div>

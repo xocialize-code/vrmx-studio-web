@@ -405,3 +405,7 @@ label.hs-flabel { display: block; font-size: 11px; color: #a6a6a6; margin: 10px 
 .hs-fold-block.folded .hs-fold-h { margin-bottom: 0; }
 .hs-fold-block.folded .hs-fold-h .ico { transform: none; }
 .hs-section > .hs-fold-block:first-child .hs-fold-h { margin-top: 0; }
+/* the Sketch tool's colours (H2-31) */
+.hs-sketch-colours { display: inline-flex; gap: 4px; align-items: center; }
+.hs-sketch-colour { width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 1px solid #ffffff30; background: var(--sc); cursor: pointer; }
+.hs-sketch-colour.on { outline: 2px solid var(--c-accent); outline-offset: 1px; }

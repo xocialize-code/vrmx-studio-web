@@ -268,6 +268,11 @@ How to add a note:
 
 ## Drawing
 
+- **Plan a hairstyle with the Sketch tool over the pictures before drawing locks, one side at a time.** Rough the
+  outline and the main locks from the front, then the side, each in its own colour; each side's lines show only from
+  that side, so they never clutter the other views. Trace into locks from the side that faces the hair: a stroke
+  along the head's outline as seen (the back, from the side) lands where the surface turns away. *Seen (the sample on
+  5185, H2-31).*
 - **A lock drawn too short: start drawing on its tip to carry it on, rather than moving its anchors.** The new
   anchors join the same lock and its wall, so the guide crossings and painted twist stay where they were; hold Shift
   for a new lock from the tip. Where locks overlap on screen, turn the view until the tip is clear of other anchors:
@@ -577,6 +582,9 @@ How to add a note:
 - **vrmx-core's `checkItem` returns the list of findings itself**, each with `severity`, `code` and `message`. It
   isn't an object with a `problems` field: `check-item.mjs` read `report.problems` until run 2, so its pass check
   couldn't fail. Run again, it still passes. *Measured (vrmx-core `checker.js`, `Report.done`).*
+- **Read `npm run check`'s exit status, not only its output.** A script that throws prints no failing line: from the
+  eye colliders (ec6dca4) until H2-31 check-generated threw before most checks ran, and a search of the output for
+  `":false` found nothing to report. *Measured (2026-12-05).*
 
 ## Rights
 

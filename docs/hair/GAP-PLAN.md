@@ -3095,6 +3095,88 @@ The full checks: vitest 462 passed, vue-tsc 13, `npm run check` with no false ch
 - Picking a row or a face of points at once, and the move gizmo on cage points: Shift-click each.
 - Undo within the cage's own history: Undo takes back the last drag, and the cage comes back at rest round the hair.
 
+### Sketching on references (H2-31, 2026-12-05)
+
+**What.** A **Sketch** tool (K; in the rail's Draw slot, and Reference › Sketch) draws freehand lines in the viewport
+to plan a hairstyle before any lock is made. A stroke belongs to the side the view looks from most nearly (front,
+back, left, right, top or bottom) and lies on that side's plane through the head's middle, so seen from its side it is
+where it was drawn, over the picture and the head. With **Own view only** (on) each side's strokes show only while
+that side is the one the view looks from most nearly: the rule drawing uses, so a stroke always shows where it is
+drawn, at a three-quarter view too. The options bar has Pen and Eraser (Shift with the pen rubs out too), five colours, three
+widths, Show, **Trace into locks** and a clear button for the strokes seen from here. ⌘Z with the Sketch tool takes
+back strokes and rub-outs. Trace into locks turns each stroke seen from here into a lock on the head in one undo step,
+selects them and goes to Select; the strokes stay, to compare.
+
+**Why.** H2-31 asks for strokes drawn over the front and side pictures to plan the hairstyle before locks are made.
+The 2D plane in Draw makes real curves, which the outliner, the rig and the item all take up; a plan has to stay
+apart from the hairstyle.
+
+**How.**
+- `core/sketch.js`: the sides and their planes, `sideOfView`, `sketchShows` (its side is the view's nearest: one rule
+  for drawing and showing; a first version used the pictures' 40° cone, and a stroke drawn at 45° was kept but never
+  shown; the plane is never more than 55° off the view, so never edge-on), `simplifyStroke` (Ramer–Douglas–Peucker to 0.6 mm), `makeStroke` (rounded to 0.01 mm, side, colour and
+  width checked; a click is no stroke), `readSketches` and `writeSketches`, `strokesAt` for the eraser, `traceStroke`.
+- The strokes are the project's: hair.json keeps them as `sketches: { ownView, strokes }` (small, so in the manifest
+  itself, not a file of their own); Save Project, the autosave, Open and New Project carry them. They are never in the
+  hairstyle document or the item, so neither changes and the sample hashes can't.
+- `viewport/sketches.js` draws each stroke as a fat line on the overlay, after the editor's own lines and walls (at
+  first a stroke ran under the hair's walls), and checks each frame which strokes face the view. The overlay is hidden in Try On and in the item's picture, so the sketches are too.
+- The undo of the strokes is their own, as the generated hair's brush strokes are: ⌘Z takes back strokes while the
+  Sketch tool is in use, the hairstyle's steps otherwise. That is why a trace goes on to Select: there ⌘Z takes the
+  trace back.
+- Tracing: each point is carried along the side's direction to the first surface of the body it meets (`bodyFacing`,
+  lifted off it as drawing is); points that miss the body stay on the plane, as the 2D plane's drawing does. The
+  points are kept outside the body (B1's `outsidePath` and `outsideCurve`) where Keep outside the body is on, fitted
+  with anchors about every 2.5 cm, and added by `editor.addStrokes`: one step, in the drawing layer and group, flat
+  locks while Draw makes them.
+
+**Checked** on 5185 with real clicks and drags, the sample from the front:
+- the rail's Draw slot (right-click) showed Draw and Sketch; picking Sketch gave its options bar;
+- two drags made two strokes (red, then yellow at 8 px), drawn over the head; the hairstyle had no new step;
+- from the left (Preview › Left View) neither showed. A blue stroke drawn there and traced made one lock, "Trace a
+  sketch into Curve 23", selected, its upper anchors on the back of the head and its lower ones, past the head, on
+  the plane behind the neck;
+- K picked the tool after a reload. ⌘Z twice took back two strokes. The Eraser dragged across a stroke rubbed it out
+  ("Rubbed out 1 stroke"), and ⌘Z brought it back;
+- Trace into locks from the front made two locks in one step and went to Select; ⌘Z there gave the hairstyle back as
+  it was;
+- Reference › Sketch, two strokes, `commands.projectFiles()`: hair.json had both, at 0.01 mm. Reference › Clear All
+  Sketches left none, and opening the saved project brought both back;
+- turned 44° from the front by a drag: a stroke drawn there was kept as the front's, shown, over the hair, its ends
+  projecting back to the drag's ends to the pixel. From below (the view cube's bottom view): kept as the bottom's, on
+  its plane, shown; the front's stroke hidden there, shown with Own view only off, and none with Show off;
+- with Show off, Trace said the sketches are hidden and made nothing; the bar's clear button took only the stroke seen
+  from below ("Cleared a sketch").
+
+Shift with the pen couldn't be checked by hand: the Browser pane's drags arrive without Shift (pointerdown's shiftKey
+was false with the modifier given); the Eraser button was checked instead.
+
+**Found on the way.** `npm run check` had stopped at check-generated since the eye colliders (ec6dca4): its
+head-inside-the-scalp check read every head shape as a sphere, and the eye capsules have none, so the script threw
+before any of the later checks ran. Earlier entries' "no false checks" read its output for `":false`, which a crash
+doesn't print. The check now takes the capsules' ends, and the radius check allows the eye capsules' 12 mm. With the
+script running again every check is true; `npm run check` exits 0 again, and that exit is what to read.
+
+**Tests.** `tests/sketch.test.js` (9):
+- the side of a view (six sides), and showing from it (34° shown, 46° not; drawn at any view, shown there; always with Own view only off);
+- the plane and the pointer's ray (meets it, runs along it, meets it behind);
+- simplified to within 0.6 mm, ends kept, a straight run to two points;
+- kept rounded with a known side, colour and width; a click is no stroke;
+- read back without the unreadable ones, ids made unique, written and read the same;
+- the eraser's reach (8 px, past an end, only strokes shown);
+- traced onto a ball standing in for the head from the front and the left, a point past it kept on the plane;
+- kept in hair.json with Own view only, read back the same, none when there are none, never in the hairstyle;
+- traced into locks in one step, all selected, undone together, flat locks while Draw makes them.
+
+The full checks: vitest 471 passed, vue-tsc 13, `npm run check` exits 0, the sample hashes unchanged
+(39ad51481be06810 and 23867ee918cc472c).
+
+**Not done.**
+- Sketching on a reference plane set apart from the head's middle, or on the head's surface itself.
+- Picking a stroke to recolour, move or trace alone: Trace takes every stroke seen from here.
+- A stroke traced along the head's outline as seen (the back of the head from the side) lands where the surface turns
+  away, between the side and the middle; trace from the side that faces the hair.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -3140,7 +3222,7 @@ Read from the code, not the README. **Done 12, partly done 12, missing 9.**
 | H2-28 | Partial | Import Head (VRM); no scalp outline or root painting |
 | H2-29 | Partly | Locks from a generated mesh's cards (B17): a strand of nearby cards becomes a profile lock along their mean line, lying flat on the head (B20). No lock turned into an editable mesh |
 | H2-30 | Missing | Keys dialog and status-bar hints only |
-| H2-31 | Missing | The 2D plane draws real curves, not sketches |
+| H2-31 | Done (2026-12-05) | The Sketch tool (K): freehand strokes on the plane of the side the view looks from (six sides), each shown from its side; eraser, colours, widths; kept with the project, never in the hairstyle; Trace into locks makes a lock of each stroke seen, in one step. Not on the head's surface, and no picking one stroke |
 | H2-32 | Done | Open, see-through or solid or wires, draw on it, fit, brushes, export it edited. **But see A1: the fit is wrong** |
 | H2-33 | Done | Each chain becomes profile locks, in groups marked "(generated)": a lock per strand of its cards (B17, the default) or one along its joints |
 

@@ -70,8 +70,10 @@ if (specPath) {
   const shapes = cols.flatMap((c) => c.shapes.map((s) => ({ role: c.role, ...(s.sphere || s.capsule), kind: s.sphere ? 'sphere' : 'capsule' })));
   const colliderChecks = {
     roles: ['head', 'neck', 'upperChest', 'leftUpperArm', 'rightUpperArm'].every((r) => cols.some((c) => c.role === r)),
-    radiiPlausible: shapes.every((s) => s.radius >= 0.015 && s.radius < 0.12), // the arms 20 mm, inside the skin (2026-12-05)
-    headInsideScalp: cols.find((c) => c.role === 'head').shapes.every((s) => s.sphere.offset[1] + s.sphere.radius < 0.206),
+    // the arms 20 mm, inside the skin (2026-12-05); the eye capsules 12 mm, lying in the eye openings (H2-12, ec6dca4)
+    radiiPlausible: shapes.every((s) => s.radius >= (s.kind === 'capsule' && s.role === 'head' ? 0.01 : 0.015) && s.radius < 0.12),
+    // the head's spheres and its eye capsules (H2-12, ec6dca4) all below the scalp's top
+    headInsideScalp: cols.find((c) => c.role === 'head').shapes.every((s) => s.sphere ? s.sphere.offset[1] + s.sphere.radius < 0.206 : Math.max(s.capsule.offset[1], s.capsule.tail[1]) + s.capsule.radius < 0.206),
   };
   console.log('colliders:', JSON.stringify({ count: shapes.length, byRole: cols.map((c) => `${c.role}:${c.shapes.length}`), ...colliderChecks }));
   if (!Object.values(colliderChecks).every(Boolean)) process.exit(1);

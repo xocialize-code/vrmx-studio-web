@@ -48,6 +48,7 @@ import * as THREE from 'three';
 import { curlWay, createEditor } from './editor.js';
 import { loadGenerated, fitToScalp, warpGuide, unwarpGuide, peelWarp } from './viewport/generated.js';
 import { SIDES } from './viewport/references.js';
+import { SKETCH, SKETCH_SIDES, makeStroke, readSketches } from './core/sketch.js';
 import { gaeaClient, hairOnlyPicture, clearBackground, GAEA_DEFAULT } from './gaea.js';
 import { SPEC_HEAD_BONE } from './viewport/stage.js';
 import { fitAroundHead, placeOnSpec, betterPlacing, SPEC_HAIR } from './core/fitAround.js';
@@ -505,6 +506,52 @@ async function onDropAnywhere(e: DragEvent) {
 function refUpdate(side: string, o: any) { view.value?.references?.update(side, o); refsRev.value++; }
 function setOwnView(v: boolean) { refOwnView.value = v; if (view.value?.references) view.value.references.onlyOwnView = v; }
 
+// ---- sketches (H2-31, core/sketch.js) ----
+// Strokes drawn with the Sketch tool to plan the hairstyle over the pictures: the project's, not the hairstyle's, so they
+// undo apart from it (⌘Z while sketching) and never reach the item. Each change replaces `strokes`, which the viewport
+// watches.
+const sketch = reactive({ strokes: [] as any[], colour: SKETCH.colours[0] as string, width: SKETCH.width as number, mode: 'pen', ownView: true, shown: true });
+const sketchUndo: any[][] = [], sketchRedo: any[][] = [];
+const sketchRev = ref(0);
+let eraseFrom: any[] | null = null;
+function setStrokes(next: any[], { record = true } = {}) {
+  if (record) { sketchUndo.push(sketch.strokes); if (sketchUndo.length > 200) sketchUndo.shift(); sketchRedo.length = 0; }
+  sketch.strokes = next; sketchRev.value++;
+}
+function onSketch(ev: any) {
+  if (ev.type === 'add') {
+    const k = makeStroke(ev.points, { side: ev.side, colour: sketch.colour, width: sketch.width });
+    if (k) setStrokes([...sketch.strokes, k]);
+  } else if (ev.type === 'begin') eraseFrom = sketch.strokes;
+  else if (ev.type === 'erase') { const gone = new Set(ev.ids); sketch.strokes = sketch.strokes.filter((x: any) => !gone.has(x.id)); sketchRev.value++; }
+  else if (ev.type === 'end') {
+    if (eraseFrom && eraseFrom.length !== sketch.strokes.length) { sketchUndo.push(eraseFrom); sketchRedo.length = 0; ed.ui.message = `Rubbed out ${plural(eraseFrom.length - sketch.strokes.length, 'stroke')}`; }
+    eraseFrom = null;
+  }
+}
+function undoSketch() { const prev = sketchUndo.pop(); if (!prev) return false; sketchRedo.push(sketch.strokes); sketch.strokes = prev; sketchRev.value++; return true; }
+function redoSketch() { const next = sketchRedo.pop(); if (!next) return false; sketchUndo.push(sketch.strokes); sketch.strokes = next; sketchRev.value++; return true; }
+/** The strokes seen from the view as it is. */
+const sketchesSeen = () => sketch.strokes.filter((x: any) => view.value?.sketchShows(x));
+function clearSketches(all = false) {
+  const gone = new Set((all ? sketch.strokes : sketchesSeen()).map((x: any) => x.id));
+  if (!gone.size) { ed.ui.message = all ? 'There are no sketches' : 'No sketches are seen from here'; return; }
+  setStrokes(sketch.strokes.filter((x: any) => !gone.has(x.id)));
+  ed.ui.message = `Cleared ${gone.size === 1 ? 'a sketch' : `${gone.size} sketches`} (⌘Z with the Sketch tool brings ${gone.size === 1 ? 'it' : 'them'} back)`;
+}
+/** Each sketch seen from here traced onto the head as a lock, in one step, then Select; the sketches stay, to compare. */
+function traceSketches() {
+  if (!sketch.shown) { ed.ui.message = 'The sketches are hidden: tick Show (or Reference › Show Sketches) to trace them'; return; }
+  const seen = sketchesSeen();
+  if (!seen.length) { ed.ui.message = sketch.strokes.length ? 'No sketches are seen from here: turn to the side they were drawn from' : 'Sketch some lines first (K), then trace them into locks'; return; }
+  const lists = view.value?.traceSketches(seen) || [];
+  const made = ed.addStrokes(lists.map((l: any) => l.anchors), { view: (SKETCH_SIDES as any)[seen[0].side] });
+  if (!made.length) return;
+  // on to Select, to shape the new locks; there ⌘Z takes the trace back (under the Sketch tool it takes back strokes)
+  tool.value = 'select';
+  ed.ui.message = `Traced ${made.length === 1 ? 'a sketch into a lock' : `${made.length} sketches into locks`}: the sketches stay, to compare (Reference › Show Sketches hides them)`;
+}
+
 // ---- the hair-only reference through Gaea (H2-1) ----
 // Klein 4B redraws the front picture's hair alone, from the front, as a wig sheet (src/gaea.js), which then replaces the
 // front picture, its white background cleared. The picture it came from is kept for this session, for Another Seed and
@@ -699,6 +746,7 @@ function projectParts() {
   return {
     id: project.id, name: exportForm.name.trim() || 'Hair', created: project.created, modified: stamp(),
     document: ed.saveText(), generated, licences: project.licences, references, onlyOwnView: refOwnView.value,
+    sketches: sketch.strokes, sketchOwnView: sketch.ownView,
     output: lastItem.value ? { bytes: lastItem.value, thumbnail: lastThumb.value } : null,
   };
 }
@@ -772,6 +820,7 @@ async function applyProject(p: any, { keepDocument = false } = {}) {
   }
   setOwnView(p.onlyOwnView !== false);
   refsRev.value++;
+  sketch.strokes = readSketches(p.sketches); sketch.ownView = p.sketchOwnView !== false; sketchUndo.length = 0; sketchRedo.length = 0; sketchRev.value++;
   lastItem.value = p.output?.bytes || null; lastThumb.value = p.output?.thumbnail || null;
 }
 async function openProjectBytes(bytes: Uint8Array) {
@@ -785,6 +834,7 @@ async function newProject() {
   if (!window.confirm('Start a new hair project? The open hairstyle, generated hair, pictures and item are cleared here (save the project first to keep them).')) return;
   closeGuide();
   for (const side of SIDES) await setReference(side, null);
+  sketch.strokes = []; sketchUndo.length = 0; sketchRedo.length = 0; sketchRev.value++;
   lastItem.value = null; lastThumb.value = null;
   project.id = newId(); project.created = stamp(); project.licences = [];
   exportForm.name = 'Hair';
@@ -951,6 +1001,7 @@ const tools = [
   { value: 'select', icon: 'mouse-pointer-2', key: 'V', name: 'Select', title: 'Select and drag anchors, curves and walls (V)' },
   { value: 'move', icon: 'move', key: 'G', name: 'Move', title: 'Move the selected anchors with the gizmo (G)' },
   { value: 'draw', icon: 'pen-tool', key: 'D', name: 'Draw', title: 'Draw curves on the head (D)' },
+  { value: 'sketch', icon: 'pencil', key: 'K', name: 'Sketch', title: 'Sketch lines over the pictures to plan the hairstyle, then trace them into locks (K)' },
   { value: 'guide', icon: 'ruler', key: 'U', name: 'Guide', title: 'Drag a line across curves: a loop goes along it (U)' },
   { value: 'scissors', icon: 'scissors', key: 'X', name: 'Scissors', title: 'Draw a line on a wall to cut it in two along it (X)' },
   { value: 'twist', icon: 'rotate-cw', key: 'T', name: 'Twist', title: 'Paint twist along the selected profile lock (T)' },
@@ -966,7 +1017,7 @@ type RailTool = (typeof tools)[number];
 type RailGroup = { id: string; name: string; members: RailTool[] };
 const railGroups: RailGroup[] = [
   { id: 'select', name: 'Select and move', members: ['select', 'move'] },
-  { id: 'draw', name: 'Draw', members: ['draw'] },
+  { id: 'draw', name: 'Draw and sketch', members: ['draw', 'sketch'] },
   { id: 'line', name: 'Loop guide and scissors', members: ['guide', 'scissors'] },
   { id: 'brush', name: 'Brushes', members: ['sculpt', 'twist'] },
   { id: 'place', name: 'Place', members: ['place'] },
@@ -997,6 +1048,7 @@ const hints: Record<string, string> = {
   move: 'Drag the gizmo to move the selected anchors',
   guide: 'Drag a line across two or more curves: a loop will go exactly along it',
   scissors: 'Draw along a wall, from its root towards its tip: it is cut in two along your line',
+  sketch: 'Drag to sketch on the side you look from · Shift or the eraser rubs out whole strokes · Each side\'s sketches show from that side · ⌘Z undoes a stroke · Trace turns the sketches seen into locks',
   twist: 'Paint along the selected profile lock: clockwise · Ctrl/⌘ anticlockwise · Alt erases · Shift smooths',
   sculpt: 'Brush over the generated hair · Alt with Inflate pulls in · [ and ] size · ⌘Z undoes a stroke',
   sculptLocks: 'Brush over the locks (the selected ones only, if any are) · Ctrl/⌘ with Inflate pulls in · Shift with Inflate smooths · [ and ] size · ⌘Z undoes a stroke',
@@ -1273,8 +1325,8 @@ const drawAs = computed({ get: () => (ed.ui.lock ? 'flat' : 'curve'), set: (v: s
 // ---- undo, keys ----
 // the generated hair's changes (brush strokes, Fit to scalp) undo first while it's what you're working on
 const onHair = () => (tool.value === 'sculpt' && sculptTarget.value === 'guide') || (guideSelected.value && !!guide.value);
-function undo() { if (onHair() && meshUndo.length) undoStroke(); else ed.undo(); }
-function redo() { if (onHair() && meshRedo.length) redoStroke(); else ed.redo(); }
+function undo() { if (tool.value === 'sketch' && undoSketch()) return; if (onHair() && meshUndo.length) undoStroke(); else ed.undo(); }
+function redo() { if (tool.value === 'sketch' && redoSketch()) return; if (onHair() && meshRedo.length) redoStroke(); else ed.redo(); }
 function onKey(e: KeyboardEvent) {
   const t = e.target as HTMLElement;
   if (t?.closest?.('input, textarea, select')) return;
@@ -1288,6 +1340,7 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); ed.deleteSelected(); }
   else if (k === 'v') tool.value = 'select';
   else if (k === 'd') tool.value = 'draw';
+  else if (k === 'k') tool.value = 'sketch';
   else if (k === 'g') tool.value = 'move';
   else if (k === 'w') ed.wallSelected();
   else if (k === 'j') ed.weldSelected();
@@ -1308,7 +1361,7 @@ function onKey(e: KeyboardEvent) {
 
 // ---- menus ----
 const menus = computed<Menu[]>(() => {
-  ed.ui.revision; meshUndoN.value; guideRev.value; refsRev.value;
+  ed.ui.revision; meshUndoN.value; guideRev.value; refsRev.value; sketchRev.value;
   const g = guide.value;
   const sel = ed.sel;
   const flip = () => (mode.value = mode.value === 'mesh' ? 'walls' : 'mesh');
@@ -1385,6 +1438,11 @@ const menus = computed<Menu[]>(() => {
       { sep: true },
       { label: 'Show Each Only in Its Own View', checked: refOwnView.value, action: () => setOwnView(!refOwnView.value) },
       { label: 'Clear Pictures', disabled: !hasRefs.value, action: () => { for (const s of SIDES) setReference(s, null); } },
+      { sep: true },
+      { label: 'Sketch', key: 'K', id: 'sketch-menu', action: () => pickTool('sketch') },
+      { label: 'Show Sketches', checked: sketch.shown, action: () => (sketch.shown = !sketch.shown) },
+      { label: 'Trace Sketches Seen into Locks', disabled: !sketch.strokes.length, action: traceSketches },
+      { label: 'Clear All Sketches', disabled: !sketch.strokes.length, action: () => clearSketches(true) },
       { sep: true },
       { label: 'Hair-Only Picture through Gaea', id: 'gaea-menu', disabled: gaea.busy, action: () => { leftTab.value = 'ref'; hairOnlyReference(); } },
       { label: 'Front Picture as It Was', disabled: !hairOnlyShown.value || gaea.busy, action: pictureAsItWas },
@@ -1494,7 +1552,7 @@ function onFailed(m: string) { info.failed = m; }
 onMounted(() => {
   window.addEventListener('keydown', onKey);
   document.addEventListener('pointerdown', closeFlyout, true);
-  watch(() => [ed.ui.revision, guideRev.value, refsRev.value, refOwnView.value, exportForm.name, lastItem.value, JSON.stringify(place3)], autosaveSoon);
+  watch(() => [ed.ui.revision, guideRev.value, refsRev.value, refOwnView.value, sketchRev.value, sketch.ownView, exportForm.name, lastItem.value, JSON.stringify(place3)], autosaveSoon);
   window.addEventListener('pagehide', flushAutosave);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAutosave(); });
   watchCamera();
@@ -1537,6 +1595,23 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
         <span class="hs-label">Layer</span>
         <span class="hs-select hs-layer-select" style="width: 100px" :style="{ '--lc': layerColor(activeLayer) }"><select id="viewportDrawLayer" v-model="activeLayer" aria-label="Layer new curves are drawn into"><option v-for="l in LAYERS" :key="l.id" :value="l.id">{{ l.name }}</option></select><Icon name="chevron-down" class="chev" /></span>
         <label class="hs-check" title="Keep curves outside the body: where the way between two drawn points cuts through it, the curve goes over it on the side you look from; a curtain's curves go over the shoulders"><input id="keepOut" type="checkbox" :checked="keepOut" aria-label="Keep curves outside the body" @change="keepOut = ($event.target as HTMLInputElement).checked" />Keep outside the body</label>
+      </template>
+      <template v-else-if="tool === 'sketch'">
+        <div id="sketch-mode" class="hs-seg2" role="group" aria-label="Sketch with">
+          <button id="sketch-pen" type="button" :class="{ on: sketch.mode === 'pen' }" title="Drag to sketch a line" @click="sketch.mode = 'pen'"><Icon name="pencil" />Pen</button>
+          <button id="sketch-eraser" type="button" :class="{ on: sketch.mode === 'erase' }" title="Drag over strokes to rub them out (Shift with the pen does too)" @click="sketch.mode = 'erase'"><Icon name="pencil-off" />Eraser</button>
+        </div>
+        <span class="hs-sketch-colours" role="radiogroup" aria-label="Colour">
+          <button v-for="c in SKETCH.colours" :key="c" type="button" role="radio" :aria-checked="sketch.colour === c" :aria-label="`Colour ${c}`" :class="['hs-sketch-colour', { on: sketch.colour === c }]" :style="{ '--sc': c }" @click="sketch.colour = c; sketch.mode = 'pen'"></button>
+        </span>
+        <div id="sketch-width" class="hs-seg2" role="group" aria-label="Line width">
+          <button v-for="w in SKETCH.widths" :key="w" type="button" :class="{ on: sketch.width === w }" :title="`${w} px lines`" @click="sketch.width = w; sketch.mode = 'pen'">{{ w }} px</button>
+        </div>
+        <label class="hs-check" title="Each side's sketches show only while the view looks from that side, as the pictures do"><input id="sketch-own" type="checkbox" :checked="sketch.ownView" @change="sketch.ownView = ($event.target as HTMLInputElement).checked" />Own view only</label>
+        <label class="hs-check" title="Show the sketches (they never go into the item)"><input id="sketch-shown" type="checkbox" :checked="sketch.shown" @change="sketch.shown = ($event.target as HTMLInputElement).checked" />Show</label>
+        <button id="sketch-trace" type="button" class="hs-btn" :disabled="!sketch.strokes.length" title="Turn each sketch seen from here into a lock on the head, in one step; the sketches stay" @click="traceSketches"><Icon name="spline" />Trace into locks</button>
+        <button id="sketch-clear" type="button" class="hs-btn" :disabled="!sketch.strokes.length" title="Clear the sketches seen from here (⌘Z brings them back)" aria-label="Clear the sketches seen from here" @click="clearSketches()"><Icon name="trash-2" /></button>
+        <span class="hs-opt-note">{{ plural(sketch.strokes.length, 'stroke') }}</span>
       </template>
       <template v-else-if="tool === 'sculpt'">
         <div class="hs-seg2" role="group" aria-label="Brushes">
@@ -1589,7 +1664,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.r
     </nav>
 
         <Viewport ref="view" :editor="ed" :tool="tool" :mode="mode" :show-walls="showWalls" :keep-out="keepOut" :accent="accent" :brush="brush" :sculpt="sculptProps" :surface="surface" :guide="guide" :head-look="headLook" :preview-light="previewLight" :head-handle="tryOn.on && tryOn.head" :placement="guide ? placement : null" :place-mode="placeMode" :proportional="proportional"
-          :hover="hover || undefined" @picked="onPicked"
+          :hover="hover || undefined" :sketch="sketch" @picked="onPicked" @sketch="onSketch"
           @converted="(c: any) => (converted = c)" @ready="onReady" @failed="onFailed" @stroke="onStroke" @cursor="onCursor" @place="onPlace" @cards="(n: number) => (cardsPicked = n)" @moving="(v: boolean) => (moving = v)">
           <div class="hs-cube-dock">
             <ViewCube :yaw="cam.yaw" :pitch="cam.pitch" :active="cam.side" @view="viewFrom" />
