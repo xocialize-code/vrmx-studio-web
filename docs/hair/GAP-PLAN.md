@@ -3537,6 +3537,50 @@ own settings by hand afterwards. In a full hairstyle the sheet roots on the head
 drag its cage out over them. The cage still isn't kept in the document: Done ends it, and Lattice Around Selection on
 the sheet's locks gives a cage round them (head space, two deep), not the flat one.
 
+### Hair accessories and their library (H2-14, 2026-12-05)
+
+**What.** Under the outliner on the Locks tab, **Accessories** holds a small library of our own: a small ball, a bun
+ball, a small bow, a ribbon bow, a big ribbon, a hair pin, crossed pins, three pins, a hair tie, a scrunchie and a small
+crown (five kinds: ball, ribbon bow, hair pin, band, crown). Click one, then click on the hair: it sits on the surface
+there, facing out, selected. Drag it with Select or Move to slide it over the hair. Its panel sets name, colour, size,
+the detail its kind has (a ball's height, a bow's tails, the number of pins, a band's gathers, a crown's points), spin,
+tilt and lift; Pair across the head adds its mirror image. Each change is one undo step. **File › Export Accessories
+Item…** writes them as a `.vrmxw` of their own. Try On shows them on the head.
+
+**Why.** PRD Q4, settled today by the operator: accessories are made in the hair editor, with a small library (balls,
+ribbons, hair pins…), and go out as an item of their own, as H2-14's second choice says.
+
+**How.**
+- `core/accessory.js`: the kinds, the library, each shape built in its own frame (z out of the surface) as a plain
+  mesh, the frame on the surface (z along the normal, y as near the head's up as it goes), spin about the normal and
+  tilt about the frame's x; the document's accessories, validated (at most 64, sizes 5 mm–30 cm) by `validateDocument`
+  and cleared with the items they belong to.
+- The document keeps them in `accessories` (left out when there are none), so the hair item's document brings them
+  back to edit; the hair item itself stays hair only.
+- The item: a pinned accessory item (VRMX-W §5.4), type `x-xocialize.hairAccessory`, slot `accessory`, kind `pin`,
+  attach `head`; its GLB has the head node at the root with the body's head transform and one mesh node per accessory
+  under it, in head space, with an MToon material per colour; no skin. vrmx-core's `checkItem` finds nothing.
+- The viewport draws them in both modes, picks them before anchors, and places and slides them on whatever is under
+  the pointer (hair, the generated guide or the body; never the accessories themselves); the overlay hangs under the
+  head bone, so in Try On the accessories stay shown, without the selection's glow, and move with the head.
+
+**Checked** on 5185 with real clicks, on the sample hair: Ribbon bow from the library, a click on the hair top ("Add
+Ribbon bow", selected, on the surface); a real drag slid it across ("Move Ribbon bow"); Pair across the head drew the
+faint mirror copy; Spin typed as 45 ("Spin accessory"); Try On showed the bow on the head in its own red, the lines
+hidden; Stop brought every line back. File › Export Accessories Item… opened its dialog (cancelled: the download needs
+the user's Save). No console errors from the page.
+
+**Tests.** `tests/accessory.test.js` (5): every library shape finite, its indices valid, the right size and on the
+surface; the frame faces out and spin turns about it; validation and the mirror copy; the exported item passes
+`checkItem` with no findings; on a body whose head is moved and turned, the head node carries the transform and the
+vertices are the document's. The help topic is checked by `tests/help.test.js`. 523 tests in all; vue-tsc 13; the
+sample hashes unchanged.
+
+**Not done.** Accessories follow the head, not a lock: one placed on a swinging tail stays where it was put while the
+tail swings (the help and the panel say to put them where the head holds the hair). No accessory item of the studio's
+can be placed yet, and the library has no picture per entry, only a colour swatch. An accessory on the hair item isn't
+part of its thumbnail.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or
@@ -3548,7 +3592,7 @@ the sheet's locks gives a cage round them (head space, two deep), not the flat o
 
 ## 5. Where every PRD item stands (2026-12-05)
 
-Read from the code, not the README. **Done 27, partly done 5, missing 1** (H2-14, waiting on Q4).
+Read from the code, not the README. **Done 28, partly done 5, missing 0.**
 
 | ID | State | What's there / what's missing |
 |---|---|---|
@@ -3565,7 +3609,7 @@ Read from the code, not the README. **Done 27, partly done 5, missing 1** (H2-14
 | H2-11 | Partly | Strand lines in the colour and shade textures, opt in (2026-12-05: Materials › Toon look › Strand lines); the highlight band as a matcap set per group (B12), not a second UV set, since a band along each lock can't make a ring. No clump or nape shading: MToon 1.0 ignores vertex colours, and the band atlas has no place per lock to bake it |
 | H2-12 | Done | Colliders fitted to the body inside its skin, and each joint's hit radius kept to its room at rest (2026-12-05), written into the item, used in Try on; a capsule in each eye (2026-12-05) |
 | H2-13 | Done | Curves per spring chain (B7, 2026-12-04): a wide lock in one line of walls gets a chain per few curves, blended between them; a curtain starts at 3. Locks from a generated hair's chains: a strand of cards each, on its own chain (B17) |
-| H2-14 | Missing | |
+| H2-14 | Done (2026-12-05) | Accessories in the editor (Q4 settled): a library of 11 of our own (balls, bows, pins, bands, a crown) placed on the hair, slid, sized, turned, paired; exported as a pinned accessory item of their own. They follow the head, not a lock |
 | H2-15 | Done | Bottom, Mid, Top and Accent layers |
 | H2-16 | Done (B14) | Whole hairstyles (Block out, the sample, Empty, from the example generated hair, your own) and seven built-in elements (fringe, side locks, back, ringlet, upturned strand, flat lock, bun) with pictures, added in one step; your own saved as hairstyles or elements in the browser. Not yet in the project's ZIP or shared between browsers |
 | H2-17 | Partly | Width, depth and twist graphs on profile locks, from named shapes (B10), and width and twist on flat locks (2026-12-05); graph shapes of your own, kept in this browser (2026-12-05); not on wall locks (a graph would move their curves) |

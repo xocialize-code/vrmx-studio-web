@@ -22,6 +22,8 @@ import AlongPanel from './components/AlongPanel.vue';
 import Fold from './components/Fold.vue';
 import BonesPanel from './components/BonesPanel.vue';
 import { getMesh, meshWhy, lockWhy } from './core/meshItem.js';
+import { LIBRARY, KINDS, ACCESSORY_LIMITS, getAccessory } from './core/accessory.js';
+import { accessoryItem } from './core/accessoryItem.js';
 import HelpPanel from './components/HelpPanel.vue';
 import Walkthrough from './components/Walkthrough.vue';
 import RadialMenu from './components/RadialMenu.vue';
@@ -82,7 +84,7 @@ const STARTER = [
   { name: 'Under-layer', color: '#3f2f27' },
   { name: 'Accents', color: '#7a5b2e' },
 ];
-function isBlank(d: any) { return d.curves.length === 0 && d.walls.length === 0 && d.groups.length <= 1 && !(d.crowns || []).length && !(d.tubes || []).length && !(d.meshes || []).length; }
+function isBlank(d: any) { return d.curves.length === 0 && d.walls.length === 0 && d.groups.length <= 1 && !(d.crowns || []).length && !(d.tubes || []).length && !(d.meshes || []).length && !(d.accessories || []).length; }
 if (isBlank(ed.document)) {
   const d = newDocument();
   d.groups[0].name = STARTER[0].name; d.groups[0].color = STARTER[0].color;
@@ -994,7 +996,28 @@ function bodyForExport() {
 const AUTHOR_KEY = 'vrmxa-hair-editor:author';
 const exportForm = reactive({ name: 'Hair', author: (typeof localStorage !== 'undefined' && localStorage.getItem(AUTHOR_KEY)) || '', licence: LICENCES[0].url });
 const exportError = ref('');
+// the export dialog makes the hair item, or the accessories' own item (H2-14): it leaves the hair item kept as it was
+const exportKind = ref<'hair' | 'accessories'>('hair');
+function openExport(kind: 'hair' | 'accessories') {
+  exportKind.value = kind; exportError.value = '';
+  if (kind === 'accessories' && (!exportForm.name || exportForm.name === 'Hair')) exportForm.name = 'Hair accessories';
+  if (kind === 'hair' && exportForm.name === 'Hair accessories') exportForm.name = 'Hair';
+  dialog.value = 'export';
+}
+async function doExportAccessories() {
+  exportError.value = '';
+  if (!exportForm.author.trim()) { exportError.value = 'Who made these? An item names its authors.'; return; }
+  busy.value = true;
+  try {
+    const body = await bodyForTryOn();
+    const { bytes } = await accessoryItem(ed.document, { body, name: exportForm.name.trim() || 'Hair accessories', meta: { authors: [exportForm.author.trim()], licenseUrl: exportForm.licence } });
+    try { localStorage.setItem(AUTHOR_KEY, exportForm.author.trim()); } catch { /* private mode */ }
+    download(bytes, `${fileName(exportForm.name)}.vrmxw`, 'application/zip');
+    dialog.value = null;
+  } catch (e: any) { exportError.value = String(e?.message || e); } finally { busy.value = false; }
+}
 async function doExport() {
+  if (exportKind.value === 'accessories') return doExportAccessories();
   exportError.value = '';
   if (!exportForm.author.trim()) { exportError.value = 'Who made this hair? An item names its authors.'; return; }
   busy.value = true;
@@ -1171,6 +1194,12 @@ const groups = computed<any[]>(() => { const d = live(); return d.groups.map((g:
 })); });
 // locks turned into meshes (H2-29): the selected ones, and why a selected lock can't become one
 const meshSel = computed<any>(() => { const d = live(); if (ed.sel.curves.length || !ed.sel.meshes.length) return null; const ks = ed.sel.meshes.map((id: string) => getMesh(d, id)).filter(Boolean); return ks.length ? { list: ks, ids: ks.map((k: any) => k.id), verts: ks.reduce((n: number, k: any) => n + k.pos.length, 0), why: ks.map((k: any) => lockWhy(d, k.id)).find(Boolean) || '' } : null; });
+// the selected accessory (H2-14), when only one is selected
+const accSel = computed<any>(() => { const d = live(); return ed.sel.accessories.length === 1 && !ed.sel.curves.length ? getAccessory(d, ed.sel.accessories[0]) : null; });
+const accessories = computed<any[]>(() => { void ed.ui.revision; return doc.value.accessories || []; });
+const placingName = computed(() => LIBRARY.find((e) => e.id === ed.ui.placing)?.name || '');
+function startPlacing(id: string) { ed.ui.placing = ed.ui.placing === id ? null : id; if (ed.ui.placing && tool.value !== 'select' && tool.value !== 'move') tool.value = 'select'; }
+const kindOf = (k: string): any => (KINDS as Record<string, any>)[k];
 const meshWhyNow = computed(() => { const d = live(); return curve.value ? meshWhy(d, curve.value.id) : ''; });
 const meshable = computed(() => { const d = live(); return ed.sel.curves.filter((id: string) => !meshWhy(d, id)); });
 const curve = computed<any>(() => { const d = live(); const c = ed.sel.curves.length === 1 ? getCurve(d, ed.sel.curves[0]) : null; return c && { ...c }; });
@@ -1246,9 +1275,9 @@ async function remeasureScalp(id: string) {
   await new Promise((r) => setTimeout(r, 30));
   try { ed.remeasureScalp(id, view.value?.scalpField()); } finally { busy.value = false; }
 }
-const selCount = computed(() => ed.sel.curves.length + ed.sel.walls.length + ed.sel.anchors.length + ed.sel.guides.length + ed.sel.meshes.length + (ed.sel.group ? 1 : 0) + (guideSelected.value ? 1 : 0));
+const selCount = computed(() => ed.sel.curves.length + ed.sel.walls.length + ed.sel.anchors.length + ed.sel.guides.length + ed.sel.meshes.length + ed.sel.accessories.length + (ed.sel.group ? 1 : 0) + (guideSelected.value ? 1 : 0));
 const showGuidePanel = computed(() => guideSelected.value && !!guide.value && !curve.value && !many.value && !meshSel.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length); // selected locks come first (B10)
-const nothingSelected = computed(() => !curve.value && !many.value && !meshSel.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length && !showGuidePanel.value);
+const nothingSelected = computed(() => !accSel.value && !curve.value && !many.value && !meshSel.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length && !showGuidePanel.value);
 function toggleGroup(id: string) { openGroups[id] = !openGroups[id]; hover.value = null; } // its rows go: nothing stays lit
 // the outliner row under the pointer, lit in the viewport (B16)
 const hover = ref<{ kind: string; id: string } | null>(null);
@@ -1403,7 +1432,8 @@ const menus = computed<Menu[]>(() => {
       { label: 'Save Project (ZIP)', key: '⌘S', action: saveProject },
       { label: 'Save Hairstyle Only (JSON)', action: saveHairstyle },
       { sep: true },
-      { label: 'Export Hair Item…', action: () => (dialog.value = 'export') },
+      { label: 'Export Hair Item…', action: () => openExport('hair') },
+      { label: 'Export Accessories Item…', id: 'export-accessories-menu', disabled: !(doc.value.accessories || []).length, action: () => openExport('accessories') },
       { sep: true },
       { label: 'Open Generated Hair…', action: () => guideInput.value?.click() },
       { label: 'Open Example Hair', id: 'open-example-hair', action: openExampleGuide },
@@ -1415,7 +1445,7 @@ const menus = computed<Menu[]>(() => {
     { id: 'edit', label: 'Edit', items: [
       { label: meshUndo.length && onHair() ? 'Undo Hair Change' : ed.ui.undoName ? `Undo ${ed.ui.undoName}` : 'Undo', key: '⌘Z', disabled: !(ed.ui.undoName || (onHair() && meshUndo.length)), action: undo },
       { label: ed.ui.redoName ? `Redo ${ed.ui.redoName}` : 'Redo', key: '⇧⌘Z', disabled: !(ed.ui.redoName || (onHair() && meshRedo.length)), action: redo },
-      { label: 'Delete', key: '⌫', disabled: !sel.curves.length && !sel.walls.length && !sel.anchors.length && !sel.guides.length && !sel.meshes.length, action: () => ed.deleteSelected() },
+      { label: 'Delete', key: '⌫', disabled: !sel.curves.length && !sel.walls.length && !sel.anchors.length && !sel.guides.length && !sel.meshes.length && !sel.accessories.length, action: () => ed.deleteSelected() },
       { sep: true },
       { label: 'Select None', key: 'Esc', action: () => { ed.clearSelection(); guideSelected.value = false; } },
     ] },
@@ -1914,6 +1944,18 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
               <button id="add-crown" type="button" class="hs-btn grow" title="The crown around the parting, fitted on the head" @click="ed.addCrown(view?.fitCrown())"><Icon name="crown" />Crown</button>
               <button id="add-scalp" type="button" class="hs-btn grow" title="A cover over the scalp under the locks, so no scalp shows between them" @click="addScalpCover"><Icon name="layers" />Scalp</button>
             </div>
+            <div id="accessories" class="hs-accessories">
+              <div class="hs-acc-head"><Icon name="sparkles" /><span>Accessories</span><span class="cap">{{ accessories.length || '' }}</span></div>
+              <button v-for="a in accessories" :id="`row-${a.id}`" :key="a.id" type="button" :class="['hs-item', { on: ed.sel.accessories.includes(a.id) }]" @click="ed.select('accessory', a.id, { add: $event.shiftKey })">
+                <span class="swatch round" :style="{ background: a.colour }"></span><span>{{ a.name }}</span><span class="cap">{{ a.mirror ? 'pair' : kindOf(a.kind).label.toLowerCase() }}</span>
+              </button>
+              <div class="hs-acc-library" role="group" aria-label="Accessory library">
+                <button v-for="e in LIBRARY" :id="`acc-lib-${e.id}`" :key="e.id" type="button" :class="['hs-acc-pick', { on: ed.ui.placing === e.id }]" :title="`Put a ${e.name.toLowerCase()} on the hair: click here, then on the hair`" @click="startPlacing(e.id)">
+                  <span class="swatch round" :style="{ background: e.colour }"></span>{{ e.name }}
+                </button>
+              </div>
+              <p v-if="placingName" id="acc-placing" class="caption">Click on the hair to put the {{ placingName.toLowerCase() }} there (Esc: not now).</p>
+            </div>
             <p v-if="!doc.curves.length" class="caption" style="margin-top: 12px; line-height: 1.5">Draw curves on the head with Draw (D), or add a block-out or the sample hair from the preset library (File › New Hairstyle).</p>
             <p class="caption hs-drop-hint"><Icon name="upload" />Drop a generated hair, a hairstyle and its item, or a reference picture anywhere to open it.</p>
           </div>
@@ -2084,6 +2126,25 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
               </dl>
               <div v-if="guideInfo.licence || guideInfo.copyright" class="hs-licence"><b>Licence record</b> · {{ guideInfo.attribution || guideInfo.copyright }}{{ guideInfo.licence ? ` · ${guideInfo.licence}` : '' }}<br />{{ guideInfo.notice }}<br /><span style="color: #a7a4ae">Kept unchanged in the exported GLB.</span></div>
               </Fold>
+            </section>
+
+            <section v-else-if="accSel" id="accessory-panel" class="hs-section">
+              <h2>{{ accSel.name }}</h2>
+              <div class="caption">{{ kindOf(accSel.kind).label }} · not hair: it goes out as an accessory item of its own (File › Export Accessories Item…)</div>
+              <label class="hs-flabel" for="acc-name">Name</label>
+              <input id="acc-name" class="hs-field" :value="accSel.name" :maxlength="ACCESSORY_LIMITS.name" @change="ed.setAccessory(accSel.id, { name: ($event.target as HTMLInputElement).value.trim() || accSel.name }, 'Rename accessory')" />
+              <ColourRow id="acc-colour" name="Colour" :value="accSel.colour" @update:value="(v: string) => ed.setAccessory(accSel.id, { colour: v })" @reset="ed.setAccessory(accSel.id, { colour: LIBRARY.find((e) => e.kind === accSel.kind)?.colour || accSel.colour }, 'Accessory colour')" />
+              <Slider id="acc-size" class="mt-2" name="Size" :value="accSel.size" :min="ACCESSORY_LIMITS.size[0]" :max="ACCESSORY_LIMITS.size[1]" :step="0.001" :display="mm(accSel.size)" @update:value="(v: number) => ed.setAccessory(accSel.id, { size: v })" @release="ed.commitAccessory('Accessory size')" />
+              <Slider id="acc-detail" class="mt-2" :name="kindOf(accSel.kind).detail" :value="accSel.detail" :min="kindOf(accSel.kind).range[0]" :max="kindOf(accSel.kind).range[1]" :step="kindOf(accSel.kind).step" :display="kindOf(accSel.kind).whole ? String(accSel.detail) : `${Math.round(accSel.detail * 100)} %`" @update:value="(v: number) => ed.setAccessory(accSel.id, { detail: v })" @release="ed.commitAccessory(kindOf(accSel.kind).detail)" />
+              <Slider id="acc-spin" class="mt-2" name="Spin" :value="accSel.spin" :min="ACCESSORY_LIMITS.spin[0]" :max="ACCESSORY_LIMITS.spin[1]" :step="1" :reset-to="0" :display="deg(accSel.spin)" title="Turned about its own middle, on the hair" @update:value="(v: number) => ed.setAccessory(accSel.id, { spin: v })" @release="ed.commitAccessory('Spin accessory')" />
+              <Slider id="acc-tilt" class="mt-2" name="Tilt" :value="accSel.tilt" :min="ACCESSORY_LIMITS.tilt[0]" :max="ACCESSORY_LIMITS.tilt[1]" :step="1" :reset-to="0" :display="deg(accSel.tilt)" title="Tipped forward or back off the hair" @update:value="(v: number) => ed.setAccessory(accSel.id, { tilt: v })" @release="ed.commitAccessory('Tilt accessory')" />
+              <Slider id="acc-lift" class="mt-2" name="Lift" :value="accSel.lift" :min="ACCESSORY_LIMITS.lift[0]" :max="ACCESSORY_LIMITS.lift[1]" :step="0.001" :reset-to="0" :display="mm(accSel.lift)" title="Out from the hair it sits on (less: into it)" @update:value="(v: number) => ed.setAccessory(accSel.id, { lift: v })" @release="ed.commitAccessory('Lift accessory')" />
+              <div class="hs-setting" style="margin-top: 8px" title="A copy on the other side of the head, for pairs"><span>Pair across the head</span><Toggle id="acc-mirror" :model-value="!!accSel.mirror" label="Pair across the head" @update:model-value="(v: boolean) => ed.setAccessory(accSel.id, { mirror: v }, v ? 'Pair accessory' : 'Single accessory')" /></div>
+              <p class="caption" style="margin-top: 8px; line-height: 1.5">Drag it with Select to slide it over the hair. It follows the head, not a swinging lock: put it where the head holds the hair.</p>
+              <div class="hs-row">
+                <button id="acc-export" type="button" class="hs-btn grow" @click="openExport('accessories')"><Icon name="download" />Export accessories</button>
+                <button id="acc-delete" type="button" class="hs-btn" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>
+              </div>
             </section>
 
             <section v-else-if="meshSel" id="mesh-panel" class="hs-section">
@@ -2615,16 +2676,17 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyCapture, true
     </div>
     <div v-show="dialog === 'export'" class="hs-scrim" @click.self="dialog = null">
       <div class="hs-dialog" role="dialog" aria-label="Export the hair item">
-        <div class="dh"><Icon name="download" /><h2>Export the Hair Item</h2></div>
+        <div class="dh"><Icon name="download" /><h2>{{ exportKind === 'accessories' ? 'Export the Accessories Item' : 'Export the Hair Item' }}</h2></div>
         <div class="body">
-          <p>A VRMXW hair item: the hair rigged with spring bones, placed for {{ info.clay ? 'Spec\'s head bone' : 'this head' }}, with this hairstyle inside so it opens here again.</p>
+          <p v-if="exportKind === 'accessories'">A VRMXW accessory item of its own: the hairstyle's {{ (doc.accessories || []).length }} accessor{{ (doc.accessories || []).length === 1 ? 'y' : 'ies' }}, pinned to the head, placed for {{ info.clay ? 'Spec\'s head bone' : 'this head' }}. A character can wear it with any hair.</p>
+          <p v-else>A VRMXW hair item: the hair rigged with spring bones, placed for {{ info.clay ? 'Spec\'s head bone' : 'this head' }}, with this hairstyle inside so it opens here again.</p>
           <label class="hs-flabel" for="export-name">Name</label>
           <input id="export-name" v-model="exportForm.name" class="hs-field" />
           <label class="hs-flabel" for="export-author">Made by</label>
           <input id="export-author" v-model="exportForm.author" class="hs-field" placeholder="Your name or handle" />
           <label class="hs-flabel" for="export-licence">Licence</label>
           <select id="export-licence" v-model="exportForm.licence" class="hs-field"><option v-for="l in LICENCES" :key="l.url" :value="l.url">{{ l.name }}</option></select>
-          <div class="hs-setting" style="margin-top: 10px"><span>Spring colliders on the head, eyes, neck, shoulders and arms</span><Toggle :model-value="useColliders" label="Spring colliders" @update:model-value="setColliders" /></div>
+          <div v-if="exportKind === 'hair'" class="hs-setting" style="margin-top: 10px"><span>Spring colliders on the head, eyes, neck, shoulders and arms</span><Toggle :model-value="useColliders" label="Spring colliders" @update:model-value="setColliders" /></div>
           <div v-if="exportError" class="hs-note" style="margin-top: 10px">{{ exportError }}</div>
         </div>
         <div class="df">

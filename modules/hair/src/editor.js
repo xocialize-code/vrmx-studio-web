@@ -3,10 +3,11 @@
 // without a GPU.
 import { reactive, shallowRef, triggerRef } from 'vue';
 import { SPLIT_DEFAULTS } from './core/ribbon.js';
-import { newDocument, addCurve, addCurveFrom, appendAnchor, appendExisting, addWall, removeItems, moveAnchor, addGroup, getCurve, getWall, getGroup, getGuide, getCrown, getScalp, addScalp, parseDocument, serializeDocument, fillDefaults, weldAnchors, addGuide, splitCurve, splitWall, bakeMirror, addCrown, addTube, addTwist, getTube, tubeOfCurve, addCurl, addWave, blockOutDocument, addRibbon, getRibbon, ribbonOfCurve, followEnds, convertRibbon, addAnchor, curveEndingAt, validateDocument, loopProblem } from './core/document.js';
+import { newDocument, newId, addCurve, addCurveFrom, appendAnchor, appendExisting, addWall, removeItems, moveAnchor, addGroup, getCurve, getWall, getGroup, getGuide, getCrown, getScalp, addScalp, parseDocument, serializeDocument, fillDefaults, weldAnchors, addGuide, splitCurve, splitWall, bakeMirror, addCrown, addTube, addTwist, getTube, tubeOfCurve, addCurl, addWave, blockOutDocument, addRibbon, getRibbon, ribbonOfCurve, followEnds, convertRibbon, addAnchor, curveEndingAt, validateDocument, loopProblem } from './core/document.js';
 import { zipAt, zipParts } from './core/zip.js';
 import { makeCurtain, CURTAIN_DEFAULTS } from './core/curtain.js';
 import { makeSheet, SHEET } from './core/sheet.js';
+import { LIBRARY, getAccessory, accessoryFrom, clampAccessory, frameOnSurface } from './core/accessory.js';
 import { headSurface, outlineOf } from './core/scalp.js';
 import { newRootArea, paintArea, areaFromHairline, mirroredArea, rootsOutside, areaSize } from './core/roots.js';
 import { sampleCurves } from './core/wall.js';
@@ -37,10 +38,11 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
   const restored = restore(storage, key);
   const doc = shallowRef(restored || newDocument());
   const history = createHistory(doc.value);
-  const sel = reactive({ curves: [], walls: [], anchors: [], guides: [], meshes: [], group: null });
+  const sel = reactive({ curves: [], walls: [], anchors: [], guides: [], meshes: [], accessories: [], group: null });
   // lock: drawing makes flat locks (V1's Lock mode), lockWidth their width (m, both sides), view the camera's direction
-  // in head space (the viewport keeps it), ribEnds the two anchors a flat lock being drawn starts between
-  const ui = reactive({ drawing: null, extending: null, undoName: null, redoName: null, message: '', revision: 0, lock: false, lockWidth: 0.012, view: [0, 0, 1], ribEnds: null, layer: 'mid', curtain: { ...CURTAIN_DEFAULTS } });
+  // in head space (the viewport keeps it), ribEnds the two anchors a flat lock being drawn starts between; placing: the
+  // library entry a click in the view puts on the hair (H2-14), or null
+  const ui = reactive({ drawing: null, extending: null, undoName: null, redoName: null, message: '', revision: 0, lock: false, lockWidth: 0.012, view: [0, 0, 1], ribEnds: null, layer: 'mid', curtain: { ...CURTAIN_DEFAULTS }, placing: null });
 
   function changed() {
     checkLattice();
@@ -71,10 +73,11 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     sel.anchors = sel.anchors.filter((id) => d.anchors[id]);
     sel.guides = sel.guides.filter((id) => getGuide(d, id));
     sel.meshes = sel.meshes.filter((id) => getMesh(d, id));
+    sel.accessories = sel.accessories.filter((id) => getAccessory(d, id));
     if (sel.group && !getGroup(d, sel.group)) sel.group = null;
     if (ui.drawing && !getCurve(d, ui.drawing)) { ui.drawing = null; stopExtending(); }
   }
-  function clearSelection() { sel.curves = []; sel.walls = []; sel.anchors = []; sel.guides = []; sel.meshes = []; }
+  function clearSelection() { sel.curves = []; sel.walls = []; sel.anchors = []; sel.guides = []; sel.meshes = []; sel.accessories = []; }
   // a curve being carried on from its tip (B2): its id, how many anchors it had and its line before, or null
   // (ui.extending: its id, so the outliner keeps listing it while it grows)
   let extending = null;
@@ -288,10 +291,10 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
 
     // ---- selection ----
     select(kind, id, { add = false } = {}) {
-      const key = { curve: 'curves', wall: 'walls', anchor: 'anchors', guide: 'guides', mesh: 'meshes' }[kind];
+      const key = { curve: 'curves', wall: 'walls', anchor: 'anchors', guide: 'guides', mesh: 'meshes', accessory: 'accessories' }[kind];
       if (!add) { clearSelection(); sel.group = null; sel[key] = id ? [id] : []; } // a new pick replaces a selected group too
       else if (id) sel[key] = sel[key].includes(id) ? sel[key].filter((x) => x !== id) : [...sel[key], id];
-      if ((kind === 'curve' || kind === 'mesh') && id) sel.group = null;
+      if ((kind === 'curve' || kind === 'mesh' || kind === 'accessory') && id) sel.group = null;
     },
     selectGroup(id) { clearSelection(); sel.group = id; },
     clearSelection,
@@ -374,6 +377,38 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       ui.message = `${r.group.name}: ${r.curves.length} curves walled into one sheet, with a cage of ${counts[0]} × ${counts[1]} points on it. Drag its points to shape the sheet; Done leaves it as locks.`;
       return r;
     },
+    // ---- hair accessories (H2-14, core/accessory.js) ----
+    /**
+     * Add the library's `entryId` at `pos` on a surface facing `normal` (head-bone space: where the click met the hair
+     * or the head), one undo step, selected. → the accessory or null
+     */
+    addAccessory(entryId, pos, normal) {
+      const d = doc.value, entry = LIBRARY.find((e) => e.id === entryId);
+      if (!entry) return null;
+      if ((d.accessories || []).length >= 64) { ui.message = 'The hairstyle has as many accessories as it may (64)'; return null; }
+      const a = accessoryFrom(entry, pos, normal, newId(d, 'x'));
+      (d.accessories ||= []).push(a);
+      clearSelection(); sel.group = null; sel.accessories = [a.id];
+      commit(`Add ${a.name}`);
+      return a;
+    },
+    /** Change an accessory's settings live (size, detail, spin, tilt, lift, colour, mirror, name); `name` makes it a step. */
+    setAccessory(id, props, name = null) {
+      const a = getAccessory(doc.value, id);
+      if (!a) return;
+      for (const [k, v] of Object.entries(props)) if (['size', 'detail', 'spin', 'tilt', 'lift', 'colour', 'name', 'mirror'].includes(k)) a[k] = v;
+      if (!a.mirror) delete a.mirror;
+      clampAccessory(a);
+      if (name) commit(name); else changed();
+    },
+    /** Slide an accessory to `pos` on a surface facing `normal`, live (commitMove-like: commitAccessory). */
+    placeAccessory(id, pos, normal) {
+      const a = getAccessory(doc.value, id);
+      if (!a) return;
+      a.pos = pos.slice(); a.rot = frameOnSurface(normal);
+      changed();
+    },
+    commitAccessory(name) { commit(name); },
     /** Done with the lattice: the bends stay, the cage goes. */
     endLattice() { lattice = null; ui.lattice = null; },
 
@@ -1044,7 +1079,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
         }
         return [];
       }
-      const ids = [...sel.anchors, ...sel.curves, ...sel.walls, ...sel.guides, ...sel.meshes];
+      const ids = [...sel.anchors, ...sel.curves, ...sel.walls, ...sel.guides, ...sel.meshes, ...sel.accessories];
       if (!ids.length) return [];
       const gone = removeItems(doc.value, ids);
       clearSelection();

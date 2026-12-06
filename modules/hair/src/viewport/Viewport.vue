@@ -98,12 +98,23 @@ function bodyNow() {
   return { hits: (a, b) => stage.value.bodyHits(a, b), facing: (p) => stage.value.bodyFacing(p, d, lift()) };
 }
 
+// While trying on, the overlay shows only the accessories (H2-14): it hangs under the head bone, so they move with the
+// head as the worn item's would; the lines, dots and handles are set aside.
+let tryingOn = false;
+function onlyAccessories() {
+  if (!overlay) return;
+  for (const o of overlay.root.children) {
+    o.visible = !!(o.userData.accessory || o.userData.accessoryCopy);
+    if (o.visible) o.material?.emissive?.setHex(0x000000); // the item's look, without the selection's glow
+  }
+}
 function render() {
   if (!view) return;
   view.render(ed.document, ed.sel, { drawing: ed.ui.drawing, showWalls: props.showWalls, mode: props.mode, roots: props.tool === 'draw' });
   emit('converted', props.mode === 'mesh' ? view.meshes.map((g) => ({ group: g.group, quads: g.quads, tris: g.tris, vertices: g.pos.length, locks: g.locks, tubes: g.tubes || 0 })) : null);
   if (props.tool === 'move') placeGizmo();
   decorate();
+  if (tryingOn) onlyAccessories();
   lightNow();
 }
 
@@ -318,8 +329,38 @@ function traceSketches(strokes) {
   });
 }
 
+// ---- hair accessories (H2-14): put on the hair (or the head, the body) where the pointer is, facing out of it ----
+// the first surface under the pointer, accessories left out → { p, n } in head space (n towards the viewer), or null
+function surfaceHit(e) {
+  const ray = rayAt(e), targets = [];
+  for (const o of overlay.root.children) if (o.isMesh && !o.userData.accessory && !o.userData.accessoryCopy && o.material?.visible !== false) targets.push(o);
+  for (const o of view.hairObjects) targets.push(o);
+  stage.value.model?.scene.traverse((m) => { if (m.isMesh && m.visible && !m.userData.overlay) targets.push(m); });
+  const hit = ray.intersectObjects(targets, false)[0];
+  if (!hit) return null;
+  const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : ray.ray.direction.clone().negate();
+  if (n.dot(ray.ray.direction) > 0) n.negate(); // a two-sided sheet: the side looked at
+  const inv = new THREE.Matrix4().copy(headBone.matrixWorld).invert();
+  n.transformDirection(inv);
+  return { p: toHead(hit.point), n: [n.x, n.y, n.z] };
+}
+function accessoryAt(e) {
+  return rayAt(e).intersectObjects(overlay.root.children.filter((o) => o.userData.accessory), false)[0]?.object.userData.accessory ?? null;
+}
+
 function onDownCapture(e) {
   if (!stage.value || !view || e.button !== 0 || e.altKey) return; // Alt + drag: the view turns whatever the tool
+  if (ed.ui.placing && !stage.value.tryingOn) {
+    // putting an accessory on (H2-14): the click places it, whatever the tool
+    const s = surfaceHit(e);
+    if (!s) { ed.ui.message = 'Click on the hair or the head to put it there'; return; }
+    stage.value.setOrbit(false);
+    ed.addAccessory(ed.ui.placing, s.p, s.n);
+    ed.ui.placing = null;
+    press = { x: e.clientX, y: e.clientY, kind: 'placed' };
+    e.target.setPointerCapture?.(e.pointerId);
+    return;
+  }
   if (props.headHandle && stage.value.tryingOn) {
     // trying on with the head handle (B8): the drag turns the head, held until let go
     stage.value.setOrbit(false);
@@ -390,6 +431,12 @@ function onDownCapture(e) {
     // a scalp cover's hairline points (H2-28) come first
   } else if ((props.tool === 'select' || props.tool === 'move') && ed.ui.lattice && cagePress(e)) {
     // the lattice's points (H2-21) come before the anchors under them
+  } else if ((props.tool === 'select' || props.tool === 'move') && accessoryAt(e)) {
+    // an accessory: picked, and dragged slides it over the hair under the pointer
+    const id = accessoryAt(e);
+    if (!ed.sel.accessories.includes(id) || !e.shiftKey) ed.select('accessory', id, { add: e.shiftKey && !ed.sel.accessories.includes(id) });
+    stage.value.setOrbit(false);
+    press = { x: e.clientX, y: e.clientY, kind: 'accessory', id, moved: false };
   } else if (props.tool === 'select' || props.tool === 'move') {
     const a = pickNearest(view.anchors, toScreen, e.clientX, e.clientY, 10);
     if (a && props.tool === 'select') {
@@ -421,6 +468,12 @@ function onMove(e) {
   if (press.kind === 'sculpt') { brushTool.drag(e); return; }
   if (press.kind === 'lockBrush') { lockBrushDab(e, press.st); return; }
   if (press.kind === 'cage') { cageDrag(e, press); return; }
+  if (press.kind === 'accessory') {
+    if (!press.moved && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 3) return;
+    const s = surfaceHit(e);
+    if (s) { press.moved = true; ed.placeAccessory(press.id, s.p, s.n); }
+    return;
+  }
   if (press.kind === 'erase') { eraseAt(e); return; }
   if (press.kind === 'roots') { paintRoots(e, press); return; }
   if (press.kind === 'outline') { outlineDrag(e, press); return; }
@@ -486,6 +539,7 @@ function onUp(e) {
   else if (pr.kind === 'drag') { if (pr.moved) ed.commitMove(pr.ids.length, pr.weights.length); emit('moving', false); }
   else if (pr.kind === 'lockBrush') ed.commitBrush(pr.st.kind);
   else if (pr.kind === 'cage') { if (pr.moved) ed.commitLattice(pr.picked.length); }
+  else if (pr.kind === 'accessory') { if (pr.moved) ed.commitAccessory(`Move ${ed.document.accessories?.find((a) => a.id === pr.id)?.name || 'accessory'}`); }
   else if (pr.kind === 'sketch') { sketches?.setLive(null); if (pr.pts.length >= 2) emit('sketch', { type: 'add', points: pr.pts, side: pr.side }); }
   else if (pr.kind === 'erase') emit('sketch', { type: 'end' });
   else if (pr.kind === 'roots') ed.commitRoots(!pr.erase);
@@ -695,7 +749,7 @@ watch(() => props.tool, (t, old) => {
   if (old === 'roots') view?.setRing(null);
 });
 watch(() => [props.outline, props.roots?.shown], () => decorate(), { deep: true });
-watch(() => [ed.ui.revision, ed.sel.curves, ed.sel.walls, ed.sel.anchors, ed.sel.guides, ed.sel.meshes, props.showWalls, props.mode], render, { deep: true });
+watch(() => [ed.ui.revision, ed.sel.curves, ed.sel.walls, ed.sel.anchors, ed.sel.guides, ed.sel.meshes, ed.sel.accessories, props.showWalls, props.mode], render, { deep: true });
 watch(() => props.headLook, (v) => stage.value?.setHeadLook(v));
 watch(() => ed.ui.lattice, (c) => view?.setCage(c), { deep: true });
 const lightDir = (l) => (l?.fixed ? fixedLightDirection(l) : null);
@@ -708,6 +762,7 @@ watch(() => props.guide, (g, old) => {
 
 function onKey(e) {
   if (e.target?.closest?.('input, textarea, select')) return;
+  if (ed.ui.placing && e.key === 'Escape') { ed.ui.placing = null; e.preventDefault(); return; } // not putting it on after all
   if (ed.ui.lattice && e.key === 'Escape') { ed.endLattice(); e.preventDefault(); return; } // done with the lattice
   if (props.tool === 'draw' && (e.key === 'Enter' || e.key === 'Escape')) { ed.finishDrawing(); view?.setGhost(null); e.preventDefault(); }
 }
@@ -782,14 +837,16 @@ defineExpose({
   /** Try on: the hair item worn on the head; the editor's lines and the guides hidden meanwhile. */
   tryOn: async (bytes, o = {}) => {
     const r = await stage.value.tryOn(bytes, o);
-    if (overlay) overlay.root.visible = false;
+    tryingOn = true;
+    onlyAccessories();
     stage.value.guides.visible = false;
     stage.value.setHandles(null);
     return r;
   },
   endTryOn: () => {
     stage.value?.endTryOn();
-    if (overlay) overlay.root.visible = true;
+    tryingOn = false;
+    if (overlay) for (const o of overlay.root.children) o.visible = true;
     if (stage.value) { stage.value.guides.visible = true; stage.value.setFraming('hair'); }
     render();
   },

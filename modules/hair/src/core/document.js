@@ -33,6 +33,9 @@
 //                                                       into editable meshes (H2-29, meshItem.js): the mesh kept vertex
 //                                                       by vertex, the lock inside it to go back to; written only when
 //                                                       there is one
+//     accessories: [{ id, name, kind, pos, rot, spin, tilt, lift, size, detail, colour, mirror? }],   balls, bows, pins,
+//                                                       bands and crowns placed on the hair (H2-14, accessory.js); not
+//                                                       hair: exported as an item of their own; written only when any
 //     rootArea: { centre, rows, cols, on },   where hair may root, painted (roots.js, H2-28); a guide only
 //                                                       written only when there is one
 //     look:    { shine, rim, outline?, outlineTone?, shadeShift?, shadeToony?, edgeLines?, strandLines?, strandDepth? }, the toon look the item's
@@ -54,6 +57,7 @@ import { EDITOR_VERSION } from './version.js';
 import { CONV_DEFAULTS } from './rows.js';
 import { SCALP_DEFAULTS, scalpProblem } from './scalp.js';
 import { meshProblems, mirrorMesh } from './meshItem.js';
+import { accessoryProblems } from './accessory.js';
 import { rootAreaProblem } from './roots.js';
 import { TUBE_DEFAULTS, LIFT_LIMITS, TWIST_DEFAULTS, TWIST_MAX, MASK_N, profilesOf, autoRadius, CURL_DEFAULTS, WAVE_DEFAULTS } from './tube.js';
 import { RIBBON_DEFAULTS, SPLIT_LIMITS, ribbonEdges } from './ribbon.js';
@@ -557,6 +561,7 @@ export function removeItems(doc, ids) {
   });
   if (doc.scalps) doc.scalps = doc.scalps.filter((k) => { if (want.has(k.id)) { gone.push(k.id); return false; } return true; });
   if (doc.meshes) { doc.meshes = doc.meshes.filter((k) => { if (want.has(k.id)) { gone.push(k.id); return false; } return true; }); if (!doc.meshes.length) delete doc.meshes; }
+  if (doc.accessories) { doc.accessories = doc.accessories.filter((a) => { if (want.has(a.id)) { gone.push(a.id); return false; } return true; }); if (!doc.accessories.length) delete doc.accessories; }
   doc.ribbons = (doc.ribbons || []).filter((r) => {
     if (want.has(r.id) || dead.has(r.curve)) { gone.push(r.id); return false; }
     if (r.ends && r.ends.some((a) => want.has(a))) r.ends = null; // a branch whose end anchors went is a plain flat lock
@@ -606,6 +611,7 @@ export function fillDefaults(doc) {
   if (out.scalps?.length) out.scalps = out.scalps.map((k) => ({ ...SCALP_DEFAULTS, ...k })); else delete out.scalps;
   out.ribbons = (out.ribbons || []).map((r) => ({ ...RIBBON_DEFAULTS, ends: null, ...r }));
   if (out.meshes && !out.meshes.length) delete out.meshes;
+  if (out.accessories && !out.accessories.length) delete out.accessories;
   out.tubes = (out.tubes || []).map((u) => ({ ...TUBE_DEFAULTS, twist: null, curl: null, wave: null, ...u, rot: u.rot || [...TUBE_DEFAULTS.rot] }));
   return out;
 }
@@ -836,6 +842,7 @@ export function validateDocument(doc) {
     if (u.blend !== undefined && (!isNum(u.blend) || u.blend < 0 || u.blend > 1)) err(`${p}.blend`, 'is not 0–1');
   });
   for (const [path, message] of meshProblems(doc, groups, LIMITS.coordinate)) err(path, message);
+  for (const [path, message] of accessoryProblems(doc, LIMITS.coordinate)) err(path, message);
   return { ok: errors.length === 0, errors };
 }
 
