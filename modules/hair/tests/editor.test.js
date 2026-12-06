@@ -169,4 +169,15 @@ describe('the editor, phase 3b', () => {
     expect(ed.document.groups).toHaveLength(1);
     expect(ed.document.groups[0].sym).toBe(true);
   });
+  it('takes its kept copy away when the browser won\'t keep the newer one, so a reload can\'t bring back the older', () => {
+    const st = memory();
+    const ed = createEditor({ storage: st });
+    drawCurve(ed, side(0.05));
+    expect(st.m.has(AUTOSAVE_KEY)).toBe(true);
+    expect(createEditor({ storage: st }).startedFromStorage).toBe(true);
+    st.setItem = () => { throw new Error('QuotaExceededError'); };
+    drawCurve(ed, side(-0.05));
+    expect(st.m.has(AUTOSAVE_KEY)).toBe(false);
+    expect(createEditor({ storage: st }).startedFromStorage).toBe(false);
+  });
 });

@@ -3460,9 +3460,18 @@ from a mesh's shape. Locks from a generated mesh's chains (B17) were the second 
   `meshNeighbours` gives smoothing the faces' edges, and the editor's `setAnchors` sends those keys to the mesh. A
   brushed vertex is kept to a micrometre (undo keeps whole snapshots); a mesh made from a lock keeps its positions
   exact.
-- Checked when read (indices in range, a row and column for each vertex, finite points, sizes: 8,000 vertices a mesh,
-  40,000 in all, 200 meshes), removed with the selection, moved between groups, and copied reflected by Bake Mirror
-  (that copy has no lock to go back to).
+- Checked when read (indices in range, a row and column for each vertex, points within the anchors' 2 m, sizes: 8,000
+  vertices a mesh, 24,000 in all, 200 meshes), removed with the selection, moved between groups, and copied reflected
+  by Bake Mirror (that copy has no lock to go back to).
+- **Elements** (B14) carry the meshes of the groups or locks picked; a mesh's kept lock comes with it, rooted on its
+  shared root only when the curve that shares it comes too (otherwise on a root of its own, where it was). Back to
+  the lock works on a copy that is checked first, since the lock may come from someone else's element.
+- The eye check names a mesh it finds in the eyes and leaves it to be brushed (it has no anchors to move).
+- **Size.** A mesh costs about 125 characters a vertex in each undo snapshot (measured: all 43 locks of run 2's
+  hairstyle made meshes, 5,611 vertices, 1.25 MB of document against 87 kB). So the undo list is now held to 64
+  million characters in all as well as 200 steps, dropping its oldest steps past that but never below 20, and the
+  total is 24,000 vertices (some 3 MB a step). A hairstyle too big for the browser's kept copy (localStorage) takes
+  that copy away, so a reload opens the project kept in IndexedDB instead of an older copy.
 
 **Checked** on 5185, the sample: Profile 2 (rooted on the crown) selected; a real click on Editable mesh made "Profile
 2 mesh" (28 vertices), selected, with its panel; the strand lit in Walls mode. The Brush tool, Move: a real drag on its
@@ -3476,12 +3485,14 @@ the new anchors; a brush stroke reaches the item and moves its chain's last join
 the faces, kept through text; in a mirrored group the brushed vertex and its chain on both sides, the item passing
 checkItem and opening again with the mesh; a baked mirror's reflected copy without a lock; refusals (walled locks, bare
 curves, a fork past the root, a guide) and removal; a lock rooted on the crown; the checks when read; bone controls
-carried and set on a mesh. 508 tests in all; vue-tsc 13; the sample hashes unchanged.
+carried and set on a mesh; a flat lock started between its anchors refused; an item of meshes only passing checkItem;
+a mesh in an element, with and without the curve sharing its root, going back to its lock in the new hairstyle. Also
+`tests/history.test.js` (the undo list's size) and the editor's kept copy taken away when the browser refuses it. 513
+tests in all; vue-tsc 13; the sample hashes unchanged.
 
 **Not done.** Walled locks (their meshes are welded across walls and forks), loops, braids, locks sharing anchors past
 their root or crossed by guides, and flat locks started between two anchors; editing a mesh's vertices one by one with
-Select (only the brushes); a mesh in an element or a saved hairstyle part (element.js leaves meshes out); a baked
-mirror's copy going back to a lock; a mesh's vertex count and triangles in the per-lock budget (H2-22).
+Select (only the brushes); a baked mirror's copy going back to a lock; a mesh's vertex count and triangles in the per-lock budget (H2-22).
 
 ### Running the challenge
 

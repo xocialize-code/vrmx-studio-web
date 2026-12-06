@@ -33,7 +33,8 @@ const SAME_SPOT = 0.003; // metres
 
 export function createEditor({ storage = globalThis.localStorage, autosave = true, key = AUTOSAVE_KEY } = {}) {
   // key: where the document is kept between visits (the studio keeps one per character)
-  const doc = shallowRef(restore(storage, key) || newDocument());
+  const restored = restore(storage, key);
+  const doc = shallowRef(restored || newDocument());
   const history = createHistory(doc.value);
   const sel = reactive({ curves: [], walls: [], anchors: [], guides: [], meshes: [], group: null });
   // lock: drawing makes flat locks (V1's Lock mode), lockWidth their width (m, both sides), view the camera's direction
@@ -51,7 +52,11 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     if (!autosave || !storage) return;
     // a curve still being drawn may have one anchor, which the validator refuses: it is left out of the saved copy
     const d = ui.drawing ? { ...doc.value, curves: doc.value.curves.filter((c) => c.anchors.length >= 2) } : doc.value;
-    try { storage.setItem(key, serializeDocument(d)); } catch { /* full or blocked: the file save still works */ }
+    try { storage.setItem(key, serializeDocument(d)); } catch {
+      // full (a hairstyle of many meshes, H2-29) or blocked: the older copy goes, so a reload can't bring it back; the
+      // project kept in IndexedDB (App.vue) has the document, and the file save still works
+      try { storage.removeItem(key); } catch { /* */ }
+    }
   }
   /** Record the current document as one undo step. */
   function commit(name) {
@@ -154,6 +159,8 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
   const api = {
     doc, sel, ui, history,
     get document() { return doc.value; },
+    /** Whether the document it started with came from the browser's kept copy (autosave). */
+    startedFromStorage: !!restored,
     /** The group new curves go into: the selected one, else the selected curve's, else the first. */
     targetGroup() {
       const d = doc.value;
@@ -800,9 +807,9 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
      * meshes made are selected. → { made: [mesh ids], refused: [[curveId, why]…] }
      */
     makeMeshes(curveIds) {
-      const d = doc.value, made = [], refused = [];
+      const d = doc.value, made = [], refused = [], samples = sampleCurves(d); // each curve samples on its own anchors
       for (const id of curveIds) {
-        const r = makeMesh(d, id);
+        const r = makeMesh(d, id, { samples });
         if (r.error) refused.push([id, r.error]); else made.push(r.id);
       }
       if (made.length) {
@@ -815,9 +822,13 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
     },
     /** The meshes on `meshIds` back to the locks they came from (their brushing lost), one undo step; the curves selected. */
     backToLocks(meshIds) {
-      const d = doc.value, curves = [], refused = [];
+      // on a copy, checked: the kept lock may have come in with someone's item or element
+      const d = structuredClone(doc.value), curves = [], refused = [];
       for (const id of meshIds) { const r = backToLock(d, id); if (r.error) refused.push(r.error); else curves.push(r.curve); }
       if (curves.length) {
+        const v = validateDocument(d);
+        if (!v.ok) { ui.message = `Couldn’t go back to the lock: ${v.errors[0]?.path} ${v.errors[0]?.message}`; return []; }
+        doc.value = d;
         clearSelection(); sel.group = null; sel.curves = curves;
         prune();
         commit(curves.length === 1 ? 'Back to the Lock' : `Back to ${curves.length} Locks`);
@@ -962,7 +973,8 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       const d = doc.value;
       const curves = new Set(sel.curves.filter((id) => getCurve(d, id)));
       for (const id of sel.walls) { const w = getWall(d, id); if (w) { curves.add(w.a); curves.add(w.b); } }
-      if (curves.size) return { groups: [...new Set([...curves].map((id) => getCurve(d, id).group))], curves: [...curves] };
+      const meshes = sel.meshes.filter((id) => getMesh(d, id));
+      if (curves.size || meshes.length) return { groups: [...new Set([...[...curves].map((id) => getCurve(d, id).group), ...meshes.map((id) => getMesh(d, id).group)])], curves: [...curves, ...meshes] };
       return sel.group && getGroup(d, sel.group) ? { groups: [sel.group], curves: null } : null;
     },
     /** The selection as an element (core/element.js). → { element } or { error } */
@@ -986,6 +998,7 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       clearSelection();
       sel.group = r.groups[0] || null;
       sel.curves = r.curves;
+      sel.meshes = r.meshes;
       commit(`Add ${name}`);
       return r;
     },

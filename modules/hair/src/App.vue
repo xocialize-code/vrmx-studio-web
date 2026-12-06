@@ -82,7 +82,7 @@ const STARTER = [
   { name: 'Under-layer', color: '#3f2f27' },
   { name: 'Accents', color: '#7a5b2e' },
 ];
-function isBlank(d: any) { return d.curves.length === 0 && d.walls.length === 0 && d.groups.length <= 1 && !(d.crowns || []).length && !(d.tubes || []).length; }
+function isBlank(d: any) { return d.curves.length === 0 && d.walls.length === 0 && d.groups.length <= 1 && !(d.crowns || []).length && !(d.tubes || []).length && !(d.meshes || []).length; }
 if (isBlank(ed.document)) {
   const d = newDocument();
   d.groups[0].name = STARTER[0].name; d.groups[0].color = STARTER[0].color;
@@ -868,7 +868,8 @@ async function restoreProject() {
   const files = await store.read();
   if (files.size) {
     const r = projectFromFiles(files);
-    if (r.ok) { busy.value = true; try { await applyProject(r.project, { keepDocument: true }); } finally { busy.value = false; } }
+    // the browser's kept copy is the newer document; with none (none yet, or too big for it), the project's
+    if (r.ok) { busy.value = true; try { await applyProject(r.project, { keepDocument: ed.startedFromStorage }); } finally { busy.value = false; } }
   }
   autosaving = true;
 }

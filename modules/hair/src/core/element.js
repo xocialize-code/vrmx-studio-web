@@ -3,7 +3,7 @@
 //
 // An element is itself a hairstyle document (document.js), holding only the groups it was made from and what belongs
 // to them: their curves (all, or the ones picked), the walls between those curves, the profile and flat locks on them,
-// the guides whose every hit is on them, and the anchors they use. So it is checked, saved and drawn as any hairstyle
+// the guides whose every hit is on them, the locks made meshes (H2-29) among them, and the anchors they use. So it is checked, saved and drawn as any hairstyle
 // is. Anchors a picked curve shares with a curve left behind (a fringe's roots on the crown's lower connector) are
 // copied, so the element stands alone; added back, those roots sit where they were, unwelded.
 //
@@ -32,6 +32,7 @@ export function groupNotElement(doc, groupId) {
 function copyInto(dst, src, groups, curves) {
   const gset = new Set(groups), pick = curves ? new Set(curves) : null;
   const take = src.curves.filter((c) => gset.has(c.group) && (!pick || pick.has(c.id)));
+  const takeMeshes = (src.meshes || []).filter((k) => gset.has(k.group) && (!pick || pick.has(k.id)));
   const amap = new Map(), gmap = new Map(), cmap = new Map();
   const anchor = (id) => {
     if (!amap.has(id)) amap.set(id, addAnchor(dst, src.anchors[id]));
@@ -46,7 +47,7 @@ function copyInto(dst, src, groups, curves) {
     return `${name} ${i}`;
   };
   // groups in the source's order, those with a curve picked
-  const used = new Set(take.map((c) => c.group));
+  const used = new Set([...take, ...takeMeshes].map((c) => c.group));
   for (const g of src.groups) {
     if (!used.has(g.id)) continue;
     const n = { ...structuredClone(g), id: newId(dst, 'g'), name: unique(g.name) };
@@ -81,7 +82,26 @@ function copyInto(dst, src, groups, curves) {
       ends: r.ends && r.ends.every((a) => src.anchors[a]) ? r.ends.map(anchor) : null,
     });
   }
-  return { groups: [...gmap.values()], curves: [...cmap.values()] };
+  const meshes = [];
+  for (const k of takeMeshes) {
+    const n = { ...structuredClone(k), id: newId(dst, 'm'), group: gmap.get(k.group) };
+    if (n.lock) n.lock = lockCopy(n.lock, amap);
+    (dst.meshes ||= []).push(n);
+    meshes.push(n.id);
+  }
+  return { groups: [...gmap.values()], curves: [...cmap.values()], meshes };
+}
+
+// A mesh's kept lock, for another document: its anchors under keys of their own, and its shared root kept only when a
+// copied curve brought that anchor along (otherwise the lock comes back with a root of its own).
+function lockCopy(L, amap) {
+  const root = L.shared?.[0], keys = new Map();
+  Object.keys(L.anchors).forEach((a, i) => keys.set(a, a === root && amap.has(root) ? amap.get(root) : `s${i}`));
+  const key = (a) => keys.get(a) ?? a;
+  const out = { ...L, anchors: Object.fromEntries(Object.entries(L.anchors).map(([a, p]) => [key(a), p])), curves: L.curves.map((c) => ({ ...c, anchors: c.anchors.map(key) })) };
+  if (L.ribbons) out.ribbons = L.ribbons.map((r) => ({ ...r, k: Object.fromEntries(Object.entries(r.k || {}).map(([a, v]) => [key(a), v])) }));
+  if (root !== undefined && amap.has(root)) out.shared = [key(root)]; else delete out.shared;
+  return out;
 }
 
 /**
@@ -98,7 +118,7 @@ export function extractElement(doc, { groups = [], curves = null } = {}) {
   if (doc.look === undefined) delete el.look;
   if (doc.springs) el.springs = structuredClone(doc.springs);
   const got = copyInto(el, doc, gs, curves);
-  if (!got.curves.length) return { error: 'nothing to keep: pick a group or locks with curves in them' };
+  if (!got.curves.length && !got.meshes.length) return { error: 'nothing to keep: pick a group or locks with curves in them' };
   return { element: el };
 }
 
@@ -107,7 +127,7 @@ export function elementProblem(el) {
   const v = validateDocument(el);
   if (!v.ok) return `not a hair document: ${v.errors[0]?.path} ${v.errors[0]?.message}`;
   if ((el.crowns || []).length || (el.scalps || []).length) return 'an element has no crown or scalp cover';
-  if (!el.curves.length) return 'an element has curves in it';
+  if (!el.curves.length && !(el.meshes || []).length) return 'an element has curves in it';
   return null;
 }
 
@@ -120,8 +140,8 @@ export function parseElement(text) {
 }
 
 /**
- * Add element `el` to `doc` (changed in place): every group, curve, wall, guide and lock with fresh ids; the groups take
- * the hairstyle's colours when it has hair. → { groups, curves } (the new ids), or { error } with `doc` unchanged
+ * Add element `el` to `doc` (changed in place): every group, curve, wall, guide, lock and mesh with fresh ids; the groups
+ * take the hairstyle's colours when it has hair. → { groups, curves, meshes } (the new ids), or { error } with `doc` unchanged
  */
 export function insertElement(doc, el) {
   const why = elementProblem(el);

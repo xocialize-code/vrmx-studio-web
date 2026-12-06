@@ -14,6 +14,7 @@
 // until the check reads clear. Plain maths, no three.js: the stage hands over the eyes (stage.eyeParts) as triangles in
 // head-bone space.
 import { getWall, getCurve, followEnds } from './document.js';
+import { getMesh } from './meshItem.js';
 
 export const EYE_CHECK = Object.freeze({
   angles: [-40, -25, -12, 0, 12, 25, 40], // degrees round the head; + views from the character's left (+X)
@@ -98,6 +99,8 @@ function eyesOf(eyes) {
 function lockOf(doc, groupId, src) {
   if (src?.curve) { const c = getCurve(doc, src.curve); return { key: `curve:${src.curve}`, kind: 'curve', id: src.curve, group: c?.group ?? groupId, curves: [src.curve], name: c?.name ?? src.curve }; }
   if (src?.wall) { const w = getWall(doc, src.wall); const names = w ? [w.a, w.b].map((id) => getCurve(doc, id)?.name ?? id) : []; return { key: `wall:${src.wall}`, kind: 'wall', id: src.wall, group: groupId, curves: w ? [w.a, w.b] : [], name: names.join(' + ') || src.wall }; }
+  // a lock made a mesh (H2-29) has no anchors to move: it is brushed by hand
+  if (src?.mesh) { const k = getMesh(doc, src.mesh); return { key: `mesh:${src.mesh}`, kind: 'mesh', id: src.mesh, group: k?.group ?? groupId, curves: [], name: k?.name ?? src.mesh }; }
   if (src?.crown) return { key: `crown:${src.crown}`, kind: 'crown', id: src.crown, group: groupId, curves: [], name: 'Crown' };
   if (src?.scalp) return { key: `scalp:${src.scalp}`, kind: 'scalp', id: src.scalp, group: groupId, curves: [], name: 'Scalp cover' };
   return { key: `group:${groupId}`, kind: 'group', id: groupId, group: groupId, curves: [], name: groupId };

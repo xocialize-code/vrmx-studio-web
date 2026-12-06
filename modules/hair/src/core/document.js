@@ -835,7 +835,7 @@ export function validateDocument(doc) {
     if (u.radius !== undefined && (!isNum(u.radius) || u.radius < 0 || u.radius > 50)) err(`${p}.radius`, 'is not 0–50 loop steps');
     if (u.blend !== undefined && (!isNum(u.blend) || u.blend < 0 || u.blend > 1)) err(`${p}.blend`, 'is not 0–1');
   });
-  for (const [path, message] of meshProblems(doc, groups)) err(path, message);
+  for (const [path, message] of meshProblems(doc, groups, LIMITS.coordinate)) err(path, message);
   return { ok: errors.length === 0, errors };
 }
 

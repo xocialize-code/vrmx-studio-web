@@ -485,6 +485,10 @@ How to add a note:
 - **Make a lock an editable mesh last, for the shape no lock setting gives.** The mesh keeps no link to the lock's
   settings: profile, tips, waves or length changed afterwards need Back to the lock, which drops the brushing. A lock
   rooted on the crown's anchor can be made a mesh; a fork or weld past the root can't. *Rule (H2-29, 2026-12-05).*
+- **Make only the few locks that need it meshes.** A mesh keeps every vertex, about 125 characters each in every undo
+  snapshot: run 2's 43 locks all made meshes came to 5,611 vertices and 1.25 MB of document, against 87 kB as locks.
+  The hairstyle allows 24,000 mesh vertices in all, and a big one keeps fewer undo steps (down to 20) and no copy in
+  the browser's localStorage (the project in IndexedDB still keeps it). *Measured (2026-12-05).*
 - **Don't write VRMC_springBone_limit into an item yet.** The engine's three-vrm (3.5.5) doesn't read it, so a cone or
   hinge limit would change nothing in Try On or the game. To keep a lock from swinging far, set it Stiff (a stiffer
   spring) or Fixed (no chain), or give it a larger root hold. *Seen (no reader in three-vrm's springbone package or

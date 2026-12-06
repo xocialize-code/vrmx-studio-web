@@ -11,6 +11,7 @@ import { brushWeights, moveDab, smoothDab, neighbours } from '../src/core/sculpt
 import { setBones } from '../src/core/bones.js';
 import { hairItem, documentFromItem } from '../src/core/export.js';
 import { checkItem } from '@vrmxa-core/checker.js';
+import { extractElement, insertElement } from '../src/core/element.js';
 
 const META = { authors: ['Hair Editor tests'], licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' };
 const col = (x, n, len, z = 0.08) => Array.from({ length: n }, (_, i) => [x + 0.002 * i, 0.18 - (len * i) / (n - 1), z]);
@@ -198,6 +199,9 @@ describe('a lock turned into a mesh', () => {
     const bad1 = structuredClone(doc);
     bad1.meshes[0].pos[0][1] = null;
     expect(JSON.stringify(validateDocument(bad1).errors)).toMatch(/pos/);
+    const far = structuredClone(doc);
+    far.meshes[0].pos[0][0] = 3; // past the coordinate limit, as an anchor would be
+    expect(JSON.stringify(validateDocument(far).errors)).toMatch(/pos/);
     const bad2 = structuredClone(doc);
     bad2.meshes[0].lock.curves = [];
     bad2.meshes[0].group = 'nope';
@@ -217,5 +221,57 @@ describe('a lock turned into a mesh', () => {
     expect(rigDocument(doc).chains.some((c) => c.key.startsWith('m'))).toBe(false);
     const back = backToLock(doc, k.id);
     expect(doc.curves.find((c) => c.id === back.curve).swing).toBe('fixed');
+  });
+  it('refuses a lock another flat lock starts between, which would lose its end anchors', () => {
+    const { doc, t } = doc3();
+    const c = doc.curves.find((x) => x.id === t);
+    const b = addCurve(doc, col(0.1, 4, 0.12, 0.03));
+    addRibbon(doc, b.id, { ends: [c.anchors[1], c.anchors[2]] });
+    expect(meshWhy(doc, t)).toMatch(/Another flat lock/);
+  });
+
+  it('makes an item on its own, with no lock left but meshes', async () => {
+    const doc = newDocument();
+    const t = addCurve(doc, col(0.08, 5, 0.22, 0.02));
+    addTube(doc, t.id);
+    makeMesh(doc, t.id);
+    expect(doc.curves.length).toBe(0);
+    const { bytes } = await hairItem(doc, { name: 'Mesh only', meta: META });
+    expect(await checkItem(bytes)).toEqual([]);
+  });
+
+  it('goes into an element with its group, and goes back to its lock there; a shared root comes along only with its curve', () => {
+    const doc = newDocument();
+    const c1 = addCurve(doc, col(0.04, 4, 0.2, 0.05));
+    const root = c1.anchors[0], p = doc.anchors[root];
+    const c2 = addCurveFrom(doc, root);
+    appendAnchor(doc, c2.id, [p[0] + 0.02, p[1] - 0.08, p[2] + 0.01]);
+    appendAnchor(doc, c2.id, [p[0] + 0.03, p[1] - 0.16, p[2] + 0.02]);
+    addTube(doc, c1.id); addTube(doc, c2.id);
+    const k = makeMesh(doc, c2.id);
+    expect(k.lock.shared).toEqual([root]);
+    const g = k.group;
+    // with the curve that shares its root: the lock roots on that curve's copied anchor
+    const both = extractElement(doc, { groups: [g], curves: [c1.id, k.id] }).element;
+    expect(validateDocument(both).errors).toEqual([]);
+    const into = newDocument();
+    const got = insertElement(into, both);
+    expect(got.meshes.length).toBe(1);
+    expect(validateDocument(into).errors).toEqual([]);
+    const copied = into.curves.find((c) => got.curves.includes(c.id));
+    const back = backToLock(into, got.meshes[0]);
+    expect(into.curves.find((c) => c.id === back.curve).anchors[0]).toBe(copied.anchors[0]);
+    expect(validateDocument(into).errors).toEqual([]);
+    // the mesh alone: its lock comes back with a root of its own, where it was
+    const alone = extractElement(doc, { groups: [g], curves: [k.id] }).element;
+    expect(alone.curves.length).toBe(0);
+    expect(alone.meshes[0].lock.shared).toBeUndefined();
+    const into2 = newDocument();
+    const got2 = insertElement(into2, alone);
+    expect(got2.error).toBeUndefined();
+    const back2 = backToLock(into2, got2.meshes[0]);
+    const r2 = into2.curves.find((c) => c.id === back2.curve).anchors[0];
+    expect(into2.anchors[r2]).toEqual(p);
+    expect(validateDocument(into2).errors).toEqual([]);
   });
 });

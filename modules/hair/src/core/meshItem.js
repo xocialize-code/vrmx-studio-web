@@ -24,7 +24,8 @@ import { tubeMesh } from './tube.js';
 import { ribbonMesh } from './ribbon.js';
 import { sampleCurves, SPEC_HEAD, SAMPLES_PER_SPAN } from './wall.js';
 
-export const MESH_LIMITS = Object.freeze({ meshes: 200, vertices: 8000, total: 40000 });
+// total: about 125 characters a vertex in each undo snapshot (history.js), so 24 000 is some 3 MB a step
+export const MESH_LIMITS = Object.freeze({ meshes: 200, vertices: 8000, total: 24000 });
 export const getMesh = (doc, id) => (doc.meshes || []).find((m) => m.id === id) || null;
 // a mesh vertex as the brushes address it, beside the anchors
 export const vertexKey = (meshId, i) => `m:${meshId}:${i}`;
@@ -43,6 +44,9 @@ export function meshWhy(doc, curveId) {
   // its root may be shared (a lock rooted on the crown's anchor, or beside another at one root): it stays for the others
   if (doc.curves.some((o) => o.id !== c.id && o.anchors.some((a) => a !== c.anchors[0] && c.anchors.includes(a)))) return 'It shares anchors with another curve past its root (a fork or a weld)';
   if ((doc.guides || []).some((g) => g.hits.some((h) => h.curve === c.id))) return 'A guide crosses it: take the guide away first';
+  // a flat lock started between two of its anchors would lose them (its root stays only when other curves share it)
+  const stays = (a) => a === c.anchors[0] && doc.curves.some((o) => o.id !== c.id && o.anchors.includes(a));
+  if ((doc.ribbons || []).some((r) => r.curve !== c.id && r.ends?.some((a) => c.anchors.includes(a) && !stays(a)))) return 'Another flat lock starts between its anchors';
   return '';
 }
 
@@ -234,13 +238,13 @@ export function mirrorMesh(k, id, group, name) {
 }
 
 /** Problems with a document's meshes (validateDocument): [[path, message]…]. */
-export function meshProblems(doc, groups) {
+export function meshProblems(doc, groups, far = 2) {
   const out = [], err = (p, m) => out.push([p, m]);
   if (doc.meshes === undefined) return out;
   if (!Array.isArray(doc.meshes)) return [['meshes', 'is not a list']];
   if (doc.meshes.length > MESH_LIMITS.meshes) err('meshes', `more than ${MESH_LIMITS.meshes}`);
   const num = (v) => typeof v === 'number' && Number.isFinite(v);
-  const pt = (p) => Array.isArray(p) && p.length === 3 && p.every(num);
+  const pt = (p) => Array.isArray(p) && p.length === 3 && p.every((v) => num(v) && Math.abs(v) <= far); // far: LIMITS.coordinate
   const ints = (a, n, hi) => Array.isArray(a) && a.length === n && a.every((x) => Number.isInteger(x) && x >= 0 && x < hi);
   const ids = new Set();
   let total = 0;
