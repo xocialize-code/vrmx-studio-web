@@ -179,5 +179,9 @@ describe('the editor, phase 3b', () => {
     drawCurve(ed, side(-0.05));
     expect(st.m.has(AUTOSAVE_KEY)).toBe(false);
     expect(createEditor({ storage: st }).startedFromStorage).toBe(false);
+    // a new document is kept like any other, so a reload after New Project keeps it rather than the project's older one
+    const st2 = memory(), e2 = createEditor({ storage: st2 });
+    e2.clearAll();
+    expect(createEditor({ storage: st2 }).startedFromStorage).toBe(true);
   });
 });

@@ -104,5 +104,6 @@ describe('a hair sheet', () => {
     expect(ed.ui.lattice.sheet).toBe(true);
     ed.undo(); ed.undo();
     expect(JSON.stringify(ed.document)).toBe(before);
+    expect(ed.ui.lattice).toBeNull(); // the sheet gone, its cage with it
   });
 });
