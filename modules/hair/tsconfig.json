@@ -19,7 +19,7 @@
       "@editor/*": ["src/*"],
       "@hair-locks": ["src/hair-locks/index.js"],
       "@vrmxa-core/*": ["../../../vrmx-core/src/*"],
-      "@/*": ["src/studio/*"]
+      "@/*": ["../../src/studio/*"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.vue", "src/env.d.ts"]

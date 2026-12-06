@@ -15,8 +15,9 @@ repository's licence. The HairHarpy name and logo are catarackta's and are not t
 packages/hair-locks/ (rigging, skin weights, spring bones and the VRM hair item) implements the same method in our
 own code and carries its own NOTICE.
 
-Some files under src/studio/ and src/stage-effects/ come from VRMXA Avatar Studio, also by Xocialize LLC, and are
-released here under the Apache License, Version 2.0.
+Some files of the studio kit this editor is built with (src/studio/ at the repository's root, moved there from this
+module's src/studio/ on 2026-12-06) come from VRMXA Avatar Studio, also by Xocialize LLC, and are released for this
+editor under the Apache License, Version 2.0.
 
 The Spec base model this editor draws hair on is not part of this repository. It is distributed separately under the
 VRM Public License 1.0 (https://vrm.dev/licenses/1.0/).

@@ -4,7 +4,7 @@
      controls stay in the page (v-show), so their ids still answer. -->
 <script setup lang="ts">
 import { computed } from 'vue';
-import Icon from '../studio/components/Icon.vue';
+import Icon from '@/components/Icon.vue';
 import { folds, setFold } from '../folds.js';
 const props = defineProps<{ k: string; title: string }>();
 const open = computed(() => folds[props.k] !== false);

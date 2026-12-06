@@ -2,7 +2,7 @@
 // lengths in metres). Typing "10" into a wave's Depth, shown "10.0 mm", set 10 m and so the slider's top, 60 mm.
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
-import Slider from '../src/studio/components/Slider.vue';
+import Slider from '@/components/Slider.vue';
 
 const typeInto = async (props, text) => {
   const w = mount(Slider, { props: { id: 's', name: 'S', ...props } });

@@ -12,8 +12,8 @@ build from in step 3 of that plan. Nothing here is built yet.
   `design/eyes-light.png`.
 - **Rebuilding the mockup:** edit `design/mockup.template.html`, then run `node docs/avatar/design/make-mockup.mjs`
   from the repository root. It needs `npm install` at the root, because it reads the lucide icons (ISC licence) from the
-  workspace and the tokens from `modules/hair`. When the shell lands (plan step 2), the tokens move to the shell's `src/`, and the
-  script's path moves with them.
+  workspace and the tokens from the shell's `src/studio/styles/tokens.css` (moved there from `modules/hair` on
+  2026-12-06).
 - **The figure is a plain mannequin.** It is not Spec and not any character. The values on the panels are examples.
 
 ![The Face panel, light look](design/face-light.png)

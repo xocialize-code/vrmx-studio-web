@@ -4,7 +4,7 @@ const src = new URL('../src/', import.meta.url);
 const ALIASES = [
   ['@hair-locks', new URL('hair-locks/index.js', src)],
   ['@vrmxa-core/', new URL('../../../../vrmx-core/src/', src)], // vrmx-core beside the repository (VRMX/vrmx-core), read by path
-  ['@/', new URL('studio/', src)],
+  ['@/', new URL('../../../src/studio/', src)], // the shell's studio kit (VRMX Studio for the web's src/studio)
 ];
 registerHooks({
   resolve(spec, ctx, next) {

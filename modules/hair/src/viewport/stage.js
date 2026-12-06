@@ -22,8 +22,8 @@ import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from '@pixiv/three-v
 import { RenderHost } from '@vrmxg/render';
 import { SceneTree } from '@vrmxg/core';
 import { m0Registry } from '@vrmxg/registry/m0';
-import { cameraFor, keyLightOffset } from '../studio/stage/framing.js';
-import { hasGPU } from '../studio/stage/webgl.js';
+import { cameraFor, keyLightOffset } from '@/stage/framing.js';
+import { hasGPU } from '@/stage/webgl.js';
 import { RELAXED_ARMS } from '../core/colliders.js';
 import { isRaised, liveStiffness } from '../core/bones.js';
 

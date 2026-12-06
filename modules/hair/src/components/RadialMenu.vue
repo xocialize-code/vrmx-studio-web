@@ -1,7 +1,7 @@
 <!-- A radial menu (PRD H2-30): items in a ring round where it opened, the one pointed at lit; App picks it when the key is
      let go, or when an item is clicked. -->
 <script setup lang="ts">
-import Icon from '../studio/components/Icon.vue';
+import Icon from '@/components/Icon.vue';
 import { slotAt, radiusFor, RADIAL } from '../help/radial.js';
 
 defineProps<{ id: string; label: string; x: number; y: number; hot: number; items: { value: string; name: string; icon: string; key?: string; on?: boolean }[] }>();

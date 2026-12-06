@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { SCENE_SUN, fixedLightDirection, previewLightOf, keyLightOffset } from '../src/studio/stage/framing.js';
+import { SCENE_SUN, fixedLightDirection, previewLightOf, keyLightOffset } from '@/stage/framing.js';
 import { newDocument } from '../src/core/document.js';
 
 // a unit quaternion [x, y, z, w] turning v

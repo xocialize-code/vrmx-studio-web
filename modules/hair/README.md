@@ -146,4 +146,4 @@ F front view · ⌫ delete · ⌘Z / ⇧⌘Z undo and redo · ⌘S save · Alt +
 | `src/components/` | The menu bar and the view cube |
 | `src/viewport/` | `stage.js` (the 3D stage and the clay head), `Viewport.vue` (tools and picking), `generated.js` (the generated hair, its brushes and its GLB writer), `references.js`, `hairView.js` and `overlay.js` (1.0's drawing of the document) |
 | `src/core/`, `src/editor.js`, `src/hair-locks/` | 1.0's document, maths, rig and export |
-| `src/studio/` | The studio's components and icons; `src/styles/studio.css` is the 2.0 frame |
+| `../../src/studio/` | The studio kit, the shell's since 2026-12-06 and shared by every module: components, icons, tokens and stage helpers (the `@` alias). `src/styles/studio.css` is this module's 2.0 frame |

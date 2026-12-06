@@ -1,8 +1,7 @@
 // Builds mockup.html from mockup.template.html: inlines the studio's tokens and the lucide icons the page uses,
 // so the mockup opens straight from the disk (file://) with no server and no script from elsewhere.
 //   node docs/avatar/design/make-mockup.mjs        (from the repository root, after `npm install` there)
-// Icons: lucide (ISC licence), read from the hair module's lucide-vue-next. Tokens: modules/hair/src/studio/styles/tokens.css;
-// the path moves to the shell's src/ when the shell lands (phase 1 step 2).
+// Icons: lucide (ISC licence), from the workspace's lucide-vue-next. Tokens: the shell's src/studio/styles/tokens.css.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +14,7 @@ const iconsDir = [join(root, 'node_modules'), join(hair, 'node_modules')].map((d
 if (!iconsDir) throw new Error('lucide-vue-next not installed: run npm install at the repository root');
 
 const template = readFileSync(join(here, 'mockup.template.html'), 'utf8');
-const tokens = readFileSync(join(hair, 'src/studio/styles/tokens.css'), 'utf8');
+const tokens = readFileSync(join(root, 'src/studio/styles/tokens.css'), 'utf8');
 
 const names = [...new Set([...template.matchAll(/#i-([a-z0-9-]+)/g)].map((m) => m[1]))].sort();
 const symbols = names.map((name) => {

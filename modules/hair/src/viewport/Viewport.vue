@@ -38,7 +38,7 @@ import { brushable, brushCentre, brushWeights, moveDab, smoothDab, inflateDab, n
 import { brushDoc, meshBrushable, meshNeighbours } from '../core/meshItem.js';
 import { proportionalWeights, proportionalMove, onMirrorPlane } from '../core/proportional.js';
 import { between, outsidePath, outsideCurve } from '../core/body.js';
-import { fixedLightDirection } from '../studio/stage/framing.js';
+import { fixedLightDirection } from '@/stage/framing.js';
 
 const props = defineProps({
   editor: { type: Object, required: true },

@@ -21,7 +21,7 @@
       "@editor/*": ["modules/hair/src/*"],
       "@hair-locks": ["modules/hair/src/hair-locks/index.js"],
       "@vrmxa-core/*": ["../vrmx-core/src/*"],
-      "@/*": ["modules/hair/src/studio/*"]
+      "@/*": ["src/studio/*"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.vue", "modules/hair/src/env.d.ts"]

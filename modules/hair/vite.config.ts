@@ -5,7 +5,7 @@
 // - specModel: Spec, the head the editor draws on, goes into dist/models/spec.vrm from $VRMXA_SPEC_VRM, else the
 //   specification's copy (VRMX/vrmx-specification), else public/models.
 // The editor's own aliases are 1.0's:
-//   @            src/studio      the studio's components, icons, styles and stage helpers
+//   @            ../../src/studio  the studio's components, icons, styles and stage helpers (the shell's since 2026-12-06)
 //   @editor      src             this app
 //   @hair-locks  src/hair-locks  locks and strokes to rigged hair (Apache-2.0)
 //   @vrmxa-core  ../../../vrmx-core/src  vrmx-core (VRMX/vrmx-core), read by path as the specification is: the item's
@@ -57,7 +57,7 @@ export default defineConfig({
       '@editor': here('./src'),
       '@hair-locks': here('./src/hair-locks/index.js'),
       '@vrmxa-core': here('../../../vrmx-core/src'),
-      '@': here('./src/studio'),
+      '@': here('../../src/studio'),
     },
     dedupe: ['vue', 'fflate'],
   },

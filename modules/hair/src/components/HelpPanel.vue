@@ -2,7 +2,7 @@
      point at its control and "Use" to take up its tool. The walkthrough starts from here too. -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import Icon from '../studio/components/Icon.vue';
+import Icon from '@/components/Icon.vue';
 import { HELP_TOPICS } from '../help/topics.js';
 import { searchTopics } from '../help/search.js';
 
