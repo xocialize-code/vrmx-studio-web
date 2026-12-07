@@ -6,6 +6,9 @@ packages/stage-effects/, the modules (modules/), the hair corpus (corpus/), the 
 (Skill/). Some files of the studio kit and of packages/stage-effects/ come from VRMXA Avatar Studio, also by
 Xocialize LLC.
 
+One exception: the bundled hair presets (src/assets/library/hair/) are hair items, and each is under the licence its
+own record names, the VRM Public License 1.0 (https://vrm.dev/licenses/1.0/).
+
 The hair designer (modules/hair/) carries its own NOTICE, which goes with it: it is based on Stylized HairMesh Creator
 / HairHarpy by catarackta (https://catarackta.netlify.app/), adapted from the V1 source with the author's written
 permission.

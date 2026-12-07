@@ -11,7 +11,8 @@ worked out here in the browser, used as the reference while the Mac app's versio
 one web app for vrmxstudio.com.
 
 Public since 2026-12-06, so that the Mac app can take it as a submodule without a token. The whole repository is under the
-[Apache License 2.0](LICENSE), with the notices in [NOTICE](NOTICE) (since 2026-12-06, the operator's choice). The hair
+[Apache License 2.0](LICENSE), with the notices in [NOTICE](NOTICE) (since 2026-12-06, the operator's choice). The bundled hair presets
+(`src/assets/library/hair/`) are the exception: hair items, each under the VRM Public License 1.0 its record names. The hair
 designer keeps its own [NOTICE](modules/hair/NOTICE) too, and hairs made with HairDeck keep their "Built with DINOv3"
 attribution.
 
