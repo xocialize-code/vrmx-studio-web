@@ -10,6 +10,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 // @ts-ignore: plain JavaScript build scripts
 import { fromEngine, oneCopy } from './modules/hair/scripts/vite-engine.mjs';
@@ -20,6 +21,23 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const engine = enginePath();
 const core = process.env.VRMX_CORE ? fileURLToPath(new URL(`file://${process.env.VRMX_CORE.replace(/\/$/, '')}/`)) : here('../vrmx-core/');
 const hair = (p: string) => here(`./modules/hair/${p}`);
+
+// Some files reach vrmx-core by a relative path (../../../../../vrmx-core/…), because Node scripts load them too; with
+// VRMX_CORE set, an import that lands in ../vrmx-core beside this repository is read from there instead.
+function coreAt(dir: string): Plugin {
+  const beside = here('../vrmx-core/');
+  return {
+    name: 'vrmx-studio-web:core-at',
+    enforce: 'pre',
+    async resolveId(id, importer) {
+      if (dir === beside || !importer || !id.startsWith('.')) return null;
+      const [file, query] = id.split('?');
+      const target = path.resolve(path.dirname(importer.split('?')[0]), file);
+      if (!target.startsWith(beside)) return null;
+      return this.resolve(`${dir}${target.slice(beside.length)}${query ? `?${query}` : ''}`, importer, { skipSelf: true });
+    },
+  };
+}
 
 function specModel(): Plugin {
   const home = (p?: string) => (p && p.startsWith('~/') ? `${process.env.HOME || ''}${p.slice(1)}` : p);
@@ -47,7 +65,7 @@ function specModel(): Plugin {
 export default defineConfig({
   base: '/',
   publicDir: hair('public'),
-  plugins: [fromEngine({ engine, without: ['@vrmxg/post'] }), vue(), specModel(), oneCopy({ engine })],
+  plugins: [coreAt(core), fromEngine({ engine, without: ['@vrmxg/post'] }), vue(), specModel(), oneCopy({ engine })],
   resolve: {
     alias: {
       '@shell': here('./src'),
