@@ -110,7 +110,7 @@ own engine connection; `docs/hair/challenge/run-4.md` is the run through it. Run
 
 1. `gaea.show`, then `gaea.engine {url}` (Gaea's MES address) if no engine is chosen. It chooses Gaea in the
    person's own settings: say so.
-2. `gaea.newRun {name}`, `gaea.picture {path}`.
+2. `gaea.newRun {name}` or `gaea.openRun {path}`, then `gaea.picture {path}`.
 3. `gaea.edit {preset: hat|clean|wig, seed}` (the presets are `gaea.js`'s) or `{instruction, seed}`, or
    `gaea.generate {prompt, seed}`. Jobs run in the background: poll state `gaea` until `busy` is empty.
 4. `gaea.box {x, y, width, height}` on the picture in front (fractions), `gaea.hairs {seeds}`, then compare the

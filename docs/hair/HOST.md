@@ -164,6 +164,9 @@ projects moves them as `{ path: base64 }`:
   (`{ base64, type, name }`) becomes the front reference picture; `name` names the project. Unsaved. The Mac's Gaea
   Item Creator opens its hairs this way.
 
+Both opens wait for the page's restore of the project it kept: called right after launch, the restore would otherwise
+land after the open and put the old project back.
+
 **Unsaved** means the project has changes not yet kept where the person keeps projects (the Mac app's Library; on the
 web, a ZIP download). The page counts the changes the autosave sees, never those made while a project is opened,
 restored or cleared; selecting isn't a change. It is kept in this browser's storage, so a reload of unsaved work still
