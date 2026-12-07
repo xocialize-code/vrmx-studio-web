@@ -156,4 +156,31 @@ describe('the host API', () => {
     expect(api.menus()[0].items[0].label).toBe('Undo Delete');
     expect(api.menusSent).toBe(2);
   });
+
+  it('sends the outliner on a signal of its own, apart from the state and the menus', () => {
+    const queue = [];
+    const o = { open: false };
+    const api = createHostApi({
+      snapshot: () => ({ tool: 'select' }),
+      actions: {},
+      menus: () => [],
+      outline: () => ({ tab: 'locks', groups: [{ id: 'g1', open: o.open }] }),
+      schedule: (fn) => queue.push(fn),
+    });
+    const run = () => { while (queue.length) queue.shift()(); };
+    const outlines = [], states = [], menus = [];
+    api.onOutline((x) => outlines.push(x));
+    api.onState((x) => states.push(x));
+    api.onMenus((x) => menus.push(x));
+    api.notifyOutline(); run();
+    expect(outlines.length).toBe(1);
+    expect(states.length + menus.length).toBe(0);
+    api.notifyOutline(); run();
+    expect(outlines.length).toBe(1); // nothing changed
+    o.open = true;
+    api.notifyOutline(); run();
+    expect(outlines[1].groups[0].open).toBe(true);
+    expect(api.outline().groups[0].open).toBe(true);
+    expect(api.outlineSent).toBe(2);
+  });
 });

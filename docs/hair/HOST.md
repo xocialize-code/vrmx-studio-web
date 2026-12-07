@@ -18,6 +18,8 @@ exactly as before.
 | `layout` | What doesn't change: the tools (value, icon, key, name, title), the rail's groups, the Place modes, the workspaces, the parts a host can leave out, and `options`: what the tool options offer (below) |
 | `menus()` | The menu bar as data (below) |
 | `onMenus(fn)` | Calls `fn(menus)` when the menus change (an item's label, key, disabled or checked state), at most once per frame and apart from `onState`, so a drag sends states without menus; returns a function that stops it |
+| `outline()` | The Outliner as data (below) |
+| `onOutline(fn)` | Calls `fn(outline)` when the Outliner changes, at most once per frame and on a signal of its own; returns a function that stops it. The page builds the outline only once a host has asked for it. A drag of an anchor sends no outline (measured: 30 frames of moving sent none, and about 28 states) |
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there before |
 | `host()` | `{ name, replaced }`: which parts a host has replaced |
 | `setHosted(parts)` | Which parts of the page to leave out (below), without a reload |
@@ -38,7 +40,16 @@ the generated hair is selected), `generatedHair`, `undo`, `redo`, `revision`, `m
 - menus: `runMenu(id)` runs a menu item as a click on it would, checking again that it isn't disabled
   (`{ ran: false, why: 'disabled' }` if it is);
 - the tool options' buttons: `rootsFromHairline`, `selectRootsOutside`, `clearRoots` (Roots), `traceSketches`,
-  `clearSketches` (Sketch, the sketches seen from here), `fitToHead`, `resetPlace` (Place).
+  `clearSketches` (Sketch, the sketches seen from here), `fitToHead`, `resetPlace` (Place);
+- the Outliner's rows, as a click on them would: `selectItem(kind, id, add)` (a lock or a wall; `add` as Shift),
+  `selectGroup(id)`, `selectGuide`, `pickLayer(groupId, layerId, add)`, `toggleGroup(id)` (open or close),
+  `toggleMirror(groupId)`, `hover(kind, id)` (lights the row's lock in the viewport; `hover(null)` lets go),
+  `startPlacing(libraryId)` (an accessory, placed with the next click on the hair), `setGeneratedVisible(on)`,
+  `newGroup`, `addCrown`, `addScalpCover`, `openExampleGuide`;
+- reference pictures: `pickReference(side)` (opens the file, through the host), `clearReference(side)`,
+  `setReferenceBytes(side, base64, type, name)` (a picture the host was given, such as one dropped on its panel),
+  `referenceThumb(side, size = 240)` (a JPEG data URL at most `size` pixels across, or null: the page's pictures are
+  blob URLs a host can't open), `setOwnView(on)`.
 
 **`layout.options`**, so a host's options bar offers what the page's does: `surfaces` (Draw on), `falloffs`, `layers`
 (id, name, colour), `brushes` (kind, label), `sketch` (`colours`, `widths`), and `ranges` (`min`, `max`, `step`, and
@@ -54,6 +65,15 @@ tick and null otherwise. The id is the item's own where it has one (`undo-menu`,
 otherwise the menu's id and the label as a slug (`file.open`, `preview.front-view`); it stays the same while the label
 does. A host that lays the menus out as its platform does (VRMX Studio on the Mac puts File, Edit and Help into its own)
 runs an item with `do('runMenu', id)`.
+
+**The outline:** `tab` (`locks`, `meshes`, `guides`, `ref`) and `activeLayer`; `groups`, each with `id`, `rowId`,
+`name`, `colour`, `label`, `sym` (mirrored), `open`, `on` (selected), `count`, its `layers` (`id`, `name`, `colour`,
+`count`, and their `curves`: `id`, `rowId`, `name`, `kind`, `cap`, `on`), its `walls` and its converted `meshes` (Mesh
+mode); `accessories`, `library` and `placing` / `placingName`; `noCurves`; `generated` (the generated hair: `name`,
+`visible`, `on`, `springs`, `joints`, `verts`, `tris`, `edited`, `placing`) and `converted`; `guides` and `crowns`;
+`refs` (per side: `has`, `name`, and `key`, which changes with the picture); `refOwnView`; and `reveal` (`id`, `n`):
+the row to bring into view, with a count that goes up each time a lock is picked in the viewport in Mesh mode, as the
+page's own Outliner opens the lock's group and scrolls to it.
 
 ## The host (`src/host.js`)
 
@@ -73,6 +93,7 @@ takes their room. The parts are:
 - `options`: the tool's options row, which still opens at the pointer when a key is held;
 - `rail`: the tools;
 - `dock`: the Outliner and Attributes;
+- `outliner`: the Outliner alone; the Attributes keep the dock and take its whole height;
 - `status`: the status bar.
 
 `switcher` is the shell's module selector. The shell keeps the list (`window.__studio.hosted`, `setHosted`), so it
@@ -88,5 +109,7 @@ including those made with ⌥1 and ⌥2.
 
 ## Not yet
 
-- The panels as data (§5.3 of the plan): the Attributes panel's groups, labels, ranges and units as tables. Deferred
-  to step 7, where the native right panel is built from them.
+- The Attributes panel as data (§5.3 of the plan): its groups, labels, ranges and units as tables, one tab at a time
+  (the plan's step 7b and on). Until then a host that shows its own Outliner leaves the page's Attributes in place.
+- Help and the walkthrough point at the page's Outliner (`outliner`, `outliner-ref`, `outliner-meshes`); with
+  `outliner` hosted that is hidden, so their highlight finds nothing.

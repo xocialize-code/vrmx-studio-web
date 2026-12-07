@@ -79,7 +79,7 @@ const shell = inject<{ switcher: Component; active?: { value: string }; open?: (
 // A host's own controls in place of the page's (vrmx-studio HAIR-DESIGNER-MAC-PLAN §4): ?hosted=top,options,rail,dock,status
 // leaves those parts out (`switcher` is the shell's selector; the shell keeps that list), and the viewport keeps the
 // rest. The handle's setHosted changes it without a reload.
-const HOSTED_PARTS = ['switcher', 'top', 'options', 'rail', 'dock', 'status'];
+const HOSTED_PARTS = ['switcher', 'top', 'options', 'rail', 'outliner', 'dock', 'status'];
 const hostedFrom = (parts: any) => (Array.isArray(parts) ? parts : String(parts || '').split(',')).map((x: string) => String(x).trim()).filter((x: string) => HOSTED_PARTS.includes(x));
 const hostedParts = (shell as any)?.hosted ?? ref<string[]>(hostedFrom(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('hosted') : ''));
 const leftOut = (part: string) => hostedParts.value.includes(part);
@@ -1364,6 +1364,8 @@ const selCount = computed(() => ed.sel.curves.length + ed.sel.walls.length + ed.
 const showGuidePanel = computed(() => guideSelected.value && !!guide.value && !curve.value && !many.value && !meshSel.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length); // selected locks come first (B10)
 const nothingSelected = computed(() => !accSel.value && !curve.value && !many.value && !meshSel.value && !wall.value && !group.value && !guideLine.value && !ed.sel.anchors.length && !showGuidePanel.value);
 function toggleGroup(id: string) { openGroups[id] = !openGroups[id]; hover.value = null; } // its rows go: nothing stays lit
+// the row a pick in the viewport asks the outliner to bring into view, counted so the same row can be asked again
+const reveal = ref<{ id: string; n: number }>({ id: '', n: 0 });
 // the outliner row under the pointer, lit in the viewport (B16)
 const hover = ref<{ kind: string; id: string } | null>(null);
 const hoverOn = (kind: string, id: string) => { hover.value = { kind, id }; };
@@ -1377,6 +1379,7 @@ function onPicked(s: { kind: string; id: string } | null) {
   if (!groupId) return;
   leftTab.value = 'locks';
   if (s.kind !== 'group') openGroups[groupId] = true;
+  reveal.value = { id: s.kind === 'group' ? `group-${s.id}` : `row-${s.id}`, n: reveal.value.n + 1 }; // a host's outliner brings it into view too
   nextTick(() => document.getElementById(s.kind === 'group' ? `group-${s.id}` : `row-${s.id}`)?.scrollIntoView({ block: 'nearest' }));
 }
 // layers (H2-15): the one new curves are drawn into, a group's curves by layer, and moving a curve to another layer
@@ -1827,6 +1830,61 @@ function onPointerDownAnywhere(e: PointerEvent) {
 // a setting's keys that the host sent (never undefined: a key left undefined is left alone)
 // The menus as data for a host's menu bar (HOST.md): each item's id is its own, or its menu's and its label's, so a
 // host can run it by id however the labels change (Undo's name) and wherever conditional items come and go
+// The outliner as data, for a host that draws it itself (vrmx-studio HAIR-DESIGNER-MAC-PLAN step 7): what each tab
+// lists, with the ids the actions below take. Sent on a signal of its own, and only once a host listens.
+function outlineData() {
+  const g = guide.value;
+  const d = live();
+  return {
+    tab: leftTab.value,
+    activeLayer: activeLayer.value,
+    groups: groups.value.map((gr: any, gi: number) => ({
+      id: gr.id, rowId: `group-${gr.id}`, name: gr.name, colour: gr.color, label: labelOf(gi), sym: !!gr.sym, open: !!openGroups[gr.id],
+      on: ed.sel.group === gr.id, count: gr.curves.length + gr.meshes.length,
+      layers: LAYERS.map((l: any) => ({
+        id: l.id, name: l.name, colour: l.color, count: byLayer(gr.curves, l.id).length,
+        curves: byLayer(gr.curves, l.id).map((c: any) => {
+          const kind = tubeOfCurve(d, c.id) ? 'profile' : ribbonOfCurve(d, c.id) ? 'flat' : 'curve';
+          return { id: c.id, rowId: `row-${c.id}`, name: c.name, kind, cap: kind === 'curve' ? String(c.anchors.length) : kind, on: ed.sel.curves.includes(c.id) };
+        }),
+      })),
+      walls: gr.walls.map((w: any) => ({ id: w.id, rowId: `row-${w.id}`, name: w.name, on: ed.sel.walls.includes(w.id) })),
+      meshes: gr.meshes.map((k: any) => ({ id: k.id, rowId: `row-${k.id}`, name: k.name, on: ed.sel.meshes.includes(k.id) })),
+    })),
+    accessories: accessories.value.map((a: any) => ({ id: a.id, name: a.name, colour: a.colour, cap: (a.mirror ? 'pair' : kindOf(a.kind).label.toLowerCase()) + (onLocks.value.has(a.id) ? ' · lock' : ''), on: ed.sel.accessories.includes(a.id) })),
+    library: LIBRARY.map((e: any) => ({ id: e.id, name: e.name, colour: e.colour })),
+    placing: ed.ui.placing || null, placingName: placingName.value,
+    noCurves: !doc.value.curves.length,
+    generated: g ? { name: g.name, visible: !!g.look.visible, on: guideSelected.value, springs: guideInfo.value?.springs ?? 0, joints: guideInfo.value?.joints ?? 0, verts: g.vertCount, tris: g.triCount, edited: !!g.edited, placing: tool.value === 'place' } : null,
+    converted: (converted.value || []).map((c: any) => ({ group: c.group, name: getGroup(doc.value, c.group)?.name || c.group, label: labelOf(doc.value.groups.findIndex((x: any) => x.id === c.group)), quads: c.quads })),
+    guides: guidesAll.value.map((u: any) => ({ id: u.id, rowId: `row-${u.id}`, name: u.name, hits: u.hits.length, on: ed.sel.guides.includes(u.id) })),
+    crowns: crownsAll.value.length,
+    refs: (refsRev.value, Object.fromEntries(SIDES.map((sd: string) => [sd, { has: !!refs.value?.[sd]?.url, name: refs.value?.[sd]?.name || '', key: refs.value?.[sd]?.url || '' }]))), // refs hands back the same object, so its revision is read here
+    refOwnView: refOwnView.value,
+    reveal: { ...reveal.value },
+  };
+}
+// a reference picture as a small JPEG data URL, for a host's Ref tab (its own URL is the page's alone)
+async function referenceThumb(side: string, size = 240) {
+  const url = refs.value?.[side]?.url;
+  if (!url) return null;
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const k = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.8);
+}
+// a picture a host was given (dropped on its Ref tab), as base64
+async function setReferenceBytes(side: string, base64: string, type: string, name: string) {
+  if (!SIDES.includes(side) || !type?.startsWith('image/')) return false;
+  const bytes = Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0));
+  await setReference(side, new File([bytes], name || `${side}.png`, { type }));
+  return true;
+}
+let outlineWatch: (() => void) | null = null;
 const menuSlug = (s: string) => s.toLowerCase().replace(/…/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const menuItemId = (m: Menu, it: any) => it.id || `${m.id}.${menuSlug(it.label || '')}`;
 const menusData = () => menus.value.map((m) => ({
@@ -1903,8 +1961,21 @@ const hostApi = createHostApi({
     traceSketches, clearSketches: () => clearSketches(),
     fitToHead, resetPlace,
     runMenu,
+    // the outliner's rows and buttons (outlineData)
+    selectItem: (kind: string, id: string, add = false) => { guideSelected.value = false; ed.select(kind, id, { add: !!add }); },
+    selectGroup, selectGuide,
+    pickLayer: (groupId: string, layerId: string, add = false) => { const g = groups.value.find((x: any) => x.id === groupId); if (g) pickLayer(g, layerId, { shiftKey: !!add } as MouseEvent); },
+    toggleGroup,
+    toggleMirror: (groupId: string) => { const g = groups.value.find((x: any) => x.id === groupId); if (g) toggleSym(g); },
+    hover: (kind: string | null, id?: string) => { hover.value = kind && id ? { kind, id } : null; },
+    startPlacing,
+    setGeneratedVisible: (v: boolean) => { if (guide.value) guideLook({ visible: !!v }); },
+    pickReference, clearReference: (side: string) => setReference(side, null), setReferenceBytes, referenceThumb,
+    setOwnView: (v: boolean) => setOwnView(!!v),
+    newGroup: () => ed.newGroup(), addCrown: () => ed.addCrown(view.value?.fitCrown()), addScalpCover, openExampleGuide,
   },
   menus: menusData,
+  outline: outlineData,
   layout: {
     tools: tools.map(({ value, icon, key, name, title }) => ({ value, icon, key, name, title })),
     railGroups: railGroups.map((g) => ({ id: g.id, name: g.name, members: g.members.map((m) => m.value) })),
@@ -1948,6 +2019,12 @@ onMounted(() => {
     // the host's way in (vrmx-studio HAIR-DESIGNER-MAC-PLAN §5)
     state: hostApi.state, onState: hostApi.onState, do: hostApi.do, actions: hostApi.actions, layout: hostApi.layout,
     menus: hostApi.menus, onMenus: hostApi.onMenus,
+    // the outliner: watched only once a host listens, so the web page doesn't build it on every change
+    outline: hostApi.outline,
+    onOutline: (fn: (o: any) => void) => {
+      outlineWatch ??= watch(() => JSON.stringify(outlineData()), () => hostApi.notifyOutline());
+      return hostApi.onOutline(fn);
+    },
     setHost: host.set, host: () => ({ name: host.name, replaced: host.replaced() }),
     setHosted: (parts: string[]) => { hostedParts.value = hostedFrom(parts); },
   };
@@ -2110,7 +2187,7 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
 
       <div v-show="!leftOut('dock')" class="hs-edge" role="separator" aria-orientation="vertical" aria-label="Drag to resize the panels" @pointerdown="dockDrag"></div>
       <div v-show="!leftOut('dock')" class="hs-dock">
-        <aside :class="['hs-panel', 'hs-left', { folded: layout.outlinerFolded }]" :style="layout.outlinerFolded ? undefined : { height: `${layout.outliner}px` }" aria-label="Outliner">
+        <aside v-show="!leftOut('outliner')" :class="['hs-panel', 'hs-left', { folded: layout.outlinerFolded }]" :style="layout.outlinerFolded ? undefined : { height: `${layout.outliner}px` }" aria-label="Outliner">
         <div class="hs-tabhead">
           <div class="hs-tabs" role="tablist">
             <button v-for="t in leftTabs" :id="`outliner-${t[0]}`" :key="t[0]" type="button" role="tab" :aria-selected="leftTab === t[0]" :class="{ on: leftTab === t[0] }" @click="leftTab = t[0]; layout.outlinerFolded = false">{{ t[1] }}</button>
