@@ -130,4 +130,30 @@ describe('the host API', () => {
     } finally { console.error = err; }
     expect(heard).toEqual(['draw']);
   });
+
+  it('sends the menus on a signal of their own, only when they change', () => {
+    const queue = [];
+    const m = { undo: 'Undo', on: false };
+    const api = createHostApi({
+      snapshot: () => ({ tool: 'select' }),
+      actions: {},
+      menus: () => [{ id: 'edit', label: 'Edit', items: [{ id: 'undo-menu', label: m.undo, disabled: !m.on }] }],
+      schedule: (fn) => queue.push(fn),
+    });
+    const run = () => { while (queue.length) queue.shift()(); };
+    const menus = [], states = [];
+    api.onMenus((x) => menus.push(x));
+    api.onState((x) => states.push(x));
+    api.notifyMenus(); run();
+    expect(menus.length).toBe(1);
+    expect(states.length).toBe(0); // the menus' signal leaves the state's alone
+    api.notifyMenus(); run();
+    expect(menus.length).toBe(1); // nothing changed
+    m.undo = 'Undo Delete'; m.on = true;
+    api.notifyMenus(); api.notifyMenus(); run();
+    expect(menus.length).toBe(2);
+    expect(menus[1][0].items[0]).toEqual({ id: 'undo-menu', label: 'Undo Delete', disabled: false });
+    expect(api.menus()[0].items[0].label).toBe('Undo Delete');
+    expect(api.menusSent).toBe(2);
+  });
 });

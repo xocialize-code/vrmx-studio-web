@@ -16,6 +16,8 @@ exactly as before.
 | `do(name, ...args)` | Runs an action by name. These are the functions the page's own buttons and keys run, so a native control and the page can't drift apart |
 | `actions` | The actions' names |
 | `layout` | What doesn't change: the tools (value, icon, key, name, title), the rail's groups, the Place modes, the workspaces, the parts a host can leave out, and `options`: what the tool options offer (below) |
+| `menus()` | The menu bar as data (below) |
+| `onMenus(fn)` | Calls `fn(menus)` when the menus change (an item's label, key, disabled or checked state), at most once per frame and apart from `onState`, so a drag sends states without menus; returns a function that stops it |
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there before |
 | `host()` | `{ name, replaced }`: which parts a host has replaced |
 | `setHosted(parts)` | Which parts of the page to leave out (below), without a reload |
@@ -33,6 +35,8 @@ the generated hair is selected), `generatedHair`, `undo`, `redo`, `revision`, `m
 - view and history: `viewFrom`, `toggleTryOn`, `undo`, `redo`;
 - files: `newProject`, `saveProject`, `openFile(kind)`, `exportItem(kind)`;
 - dialogs: `showDialog`, `startWalk`;
+- menus: `runMenu(id)` runs a menu item as a click on it would, checking again that it isn't disabled
+  (`{ ran: false, why: 'disabled' }` if it is);
 - the tool options' buttons: `rootsFromHairline`, `selectRootsOutside`, `clearRoots` (Roots), `traceSketches`,
   `clearSketches` (Sketch, the sketches seen from here), `fitToHead`, `resetPlace` (Place).
 
@@ -42,6 +46,14 @@ the generated hair is selected), `generatedHair`, `undo`, `redo`, `revision`, `m
 `brushStrength` (lengths in metres, strengths 0 to 1) and `brushRadius` (pixels).
 
 The tool letters go through `pickTool` too, as the rail does.
+
+**The menus:** `[{ id, label, items }]`, the page's own menus in their order (`file`, `edit`, `curves`, `meshes`,
+`guides`, `reference`, `preview`, `settings`, `debug`, `help`). An item is `{ sep: true }` or `{ id, label, key,
+disabled, checked }`: `key` as the page shows it (`⌘S`, `⇧⌘Z`, `W`) or null, `checked` true or false for an item with a
+tick and null otherwise. The id is the item's own where it has one (`undo-menu`, `redo-menu`, `try-on-menu`, …) and
+otherwise the menu's id and the label as a slug (`file.open`, `preview.front-view`); it stays the same while the label
+does. A host that lays the menus out as its platform does (VRMX Studio on the Mac puts File, Edit and Help into its own)
+runs an item with `do('runMenu', id)`.
 
 ## The host (`src/host.js`)
 
@@ -78,4 +90,3 @@ including those made with ⌥1 and ⌥2.
 
 - The panels as data (§5.3 of the plan): the Attributes panel's groups, labels, ranges and units as tables. Deferred
   to step 7, where the native right panel is built from them.
-- The menus as data, for the Mac menu bar (step 6).

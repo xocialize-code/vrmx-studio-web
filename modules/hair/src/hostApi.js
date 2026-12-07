@@ -8,14 +8,19 @@
 //   do(name, ...a)   an action, as the page's own buttons and keys run it (the same functions); returns its answer
 //   actions          the actions' names
 //   layout           what doesn't change: the tools, the rail's groups, the Place modes, the workspaces
+//   menus()          the menus as data (each item's id, label, key, enabled, checked), for a host's menu bar
+//   onMenus(fn)      fn(menus) when they change, on a signal of their own, so the state stays small
 //
 // The page builds it from its own state (App.vue): `snapshot` reads, `actions` act, `notify()` says something may have
 // changed (a watch on the snapshot calls it).
 
 /**
- * @param {{ snapshot: () => any, actions: Record<string, Function>, layout?: any, schedule?: (fn: () => void) => void }} o
+ * A value's listeners, told at most once a frame and only when its JSON changed.
+ * @param {() => any} read
+ * @param {(fn: () => void) => void} schedule
+ * @param {string} what  for the console, when a listener fails
  */
-export function createHostApi({ snapshot, actions, layout = {}, schedule = defaultSchedule }) {
+export function createSignal(read, schedule = defaultSchedule, what = 'state') {
   const listeners = new Set();
   let last = '';
   let pending = false;
@@ -24,28 +29,45 @@ export function createHostApi({ snapshot, actions, layout = {}, schedule = defau
   function flush() {
     pending = false;
     if (!listeners.size) return;
-    const s = snapshot();
-    const text = JSON.stringify(s);
+    const text = JSON.stringify(read());
     if (text === last) return;
     last = text;
     sent++;
     for (const fn of [...listeners]) {
-      try { fn(JSON.parse(text)); } catch (e) { console.error('[hair] a state listener failed:', e); }
+      try { fn(JSON.parse(text)); } catch (e) { console.error(`[hair] a ${what} listener failed:`, e); }
     }
   }
 
   return {
-    state: () => JSON.parse(JSON.stringify(snapshot())),
-    onState(fn) {
+    current: () => JSON.parse(JSON.stringify(read())),
+    on(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    /** Something may have changed: the listeners hear the new state once, on the next frame. */
+    /** Something may have changed: the listeners hear the new value once, on the next frame. */
     notify() {
       if (pending || !listeners.size) return;
       pending = true;
       schedule(flush);
     },
+    get sent() { return sent; },
+  };
+}
+
+/**
+ * @param {{ snapshot: () => any, actions: Record<string, Function>, layout?: any, menus?: () => any[], schedule?: (fn: () => void) => void }} o
+ */
+export function createHostApi({ snapshot, actions, layout = {}, menus = () => [], schedule = defaultSchedule }) {
+  const state = createSignal(snapshot, schedule, 'state');
+  const menuSignal = createSignal(menus, schedule, 'menus');
+  return {
+    state: state.current,
+    onState: state.on,
+    /** Something may have changed: the listeners hear the new state once, on the next frame. */
+    notify: state.notify,
+    menus: menuSignal.current,
+    onMenus: menuSignal.on,
+    notifyMenus: menuSignal.notify,
     async do(name, ...args) {
       const fn = actions[name];
       if (typeof fn !== 'function') throw new Error(`no action ${name}: the actions are ${Object.keys(actions).join(', ')}`);
@@ -54,7 +76,8 @@ export function createHostApi({ snapshot, actions, layout = {}, schedule = defau
     actions: Object.keys(actions),
     layout,
     /** How many states have been sent: for tests and a session that wants to see the signal isn't too busy. */
-    get sent() { return sent; },
+    get sent() { return state.sent; },
+    get menusSent() { return menuSignal.sent; },
   };
 }
 

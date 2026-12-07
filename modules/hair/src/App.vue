@@ -1530,8 +1530,8 @@ const menus = computed<Menu[]>(() => {
       { label: 'Use Clay Head', disabled: info.clay, action: useClay },
     ] },
     { id: 'edit', label: 'Edit', items: [
-      { label: meshUndo.length && onHair() ? 'Undo Hair Change' : ed.ui.undoName ? `Undo ${ed.ui.undoName}` : 'Undo', key: '⌘Z', disabled: !(ed.ui.undoName || (onHair() && meshUndo.length)), action: undo },
-      { label: ed.ui.redoName ? `Redo ${ed.ui.redoName}` : 'Redo', key: '⇧⌘Z', disabled: !(ed.ui.redoName || (onHair() && meshRedo.length)), action: redo },
+      { id: 'undo-menu', label: meshUndo.length && onHair() ? 'Undo Hair Change' : ed.ui.undoName ? `Undo ${ed.ui.undoName}` : 'Undo', key: '⌘Z', disabled: !(ed.ui.undoName || (onHair() && meshUndo.length)), action: undo },
+      { id: 'redo-menu', label: ed.ui.redoName ? `Redo ${ed.ui.redoName}` : 'Redo', key: '⇧⌘Z', disabled: !(ed.ui.redoName || (onHair() && meshRedo.length)), action: redo },
       { label: 'Delete', key: '⌫', disabled: !sel.curves.length && !sel.walls.length && !sel.anchors.length && !sel.guides.length && !sel.meshes.length && !sel.accessories.length, action: () => ed.deleteSelected() },
       { sep: true },
       { label: 'Select None', key: 'Esc', action: () => { ed.clearSelection(); guideSelected.value = false; } },
@@ -1606,7 +1606,7 @@ const menus = computed<Menu[]>(() => {
       { label: 'Right View', action: () => viewFrom('right') },
       { label: 'Top View', action: () => viewFrom('top') },
       { sep: true },
-      { label: tryOn.on ? 'Stop Trying On' : 'Try On (Spring Bones)', key: 'Y', action: toggleTryOn },
+      { id: 'try-on-menu', label: tryOn.on ? 'Stop Trying On' : 'Try On (Spring Bones)', key: 'Y', action: toggleTryOn },
       { label: 'Spring Colliders', checked: useColliders.value, action: () => setColliders(!useColliders.value) },
       { label: 'Show Colliders', checked: tryOn.show, disabled: !tryOn.on || !useColliders.value, action: () => { tryOn.show = !tryOn.show; view.value?.showColliders(tryOn.show); } },
     ] },
@@ -1825,6 +1825,24 @@ function onPointerDownAnywhere(e: PointerEvent) {
 // snapshot, and the actions the page's own buttons and keys run, by name. A native toolbar or panel reads `state()`,
 // hears `onState`, and calls `do(name, …)`; it never sets the page's state any other way.
 // a setting's keys that the host sent (never undefined: a key left undefined is left alone)
+// The menus as data for a host's menu bar (HOST.md): each item's id is its own, or its menu's and its label's, so a
+// host can run it by id however the labels change (Undo's name) and wherever conditional items come and go
+const menuSlug = (s: string) => s.toLowerCase().replace(/…/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const menuItemId = (m: Menu, it: any) => it.id || `${m.id}.${menuSlug(it.label || '')}`;
+const menusData = () => menus.value.map((m) => ({
+  id: m.id, label: m.label,
+  items: m.items.map((it: any) => (it.sep ? { sep: true } : { id: menuItemId(m, it), label: it.label, key: it.key || null, disabled: !!it.disabled, checked: typeof it.checked === 'boolean' ? it.checked : null })),
+}));
+/** Runs a menu item by id, as a click on it would; never one that is disabled now. */
+function runMenu(id: string) {
+  for (const m of menus.value) for (const it of m.items as any[]) {
+    if (it.sep || menuItemId(m, it) !== id) continue;
+    if (it.disabled) return { ran: false, why: 'disabled' };
+    it.action?.();
+    return { ran: true };
+  }
+  return { ran: false, why: `no menu item ${id}` };
+}
 const assign = (target: any, changes: any) => { for (const k of Object.keys(changes || {})) if (k in target && changes[k] !== undefined) target[k] = changes[k]; };
 const hostApi = createHostApi({
   snapshot: () => ({
@@ -1884,7 +1902,9 @@ const hostApi = createHostApi({
     clearRoots: () => ed.clearRoots(),
     traceSketches, clearSketches: () => clearSketches(),
     fitToHead, resetPlace,
+    runMenu,
   },
+  menus: menusData,
   layout: {
     tools: tools.map(({ value, icon, key, name, title }) => ({ value, icon, key, name, title })),
     railGroups: railGroups.map((g) => ({ id: g.id, name: g.name, members: g.members.map((m) => m.value) })),
@@ -1908,6 +1928,7 @@ const hostApi = createHostApi({
   },
 });
 watch(() => JSON.stringify(hostApi.state()), () => hostApi.notify());
+watch(() => JSON.stringify(menusData()), () => hostApi.notifyMenus());
 
 onMounted(() => {
   window.addEventListener('keydown', onKeyCapture, true);
@@ -1926,6 +1947,7 @@ onMounted(() => {
     info, editor: ed, tool, view: () => view.value, guide: () => guide.value, commands,
     // the host's way in (vrmx-studio HAIR-DESIGNER-MAC-PLAN §5)
     state: hostApi.state, onState: hostApi.onState, do: hostApi.do, actions: hostApi.actions, layout: hostApi.layout,
+    menus: hostApi.menus, onMenus: hostApi.onMenus,
     setHost: host.set, host: () => ({ name: host.name, replaced: host.replaced() }),
     setHosted: (parts: string[]) => { hostedParts.value = hostedFrom(parts); },
   };
