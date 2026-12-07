@@ -1,6 +1,6 @@
 // The Gaea step by hand (gap plan A6, docs/hair/GAEA-STEP.md): one picture → hair items from the local Gaea's HairDeck,
-// on Spec, one per seed, with everything needed to make them again. The editor takes the Klein wig step itself
-// (Reference › Hair-Only Picture through Gaea, H2-1); its instructions are shared from src/gaea.js.
+// on Spec, one per seed, with everything needed to make them again. The Klein wig step's instructions are in
+// scripts/gaea.js (the web editor's own Gaea step was taken out on 2026-12-06; the Mac's Gaea panel takes it over).
 //
 //   node scripts/gaea-hair.mjs PICTURE (--box X,Y,W,H | --locate) [--prep clean|wig] [--seeds 1,2,3,4]
 //                              [--out DIR] [--body BODY.vrm] [--quality standard] [--texture atlas|none] [--no-physics]
@@ -18,7 +18,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync } from '
 import { join, extname, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { WIG_INSTRUCTION, CLEAN_INSTRUCTION, WIG_SIZE } from '../src/gaea.js';
+import { WIG_INSTRUCTION, CLEAN_INSTRUCTION, WIG_SIZE } from './gaea.js';
 
 const args = process.argv.slice(2);
 const arg = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };

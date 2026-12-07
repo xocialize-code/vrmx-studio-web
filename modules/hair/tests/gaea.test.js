@@ -1,7 +1,7 @@
-// The hair-only reference through Gaea (PRD H2-1, src/gaea.js), against a stand-in Gaea: what is sent, how the job is
+// The hair-only reference through Gaea (PRD H2-1, scripts/gaea.js), against a stand-in Gaea: what is sent, how the job is
 // followed, cancelled and refused, and how the wig sheet's white background is cleared.
 import { describe, it, expect } from 'vitest';
-import { gaeaClient, hairOnlyPicture, clearBackground, WIG_INSTRUCTION, WIG_SIZE, GaeaError } from '../src/gaea.js';
+import { gaeaClient, hairOnlyPicture, clearBackground, WIG_INSTRUCTION, WIG_SIZE, GaeaError } from '../scripts/gaea.js';
 
 const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
 const out = new Uint8Array([9, 9, 9]);

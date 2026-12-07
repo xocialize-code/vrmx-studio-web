@@ -29,8 +29,9 @@ finding goes into BEST-PRACTICES, not into this file:
    sweep): an original picture has none of a third-party picture's limits. Hair that blows sideways, or a small full-body standing
    picture, spreads into a wide cape. The Klein **wig sheet** (`--prep wig`, which needs `--box`) gives a tidy hair,
    but it comes out symmetric and loses plaits. `--prep clean` can recolour very dark hair, and the colour check can't
-   see it (black has no hue). For a picture to trace, not a hair item, the editor makes the wig sheet itself:
-   Reference › Hair-Only Picture through Gaea, which puts it on the front plane with its background cleared.
+   see it (black has no hue). For a picture to trace, not a hair item, make the wig sheet with the script and drop
+   it on the front plane: the web editor has no Gaea step of its own since 2026-12-06 (the operator's word; it
+   comes back as the Mac hair designer's Gaea panel).
 2. **Through Gaea:** from `modules/hair`, run
    `node scripts/gaea-hair.mjs PICTURE --box x,y,w,h --seeds 42,7,3,11 [--prep wig|clean]`. Output goes to the
    git-ignored `work/gaea-hair/`.
@@ -140,10 +141,8 @@ page load, and anything you added to `window` is lost on a reload.
   `eyeCheck` and `checkEyes`.
 - **Switching the workspace:** set the `<select>` whose options include `locks` (also `generated`, `references`) and
   dispatch `change`.
-- **Gaea from the page** (the hair-only reference) works only from an origin the operator allowed in Gaea ›
-  Settings › General › Browser origins. On this Mac that is 5185, not 5180, as of 2026-12-05. The error under the
-  button says which is wrong: Gaea not running, or the origin not allowed. Don't add origins yourself: the list is the
-  operator's.
+- **No Gaea from the page.** The web build calls no Gaea since 2026-12-06 (the operator took it out of VRMX Studio
+  for the web); the scripts in `modules/hair/scripts/` call it from Node, which needs no browser origin.
 - **Links that open a state:** `?guide=PATH.glb` (a generated hair from the same site), `&fit=1`, `&locks=1`,
   `&view=front|back|left|right|top`, `&mode=mesh`, `&preset=blockout|sample|empty`, `&left=locks|meshes|guides|ref`.
   The full list is in `App.vue`, above `openFromAddress`.

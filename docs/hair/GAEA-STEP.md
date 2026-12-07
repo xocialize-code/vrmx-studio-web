@@ -1,7 +1,7 @@
 # The Gaea step, by hand
 
 How to make a generated hair from one character picture with the local Gaea and HairDeck, and bring it into the hair
-editor's project (gap plan A6). The editor takes one of these steps itself, the wig sheet as a hair-only reference picture (Reference › Hair-Only Picture through Gaea, H2-1, 2026-12-05; the instruction is shared from `modules/hair/src/gaea.js`); the rest are still run by the script. The reasons
+editor's project (gap plan A6). The web editor took one of these steps itself from 2026-12-05 (the wig sheet as a hair-only reference picture, H2-1) until the operator took Gaea out of VRMX Studio for the web on 2026-12-06; every step is run by the script now, and the instructions are in `modules/hair/scripts/gaea.js`. On the Mac the hair designer gets a Gaea panel. The reasons
 behind each choice are in [BEST-PRACTICES.md](BEST-PRACTICES.md) ("Pictures for Gaea", "Seeds") and in the gap plan
 ("A1b and A6").
 
@@ -177,8 +177,9 @@ node scripts/gaea-hair.mjs PICTURE --box 0.38,0.0,0.26,0.37 --seeds 42,7
 
 ## What the app will do
 
-A page calls Gaea only from an origin the operator allowed: Gaea › Settings › General › Browser origins, or
-`gaea origins add <origin>` (Gaea 1.15.0). The wig sheet as a reference picture is done (above); the rest is to come.
+The app is the Mac's VRMX Studio: its hair designer's Gaea panel (the Avatar Editor Mac plan, §0). VRMX Studio for the
+web calls no Gaea (the operator's word, 2026-12-06): it opens a generated hair as a file. (A page could call Gaea only
+from an origin the operator allowed, Gaea › Settings › General › Browser origins; that is no longer needed.)
 
 
 The same steps, with the user deciding at each point: the picture; the optional ornament removal and wig sheet, each

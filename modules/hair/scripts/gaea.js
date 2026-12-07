@@ -1,10 +1,13 @@
-// The local Gaea (a MES media engine on this Mac), as the editor and the scripts call it: the hair-only reference of
-// PRD H2-1 (Klein 4B redraws a picture's hair alone, from the front, as a wig sheet) and the small MES client it runs
-// on. The instructions are the ones docs/hair/GAEA-STEP.md settled on (2026-12-04); scripts/gaea-hair.mjs imports them
-// from here, so the page and the script send the same words.
+// The local Gaea (a MES media engine on this Mac), as the scripts call it: the hair-only reference of PRD H2-1 (Klein 4B
+// redraws a picture's hair alone, from the front, as a wig sheet) and the small MES client it runs on. The instructions
+// are the ones docs/hair/GAEA-STEP.md settled on (2026-12-04); scripts/gaea-hair.mjs imports them from here.
+//
+// Not part of the web build: the operator took Gaea out of VRMX Studio for the web on 2026-12-06 (the Mac plan's Q7).
+// The step lived in the page (Reference › Hair-Only Picture through Gaea) until then; on the Mac it becomes the hair
+// designer's Gaea panel. This file stays as the scripts' client and as the reference for that panel.
 //
 // A page may call Gaea only from an origin the operator allowed (Gaea 1.15.0: Settings › General › Browser origins,
-// or `gaea origins add <origin>`; asked as AB-A-0384). Native callers (the scripts) send no origin and are unaffected.
+// or `gaea origins add <origin>`; AB-A-0384). Native callers (the scripts) send no origin and are unaffected.
 
 export const GAEA_DEFAULT = 'http://127.0.0.1:17630';
 const H = { 'MES-Version': '0.1' };
