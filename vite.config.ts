@@ -3,7 +3,8 @@
 // - The engine, the one-copy check and Spec are the hair module's (modules/hair/vite.config.ts says how each works);
 //   the engine's pin is still modules/hair/vrmxg.json.
 // - Aliases: @shell is the shell; @avatar the Avatar Editor (modules/avatar); @hair the hair module, with the aliases its own code uses (@editor, @hair-locks,
-//   @vrmxa-core (vrmx-core, read by path from VRMX/vrmx-core)); @ is the studio kit every module shares (src/studio: its
+//   @vrmxa-core (vrmx-core, read by path from VRMX/vrmx-core, or from $VRMX_CORE: the Mac app's build, where this
+//   repository is a submodule, sets it)); @ is the studio kit every module shares (src/studio: its
 //   components, icons, styles and stage helpers).
 // - dedupe: one copy of each package the modules and vrmx-core (read by path) all import.
 import { defineConfig, type Plugin } from 'vite';
@@ -17,6 +18,7 @@ import { enginePath } from './modules/hair/scripts/engine.mjs';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const engine = enginePath();
+const core = process.env.VRMX_CORE ? fileURLToPath(new URL(`file://${process.env.VRMX_CORE.replace(/\/$/, '')}/`)) : here('../vrmx-core/');
 const hair = (p: string) => here(`./modules/hair/${p}`);
 
 function specModel(): Plugin {
@@ -53,11 +55,11 @@ export default defineConfig({
       '@editor': hair('src'),
       '@hair-locks': hair('src/hair-locks/index.js'),
       '@avatar': here('./modules/avatar/src'),
-      '@vrmxa-core': here('../vrmx-core/src'),
+      '@vrmxa-core': `${core}src`,
       '@': here('./src/studio'),
     },
     dedupe: ['vue', 'fflate', 'lucide-vue-next'],
   },
-  server: { fs: { allow: [here('.'), here('../vrmx-core')] } },
+  server: { fs: { allow: [here('.'), core] } },
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', chunkSizeWarningLimit: 2500 },
 });
