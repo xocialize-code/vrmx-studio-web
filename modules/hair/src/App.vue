@@ -138,6 +138,7 @@ const rootOf = (g: any) => { void ed.ui.revision; return rootHexOf(g); };
 const shadeOfGroup = (g: any) => { void ed.ui.revision; return shadeHexOf(g); };
 const workspace = ref('locks');
 const surface = ref('head');
+const surfaces = [{ value: 'head', label: 'Head' }, { value: 'guide', label: 'Head + generated hair' }, { value: 'plane', label: '2D plane facing the view' }];
 const openGroups = reactive<Record<string, boolean>>({});
 const dialog = ref<string | null>(null); // 'about' | 'keys' | 'export' | 'new'
 const info = reactive<any>({ backend: null, title: null, version: null, failed: '', clay: false, note: '', head: null });
@@ -1823,7 +1824,8 @@ function onPointerDownAnywhere(e: PointerEvent) {
 // ---- the host's way in (src/hostApi.js; vrmx-studio HAIR-DESIGNER-MAC-PLAN §5): what the panels show, as one small
 // snapshot, and the actions the page's own buttons and keys run, by name. A native toolbar or panel reads `state()`,
 // hears `onState`, and calls `do(name, …)`; it never sets the page's state any other way.
-const assign = (target: any, changes: any) => { for (const k of Object.keys(changes || {})) if (k in target) target[k] = changes[k]; };
+// a setting's keys that the host sent (never undefined: a key left undefined is left alone)
+const assign = (target: any, changes: any) => { for (const k of Object.keys(changes || {})) if (k in target && changes[k] !== undefined) target[k] = changes[k]; };
 const hostApi = createHostApi({
   snapshot: () => ({
     module: 'hair',
@@ -1835,7 +1837,9 @@ const hostApi = createHostApi({
     rootBrush: { ...rootBrush },
     brush: { ...brush },
     sketch: { mode: sketch.mode, colour: sketch.colour, width: sketch.width, shown: sketch.shown, ownView: sketch.ownView, strokes: sketch.strokes.length },
-    display: { mode: mode.value, showWalls: showWalls.value, keepOut: keepOut.value, layer: activeLayer.value },
+    display: { mode: mode.value, showWalls: showWalls.value, keepOut: keepOut.value, layer: activeLayer.value, surface: surface.value },
+    rootArea: { ...rootInfo.value, painted: !!doc.value.rootArea },
+    twistLock: tube.value?.twist ? tube.value.name || 'the lock' : null,
     workspace: workspace.value,
     tabs: { left: leftTab.value, right: rightTab.value },
     tryOn: { on: tryOn.on, busy: tryOn.busy, motion: tryOn.motion },
@@ -1859,12 +1863,13 @@ const hostApi = createHostApi({
     setProportional: (c: any) => assign(proportional, c),
     setRootBrush: (c: any) => assign(rootBrush, c),
     setBrush: (c: any) => assign(brush, c),
-    setSketch: (c: any) => assign(sketch, { ...c, strokes: undefined }),
+    setSketch: (c: any) => { const { strokes: _, ...rest } = c || {}; assign(sketch, rest); }, // the strokes are the sketches, not a setting
     setDisplay: (c: any) => {
       if (c?.mode === 'walls' || c?.mode === 'mesh') mode.value = c.mode;
       if (typeof c?.showWalls === 'boolean') showWalls.value = c.showWalls;
       if (typeof c?.keepOut === 'boolean') keepOut.value = c.keepOut;
-      if (c?.layer) activeLayer.value = c.layer;
+      if (c?.layer && LAYERS.some((l: any) => l.id === c.layer)) activeLayer.value = c.layer;
+      if (surfaces.some((f) => f.value === c?.surface) && (c.surface !== 'guide' || guide.value)) surface.value = c.surface;
     },
     setWorkspace: (w: string) => { if (workspaces.some((x) => x.value === w)) workspace.value = w; },
     setTabs: (c: any) => { if (c?.left) leftTab.value = c.left; if (c?.right) rightTab.value = c.right; },
@@ -1873,12 +1878,33 @@ const hostApi = createHostApi({
     exportItem: (kind: 'hair' | 'accessories' | 'avatar' = 'hair') => openExport(kind),
     showDialog: (d: string | null) => { dialog.value = d; },
     startWalk,
+    // the tool options' buttons
+    rootsFromHairline: () => ed.rootsFromHairline(view.value?.head?.center),
+    selectRootsOutside: () => ed.selectRootsOutside(),
+    clearRoots: () => ed.clearRoots(),
+    traceSketches, clearSketches: () => clearSketches(),
+    fitToHead, resetPlace,
   },
   layout: {
     tools: tools.map(({ value, icon, key, name, title }) => ({ value, icon, key, name, title })),
     railGroups: railGroups.map((g) => ({ id: g.id, name: g.name, members: g.members.map((m) => m.value) })),
     placeModes, workspaces,
     hostedParts: HOSTED_PARTS,
+    // what the tool options offer, as the page's own options bar offers it; lengths in metres, as the state keeps them
+    options: {
+      surfaces, falloffs,
+      layers: LAYERS.map(({ id, name, color }: any) => ({ id, name, color })),
+      brushes: brushes.map(({ kind, label }) => ({ kind, label })),
+      sketch: { colours: [...SKETCH.colours], widths: [...SKETCH.widths] },
+      ranges: {
+        proportionalRadius: { min: PROPORTIONAL_LIMITS.radius[0], max: PROPORTIONAL_LIMITS.radius[1], step: 0.001, reset: PROPORTIONAL_DEFAULTS.radius },
+        rootBrush: { min: ROOT_LIMITS.brush[0], max: ROOT_LIMITS.brush[1], step: 0.001, reset: ROOT_BRUSH.radius },
+        sculptRadius: { min: 0.003, max: 0.08, step: 0.001 },
+        sculptStrength: { min: 0.05, max: 1, step: 0.05 },
+        brushStrength: { min: 0.05, max: 1, step: 0.05 },
+        brushRadius: { min: 10, max: 300, step: 5 },
+      },
+    },
   },
 });
 watch(() => JSON.stringify(hostApi.state()), () => hostApi.notify());
@@ -1937,7 +1963,7 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
       </template>
       <template v-else-if="tool === 'draw'">
         <span class="hs-label">Draw on</span>
-        <span class="hs-select" style="width: 168px"><select id="drawSurface" v-model="surface" aria-label="Draw on"><option value="head">Head</option><option value="guide" :disabled="!guide">Head + generated hair</option><option value="plane">2D plane facing the view</option></select><Icon name="chevron-down" class="chev" /></span>
+        <span class="hs-select" style="width: 168px"><select id="drawSurface" v-model="surface" aria-label="Draw on"><option v-for="f in surfaces" :key="f.value" :value="f.value" :disabled="f.value === 'guide' && !guide">{{ f.label }}</option></select><Icon name="chevron-down" class="chev" /></span>
         <span class="hs-label">Layer</span>
         <span class="hs-select hs-layer-select" style="width: 100px" :style="{ '--lc': layerColor(activeLayer) }"><select id="viewportDrawLayer" v-model="activeLayer" aria-label="Layer new curves are drawn into"><option v-for="l in LAYERS" :key="l.id" :value="l.id">{{ l.name }}</option></select><Icon name="chevron-down" class="chev" /></span>
         <label class="hs-check" title="Keep curves outside the body: where the way between two drawn points cuts through it, the curve goes over it on the side you look from; a curtain's curves go over the shoulders"><input id="keepOut" type="checkbox" :checked="keepOut" aria-label="Keep curves outside the body" @change="keepOut = ($event.target as HTMLInputElement).checked" />Keep outside the body</label>

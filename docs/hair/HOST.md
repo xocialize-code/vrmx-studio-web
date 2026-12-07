@@ -15,14 +15,15 @@ exactly as before.
 | `onState(fn)` | Calls `fn(state)` after a change, at most once per frame and only when the snapshot differs; returns a function that stops it. A drag sends one state per frame, not one per pointer move (measured: 120 moves over about 30 frames sent 16) |
 | `do(name, ...args)` | Runs an action by name. These are the functions the page's own buttons and keys run, so a native control and the page can't drift apart |
 | `actions` | The actions' names |
-| `layout` | What doesn't change: the tools (value, icon, key, name, title), the rail's groups, the Place modes, the workspaces, the parts a host can leave out |
+| `layout` | What doesn't change: the tools (value, icon, key, name, title), the rail's groups, the Place modes, the workspaces, the parts a host can leave out, and `options`: what the tool options offer (below) |
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there before |
 | `host()` | `{ name, replaced }`: which parts a host has replaced |
 | `setHosted(parts)` | Which parts of the page to leave out (below), without a reload |
 
 **The state:** `module`, `tool`, `placeMode`, `rail` (each group's shown tool), `sculpt` (with its `target`),
 `proportional`, `rootBrush`, `brush`, `sketch` (its settings and a stroke count), `display` (`mode`, `showWalls`,
-`keepOut`, `layer`), `workspace`, `tabs` (`left`, `right`), `tryOn`, `selection` (counts per kind, the group, whether
+`keepOut`, `layer`, `surface`), `rootArea` (the painted cells, the share of the head, how many locks are rooted
+outside, whether anything is painted), `twistLock` (the profile lock whose twist the Twist brush paints, or null), `workspace`, `tabs` (`left`, `right`), `tryOn`, `selection` (counts per kind, the group, whether
 the generated hair is selected), `generatedHair`, `undo`, `redo`, `revision`, `message`, `dialog`, `busy` and `hosted`.
 
 **The actions:**
@@ -31,7 +32,14 @@ the generated hair is selected), `generatedHair`, `undo`, `redo`, `revision`, `m
   `setTabs`. Each takes the keys to change, and ignores keys the setting doesn't have;
 - view and history: `viewFrom`, `toggleTryOn`, `undo`, `redo`;
 - files: `newProject`, `saveProject`, `openFile(kind)`, `exportItem(kind)`;
-- dialogs: `showDialog`, `startWalk`.
+- dialogs: `showDialog`, `startWalk`;
+- the tool options' buttons: `rootsFromHairline`, `selectRootsOutside`, `clearRoots` (Roots), `traceSketches`,
+  `clearSketches` (Sketch, the sketches seen from here), `fitToHead`, `resetPlace` (Place).
+
+**`layout.options`**, so a host's options bar offers what the page's does: `surfaces` (Draw on), `falloffs`, `layers`
+(id, name, colour), `brushes` (kind, label), `sketch` (`colours`, `widths`), and `ranges` (`min`, `max`, `step`, and
+`reset` where the page's slider has one) for `proportionalRadius`, `rootBrush`, `sculptRadius`, `sculptStrength`,
+`brushStrength` (lengths in metres, strengths 0 to 1) and `brushRadius` (pixels).
 
 The tool letters go through `pickTool` too, as the rail does.
 
