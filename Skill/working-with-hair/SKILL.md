@@ -139,8 +139,13 @@ page load, and anything you added to `window` is lost on a reload.
   Prefer them over synthetic clicks, and read `ui.undoName` / `ui.message` afterwards to confirm what happened.
 - `commands` holds `newDocument`, `openExampleGuide`, `convert`, `saveProject`, `openProject`, `projectFiles`,
   `eyeCheck` and `checkEyes`.
-- **Switching the workspace:** set the `<select>` whose options include `locks` (also `generated`, `references`) and
-  dispatch `change`.
+- **The host's way in** (`docs/hair/HOST.md`): `state()` reads the tool, the settings, the selection and Undo as JSON,
+  and `do(name, …)` runs an action the way the page's buttons do (`actions` lists them). For example,
+  `do('pickTool', 'draw')`, `do('setWorkspace', 'generated')` or `do('setSculpt', { radius: 0.03 })`. Prefer these to
+  setting refs or clicking. `setHost({ confirm: async () => true })` answers the confirms without a dialog, and
+  `setHosted([...])` leaves parts of the page out.
+- **Switching the workspace:** `do('setWorkspace', 'locks' | 'generated' | 'references')`, or set the `<select>` whose
+  options include `locks` and dispatch `change`.
 - **No Gaea from the page.** The web build calls no Gaea since 2026-12-06 (the operator took it out of VRMX Studio
   for the web); the scripts in `modules/hair/scripts/` call it from Node, which needs no browser origin.
 - **Links that open a state:** `?guide=PATH.glb` (a generated hair from the same site), `&fit=1`, `&locks=1`,
