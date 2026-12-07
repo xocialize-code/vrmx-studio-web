@@ -428,7 +428,7 @@ label.hs-flabel { display: block; font-size: 11px; color: #a6a6a6; margin: 10px 
 .hs-tryon-label .ico { width: 15px; height: 15px; }
 
 /* Materials: a group's root and shade colours under its colour (B6) */
-.hs-colour-more { margin: 2px 0 8px 18px; padding-left: 8px; border-left: 1px solid rgba(255, 255, 255, 0.08); }
+.hs-colour-sub { margin: 2px 0 2px 18px; padding-left: 8px; border-left: 1px solid rgba(255, 255, 255, 0.08); } /* a group's root or shade colour, under its own (Materials) */
 /* the Preset Library's tiles (gap plan B14): a picture and a name, your own with a delete button in the corner */
 .hs-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .hs-preset { position: relative; }

@@ -1836,7 +1836,8 @@ function onPointerDownAnywhere(e: PointerEvent) {
 // ---- the Attributes panel as data (the Mac plan's step 7b): one table per tab, drawn by the page (FormRows) and by a host
 // that shows the tab with its own controls (docs/hair/HOST.md). A row is what it shows; a control's row carries `set(v)`,
 // a button `press()`, which a host reaches by id (setField, pressField). Sliders give `unit` too, so a host can show the
-// value while a drag runs ahead of the page: 'pct' (0…1 as %), 'mm' (metres as mm), 'deg', 'x' (a factor).
+// value while a drag runs ahead of the page: 'pct' (0…1 as %), 'spct' (signed), 'mm' (metres as mm), 'deg', 'x' (a
+// factor); without one, the number with `digits` places (2 unless given) and its `suffix`.
 const lightTexts = {
   fixed: "Held still as you turn the view, as a scene's sun is, so the shade and the shadow line fall where the game puts them: the side away from the light is in shade. Scene sun is the engine's sample scenes': 45° up, to the character's left.",
   view: 'Lit from up and to the right of the view, so whatever you look at is lit while you draw.',
@@ -1920,8 +1921,88 @@ const displaySections = computed<any[]>(() => {
     { id: 'pictures', rows: pictures },
   ];
 });
+// Materials (step 7c): the colours, the toon look, the springs. Its sliders make their undo step when the drag ends
+// (`release`); a colour row's value is a CSS hex colour, set as the picker moves and kept with Keep colours, and its
+// `reset()` is pressed by the id `<id>-reset`, as the page's own Reset button is.
+const materialSections = computed<any[]>(() => {
+  void ed.ui.revision; guideRev.value;
+  const d = doc.value, look = d.look, g = guide.value;
+  const colours: any[] = [
+    { kind: 'heading', level: 2, text: 'Materials' },
+    { kind: 'caption', text: "Each group's colour is the colour its locks are drawn and written in, at their tips." },
+    { kind: 'toggle', id: 'colour-more', label: 'Root and shade colours', gap: 4, help: 'A root colour and a shade colour per group; without them the root is the colour a little darker, and the shade the colour darker and cooler', value: rootShadeShown.value, set: (v: boolean) => { rootShade.value = !!v; } },
+    ...d.groups.flatMap((gr: any) => [
+      { kind: 'colour', id: `colour-${gr.id}`, label: gr.name, value: gr.color, set: (v: string) => ed.setProps('group', gr.id, { color: v }), reset: () => ed.setProps('group', gr.id, { color: GROUP_COLORS[0] }, 'Colour') },
+      ...(rootShadeShown.value ? [
+        { kind: 'colour', id: `colour-root-${gr.id}`, label: 'Root', indent: true, value: rootOf(gr), changed: !!gr.root, caption: gr.root ? 'Its own' : 'From the colour', set: (v: string) => ed.setGroupColour(gr.id, 'root', v), reset: () => ed.setGroupColour(gr.id, 'root', null, 'Root colour from the colour') },
+        { kind: 'colour', id: `colour-shade-${gr.id}`, label: 'Shade', indent: true, value: shadeOfGroup(gr), changed: !!gr.shade, caption: gr.shade ? 'Its own, darker towards the root as the colour is' : 'From the colour', set: (v: string) => ed.setGroupColour(gr.id, 'shade', v), reset: () => ed.setGroupColour(gr.id, 'shade', null, 'Shade from the colour') },
+      ] : []),
+    ]),
+    ...(rootShadeShown.value ? [{ kind: 'caption', gap: 4, text: 'The shade is the colour on the side away from the light. Root and shade show in Try On and the exported item; Mesh mode draws each group in its one colour.' }] : []),
+    { kind: 'buttons', gap: 6, items: [{ id: 'group-colour-done', label: 'Keep colours', icon: 'check', press: () => ed.commitProps('Colour') }] },
+  ];
+  const lookRows: any[] = [
+    { kind: 'heading', level: 3, text: 'Toon look' },
+    { kind: 'caption', text: "Light the item's toon material adds on top of the colour, so dark hair still shows its shape: a band of shine round the upper part, moving with the view, and a rim along the outline, each as bright as the group's colour taken towards white. Try On, Mesh mode (with Item's look on) and the exported item show them." },
+    { kind: 'toggle', id: 'look-on', label: 'In the item', aria: 'Highlight and rim in the item', help: 'Off, the item is written without them, as a hairstyle saved before they existed', value: !!look, set: (v: boolean) => ed.setLook(v ? {} : false, v ? 'Highlight and rim' : 'No highlight or rim') },
+  ];
+  if (look) {
+    const shine = look.shine ?? LOOK_DEFAULTS.shine, rim = look.rim ?? LOOK_DEFAULTS.rim, reach = shadeReach(look), edge = look.shadeToony ?? SHADE_DEFAULTS.shadeToony;
+    lookRows.push(
+      { kind: 'slider', id: 'look-shine', mt: true, label: 'Highlight', value: shine, min: 0, max: 1, step: 0.01, reset: LOOK_DEFAULTS.shine, display: pct(shine), unit: 'pct', help: 'How bright the band of shine is', set: (v: number) => ed.setLook({ shine: v }), release: () => ed.commitProps('Highlight') },
+      { kind: 'slider', id: 'look-rim', mt: true, label: 'Rim light', value: rim, min: 0, max: 1, step: 0.01, reset: LOOK_DEFAULTS.rim, display: pct(rim), unit: 'pct', help: 'How bright the light along the outline is', set: (v: number) => ed.setLook({ rim: v }), release: () => ed.commitProps('Rim light') },
+      { kind: 'label', text: 'Shadow line', gap: 10, help: 'Where the shade starts and how hard its edge is, as MToon draws it in the item' },
+      { kind: 'slider', id: 'look-shade-reach', mt: true, label: 'Shade reach', value: reach, min: -0.5, max: 0.5, step: 0.01, centred: true, reset: -SHADE_DEFAULTS.shadeShift, display: signedPct(reach), unit: 'spct', help: 'How far round the shade comes towards the light: more reach, more of the hair in shade', set: (v: number) => ed.setLook({ shadeShift: -v, shadeToony: doc.value.look.shadeToony ?? SHADE_DEFAULTS.shadeToony }), release: () => ed.commitProps('Shade reach') },
+      { kind: 'slider', id: 'look-shade-edge', mt: true, label: 'Shadow edge', value: edge, min: 0.5, max: 0.98, step: 0.01, reset: SHADE_DEFAULTS.shadeToony, display: pct(edge), unit: 'pct', help: 'How hard the line between light and shade is: higher is harder', set: (v: number) => ed.setLook({ shadeToony: v, shadeShift: doc.value.look.shadeShift ?? SHADE_DEFAULTS.shadeShift }), release: () => ed.commitProps('Shadow edge') },
+      { kind: 'caption', text: "The shade falls where the hair faces away from the light. Spec's body has a reach of +5 % and an edge of 95 %. Near-black hair shows no shadow line unless its group has a shade colour of its own (Root and shade colours)." },
+      { kind: 'toggle', id: 'look-outline', label: 'Outline', aria: 'Outline in the item', gap: 10, help: 'A dark line where the hair turns away: round its silhouette, and over the face or other hair where a profile lock or strand lies in front', value: (look.outline || 0) > 0, set: (v: boolean) => ed.setLook(v ? { outline: OUTLINE_DEFAULTS.outline, outlineTone: doc.value.look.outlineTone ?? OUTLINE_DEFAULTS.outlineTone } : { outline: 0 }, v ? 'Outline' : 'No outline') },
+    );
+    if ((look.outline || 0) > 0) {
+      const tone = look.outlineTone ?? OUTLINE_DEFAULTS.outlineTone, tip = look.outlineTip ?? 1;
+      lookRows.push(
+        { kind: 'slider', id: 'look-outline-width', mt: true, label: 'Line width', value: Math.round(look.outline * 10000) / 10, min: 0.2, max: 3, step: 0.1, reset: OUTLINE_DEFAULTS.outline * 1000, display: `${(look.outline * 1000).toFixed(1)} mm`, digits: 1, suffix: ' mm', help: "How wide the line is, in millimetres on the character (Spec's own is 0.8 mm)", set: (v: number) => ed.setLook({ outline: v / 1000 }), release: () => ed.commitProps('Outline width') },
+        { kind: 'slider', id: 'look-outline-tone', mt: true, label: 'Line colour', value: tone, min: 0, max: 0.5, step: 0.01, reset: OUTLINE_DEFAULTS.outlineTone, display: pct(tone), unit: 'pct', help: "How much of the hair's own colour the line keeps: 0 % is black", set: (v: number) => ed.setLook({ outlineTone: v }), release: () => ed.commitProps('Outline colour') },
+        { kind: 'slider', id: 'look-outline-tip', mt: true, label: 'Line at tips', value: tip, min: 0.1, max: 1, step: 0.05, reset: 1, display: pct(tip), unit: 'pct', help: `How wide the line is at each lock's tip, against its root: it thins from 30 % of the way along. ${Math.round(LINE_TAPER.tip * 100)} % gives an inked look`, set: (v: number) => ed.setLook({ outlineTip: v }), release: () => ed.commitProps('Line at tips') },
+        { kind: 'toggle', id: 'look-line-weights', label: 'Line weight by group', gap: 8, help: "A lighter line for whole groups, such as a fringe or accents lying over the face and other hair, so the outer layers' line reads as the silhouette", value: lineWeightsShown.value, set: (v: boolean) => { lineWeights.value = !!v; } },
+        ...(lineWeightsShown.value ? d.groups.map((gr: any) => ({ kind: 'slider', id: `line-${gr.id}`, mt: true, label: gr.name, value: groupLine(gr), min: LINE_LIMITS[0], max: LINE_LIMITS[1], step: 0.05, reset: 1, display: pct(groupLine(gr)), unit: 'pct', help: "This group's line, as a share of the line width", set: (v: number) => ed.setProps('group', gr.id, { line: v < 1 ? v : undefined }), release: () => ed.commitProps('Line weight') })) : []),
+        { kind: 'toggle', id: 'look-edge-lines', label: 'Edge lines', aria: 'Line the edges of open sheets', gap: 8, help: "Line the free edges of walls and flat locks too, such as a fringe's tips seen from the front: a thin hem along each edge for the outline to draw round", value: look.edgeLines === true, set: (v: boolean) => ed.setLook({ edgeLines: !!v }, v ? 'Edge lines' : 'No edge lines') },
+        { kind: 'caption', text: "Profile locks and strands get the line all round; walls, flat locks and the crown, open sheets, only where they curve away from you, unless Edge lines is on, which lines the free edges of walls and flat locks too (six triangles an edge; not the crown, whose rim counts as a root). The line can't tell the silhouette from one lock over another as the view turns: thinning it at the tips and for the groups that lie in front stands in for that. Edge lines sit at the tips, so they thin too." },
+      );
+    }
+    lookRows.push({ kind: 'toggle', id: 'look-strands', label: 'Strand lines', aria: 'Strand lines in the item', gap: 10, help: "Darker lines along each lock, in the item's colour texture, so the hair reads as strands and not as smooth shells; the studio's hair colour keeps them", value: (look.strandLines || 0) > 0, set: (v: boolean) => ed.setLook(v ? { strandLines: STRAND_DEFAULTS.strandLines, strandDepth: doc.value.look.strandDepth ?? STRAND_DEFAULTS.strandDepth } : { strandLines: 0 }, v ? 'Strand lines' : 'No strand lines') });
+    if ((look.strandLines || 0) > 0) {
+      const depth = look.strandDepth ?? STRAND_DEFAULTS.strandDepth;
+      lookRows.push(
+        { kind: 'slider', id: 'look-strand-lines', mt: true, label: 'Lines', value: look.strandLines, min: 1, max: 12, step: 1, reset: STRAND_DEFAULTS.strandLines, display: `${look.strandLines}`, digits: 0, help: 'How many lines across each lock: a wide lock\'s lines are further apart than a thin one\'s', set: (v: number) => ed.setLook({ strandLines: Math.round(v) }), release: () => ed.commitProps('Strand lines') },
+        { kind: 'slider', id: 'look-strand-depth', mt: true, label: 'Darkness', value: depth, min: 0.05, max: 0.6, step: 0.01, reset: STRAND_DEFAULTS.strandDepth, display: pct(depth), unit: 'pct', help: "How much darker the darkest line is than the hair's colour", set: (v: number) => ed.setLook({ strandDepth: v }), release: () => ed.commitProps('Strand line darkness') },
+        { kind: 'caption', text: 'In the texture, so Try On, Mesh mode with the item\'s look, and the exported item all show them. The crown and the scalp cover stay plain.' },
+      );
+    }
+  }
+  const s = springsNow.value;
+  const springs: any[] = [
+    { kind: 'heading', level: 3, text: 'Springs' },
+    { kind: 'slider', id: 'springs-stiffness', mt: true, label: 'Stiffness', value: s.stiffness, min: 0.1, max: 2, step: 0.05, reset: SPRING_DEFAULTS.stiffness, display: s.stiffness.toFixed(2), digits: 2, help: 'How strongly each lock springs back to its drawn shape: higher swings less and settles sooner', set: (v: number) => ed.setSprings({ stiffness: v }), release: () => ed.commitProps('Spring stiffness') },
+    { kind: 'slider', id: 'springs-gravity', mt: true, label: 'Gravity', value: s.gravityPower, min: 0, max: 1, step: 0.05, reset: SPRING_DEFAULTS.gravityPower, display: s.gravityPower.toFixed(2), digits: 2, help: 'How much the hair hangs down: above 0 it sags from the drawn shape once worn', set: (v: number) => ed.setSprings({ gravityPower: v }), release: () => ed.commitProps('Spring gravity') },
+    { kind: 'slider', id: 'springs-drag', mt: true, label: 'Drag', value: s.dragForce, min: 0.05, max: 1, step: 0.05, reset: SPRING_DEFAULTS.dragForce, display: s.dragForce.toFixed(2), digits: 2, help: 'How much the air holds each lock back: higher trails further behind the head and settles without bouncing; lower keeps up with a slow move but whips past a quick one and bounces', set: (v: number) => ed.setSprings({ dragForce: v }), release: () => ed.commitProps('Spring drag') },
+    { kind: 'caption', text: `Written into every spring of the item, so the game swings the hair as Try On does: try them with Sway, Shake or Turn head. Gravity above 0 pulls the worn hair down from the shape you drew (the views here show it as drawn), so lift long locks a little to make up for it.${d.springs ? '' : ' Not set: the item carries the defaults.'}` },
+    ...(d.springs ? [{ kind: 'buttons', gap: 8, items: [{ id: 'springs-reset', label: 'Defaults', icon: 'rotate-ccw', press: () => ed.setSprings(false, 'Default springs') }] }] : []),
+  ];
+  const info = guideInfo.value;
+  const generated: any[] = g ? [
+    { kind: 'heading', level: 3, text: 'Generated hair' },
+    { kind: 'kv', items: [{ k: 'Material', v: info?.materials.join(', ') || '—' }, { k: 'Kind', v: info?.mtoon ? 'MToon (shown by its texture)' : 'PBR' }] },
+    { kind: 'toggle', id: 'materials-guide-tint', label: 'Tint as a guide', value: !!g.look.tint, set: (v: boolean) => guideLook({ tint: !!v }) },
+  ] : [];
+  return [
+    { id: 'colours', rows: colours },
+    { id: 'look', rows: lookRows },
+    { id: 'springs', anchor: 'springs', rows: springs },
+    ...(g ? [{ id: 'generated', rows: generated }] : []),
+  ];
+});
 // the tabs a host shows with its own controls, by name, and their tables
-const ATTRIBUTE_TABLES: Record<string, () => any[]> = { display: () => displaySections.value };
+const ATTRIBUTE_TABLES: Record<string, () => any[]> = { display: () => displaySections.value, materials: () => materialSections.value };
 const hostedTabs = computed(() => rightTabs.map((t) => t[0]).filter((t) => leftOut(t) && ATTRIBUTE_TABLES[t]));
 // the page never shows an empty tab: with the tab in front hosted, it keeps showing its own last one, and the state tells
 // the host which is in front (tabs.right)
@@ -1933,13 +2014,16 @@ function fieldRow(tab: string, id: string) {
   for (const sec of ATTRIBUTE_TABLES[tab]?.() || []) for (const row of sec.rows) {
     if (row.id === id) return row;
     if (row.kind === 'buttons') { const b = row.items.find((x: any) => x.id === id); if (b) return { ...b, kind: 'button' }; }
+    if (row.kind === 'colour' && id === `${row.id}-reset`) return { kind: 'button', id, press: row.reset };
   }
   return null;
 }
-async function setField(tab: string, id: string, value: any) {
+// `done`: the drag that set it has ended, so a slider that keeps its change as an undo step then (Materials) does
+async function setField(tab: string, id: string, value: any, done = false) {
   const row = fieldRow(tab, id);
   if (!row || typeof row.set !== 'function') return { ran: false, why: row ? 'not a control' : 'no such row' };
   await row.set(value);
+  if (done) await row.release?.(value);
   return { ran: true };
 }
 async function pressField(tab: string, id: string) {
@@ -2836,65 +2920,8 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
             <section v-for="sec in displaySections" :key="sec.id" class="hs-section"><FormRows :rows="sec.rows" /></section>
           </div>
 
-          <div v-show="pageRightTab === 'materials'" role="tabpanel" aria-labelledby="attribute-materials">
-            <section class="hs-section">
-              <h2>Materials</h2>
-              <p style="margin-bottom: 10px">Each group's colour is the colour its locks are drawn and written in, at their tips.</p>
-              <div class="hs-setting" title="A root colour and a shade colour per group; without them the root is the colour a little darker, and the shade the colour darker and cooler"><span>Root and shade colours</span><Toggle id="colour-more" :model-value="rootShadeShown" label="Root and shade colours" @update:model-value="(v: boolean) => (rootShade = v)" /></div>
-              <div v-for="g in doc.groups" :key="g.id" style="margin-bottom: 4px">
-                <ColourRow :id="`colour-${g.id}`" :name="g.name" :value="g.color" @update:value="(v: string) => ed.setProps('group', g.id, { color: v })" @reset="ed.setProps('group', g.id, { color: GROUP_COLORS[0] }, 'Colour')" />
-                <div v-if="rootShadeShown" class="hs-colour-more">
-                  <ColourRow :id="`colour-root-${g.id}`" name="Root" :value="rootOf(g)" :changed="!!g.root" :caption="g.root ? 'Its own' : 'From the colour'" @update:value="(v: string) => ed.setGroupColour(g.id, 'root', v)" @reset="ed.setGroupColour(g.id, 'root', null, 'Root colour from the colour')" />
-                  <ColourRow :id="`colour-shade-${g.id}`" name="Shade" :value="shadeOfGroup(g)" :changed="!!g.shade" :caption="g.shade ? 'Its own, darker towards the root as the colour is' : 'From the colour'" @update:value="(v: string) => ed.setGroupColour(g.id, 'shade', v)" @reset="ed.setGroupColour(g.id, 'shade', null, 'Shade from the colour')" />
-                </div>
-              </div>
-              <p v-if="rootShadeShown" class="caption" style="margin-top: 4px">The shade is the colour on the side away from the light. Root and shade show in Try On and the exported item; Mesh mode draws each group in its one colour.</p>
-              <button id="group-colour-done" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="ed.commitProps('Colour')"><Icon name="check" />Keep colours</button>
-            </section>
-            <section class="hs-section">
-              <h3>Toon look</h3>
-              <p class="caption">Light the item's toon material adds on top of the colour, so dark hair still shows its shape: a band of shine round the upper part, moving with the view, and a rim along the outline, each as bright as the group's colour taken towards white. Try On, Mesh mode (with Item's look on) and the exported item show them.</p>
-              <div class="hs-setting" title="Off, the item is written without them, as a hairstyle saved before they existed"><span>In the item</span><Toggle id="look-on" :model-value="!!doc.look" label="Highlight and rim in the item" @update:model-value="(v: boolean) => ed.setLook(v ? {} : false, v ? 'Highlight and rim' : 'No highlight or rim')" /></div>
-              <template v-if="doc.look">
-                <Slider id="look-shine" class="mt-2" name="Highlight" :value="doc.look.shine ?? LOOK_DEFAULTS.shine" :min="0" :max="1" :step="0.01" :reset-to="LOOK_DEFAULTS.shine" :display="pct(doc.look.shine ?? LOOK_DEFAULTS.shine)" title="How bright the band of shine is" @update:value="(v: number) => ed.setLook({ shine: v })" @release="ed.commitProps('Highlight')" />
-                <Slider id="look-rim" class="mt-2" name="Rim light" :value="doc.look.rim ?? LOOK_DEFAULTS.rim" :min="0" :max="1" :step="0.01" :reset-to="LOOK_DEFAULTS.rim" :display="pct(doc.look.rim ?? LOOK_DEFAULTS.rim)" title="How bright the light along the outline is" @update:value="(v: number) => ed.setLook({ rim: v })" @release="ed.commitProps('Rim light')" />
-                <div class="hs-setting" style="margin-top: 10px" title="Where the shade starts and how hard its edge is, as MToon draws it in the item"><span>Shadow line</span></div>
-                <Slider id="look-shade-reach" class="mt-2" name="Shade reach" :value="shadeReach(doc.look)" :min="-0.5" :max="0.5" :step="0.01" centred :reset-to="-SHADE_DEFAULTS.shadeShift" :display="signedPct(shadeReach(doc.look))" title="How far round the shade comes towards the light: more reach, more of the hair in shade" @update:value="(v: number) => ed.setLook({ shadeShift: -v, shadeToony: doc.look.shadeToony ?? SHADE_DEFAULTS.shadeToony })" @release="ed.commitProps('Shade reach')" />
-                <Slider id="look-shade-edge" class="mt-2" name="Shadow edge" :value="doc.look.shadeToony ?? SHADE_DEFAULTS.shadeToony" :min="0.5" :max="0.98" :step="0.01" :reset-to="SHADE_DEFAULTS.shadeToony" :display="pct(doc.look.shadeToony ?? SHADE_DEFAULTS.shadeToony)" title="How hard the line between light and shade is: higher is harder" @update:value="(v: number) => ed.setLook({ shadeToony: v, shadeShift: doc.look.shadeShift ?? SHADE_DEFAULTS.shadeShift })" @release="ed.commitProps('Shadow edge')" />
-                <p class="caption">The shade falls where the hair faces away from the light. Spec's body has a reach of +5 % and an edge of 95 %. Near-black hair shows no shadow line unless its group has a shade colour of its own (Root and shade colours).</p>
-                <div class="hs-setting" style="margin-top: 10px" title="A dark line where the hair turns away: round its silhouette, and over the face or other hair where a profile lock or strand lies in front"><span>Outline</span><Toggle id="look-outline" :model-value="(doc.look.outline || 0) > 0" label="Outline in the item" @update:model-value="(v: boolean) => ed.setLook(v ? { outline: OUTLINE_DEFAULTS.outline, outlineTone: doc.look.outlineTone ?? OUTLINE_DEFAULTS.outlineTone } : { outline: 0 }, v ? 'Outline' : 'No outline')" /></div>
-                <template v-if="(doc.look.outline || 0) > 0">
-                  <Slider id="look-outline-width" class="mt-2" name="Line width" :value="Math.round(doc.look.outline * 10000) / 10" :min="0.2" :max="3" :step="0.1" :reset-to="OUTLINE_DEFAULTS.outline * 1000" :display="`${(doc.look.outline * 1000).toFixed(1)} mm`" title="How wide the line is, in millimetres on the character (Spec's own is 0.8 mm)" @update:value="(v: number) => ed.setLook({ outline: v / 1000 })" @release="ed.commitProps('Outline width')" />
-                  <Slider id="look-outline-tone" class="mt-2" name="Line colour" :value="doc.look.outlineTone ?? OUTLINE_DEFAULTS.outlineTone" :min="0" :max="0.5" :step="0.01" :reset-to="OUTLINE_DEFAULTS.outlineTone" :display="pct(doc.look.outlineTone ?? OUTLINE_DEFAULTS.outlineTone)" title="How much of the hair's own colour the line keeps: 0 % is black" @update:value="(v: number) => ed.setLook({ outlineTone: v })" @release="ed.commitProps('Outline colour')" />
-                  <Slider id="look-outline-tip" class="mt-2" name="Line at tips" :value="doc.look.outlineTip ?? 1" :min="0.1" :max="1" :step="0.05" :reset-to="1" :display="pct(doc.look.outlineTip ?? 1)" :title="`How wide the line is at each lock's tip, against its root: it thins from 30 % of the way along. ${Math.round(LINE_TAPER.tip * 100)} % gives an inked look`" @update:value="(v: number) => ed.setLook({ outlineTip: v })" @release="ed.commitProps('Line at tips')" />
-                  <div class="hs-setting mt-2" title="A lighter line for whole groups, such as a fringe or accents lying over the face and other hair, so the outer layers' line reads as the silhouette"><span>Line weight by group</span><Toggle id="look-line-weights" :model-value="lineWeightsShown" label="Line weight by group" @update:model-value="(v: boolean) => (lineWeights = v)" /></div>
-                  <template v-if="lineWeightsShown">
-                    <Slider v-for="g in doc.groups" :id="`line-${g.id}`" :key="g.id" class="mt-2" :name="g.name" :value="groupLine(g)" :min="LINE_LIMITS[0]" :max="LINE_LIMITS[1]" :step="0.05" :reset-to="1" :display="pct(groupLine(g))" title="This group's line, as a share of the line width" @update:value="(v: number) => ed.setProps('group', g.id, { line: v < 1 ? v : undefined })" @release="ed.commitProps('Line weight')" />
-                  </template>
-                  <div class="hs-setting mt-2" title="Line the free edges of walls and flat locks too, such as a fringe's tips seen from the front: a thin hem along each edge for the outline to draw round"><span>Edge lines</span><Toggle id="look-edge-lines" :model-value="doc.look.edgeLines === true" label="Line the edges of open sheets" @update:model-value="(v: boolean) => ed.setLook({ edgeLines: v }, v ? 'Edge lines' : 'No edge lines')" /></div>
-                  <p class="caption">Profile locks and strands get the line all round; walls, flat locks and the crown, open sheets, only where they curve away from you, unless Edge lines is on, which lines the free edges of walls and flat locks too (six triangles an edge; not the crown, whose rim counts as a root). The line can't tell the silhouette from one lock over another as the view turns: thinning it at the tips and for the groups that lie in front stands in for that. Edge lines sit at the tips, so they thin too.</p>
-                </template>
-                <div class="hs-setting" style="margin-top: 10px" title="Darker lines along each lock, in the item's colour texture, so the hair reads as strands and not as smooth shells; the studio's hair colour keeps them"><span>Strand lines</span><Toggle id="look-strands" :model-value="(doc.look.strandLines || 0) > 0" label="Strand lines in the item" @update:model-value="(v: boolean) => ed.setLook(v ? { strandLines: STRAND_DEFAULTS.strandLines, strandDepth: doc.look.strandDepth ?? STRAND_DEFAULTS.strandDepth } : { strandLines: 0 }, v ? 'Strand lines' : 'No strand lines')" /></div>
-                <template v-if="(doc.look.strandLines || 0) > 0">
-                  <Slider id="look-strand-lines" class="mt-2" name="Lines" :value="doc.look.strandLines" :min="1" :max="12" :step="1" :reset-to="STRAND_DEFAULTS.strandLines" :display="`${doc.look.strandLines}`" title="How many lines across each lock: a wide lock's lines are further apart than a thin one's" @update:value="(v: number) => ed.setLook({ strandLines: Math.round(v) })" @release="ed.commitProps('Strand lines')" />
-                  <Slider id="look-strand-depth" class="mt-2" name="Darkness" :value="doc.look.strandDepth ?? STRAND_DEFAULTS.strandDepth" :min="0.05" :max="0.6" :step="0.01" :reset-to="STRAND_DEFAULTS.strandDepth" :display="pct(doc.look.strandDepth ?? STRAND_DEFAULTS.strandDepth)" title="How much darker the darkest line is than the hair's colour" @update:value="(v: number) => ed.setLook({ strandDepth: v })" @release="ed.commitProps('Strand line darkness')" />
-                  <p class="caption">In the texture, so Try On, Mesh mode with the item's look, and the exported item all show them. The crown and the scalp cover stay plain.</p>
-                </template>
-              </template>
-            </section>
-            <section id="springs" class="hs-section">
-              <h3>Springs</h3>
-              <Slider id="springs-stiffness" class="mt-2" name="Stiffness" :value="springsNow.stiffness" :min="0.1" :max="2" :step="0.05" :reset-to="SPRING_DEFAULTS.stiffness" :display="springsNow.stiffness.toFixed(2)" title="How strongly each lock springs back to its drawn shape: higher swings less and settles sooner" @update:value="(v: number) => ed.setSprings({ stiffness: v })" @release="ed.commitProps('Spring stiffness')" />
-              <Slider id="springs-gravity" class="mt-2" name="Gravity" :value="springsNow.gravityPower" :min="0" :max="1" :step="0.05" :reset-to="SPRING_DEFAULTS.gravityPower" :display="springsNow.gravityPower.toFixed(2)" title="How much the hair hangs down: above 0 it sags from the drawn shape once worn" @update:value="(v: number) => ed.setSprings({ gravityPower: v })" @release="ed.commitProps('Spring gravity')" />
-              <Slider id="springs-drag" class="mt-2" name="Drag" :value="springsNow.dragForce" :min="0.05" :max="1" :step="0.05" :reset-to="SPRING_DEFAULTS.dragForce" :display="springsNow.dragForce.toFixed(2)" title="How much the air holds each lock back: higher trails further behind the head and settles without bouncing; lower keeps up with a slow move but whips past a quick one and bounces" @update:value="(v: number) => ed.setSprings({ dragForce: v })" @release="ed.commitProps('Spring drag')" />
-              <p class="caption">Written into every spring of the item, so the game swings the hair as Try On does: try them with Sway, Shake or Turn head. Gravity above 0 pulls the worn hair down from the shape you drew (the views here show it as drawn), so lift long locks a little to make up for it. {{ doc.springs ? '' : 'Not set: the item carries the defaults.' }}</p>
-              <button v-if="doc.springs" id="springs-reset" type="button" class="hs-btn mt-2" @click="ed.setSprings(false, 'Default springs')"><Icon name="rotate-ccw" />Defaults</button>
-            </section>
-            <section v-if="guide" class="hs-section">
-              <h3>Generated hair</h3>
-              <dl class="hs-kv"><dt>Material</dt><dd>{{ guideInfo?.materials.join(', ') }}</dd><dt>Kind</dt><dd>{{ guideInfo?.mtoon ? 'MToon (shown by its texture)' : 'PBR' }}</dd></dl>
-              <div class="hs-setting"><span>Tint as a guide</span><Toggle :model-value="guide.look.tint" label="Tint as a guide" @update:model-value="(v: boolean) => guideLook({ tint: v })" /></div>
-            </section>
+          <div v-if="!hostedTabs.includes('materials')" v-show="pageRightTab === 'materials'" role="tabpanel" aria-labelledby="attribute-materials">
+            <section v-for="sec in materialSections" :id="sec.anchor" :key="sec.id" class="hs-section"><FormRows :rows="sec.rows" /></section>
           </div>
           <div v-show="pageRightTab === 'help'" role="tabpanel" aria-labelledby="attribute-help">
             <HelpPanel :tools="tools" @show="showControl" @use="pickTool" @walkthrough="startWalk" />

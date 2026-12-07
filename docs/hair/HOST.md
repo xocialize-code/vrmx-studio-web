@@ -20,7 +20,7 @@ exactly as before.
 | `onMenus(fn)` | Calls `fn(menus)` when the menus change (an item's label, key, disabled or checked state), at most once per frame and apart from `onState`, so a drag sends states without menus; returns a function that stops it |
 | `outline()` | The Outliner as data (below) |
 | `onOutline(fn)` | Calls `fn(outline)` when the Outliner changes, at most once per frame and on a signal of its own; returns a function that stops it. The page builds the outline only once a host has asked for it. A drag of an anchor sends no outline (measured: 30 frames of moving sent none, and about 28 states) |
-| `attributes()` | The Attributes tabs a host can draw itself, as tables (below): `{ display: { sections } }` so far |
+| `attributes()` | The Attributes tabs a host can draw itself, as tables (below): `{ display: { sections }, materials: { sections } }` so far |
 | `onAttributes(fn)` | Calls `fn(attributes)` when a table changes, at most once per frame and on a signal of its own, built only once a host listens; returns a function that stops it. A slider dragged for 30 frames sent 29 tables and no state |
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there before |
 | `host()` | `{ name, replaced }`: which parts a host has replaced |
@@ -52,9 +52,12 @@ the generated hair is selected), `generatedHair`, `undo`, `redo`, `revision`, `m
   `setReferenceBytes(side, base64, type, name)` (a picture the host was given, such as one dropped on its panel),
   `referenceThumb(side, size = 240)` (a JPEG data URL at most `size` pixels across, or null: the page's pictures are
   blob URLs a host can't open), `setOwnView(on)`;
-- the Attributes tables' rows: `setField(tab, id, value)` sets a control's row (a toggle's boolean, a segmented row's
-  choice, a slider's number in the row's own units), and `pressField(tab, id)` presses a button of a buttons row. Both
-  run the function the page's own control runs, and answer `{ ran: true }`, or `{ ran: false, why }` (`no such row`,
+- the Attributes tables' rows: `setField(tab, id, value, done)` sets a control's row (a toggle's boolean, a segmented
+  row's choice, a slider's number in the row's own units, a colour row's `#rrggbb`), and `pressField(tab, id)` presses
+  a button of a buttons row, or a colour row's Reset by the id `<id>-reset`. `done` is true when the drag that set a
+  slider has ended: a slider with an undo step of its own (Materials') makes it then, as the page's does when the knob
+  is let go, so a host sends each move with `done` false and the last with `done` true. Both run the function the
+  page's own control runs, and answer `{ ran: true }`, or `{ ran: false, why }` (`no such row`,
   `not a control`, `not a button`, `disabled`).
 
 **`layout.options`**, so a host's options bar offers what the page's does: `surfaces` (Draw on), `falloffs`, `layers`
@@ -84,11 +87,16 @@ page's own Outliner opens the lock's group and scrolls to it.
 **The Attributes tables:** each tab is `{ sections: [{ id, rows }] }`, the same table the page draws its own tab from
 (`src/components/FormRows.vue`), so the two can't drift apart. A row has a `kind`:
 - `heading` (`text`, `level` 2 or 3);
-- `toggle` (`id`, `label`, `aria`, `value`: true or false);
+- `toggle` (`id`, `label`, `aria`, `value`: true or false, `help`);
 - `segmented` (`id`, `label`, `value`, `options`: `{ value, label }`);
 - `slider` (`id`, `label`, `value`, `min`, `max`, `step`, `centred`, `reset` where it has a default, `display`: the
   value as the page shows it, `unit` for a value a drag has moved ahead of the page: `pct` (0 to 1 shown as a
-  percentage), `mm` (metres shown in millimetres), `deg`, `x` (a factor), and `help`);
+  percentage), `spct` (the same, signed), `mm` (metres shown in millimetres), `deg`, `x` (a factor), or none: the
+  number with `digits` places (2 unless given) and its `suffix`; and `help`);
+- `colour` (`id`, `label`, `value`: `#rrggbb`, `caption`, `changed` where it can follow another colour, `indent` for a
+  group's root and shade under its own colour). Moving the picker sets the colour as it goes; Keep colours (a button,
+  `group-colour-done`) makes the undo step;
+- `label` (`text`, `help`): a setting's name with no control of its own, over the sliders that follow it;
 - `buttons` (`items`: `{ id, label, icon, primary, on, disabled, help }`; `icon` is the page's Lucide name);
 - `kv` (`items`: `{ k, v }`), `caption` (`text`), `subhead` (`text`, `detail`), `note` (`text`, `tone`).
 
@@ -116,10 +124,10 @@ takes their room. The parts are:
 - `rail`: the tools;
 - `dock`: the Outliner and Attributes;
 - `outliner`: the Outliner alone; the Attributes keep the dock and take its whole height;
-- `display`: the Attributes' Display tab, once a host draws it from its table. The dock's tab row leaves it out, and the
+- `display`, `materials`: the Attributes' tab of that name, once a host draws it from its table. The dock's tab row leaves it out, and the
   page never shows an empty panel: when something brings Display forward (a picture opened, Ref chosen in the
-  Outliner, the address), the page goes on showing its own last tab and the state's `tabs.right` names Display, for the
-  host to show;
+  Outliner, the address; Try On's Springs brings Materials), the page goes on showing its own last tab and the state's
+  `tabs.right` names the hosted one, for the host to show;
 - `status`: the status bar.
 
 `switcher` is the shell's module selector. The shell keeps the list (`window.__studio.hosted`, `setHosted`), so it
@@ -135,8 +143,10 @@ including those made with ⌥1 and ⌥2.
 
 ## Not yet
 
-- Main, Materials and Help as tables: Display is the first (the plan's step 7b); the others follow one at a time, and
-  until each does a host leaves that tab to the page.
+- Main and Help as tables: Display (the plan's step 7b) and Materials (7c) are done; the others follow one at a time,
+  and until each does a host leaves that tab to the page.
+- Try On's Springs scrolls the page's Materials to its Springs section (the section's `anchor`); a host drawing
+  Materials brings the tab forward but doesn't scroll to it.
 - Renderer (Display) reloads the page with the choice in its address, so a host hears everything again from the new
   page and must hide its parts again (VRMX Studio does, when a navigation commits).
 - Help and the walkthrough point at the page's Outliner (`outliner`, `outliner-ref`, `outliner-meshes`); with
