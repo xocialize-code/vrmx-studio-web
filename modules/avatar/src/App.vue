@@ -15,7 +15,7 @@ import MouthPanel from './panels/MouthPanel.vue';
 import EyesPanel from './panels/EyesPanel.vue';
 import HairPanel from './panels/HairPanel.vue';
 import StatesPanel from './panels/StatesPanel.vue';
-import { stateShow, createStateEyes, stateKeyOf, DEFAULT_INTENSITY, STATES, STATE_NAMES, bandOf } from './states/show.js';
+import { stateShow, restBlush, createStateEyes, stateKeyOf, DEFAULT_INTENSITY, STATES, STATE_NAMES, bandOf } from './states/show.js';
 import { stateKind } from '@vrmxa-core/layers/documents.js';
 import { browserPresets, thumbOf } from './eyes/presets-browser.js';
 import { createEyeShow } from './eyes/show.js';
@@ -228,7 +228,7 @@ function showMood() {
   const name = shownStateName.value;
   if (!name || !s.json) { s.showState(null); moodShown.value = null; return; }
   try {
-    const r = stateShow(name, ui.intensity, { doc: store.statesDoc()[name] || null, json: s.json, eyesDoc: store.eyesDoc(), mouthDoc: store.mouthDoc() });
+    const r = stateShow(name, ui.intensity, { doc: store.statesDoc()[name] || null, json: s.json, eyesDoc: store.eyesDoc(), mouthDoc: store.mouthDoc(), rest: restBlush(ch.edits) });
     const t = r.eyes ? stateEyes(store.eyesDoc(), r.eyes, baseTargets) : { pictures: {}, hide: [] };
     s.showState({ binds: r.binds, parts: r.parts, weight: r.look.intensity, pictures: t.pictures, hide: t.hide, blush: r.blush });
     moodShown.value = markRaw({ state: name, intensity: r.look.intensity, mouth: r.mouth, eyes: r.eyes, missing: r.missing, blush: r.blush, voice: r.look.voice, slot: r.look.slot });

@@ -5,7 +5,8 @@
 //   stateShow('angry', 0.8, { doc, json, eyesDoc, mouthDoc }) →
 //     { look, binds, parts, missing, eyes, mouth, blush }
 //   createStateEyes(read) → (eyesDoc, eyes, baseTargets) → { pictures, hide } for an eye state other than the default
-import { stateLook, faceBinds, stateMouthState, STATES, STATE_TABLE, DEFAULT_INTENSITY, BANDS, bandOf, ALIASES } from '@vrmxa-core/states/index.js';
+import { stateLook, faceBinds, stateMouthState, STATES, STATE_TABLE, DEFAULT_INTENSITY, BANDS, bandOf, ALIASES, STATE_BLUSH_COLOUR } from '@vrmxa-core/states/index.js';
+import { blushOn, SHAPES } from '@vrmxa-core/edit/face.js';
 import { EYE_STATE_KINDS } from '@vrmxa-core/layers/documents.js';
 import { ANIMATION_SLOTS } from '@vrmxa-core/vocab.js';
 import { findEyeState, flattenEyes, eyeStateTextures } from '@vrmxa-core/layers/index.js';
@@ -24,7 +25,13 @@ export const VOICE_STYLES = Object.freeze(['warm', 'calm', 'serious', 'soft', 'w
 export { EYE_STATE_KINDS, ANIMATION_SLOTS };
 
 /** The blush colour the stage uses for a state when the character's edit document gives none (white is no blush). */
-export const BLUSH_COLOUR = Object.freeze([1, 0.6, 0.7]);
+export const BLUSH_COLOUR = STATE_BLUSH_COLOUR;
+
+/** The character's own blush strength from its edit document: 0 when it has none (a white colour, or 0). */
+export function restBlush(edits) {
+  const face = edits?.face;
+  return face && blushOn(face) ? (face.shapes?.blush ?? SHAPES.blush.def) : 0;
+}
 
 /**
  * What a state, or one of its bands, has for a key: its own value, else what it inherits (a band: the state's own; the
@@ -73,13 +80,14 @@ export function resolveEyes(eyes, eyesDoc) {
  * - `eyes`: the eye state to show (`resolveEyes`), only while switched on.
  * - `mouth`: { name, shown, found, shapes, file? } — `shapes` is false for a mouth state made of offsets, which the
  *   stage can't show yet; `file` is the state's own mouth document (D44, `mouth: { file, document }`).
- * - `blush`: 0 … 1 (already scaled by the intensity), or null for the character's own.
+ * - `blush`: 0 … 1, from the character's own (`rest`, restBlush) to the state's with the intensity, as avatar.vrm's colour
+ *   bind does (D45); or null for the character's own.
  * @param {string} state
  * @param {number} intensity
- * @param {{ doc?: any, json: any, eyesDoc?: any, mouthDoc?: any }} o
+ * @param {{ doc?: any, json: any, eyesDoc?: any, mouthDoc?: any, rest?: number }} o
  */
-export function stateShow(state, intensity, { doc = null, json, eyesDoc = null, mouthDoc = null }) {
-  const look = stateLook(state, intensity, { doc });
+export function stateShow(state, intensity, { doc = null, json, eyesDoc = null, mouthDoc = null, rest = 0 }) {
+  const look = stateLook(state, intensity, { doc, rest });
   let mouth = null, mouthState = null;
   if (look.mouth && typeof look.mouth === 'object' && typeof look.mouth.file === 'string') {
     // the state's own mouth document (D44): its second state is what the state shows

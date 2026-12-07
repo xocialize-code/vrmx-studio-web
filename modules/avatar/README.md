@@ -208,7 +208,9 @@ modules never moves the frame (DESIGN §1). When the frame is drawn in both look
   intensity, and the eye and mouth states' shapes at 1 while they are switched on (above 0.5, or within a band that
   names them; VRM's `isBinary`). A mouth state takes the mouth: the face's mouth shapes are dropped and `Fcl_ALL_*` is
   split into its brow and eye parts (vrmx-core `faceBinds`). The eye state's finished textures go over the eyes' own,
-  and the blush over the edit document's (a pink when the character has no blush colour). The thumbnail drops all of
+  and the blush over the edit document's (a pink when the character has no blush colour), going from the character's
+  own to the state's with the intensity, as the colour bind Save writes into `avatar.vrm` does (VRMX-A 0.43 D45: the
+  blush there is a primitive of the face mesh, so plain VRM apps show a state's blush too). The thumbnail drops all of
   it, so the saved picture is the neutral face.
 - **A state's own eyes are made with the Eyes panel's tools** (VRMX-A 0.41 §6.4, D43). Edit for (the options row,
   beside Expression; it follows the Expression menu, and Default puts it back to Character) picks the state the Eyes

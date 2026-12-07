@@ -181,7 +181,7 @@ const slots = ANIMATION_SLOTS.filter((s: string) => s.startsWith('emote.') || ['
     <h3>Blush</h3>
     <label class="av-switch-row"><span>Its own blush</span><input id="av-state-blush-on" type="checkbox" :checked="blushOn" :disabled="off" @change="edit({ blush: ($event.target as HTMLInputElement).checked ? 0.6 : undefined })" /></label>
     <Slider v-if="blushOn" id="av-state-blush" name="Blush strength" :value="scopeDoc.blush" :min="0" :max="1" :changed="false" :display="pct(scopeDoc.blush)" @update:value="(v: number) => edit({ blush: Math.round(v * 100) / 100 })" />
-    <p class="caption">{{ blushOn ? 'Shown at this strength times the intensity, in the colour the Skin panel gives (a soft pink when it gives none).' : `The blush ${inBand ? 'as the state' : 'as the character is'}.` }}</p>
+    <p class="caption">{{ blushOn ? `Reached at full intensity, from the character’s own blush, in the colour the Skin panel gives (a soft pink when it gives none). ${inBand ? 'A band’s own blush shows here, but the character’s VRM holds one per state: the state’s own.' : 'Saved into the character’s VRM, so other VRM apps show it too.'}` : `The blush ${inBand ? 'as the state' : 'as the character is'}.` }}</p>
 
     <h3>Voice</h3>
     <div class="av-state-add">

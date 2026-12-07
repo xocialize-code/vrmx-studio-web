@@ -9,7 +9,7 @@ import { readZip } from '@vrmxa-core/zip.js';
 import { readBundle, checkBundle } from '@vrmxa-core/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { createCharacterStore, normalizeState } from '../src/character/store.js';
-import { stateShow, resolveEyes, createStateEyes, STATES } from '../src/states/show.js';
+import { stateShow, restBlush, resolveEyes, createStateEyes, STATES } from '../src/states/show.js';
 
 const spec = fileURLToPath(new URL('../../../../vrmx-specification/', import.meta.url));
 const specVrm = new Uint8Array(readFileSync(`${spec}assets/spec/spec.vrm`));
@@ -63,8 +63,15 @@ describe('the store', () => {
     const love = JSON.parse(new TextDecoder().decode(e.get('appearance/states/love/state.json').data));
     expect(love).toEqual({ format: 'vrmxa-state', version: 1, blush: 0.8, state: 'love' });
     // avatar.vrm carries the three custom faces (§6.4 "Writing avatar.vrm")
-    const custom = parseGlb(e.get('avatar.vrm').data).json.extensions.VRMC_vrm.expressions.custom;
+    const vrm = parseGlb(e.get('avatar.vrm').data).json;
+    const custom = vrm.extensions.VRMC_vrm.expressions.custom;
     expect(Object.keys(custom).sort()).toEqual(['confused', 'love', 'scared']);
+    // and love's blush as a colour bind on the blush primitive's material, from none of the character's own (D45)
+    const bm = vrm.materials.findIndex((m) => m.extras?.vrmxaBlush === true);
+    expect(bm).toBeGreaterThanOrEqual(0);
+    expect(vrm.materials[bm].pbrMetallicRoughness.baseColorFactor[3]).toBe(0);
+    expect(custom.love.materialColorBinds).toEqual([{ material: bm, type: 'color', targetValue: [1, 1, 1, 0.8] }]);
+    expect(custom.scared.materialColorBinds).toBeUndefined();
 
     // opened again: the same states, and saved unedited, the same state files
     const again = newStore();
@@ -113,6 +120,16 @@ describe('the store', () => {
 });
 
 describe('what the stage shows', () => {
+  it('shows a state\'s blush from the character\'s own to the state\'s, as avatar.vrm\'s colour bind (D45)', () => {
+    expect(restBlush({ face: { colors: { cheek: [1, 1, 1] }, shapes: { blush: 0.7 } } })).toBe(0);
+    const edits = { face: { colors: { cheek: [1, 0.5, 0.5] }, shapes: { blush: 0.3 } } };
+    expect(restBlush(edits)).toBe(0.3);
+    const doc = { blush: 0.8 };
+    expect(stateShow('love', 0.5, { doc, json: specJson, rest: restBlush(edits) }).blush).toBeCloseTo(0.55);
+    expect(stateShow('love', 0.5, { doc: { blush: 0.1 }, json: specJson, rest: 0.3 }).blush).toBeCloseTo(0.2);
+    expect(stateShow('love', 0.5, { doc, json: specJson }).blush).toBeCloseTo(0.4);
+    expect(stateShow('love', 0.5, { json: specJson, rest: 0.3 }).blush).toBeNull();
+  });
   it('shows the fallback faces on Spec (§6.4\'s table)', () => {
     expect(named(stateShow('happy', 0.6, { json: specJson }).binds)).toEqual({ Fcl_ALL_Joy: 1 });
     expect(named(stateShow('confused', 0.6, { json: specJson }).binds)).toEqual({ Fcl_ALL_Neutral: 1, Fcl_BRW_Sorrow: 0.5, Fcl_MTH_Small: 0.3 });
