@@ -182,6 +182,7 @@ web calls no Gaea (the operator's word, 2026-12-06): it opens a generated hair a
 from an origin the operator allowed, Gaea › Settings › General › Browser origins; that is no longer needed.)
 
 
-The same steps, with the user deciding at each point: the picture; the optional ornament removal and wig sheet, each
+Planned as step 9 of vrmx-studio's `Docs/plans/HAIR-DESIGNER-MAC-PLAN.md` (a draft). The same steps, with the user
+deciding at each point: the picture; the optional ornament removal and wig sheet, each
 shown first; a box from `image.locate`, corrected by hand; three or four seeds side by side for long hair; the chosen
 hair opened into the project.
