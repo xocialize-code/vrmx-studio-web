@@ -852,6 +852,7 @@ async function openProjectFiles(text: Record<string, string>, o: { copy?: boolea
   let r: any;
   try { r = projectFromFiles(filesFromText(text)); } catch (e: any) { r = { ok: false, message: `That project couldn't be read: ${e?.message || e}` }; }
   if (!r.ok) { ed.ui.message = r.message; return { ok: false, message: r.message }; }
+  await restored; // a host's open right after launch: the stored project's restore must not land on top of it
   busy.value = true;
   try {
     await quietly(async () => {
@@ -875,6 +876,7 @@ async function openProjectFiles(text: Record<string, string>, o: { copy?: boolea
 async function openGenerated(glb: string, o: { file?: string, name?: string, reference?: { base64: string, type: string, name?: string } } = {}) {
   let bytes: Uint8Array;
   try { bytes = fromBase64(glb); } catch { return { ok: false, message: 'The generated hair didn\'t come as base64' }; }
+  await restored; // as openProjectFiles: right after launch the restore would replace the hair just opened
   busy.value = true;
   try {
     await quietly(async () => {
