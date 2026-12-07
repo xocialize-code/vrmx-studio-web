@@ -65,7 +65,7 @@ import { SKETCH, SKETCH_SIDES, makeStroke, readSketches } from './core/sketch.js
 import { gaeaClient, hairOnlyPicture, clearBackground, GAEA_DEFAULT } from './gaea.js';
 import { SPEC_HEAD_BONE } from './viewport/stage.js';
 import { fitAroundHead, placeOnSpec, betterPlacing, SPEC_HAIR } from './core/fitAround.js';
-import { writeProject, readProject, projectFiles, projectFromFiles, licenceOf, withLicence, newId, stamp, folderName } from './core/project.js';
+import { writeProject, readProject, projectFiles, projectFromFiles, licenceOf, withLicence, newId, stamp, folderName, iconOf } from './core/project.js';
 import { createProjectStore } from './projectStore.js';
 import { createPresetStore } from './presetStore.js';
 import { BUILT_IN_ELEMENTS, builtInElement } from './core/presets.js';
@@ -750,6 +750,31 @@ async function deleteCustom(r: any) {
 const project = reactive<any>({ id: newId(), created: stamp(), licences: [] as any[], item: null });
 const lastItem = shallowRef<Uint8Array | null>(null);
 const lastThumb = shallowRef<Uint8Array | null>(null); // the last item's picture, also Output/thumbnail.png
+// the working project's icon (the operator's notes, 2026-12-06): the hair alone, drawn from the front as an item's picture
+// is (never the viewport, which may hold reference pictures), made when the hairstyle rests and kept with the project as
+// icon.png with the fingerprint of the hairstyle it shows. The Avatar Editor's Hair panel shows it as a preview.
+const projectIcon = shallowRef<{ png: Uint8Array, of: string } | null>(null);
+let iconTimer: any = 0;
+let iconDrawing: Promise<void> | null = null;
+/** Draw the icon now unless it shows the hairstyle as it is: none while the hairstyle has no locks. */
+function drawIcon(): Promise<void> {
+  iconDrawing ??= (async () => {
+    try {
+      const text = ed.saveText();
+      const of = iconOf(text);
+      if (projectIcon.value?.of === of) return;
+      if (!ed.document.curves.length) { if (projectIcon.value) { projectIcon.value = null; autosaveSoon(); } return; }
+      const png = await pictureOf(ed.document, 'front');
+      if (png) { projectIcon.value = { png, of }; autosaveSoon(); }
+    } finally { iconDrawing = null; }
+  })();
+  return iconDrawing;
+}
+function iconSoon() {
+  clearTimeout(iconTimer);
+  iconTimer = setTimeout(() => { void drawIcon(); }, 2500);
+}
+watch(() => ed.ui.revision, () => { if (autosaving) iconSoon(); });
 let editedCache: { rev: number, bytes: Uint8Array | null } | null = null;
 function projectParts() {
   const g = guide.value;
@@ -772,6 +797,7 @@ function projectParts() {
     sketches: sketch.strokes, sketchOwnView: sketch.ownView,
     output: lastItem.value ? { bytes: lastItem.value, thumbnail: lastThumb.value } : null,
     item: project.item,
+    icon: projectIcon.value,
   };
 }
 function saveProject() {
@@ -846,6 +872,8 @@ async function applyProject(p: any, { keepDocument = false } = {}) {
   refsRev.value++;
   sketch.strokes = readSketches(p.sketches); sketch.ownView = p.sketchOwnView !== false; sketchUndo.length = 0; sketchRedo.length = 0; sketchRev.value++;
   lastItem.value = p.output?.bytes || null; lastThumb.value = p.output?.thumbnail || null;
+  projectIcon.value = p.icon || null;
+  iconSoon();
 }
 async function openProjectBytes(bytes: Uint8Array) {
   const r: any = readProject(bytes);
@@ -862,7 +890,7 @@ async function clearProject() {
   closeGuide();
   for (const side of SIDES) await setReference(side, null);
   sketch.strokes = []; sketchUndo.length = 0; sketchRedo.length = 0; sketchRev.value++;
-  lastItem.value = null; lastThumb.value = null;
+  lastItem.value = null; lastThumb.value = null; projectIcon.value = null;
   project.id = newId(); project.created = stamp(); project.licences = []; project.item = null;
   exportForm.name = 'Hair';
   ed.clearAll();
@@ -878,15 +906,20 @@ function autosaveSoon() {
   clearTimeout(autosaveTimer);
   autosaveTimer = setTimeout(() => { try { store.write(projectFiles(projectParts()).files); } catch { /* the next change tries again */ } }, 1200);
 }
+// settled once the stored project is back (or left alone), so the Avatar Editor's preview reads the project, not an empty start
+let restoredDone: () => void = () => {};
+const restored = new Promise<void>((r) => { restoredDone = r; });
 async function restoreProject() {
-  if (linkVisit) return; // a link: leave the stored project alone
-  const files = await store.read();
-  if (files.size) {
-    const r = projectFromFiles(files);
-    // the browser's kept copy is the newer document; with none (none yet, or too big for it), the project's
-    if (r.ok) { busy.value = true; try { await applyProject(r.project, { keepDocument: ed.startedFromStorage }); } finally { busy.value = false; } }
-  }
-  autosaving = true;
+  try {
+    if (linkVisit) return; // a link: leave the stored project alone
+    const files = await store.read();
+    if (files.size) {
+      const r = projectFromFiles(files);
+      // the browser's kept copy is the newer document; with none (none yet, or too big for it), the project's
+      if (r.ok) { busy.value = true; try { await applyProject(r.project, { keepDocument: ed.startedFromStorage }); } finally { busy.value = false; } }
+    }
+    autosaving = true;
+  } finally { restoredDone(); }
 }
 function flushAutosave() { if (autosaving && autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = 0; try { store.write(projectFiles(projectParts()).files); } catch { /* */ } } }
 async function onDocFile(e: Event) {
@@ -1672,7 +1705,7 @@ let takeBack: (() => void) | null = null;
 async function onReady(r: any) {
   Object.assign(info, r); if (r.note) ed.ui.message = r.note; refsRev.value++; await restoreProject(); openFromAddress();
   // offered once the kept project is back, so the Avatar never takes an empty hairstyle by mistake
-  takeBack = shell?.provide?.('hair', { itemsForAvatar, openFromAvatar, askAuthor: () => openExport('avatar'), thumbnail: async (glb: Uint8Array) => (await view.value?.thumbnail(glb, { size: 256 })) || null, state: () => ({ curves: ed.document.curves.length, name: exportForm.name, item: project.item }) }) || null;
+  takeBack = shell?.provide?.('hair', { itemsForAvatar, openFromAvatar, askAuthor: () => openExport('avatar'), thumbnail: async (glb: Uint8Array) => (await view.value?.thumbnail(glb, { size: 256 })) || null, state: () => ({ curves: ed.document.curves.length, name: exportForm.name, item: project.item }), projectIcon: async () => { await Promise.race([restored, new Promise((r) => setTimeout(r, 15000))]); clearTimeout(iconTimer); await drawIcon(); return projectIcon.value ? { png: projectIcon.value.png, name: exportForm.name.trim() || 'Hair', locks: ed.document.curves.length } : null; } }) || null;
 }
 // Links that open the editor in a given state, for showing a step in a browser that can't click (Craft Anything's panel)
 // or sharing it: ?example=1 (the example generated hair) · ?guide=PATH (a generated hair from this site, in place of the

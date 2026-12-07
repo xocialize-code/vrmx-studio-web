@@ -383,6 +383,17 @@ async function fromDesigner() {
   if (!r.ok) throw new Error(r.message);
   return store.wearHair(r.hair, { source: 'the hair designer', accessories: r.accessories });
 }
+// the hair designer's working project as a preview here (its icon, name and lock count), read when the Hair panel shows
+const designerIcon = ref<{ url: string; name: string; locks: number } | null>(null);
+let iconRead = 0;
+async function readDesignerIcon() {
+  if (!designer.value || panel.value !== 'hair' || !inFront()) return;
+  const n = ++iconRead;
+  const r = await (await shell?.handle?.('hair'))?.projectIcon?.().catch(() => null);
+  if (n !== iconRead) return; // a newer read is under way
+  if (designerIcon.value) URL.revokeObjectURL(designerIcon.value.url);
+  designerIcon.value = r?.png ? { url: URL.createObjectURL(new Blob([r.png as BlobPart], { type: 'image/png' })), name: r.name, locks: r.locks } : null;
+}
 async function editInDesigner() {
   const worn = await store.wornHairForDesigner();
   if (!worn) return false;
@@ -607,6 +618,7 @@ const PANELS = [...LOOK_PANELS,
   { id: 'states', name: 'States', icon: 'smile', view: 'face', title: 'States: the seven expression states, each shown on the stage and set for this character' },
   { id: 'character', name: 'Character', icon: 'id-card', view: null, title: 'Character: the file, its name and what it holds' }];
 const panel = ref('body');
+watch(() => [panel.value, shell?.active?.value], () => { void readDesignerIcon(); }, { immediate: true });
 // the fit is the Hair panel's: another panel ends it
 watch(() => panel.value, (id) => { if (id !== 'hair') endFit(); });
 watch(() => [panel.value, ch.open, ch.hair?.id, ch.hair?.model, JSON.stringify(ch.hair?.adjust || null), ch.edits], checkClearanceSoon);
@@ -837,7 +849,7 @@ onBeforeUnmount(() => {
             <FacePanel v-else-if="panel === 'face'" :edits="ch.edits" :morphs="ch.morphs" :expressions="ui.expressions" :context="faceContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="faceAct" />
             <MouthPanel v-else-if="panel === 'mouth'" :edits="ch.edits" :morphs="ch.morphs" :mouth-shapes="ch.mouthShapes" :context="mouthContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="mouthAct" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :context="skinContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="skinAct" />
-            <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
+            <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :designer-icon="designerIcon" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
             <StatesPanel v-else-if="panel === 'states'" :states="ch.states" :pick="shownStateName || ui.statePick" :intensity="ui.intensity" :band="ui.stateBand" :expressions="ui.expressions" :morphs="ch.morphs" :eye-states="eyeStates" :mouth-states="mouthStates" :shown="moodShown" :lock="ch.statesLock" :disabled="!ch.open || !!ch.busy" :act="statesAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ui.editFor ? (stateEyesView || ch.eyes) : ch.eyes" :lock="ch.eyesLock || (ui.editFor ? ch.statesLock : null)" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :context="eyesContext" :act="ui.editFor ? stateEyeAct : eyeAct" />
             <template v-else>

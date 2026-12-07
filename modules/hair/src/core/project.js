@@ -8,6 +8,10 @@
 //                          hair.json's `generated.placement` says where it sits (Export GLB bakes it in)
 //   References/<side>.<ext>  the reference pictures (ours; never inside an item)
 //                          and hair.json's `sketches`: strokes drawn over them to plan the hairstyle (H2-31)
+//   icon.png             the working project's icon: the hair alone, drawn as an item's picture is, so a list of
+//                          projects (the Avatar Editor's Hair panel; later the Mac Library) shows it without opening
+//                          the project. hair.json's `icon.of` is the fingerprint of the hairstyle it was drawn from
+//                          (iconOf), so a stale icon can be told. Optional: an older project has none
 //   Output/<Name>.vrmxw    the last hair item exported
 //   Output/thumbnail.png   its picture (the same as the item's own thumbnail.png)
 //
@@ -35,6 +39,19 @@ export function withLicence(list, record) {
 /** A new design's id. */
 export const newId = () => (globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => ((Math.random() * 16) | 0).toString(16))).toUpperCase();
 
+/** The project icon's file, beside hair.json (every designer's library folder keeps its icon so). */
+export const ICON = 'icon.png';
+/**
+ * The fingerprint an icon records: of the hairstyle document's text (FNV-1a, 32 bits, as 8 hex digits). Pure and
+ * synchronous, so a reader can tell a stale icon by hashing Design/hairstyle.json. → string
+ */
+export function iconOf(text) {
+  let h = 0x811c9dc5;
+  const b = enc.encode(String(text ?? ''));
+  for (let i = 0; i < b.length; i++) { h ^= b[i]; h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0');
+}
+
 /** A design's name as a folder's: no slashes or colons, no leading dot, trimmed (EyeLibrary.folderName). */
 export function folderName(name) {
   let plain = String(name ?? '').trim().replace(/[/\\]/g, '-').replace(/:/g, '-');
@@ -55,6 +72,7 @@ const sortKeys = (v) => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 
  *   references: { [side]: { bytes, type, name, opacity, scale, lift, visible } }, onlyOwnView,
  *   sketches: [{ id, side, colour, width, points }] (H2-31, core/sketch.js), sketchOwnView,
  *   output: { bytes, thumbnail?: PNG bytes } | null,
+ *   icon: { png: PNG bytes, of: iconOf(the document it was drawn from) } | null,
  * }
  * → { manifest, files: Map(path → Uint8Array) }
  */
@@ -98,6 +116,7 @@ export function projectFiles(p) {
   if (Object.keys(refs).length) m.references = { ...refs, onlyOwnView: p.onlyOwnView !== false };
   // the sketches (H2-31): a plan of the hairstyle drawn over the pictures, kept in the manifest itself (they are small)
   if (p.sketches?.length) m.sketches = { ownView: p.sketchOwnView !== false, strokes: writeSketches(p.sketches) };
+  if (p.icon?.png) { m.icon = { file: ICON, of: String(p.icon.of || '') }; later.push([ICON, p.icon.png]); }
   if (p.output?.bytes) {
     m.output = { item: `Output/${folderName(name)}.vrmxw` };
     later.push([m.output.item, p.output.bytes]);
@@ -166,6 +185,8 @@ export function projectFromFiles(byPath) {
     p.onlyOwnView = m.references?.onlyOwnView !== false;
     p.sketches = readSketches(m.sketches?.strokes);
     p.sketchOwnView = m.sketches?.ownView !== false;
+    // the icon is a convenience: a missing or unreadable one is no icon, never a broken project
+    p.icon = m.icon?.file && byPath.get(m.icon.file) ? { png: byPath.get(m.icon.file), of: String(m.icon.of || '') } : null;
     p.output = m.output?.item ? { bytes: need(m.output.item), name: m.output.item.split('/').pop(), thumbnail: need(m.output.thumbnail) } : null;
     return { ok: true, project: p, manifest: m };
   } catch (e) { return { ok: false, message: `The hair project is incomplete: ${e?.message || e}` }; }

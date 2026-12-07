@@ -23,6 +23,8 @@ const props = defineProps<{
   disabled?: boolean;
   /** inside the studio's shell, beside the hair designer */
   designer?: boolean;
+  /** the hair designer's working project: its icon (an object URL), name and lock count, or null when it has none */
+  designerIcon?: { url: string; name: string; locks: number } | null;
   /** the worn hair's colour (#rrggbb), or the one being picked */
   colour?: string | null;
   /** a recolour is being made: picks go on (the last one is made next) */
@@ -133,6 +135,11 @@ async function onFile(e: Event) {
 
     <template v-if="designer">
       <h3>From the hair designer</h3>
+      <div v-if="designerIcon" class="av-tiles av-hair-tiles" role="group" aria-label="The hair designer's project">
+        <button id="av-hair-designer-project" type="button" class="av-tile" :disabled="off" :title="`Wear ${designerIcon.name}, the hairstyle open in the hair designer`" @click="act.fromDesigner()">
+          <img :src="designerIcon.url" alt="" /><span>{{ designerIcon.name }}</span><span class="caption">{{ designerIcon.locks }} lock{{ designerIcon.locks === 1 ? '' : 's' }}</span>
+        </button>
+      </div>
       <Btn id="av-hair-designer" icon="spline" block :disabled="off" title="Wear the hairstyle open in the hair designer, with its head accessories" @click="act.fromDesigner()">Wear the Hair Designer's Hair</Btn>
       <p class="caption">The hairstyle open in the hair designer, made into a hair item as Export would. Its accessories come with it.</p>
     </template>
