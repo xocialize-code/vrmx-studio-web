@@ -191,7 +191,7 @@ export const HELP_TOPICS = [
   {
     id: 'save', title: 'Saving and exporting', words: 'save project zip export item vrmxw hairstyle json open',
     body: [
-      'Your work is kept in this browser between visits. Save Project (⌘S) writes everything as one ZIP; Open brings it back.',
+      'Your work is kept in this browser between visits. Save Project (⌘S) writes everything as one ZIP; Open brings it back. In VRMX Studio on the Mac, Save (⌘S) keeps the project in your Library, and File › Open Hair Design opens it again.',
       'File › Export Hair Item… writes a .vrmxw that VRMX characters can wear.',
     ],
     show: 'fileMenuToggle',

@@ -765,7 +765,7 @@ async function saveZip() {
   const mark = await settled();
   const p = projectParts();
   download(writeProject(p), `${folderName(p.name)}.zip`, 'application/zip');
-  if (!hostSaves.value) markSaved(mark);
+  if (!hostSaves.value && mark === changes.value) setUnsaved(false);
   ed.ui.message = `Saved the hair project as ${folderName(p.name)}.zip: unzipped into Library/Hair it is the same folder the Mac app keeps.`;
 }
 /** Save (Save As… with `asNew`): where the host keeps projects (the Mac app's Library), else the ZIP. → what happened */
@@ -782,7 +782,9 @@ async function saveProject(asNew = false) {
 // it (the window's dot) and asks before closing.
 const UNSAVED_KEY = 'vrmxa-hair-editor:unsaved';
 const changes = ref(0);
-const unsaved = ref(((v) => v === '1')((() => { try { return localStorage.getItem(UNSAVED_KEY); } catch { return null; } })()));
+const unsavedStored = (() => { try { return localStorage.getItem(UNSAVED_KEY); } catch { return null; } })();
+const unsaved = ref(unsavedStored === '1');
+const unsavedUnknown = unsavedStored == null;
 let opening = 0;
 function setUnsaved(v: boolean) {
   unsaved.value = v;
@@ -794,8 +796,23 @@ async function quietly<T>(fn: () => Promise<T>): Promise<T> {
   opening++;
   try { return await fn(); } finally { await nextTick(); opening--; }
 }
-/** Saved as it was at `mark` (what `settled` gave): unsaved again if anything changed since. */
-function markSaved(mark?: number) { if (mark == null || mark === changes.value) setUnsaved(false); }
+/**
+ * Saved as it was at `mark` (what `settled` or `projectSnapshot` gave): unsaved again if anything changed since. After
+ * a snapshot, the open project takes the name, id and item its files were kept with.
+ */
+async function markSaved(mark?: number) {
+  const current = mark == null || mark === changes.value;
+  const kept = pendingSave && pendingSave.mark === mark ? pendingSave : null;
+  pendingSave = null;
+  if (kept) {
+    await quietly(async () => {
+      project.id = kept.id; project.created = kept.created; project.item = kept.item;
+      exportForm.name = kept.name;
+    });
+    autosaveSoon();
+  }
+  if (current) setUnsaved(false);
+}
 /** Wait for the watch to count what just changed, and for the icon to show the hairstyle as it is. → the change count */
 async function settled() {
   await nextTick();
@@ -811,14 +828,19 @@ async function settled() {
  * it; `asNew` makes it a new project (Save As…), with a new id, whose item will be a new item (the old one's reference
  * goes; where it started from stays). Pass `mark` back to `markSaved` once the files are kept.
  */
+// what a snapshot renamed or made new, put on the open project only once the host says its files are kept, so a save
+// that fails or is cancelled leaves the project as it was
+let pendingSave: { mark: number, id: string, name: string, created: string, item: any } | null = null;
 async function projectSnapshot(o: { name?: string, asNew?: boolean } = {}) {
-  if (o?.name?.trim()) exportForm.name = o.name.trim();
-  if (o?.asNew) {
-    project.id = newId(); project.created = stamp();
-    if (project.item) project.item = { ...project.item, hair: null, accessories: null };
-  }
   const mark = await settled();
-  const { manifest, files } = projectFiles(projectParts());
+  const parts: any = projectParts();
+  if (o?.name?.trim()) parts.name = o.name.trim();
+  if (o?.asNew) {
+    parts.id = newId(); parts.created = stamp();
+    if (parts.item) parts.item = { ...parts.item, hair: null, accessories: null };
+  }
+  const { manifest, files } = projectFiles(parts);
+  pendingSave = { mark, id: manifest.id, name: manifest.name, created: manifest.created, item: parts.item };
   return { id: manifest.id, name: manifest.name, mark, files: filesToText(files) };
 }
 /**
@@ -920,7 +942,7 @@ async function openProjectBytes(bytes: Uint8Array) {
   if (!r.ok) { ed.ui.message = r.message; return; }
   busy.value = true;
   try { await quietly(() => applyProject(r.project)); ed.ui.message = `Opened the hair project ${r.project.name}`; } finally { busy.value = false; }
-  setUnsaved(false); // as it is in the file
+  setUnsaved(hostSaves.value); // as it is in the file; with a host that keeps projects, not yet where it keeps them
   autosaveSoon();
 }
 async function newProject() {
@@ -963,6 +985,8 @@ async function restoreProject() {
       const r = projectFromFiles(files);
       // the browser's kept copy is the newer document; with none (none yet, or too big for it), the project's
       if (r.ok) { busy.value = true; try { await applyProject(r.project, { keepDocument: ed.startedFromStorage }); } finally { busy.value = false; } }
+      // kept before the page counted changes: nobody can say it was saved, so it isn't
+      if (r.ok && unsavedUnknown) setUnsaved(true);
     } else setUnsaved(false); // nothing kept: nothing unsaved
     // the watch's calls for what the restore changed come a tick later: not changes
     opening++;
@@ -1563,7 +1587,7 @@ function onKey(e: KeyboardEvent) {
   const k = e.key.toLowerCase();
   if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
-  if (mod && k === 's') { e.preventDefault(); saveProject(); return; }
+  if (mod && k === 's') { e.preventDefault(); saveProject(e.shiftKey && hostSaves.value); return; }
   if (mod) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && tool.value === 'sculpt' && sculpt.kind === 'cards' && cardsPicked.value) { e.preventDefault(); deleteCards(); }
   else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); ed.deleteSelected(); }
