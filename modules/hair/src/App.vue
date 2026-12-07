@@ -1706,14 +1706,25 @@ function onFailed(m: string) { info.failed = m; }
 
 // ---- learning the tool (H2-30): the walkthrough, a tool's settings at the pointer, the radial menus ----
 const WALK_KEY = 'vrmx-hair-walkthrough';
-const walk = reactive<{ steps: any[] | null; at: number; offer: boolean }>({ steps: null, at: 0, offer: false });
+// `hosted`: a host listens for the steps (onWalk) and this step's control isn't on the page (the host draws it with its
+// own controls), so the host draws the card and the page doesn't
+const walk = reactive<{ steps: any[] | null; at: number; offer: boolean; hosted: boolean }>({ steps: null, at: 0, offer: false, hosted: false });
+let walkHost = false;
+const onPage = (id: string) => { const r = document.getElementById(id)?.getBoundingClientRect(); return !!r && r.width > 0 && r.height > 0; };
 function goStep(i: number) {
   const st = walk.steps?.[i];
   if (!st) return;
   if (st.tab && leftTabs.some((x) => x[0] === st.tab)) { leftTab.value = st.tab; layout.outlinerFolded = false; }
   if (st.show === 'outliner') layout.outlinerFolded = false;
   walk.at = i;
+  walk.hosted = walkHost && !!st.show && !onPage(st.show);
 }
+function walkData() {
+  const st = walk.steps?.[walk.at];
+  if (!walk.steps || !st) return null;
+  return { at: walk.at, count: walk.steps.length, title: st.title, text: st.text, show: st.show || null, tab: st.tab || null, hosted: walk.hosted };
+}
+let walkWatch: (() => void) | null = null;
 function startWalk() { walk.offer = false; walk.steps = WALKTHROUGH; goStep(0); }
 function showControl(id: string, title: string, tab?: string) {
   const st = { title, text: 'Here.', show: id, tab };
@@ -1722,6 +1733,7 @@ function showControl(id: string, title: string, tab?: string) {
 function endWalk(done: boolean) {
   const many = (walk.steps?.length || 0) > 1;
   walk.steps = null;
+  walk.hosted = false;
   if (many) try { localStorage.setItem(WALK_KEY, done ? 'done' : 'ended'); } catch { /* private mode */ }
 }
 function notNow() { walk.offer = false; try { localStorage.setItem(WALK_KEY, 'not-now'); } catch { /* private mode */ } }
@@ -2530,6 +2542,9 @@ const hostApi = createHostApi({
   }),
   actions: {
     pickTool, useBrush,
+    // the walkthrough's card, when the host draws it: Back and Next, and End or Done
+    walkGo: (i: number) => goStep(Number(i)),
+    walkEnd: (done: boolean) => { if (walk.steps) endWalk(!!done); },
     setPlaceMode: (m: string) => { if (placeModes.some((x) => x.value === m)) placeMode.value = m; },
     setSculpt: (c: any) => assign(sculpt, c),
     setProportional: (c: any) => assign(proportional, c),
@@ -2575,6 +2590,7 @@ const hostApi = createHostApi({
   menus: menusData,
   outline: outlineData,
   attributes: attributesData,
+  walk: walkData,
   layout: {
     tools: tools.map(({ value, icon, key, name, title }) => ({ value, icon, key, name, title })),
     railGroups: railGroups.map((g) => ({ id: g.id, name: g.name, members: g.members.map((m) => m.value) })),
@@ -2629,6 +2645,13 @@ onMounted(() => {
     onAttributes: (fn: (a: any) => void) => {
       attributesWatch ??= watch(() => JSON.stringify(attributesData()), () => hostApi.notifyAttributes());
       return hostApi.onAttributes(fn);
+    },
+    // the walkthrough's steps: a host that listens draws the card for a step whose control it draws itself
+    walk: hostApi.walk,
+    onWalk: (fn: (w: any) => void) => {
+      walkHost = true;
+      walkWatch ??= watch(() => JSON.stringify(walkData()), () => hostApi.notifyWalk());
+      return hostApi.onWalk(fn);
     },
     setHost: host.set, host: () => ({ name: host.name, replaced: host.replaced() }),
     setHosted: (parts: string[]) => { hostedParts.value = hostedFrom(parts); },
@@ -3052,7 +3075,7 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
         </div>
       </div>
     </div>
-    <Walkthrough v-if="walk.steps" :steps="walk.steps" :at="walk.at" @go="goStep" @close="endWalk" />
+    <Walkthrough v-if="walk.steps && !walk.hosted" :steps="walk.steps" :at="walk.at" @go="goStep" @close="endWalk" />
     <div v-if="walk.offer && !walk.steps" id="walk-offer" class="hs-walk-card hs-walk-offer" role="dialog" aria-label="The walkthrough">
       <div class="hs-walk-h"><strong>New here?</strong></div>
       <p>A short walkthrough points at the main controls, one at a time. Help › Walkthrough brings it back later.</p>

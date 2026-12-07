@@ -22,6 +22,8 @@ exactly as before.
 | `onOutline(fn)` | Calls `fn(outline)` when the Outliner changes, at most once per frame and on a signal of its own; returns a function that stops it. The page builds the outline only once a host has asked for it. A drag of an anchor sends no outline (measured: 30 frames of moving sent none, and about 28 states) |
 | `attributes()` | The Attributes tabs a host can draw itself, as tables (below): `{ main: { sections }, display: { sections }, materials: { sections }, help: { sections } }` |
 | `onAttributes(fn)` | Calls `fn(attributes)` when a table changes, at most once per frame and on a signal of its own, built only once a host listens; returns a function that stops it. A slider dragged for 30 frames sent 29 tables and no state |
+| `walk()` | The walkthrough's step, or Help's Show me (a walkthrough of one step), or null: `{ at, count, title, text, show, tab, hosted }`. `show` is the id of the control it points at (`src/help/topics.js`); `hosted` is true when a host listens and that control isn't on the page (the host draws it), and then the page leaves the card to the host |
+| `onWalk(fn)` | Calls `fn(walk)` when the step changes, and with null when the walkthrough ends, on a signal of its own; returns a function that stops it. A page with a host listening draws its own card only for a step whose control is on the page |
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there before |
 | `host()` | `{ name, replaced }`: which parts a host has replaced |
 | `setHosted(parts)` | Which parts of the page to leave out (below), without a reload |
@@ -38,7 +40,8 @@ the generated hair is selected), `generatedHair`, `undo`, `redo`, `revision`, `m
   `setTabs`. Each takes the keys to change, and ignores keys the setting doesn't have;
 - view and history: `viewFrom`, `toggleTryOn`, `undo`, `redo`;
 - files: `newProject`, `saveProject`, `openFile(kind)`, `exportItem(kind)`;
-- dialogs: `showDialog`, `startWalk`;
+- dialogs: `showDialog`, `startWalk`; the walkthrough's card when a host draws it: `walkGo(i)` (Back and Next) and
+  `walkEnd(done)` (End, and Done or Got it on the last step; Esc in the page ends it too);
 - menus: `runMenu(id)` runs a menu item as a click on it would, checking again that it isn't disabled
   (`{ ran: false, why: 'disabled' }` if it is);
 - the tool options' buttons: `rootsFromHairline`, `selectRootsOutside`, `clearRoots` (Roots), `traceSketches`,
@@ -166,9 +169,8 @@ including those made with ⌥1 and ⌥2.
 
 ## Not yet
 
-- Help's Show me and the walkthrough point at the page's own controls, by id (`src/help/topics.js`). A control a host
-  draws instead (the menus, the rail, the options row, the Outliner, the Attributes' tabs) isn't on the page, so the
-  card says it isn't on screen just now. For a host to point at its own control it would need to hear each step.
+- A host that doesn't listen to `onWalk` leaves the walkthrough to the page, whose card says a control the host draws
+  isn't on screen just now.
 - Try On's Springs scrolls the page's Materials to its Springs section (the section's `anchor`); a host drawing
   Materials brings the tab forward but doesn't scroll to it.
 - Renderer (Display) reloads the page with the choice in its address, so a host hears everything again from the new

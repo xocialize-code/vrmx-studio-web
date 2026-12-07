@@ -207,4 +207,18 @@ describe('the host API', () => {
     expect(got[1].display.sections[0].rows[0].value).toBe(false);
     expect(api.attributesSent).toBe(2);
   });
+
+  it('sends the walkthrough\'s step on a signal of its own, and null once it ends', () => {
+    const queue = [];
+    let step = { at: 0, count: 8, title: 'Menus', text: 'File…', show: 'fileMenuToggle', tab: null, hosted: true };
+    const api = createHostApi({ snapshot: () => ({}), actions: {}, walk: () => step, schedule: (fn) => queue.push(fn) });
+    const run = () => { while (queue.length) queue.shift()(); };
+    const got = [];
+    api.onWalk((w) => got.push(w));
+    api.notifyWalk(); run();
+    api.notifyWalk(); run(); // unchanged: not sent again
+    step = null;
+    api.notifyWalk(); run();
+    expect(got).toEqual([{ at: 0, count: 8, title: 'Menus', text: 'File…', show: 'fileMenuToggle', tab: null, hosted: true }, null]);
+  });
 });

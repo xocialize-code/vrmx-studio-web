@@ -14,6 +14,9 @@
 //   onOutline(fn)    fn(outline) when it changes, on a signal of its own
 //   attributes()     the Attributes tabs a host can draw, as tables of rows (docs/hair/HOST.md)
 //   onAttributes(fn) fn(attributes) when they change, on a signal of their own
+//   walk()           the walkthrough's step (or Show me's one step), or null: what it says, which control it points at,
+//                    and `hosted` when the page leaves the card to the host (its control isn't on the page)
+//   onWalk(fn)       fn(walk) when it changes, on a signal of its own
 //
 // The page builds it from its own state (App.vue): `snapshot` reads, `actions` act, `notify()` says something may have
 // changed (a watch on the snapshot calls it).
@@ -59,13 +62,14 @@ export function createSignal(read, schedule = defaultSchedule, what = 'state') {
 }
 
 /**
- * @param {{ snapshot: () => any, actions: Record<string, Function>, layout?: any, menus?: () => any[], outline?: () => any, attributes?: () => any, schedule?: (fn: () => void) => void }} o
+ * @param {{ snapshot: () => any, actions: Record<string, Function>, layout?: any, menus?: () => any[], outline?: () => any, attributes?: () => any, walk?: () => any, schedule?: (fn: () => void) => void }} o
  */
-export function createHostApi({ snapshot, actions, layout = {}, menus = () => [], outline = () => null, attributes = () => ({}), schedule = defaultSchedule }) {
+export function createHostApi({ snapshot, actions, layout = {}, menus = () => [], outline = () => null, attributes = () => ({}), walk = () => null, schedule = defaultSchedule }) {
   const state = createSignal(snapshot, schedule, 'state');
   const menuSignal = createSignal(menus, schedule, 'menus');
   const outlineSignal = createSignal(outline, schedule, 'outline');
   const attributeSignal = createSignal(attributes, schedule, 'attributes');
+  const walkSignal = createSignal(walk, schedule, 'walk');
   return {
     state: state.current,
     onState: state.on,
@@ -80,6 +84,9 @@ export function createHostApi({ snapshot, actions, layout = {}, menus = () => []
     attributes: attributeSignal.current,
     onAttributes: attributeSignal.on,
     notifyAttributes: attributeSignal.notify,
+    walk: walkSignal.current,
+    onWalk: walkSignal.on,
+    notifyWalk: walkSignal.notify,
     async do(name, ...args) {
       const fn = actions[name];
       if (typeof fn !== 'function') throw new Error(`no action ${name}: the actions are ${Object.keys(actions).join(', ')}`);
