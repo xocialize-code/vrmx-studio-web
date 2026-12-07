@@ -235,6 +235,9 @@ keeps both ways open.
 | A. The web module whole, in `StageHost` | the Engine face shows the shell's page; the page's own top row is hidden, and the window toolbar takes its place | one code for both; fast | panels are web controls, not native |
 | B. Native panels around the web stage | the rail becomes a sidebar, the dock an `.inspector`, and the stage stays in `StageHost` | native feel; Mac-only panels are easy | two sets of panels to keep in step |
 
+**Chosen for the Avatar Editor (the operator, 2026-12-06): A.** The hair designer goes B (the operator's notes of
+2026-12-06). The decision is recorded in `vrmx-studio/Docs/plans/AVATAR-EDITOR-MAC-PLAN.md` §3 and §6 Q1.
+
 Either way:
 
 - **The module selector moves to the window toolbar,** as a segmented control of icons beside Engine / Pixel Editor
