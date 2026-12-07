@@ -442,7 +442,7 @@ label.hs-flabel { display: block; font-size: 11px; color: #a6a6a6; margin: 10px 
 .hs-preset-del svg, .hs-preset-none svg { width: 14px; height: 14px; }
 .hs-preset-mini { width: 22px; height: 22px; border-radius: 3px; object-fit: cover; background: #1e1e1e; }
 
-/* a part of the properties that folds away under its heading (Fold.vue) */
+/* a part of the properties that folds away under its heading (a fold row, FormRows.vue) */
 .hs-fold-h { display: flex; align-items: center; gap: 6px; width: 100%; margin: 18px 0 8px; padding: 0; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hs-label); text-align: left; }
 .hs-fold-h:hover { color: var(--hs-tab-on); }
 .hs-fold-h .ico { width: 12px; height: 12px; transform: rotate(90deg); transition: transform .12s; flex: none; }

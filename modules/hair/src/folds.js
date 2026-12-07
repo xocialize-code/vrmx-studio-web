@@ -1,5 +1,5 @@
 // What the window's layout remembers on this computer (the design pass, 2026-12-05): which parts of the properties
-// panel are folded away (Fold.vue), the dock's width, the outliner's height and whether it is folded.
+// panel are folded away (a fold row, components/FormRows.vue), the dock's width, the outliner's height and whether it is folded.
 import { reactive, watch } from 'vue';
 
 const FOLDS_KEY = 'vrmxa-hair-folds';

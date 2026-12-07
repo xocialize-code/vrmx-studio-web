@@ -17,10 +17,9 @@ import { SCENE_SUN, previewLightOf } from '@/stage/framing.js';
 import MenuBar from './components/MenuBar.vue';
 import type { Menu } from './components/MenuBar.vue';
 import ViewCube from './components/ViewCube.vue';
-import CurtainPanel from './components/CurtainPanel.vue';
-import AlongPanel from './components/AlongPanel.vue';
-import Fold from './components/Fold.vue';
-import BonesPanel from './components/BonesPanel.vue';
+import { curtainRows } from './tables/curtain.js';
+import { alongRows, alongUi } from './tables/along.js';
+import { bonesRows } from './tables/bones.js';
 import FormRows from './components/FormRows.vue';
 import { getMesh, meshWhy, lockWhy } from './core/meshItem.js';
 import { LIBRARY, KINDS, ACCESSORY_LIMITS, getAccessory } from './core/accessory.js';
@@ -33,9 +32,8 @@ import Walkthrough from './components/Walkthrough.vue';
 import RadialMenu from './components/RadialMenu.vue';
 import { WALKTHROUGH } from './help/topics.js';
 import { sliceAt, ringInside, radiusFor } from './help/radial.js';
-import { layout, DOCK_LIMITS, dragSize, clampTo } from './folds.js';
+import { layout, DOCK_LIMITS, dragSize, clampTo, folds, setFold } from './folds.js';
 import Viewport from './viewport/Viewport.vue';
-import ProfileEditor from './ProfileEditor.vue';
 import { PROFILES, LIFT_LIMITS } from './core/tube.js';
 import { withOwnProfile, withoutOwnProfile, ownProfileNameProblem } from './core/profiles.js';
 import { ownProfiles, saveOwnProfiles } from './ownProfiles.js';
@@ -1203,13 +1201,6 @@ const place = ref(0);
 const profileName = ref('');
 const profileNameWhy = computed(() => ownProfileNameProblem(profileName.value.trim()));
 const shownProfileOwn = computed(() => { void ed.ui.revision; const P = tube.value?.profs?.[place.value]; if (!P) return ''; const s = JSON.stringify(P); return Object.entries(ownProfiles.value).find(([, q]) => JSON.stringify(q) === s)?.[0] || ''; });
-function pickProfile(e: Event) {
-  const el = e.target as HTMLSelectElement, v = el.value, u = tube.value;
-  el.value = '';
-  if (!u) return;
-  if (v.startsWith('own:')) { const n = v.slice(4), P = (ownProfiles.value as any)[n]; if (P) ed.setProfilePoints(u.id, P, n, null); }
-  else ed.setProfilePreset(u.id, v, null);
-}
 function saveProfile() {
   const u = tube.value, name = profileName.value.trim();
   if (!u) return;
@@ -2001,6 +1992,389 @@ const materialSections = computed<any[]>(() => {
     ...(g ? [{ id: 'generated', rows: generated }] : []),
   ];
 });
+// Main (step 7d): what is selected, so its rows change with the selection. Each context is one section, as the page's
+// panel had one; the message and the converted totals follow it. Folds (`fold`) hold rows of their own and keep the
+// open state the page remembers (folds.js); `select`, `field` (a text box, with buttons beside it), `graph` (Along the
+// lock) and `profile` (the profile editor) are Main's own kinds.
+function pickProfileValue(v: string) {
+  const u = tube.value;
+  if (!u || !v) return;
+  if (v.startsWith('own:')) { const n = v.slice(4), P = (ownProfiles.value as any)[n]; if (P) ed.setProfilePoints(u.id, P, n, null); }
+  else ed.setProfilePreset(u.id, v, null);
+}
+const btn = (id: string, label: string, press: () => any, o: any = {}) => ({ id, label, press, ...o });
+const groupOptions = () => doc.value.groups.map((g: any) => ({ value: g.id, label: g.name }));
+function guideMainRows(): any[] {
+  const g = guide.value, info = guideInfo.value;
+  return [
+    { kind: 'heading', level: 2, text: g.name },
+    { kind: 'para', text: 'A generated hair, shown as a guide to draw over. It is never written into the hair item.' },
+    { kind: 'fold', key: 'guide-look', title: 'Look', rows: [
+      { kind: 'segmented', id: 'guide-look', label: 'Look', value: g.look.mode, options: looks, set: (v: string) => guideLook({ mode: v }) },
+      ...(g.look.mode !== 'solid' ? [{ kind: 'slider', id: 'guide-opacity', mt: true, label: 'Opacity', value: g.look.opacity, min: 0.05, max: 1, step: 0.05, display: pct(g.look.opacity), unit: 'pct', set: (v: number) => guideLook({ opacity: v }) }] : []),
+      { kind: 'toggle', id: 'guide-visible', label: 'Visible', value: !!g.look.visible, set: (v: boolean) => guideLook({ visible: !!v }) },
+      { kind: 'toggle', id: 'guide-draw-onto', label: 'Draw onto it', value: surface.value === 'guide', set: (v: boolean) => { surface.value = v ? 'guide' : 'head'; } },
+    ] },
+    { kind: 'fold', key: 'guide-fit', title: 'Fit', rows: [
+      { kind: 'buttons', gap: 0, items: [btn('main-fit-head', 'Fit to head', () => fitToHead(), { icon: 'scan-face', primary: true }), btn('main-place-tool', 'Move and resize (P)', () => pickTool('place'), { icon: 'move-3d', on: tool.value === 'place' })] },
+      { kind: 'segmented', id: 'fit-axes', mt: true, label: 'Fit sizes by', value: fitOpts.axes ? 'axes' : 'one', options: [{ value: 'axes', label: 'Width, height, depth' }, { value: 'one', label: 'One size' }], set: (v: string) => { fitOpts.axes = v === 'axes'; } },
+      { kind: 'toggle', id: 'fit-lengths', gap: 6, label: 'Keep the lengths', help: "The scalp takes the fit; each lock's length below it moves with its root instead of growing with the size", value: !!fitOpts.lengths, set: (v: boolean) => { fitOpts.lengths = !!v; } },
+      { kind: 'slider', id: 'fit-gap', mt: true, label: 'Gap from the head', value: fitOpts.gap, min: 0, max: 0.015, step: 0.0005, reset: 0.003, display: mm(fitOpts.gap), unit: 'mm', set: (v: number) => { fitOpts.gap = v; } },
+      ...(place3.fitted ? [{ kind: 'caption', gap: 6, text: place3.fitted }] : []),
+      { kind: 'slider', id: 'guide-size-main', mt: true, label: 'Size', value: place3.u, min: 0.3, max: 2, step: 0.01, reset: 1, display: `${place3.u.toFixed(2)}×`, unit: 'x', set: (v: number) => setPlace('u', 0, v) },
+      ...['Width', 'Height', 'Depth'].map((ax, i) => ({ kind: 'slider', id: `guide-main-${ax.toLowerCase()}`, label: ax, value: place3.s[i], min: 0.5, max: 1.6, step: 0.01, reset: 1, display: `${place3.s[i].toFixed(2)}×`, unit: 'x', set: (v: number) => setPlace('s', i, v) })),
+      ...['Left–right', 'Up–down', 'Back–front'].map((ax, i) => ({ kind: 'slider', id: `guide-main-move-${i}`, label: ax, value: place3.t[i], min: -0.15, max: 0.15, step: 0.001, centred: true, reset: 0, display: mm(place3.t[i]), unit: 'mm', set: (v: number) => setPlace('t', i, v) })),
+      { kind: 'buttons', items: [btn('main-reset-place', 'As it was made', () => resetPlace(), { icon: 'rotate-ccw' }), { text: 'Turning is in Display › Transform.' }] },
+    ] },
+    { kind: 'fold', key: 'guide-scalp', title: 'Fit to scalp', rows: [
+      { kind: 'caption', text: 'Pushes the hair out where it sits inside the head (or touches it); Snug also draws in hair floating just above. Undo takes it back.' },
+      { kind: 'slider', id: 'scalp-margin', mt: true, label: 'Gap', value: scalp.margin, min: 0, max: 0.01, step: 0.0005, reset: 0.002, display: mm(scalp.margin), unit: 'mm', set: (v: number) => { scalp.margin = v; } },
+      { kind: 'slider', id: 'scalp-snug', label: 'Snug', value: scalp.snug, min: 0, max: 1, step: 0.05, reset: 0, display: pct(scalp.snug), unit: 'pct', set: (v: number) => { scalp.snug = v; } },
+      { kind: 'buttons', gap: 6, items: [btn('fit-scalp', 'Fit to scalp', () => fitScalp(), { icon: 'scan-face', primary: true, disabled: busy.value })] },
+      ...(scalp.result ? [{ kind: 'caption', gap: 6, text: scalp.result }] : []),
+    ] },
+    { kind: 'fold', key: 'guide-locks', title: 'As locks', rows: [
+      { kind: 'caption', text: `Its ${info.springs} spring chains become profile locks you can edit. As strands, each chain's cards that lie close together make one lock, as wide as those cards, with its own spring chain; one per chain follows the chain's bones and is as wide as all the hair they move.` },
+      { kind: 'buttons', gap: 6, items: [btn('locks-as-strands', 'Strands', () => { asStrands.value = true; }, { on: asStrands.value }), btn('locks-per-chain', 'One per chain', () => { asStrands.value = false; }, { on: !asStrands.value })] },
+      { kind: 'buttons', gap: 8, items: [btn('locks-from-chains', 'Make locks from its spring chains', () => locksFromGuide(), { icon: 'spline', primary: true, disabled: !info.springs })] },
+    ] },
+    { kind: 'fold', key: 'guide-brushes-fold', title: 'Brushes', rows: [
+      { kind: 'buttons', items: [btn('guide-brushes', 'Shape it with the brushes (B)', () => useBrush(sculpt.kind === 'cards' ? 'move' : sculpt.kind), { icon: 'brush', on: tool.value === 'sculpt' && sculpt.kind !== 'cards', help: 'Move, Smooth and Inflate; their size and strength are in the options bar' })] },
+    ] },
+    { kind: 'fold', key: 'guide-cards', title: 'Cards', rows: [
+      { kind: 'caption', text: `Pick cards with Select Cards (click, Shift adds), then delete them or shorten them along their own line. ${cardsPicked.value ? `${cardsPicked.value} of ${g.cardCount} picked.` : `${g.cardCount} cards.`} Locks made from its chains leave out a chain whose cards are all deleted; a shortened card's lock keeps its length.` },
+      { kind: 'buttons', gap: 6, items: [btn('select-cards', 'Select Cards', () => useBrush('cards'), { icon: 'mouse-pointer-2', on: tool.value === 'sculpt' && sculpt.kind === 'cards' })] },
+      { kind: 'slider', id: 'card-keep', mt: true, label: 'Keep', value: cardKeep.value, min: 0.1, max: 0.95, step: 0.05, reset: 0.7, display: pct(cardKeep.value), unit: 'pct', set: (v: number) => { cardKeep.value = v; } },
+      { kind: 'buttons', items: [btn('shorten-cards', 'Shorten', () => shortenCards(), { icon: 'scissors', disabled: !cardsPicked.value }), btn('delete-cards', 'Delete cards', () => deleteCards(), { icon: 'trash-2', disabled: !cardsPicked.value })] },
+      { kind: 'buttons', items: [btn('main-undo-hair', 'Undo hair change', () => undoStroke(), { icon: 'undo-2', disabled: !meshUndoN.value }), btn('export-guide', 'Export GLB', () => exportGuide(), { icon: 'download', primary: true })] },
+    ] },
+    { kind: 'fold', key: 'guide-holds', title: 'What it holds', rows: [
+      { kind: 'kv', items: [
+        { k: 'Meshes', v: String(info.meshes) }, { k: 'Vertices', v: fmt(info.verts) }, { k: 'Triangles', v: fmt(info.tris) }, { k: 'Bones', v: String(info.joints) },
+        { k: 'Spring chains', v: `${info.springs}${info.springs ? ` (${info.chainMin}–${info.chainMax} joints)` : ''}` }, { k: 'Colliders', v: String(info.colliders) },
+        { k: 'Material', v: info.mtoon ? 'MToon' : info.materials[0] || '—' }, { k: 'Made by', v: info.generator || '—' },
+      ] },
+      ...(info.licence || info.copyright ? [{ kind: 'licence', title: 'Licence record', text: `${info.attribution || info.copyright}${info.licence ? ` · ${info.licence}` : ''}`, detail: info.notice || '', foot: 'Kept unchanged in the exported GLB.' }] : []),
+    ] },
+  ];
+}
+function accessoryMainRows(): any[] {
+  const a = accSel.value, k = kindOf(a.kind);
+  return [
+    { kind: 'heading', level: 2, text: a.name },
+    accLock.value
+      ? { kind: 'caption', id: 'acc-follows', text: `${k.label} · on a lock of ${accLock.value}: it swings with the lock, and goes out with the hair (File › Export Hair Item…)${accPairLock.value ? `. Its copy follows the lock of ${accPairLock.value} nearest it` : ''}` }
+      : { kind: 'caption', id: 'acc-follows', text: `${k.label} · on the head: it goes out as an accessory item of its own (File › Export Accessories Item…)` },
+    { kind: 'field', id: 'acc-name', label: 'Name', value: a.name, maxlength: ACCESSORY_LIMITS.name, set: (v: string) => ed.setAccessory(a.id, { name: String(v ?? '').trim() || a.name }, 'Rename accessory') },
+    { kind: 'colour', id: 'acc-colour', label: 'Colour', value: a.colour, set: (v: string) => ed.setAccessory(a.id, { colour: v }), reset: () => ed.setAccessory(a.id, { colour: LIBRARY.find((e: any) => e.kind === a.kind)?.colour || a.colour }, 'Accessory colour') },
+    { kind: 'slider', id: 'acc-size', mt: true, label: 'Size', value: a.size, min: ACCESSORY_LIMITS.size[0], max: ACCESSORY_LIMITS.size[1], step: 0.001, display: mm(a.size), unit: 'mm', set: (v: number) => ed.setAccessory(a.id, { size: v }), release: () => ed.commitAccessory('Accessory size') },
+    { kind: 'slider', id: 'acc-detail', mt: true, label: k.detail, value: a.detail, min: k.range[0], max: k.range[1], step: k.step, display: k.whole ? String(a.detail) : `${Math.round(a.detail * 100)} %`, ...(k.whole ? { digits: 0 } : { unit: 'pct' }), set: (v: number) => ed.setAccessory(a.id, { detail: v }), release: () => ed.commitAccessory(k.detail) },
+    { kind: 'slider', id: 'acc-spin', mt: true, label: 'Spin', value: a.spin, min: ACCESSORY_LIMITS.spin[0], max: ACCESSORY_LIMITS.spin[1], step: 1, reset: 0, display: deg(a.spin), unit: 'deg', help: 'Turned about its own middle, on the hair', set: (v: number) => ed.setAccessory(a.id, { spin: v }), release: () => ed.commitAccessory('Spin accessory') },
+    { kind: 'slider', id: 'acc-tilt', mt: true, label: 'Tilt', value: a.tilt, min: ACCESSORY_LIMITS.tilt[0], max: ACCESSORY_LIMITS.tilt[1], step: 1, reset: 0, display: deg(a.tilt), unit: 'deg', help: 'Tipped forward or back off the hair', set: (v: number) => ed.setAccessory(a.id, { tilt: v }), release: () => ed.commitAccessory('Tilt accessory') },
+    { kind: 'slider', id: 'acc-lift', mt: true, label: 'Lift', value: a.lift, min: ACCESSORY_LIMITS.lift[0], max: ACCESSORY_LIMITS.lift[1], step: 0.001, reset: 0, display: mm(a.lift), unit: 'mm', help: 'Out from the hair it sits on (less: into it)', set: (v: number) => ed.setAccessory(a.id, { lift: v }), release: () => ed.commitAccessory('Lift accessory') },
+    { kind: 'toggle', id: 'acc-follow', gap: 8, label: 'Follow the lock', help: 'On: it keeps to the lock under it, while you edit and when it swings. Off: it stays with the head', value: !!accLock.value, set: (v: boolean) => ed.setAccessory(a.id, { follow: !!v }, v ? 'Follow the lock' : 'Follow the head') },
+    { kind: 'toggle', id: 'acc-mirror', gap: 8, label: 'Pair across the head', help: 'A copy on the other side of the head, for pairs. On a lock, the copy follows the mirrored lock when its group is mirrored, else the lock nearest the copy, as the accessory follows its own', value: !!a.mirror, set: (v: boolean) => ed.setAccessory(a.id, { mirror: !!v }, v ? 'Pair accessory' : 'Single accessory') },
+    { kind: 'caption', gap: 8, text: 'Drag it with Select to slide it over the hair; let go on a lock and it follows that lock.' },
+    { kind: 'buttons', items: [...(accLock.value ? [] : [btn('acc-export', 'Export accessories', () => openExport('accessories'), { icon: 'download' })]), btn('acc-delete', 'Delete', () => ed.deleteSelected(), { icon: 'trash-2', fit: true })] },
+  ];
+}
+function meshMainRows(): any[] {
+  const m = meshSel.value, one = m.list.length === 1;
+  return [
+    { kind: 'heading', level: 2, text: one ? m.list[0].name : `${m.list.length} meshes selected` },
+    { kind: 'caption', text: `${fmt(m.verts)} vertices · ${one ? `made from a ${m.list[0].from === 'tube' ? 'profile' : 'flat'} lock` : 'locks made into meshes'}` },
+    { kind: 'caption', gap: 8, text: 'Shape it with the Brush (B): Move, Smooth and Inflate act on its vertices; its root row stays on the head. It goes into the item as it is shaped.' },
+    ...bonesRows(ed, m.ids, 'mesh', tryOn.on),
+    { kind: 'select', id: 'mesh-group', label: 'Group', value: m.list[0].group, options: groupOptions(), set: (v: string) => ed.moveToGroup(v) },
+    { kind: 'buttons', items: [btn('back-to-lock', 'Back to the lock', () => ed.backToLocks(m.ids), { icon: 'undo-2', disabled: !!m.why, help: m.why || 'Put the lock back as it was before it was made into a mesh: the brushing done on the mesh is lost (Undo brings it back)' }), btn('mesh-delete', 'Delete', () => ed.deleteSelected(), { icon: 'trash-2', fit: true })] },
+    ...(m.why ? [{ kind: 'caption', text: `${m.why}.` }] : []),
+  ];
+}
+function manyMainRows(): any[] {
+  const m = many.value, t = m.tips, rows: any[] = [
+    { kind: 'heading', level: 2, text: `${m.count} curves selected` },
+    { kind: 'caption', text: [t.count && `${t.count} profile lock${t.count === 1 ? '' : 's'}`, m.flat && `${m.flat} flat`, m.other && `${m.other} other`].filter(Boolean).join(' · ') },
+  ];
+  if (t.count) {
+    rows.push({ kind: 'fold', key: 'many-tips', title: 'Tips', rows: [
+      { kind: 'segmented', id: 'many-tip', label: 'Tips', value: manyTip.value, options: [{ value: 'point', label: 'Point', title: 'Narrow each tip to a point' }, { value: 'open', label: 'Open', title: 'Cut each tip off, closed' }], set: (v: string) => ed.setLockTips(m.ids, { collapse: v === 'point' }, v === 'point' ? 'Tips to a point' : 'Open tips') },
+      ...(!manyTip.value ? [{ kind: 'caption', gap: 4, text: `${t.pointed} of ${t.count} narrow to a point.` }] : []),
+      ...(t.pointed ? [{ kind: 'slider', id: 'many-tip-len', mt: true, label: `Tip length${spread(t.tipLen)}`, value: t.tipLen.mean, min: 0.02, max: 0.8, step: 0.01, reset: 0.25, display: pct(t.tipLen.mean), unit: 'pct', set: (v: number) => ed.setLockTips(m.ids, { tipLen: v }), release: () => ed.commitProps('Tip length') }] : []),
+      { kind: 'slider', id: 'many-root-width', mt: true, label: `Root width${spread(t.rootWidth)}`, value: Math.min(1, t.rootWidth.mean), min: 0.05, max: 1, step: 0.01, reset: 1, display: pct(t.rootWidth.mean), unit: 'pct', help: "Each lock's width at the root, as a share of its width in the middle: lower for strands that part neatly at the crown", set: (v: number) => ed.setLockTips(m.ids, { rootWidth: v }), release: () => ed.commitProps('Root width') },
+      { kind: 'slider', id: 'many-tip-width', mt: true, label: `Tip width${spread(t.tipWidth)}`, value: Math.min(1, t.tipWidth.mean), min: 0.05, max: 1, step: 0.01, reset: 1, display: pct(t.tipWidth.mean), unit: 'pct', help: "Each lock's width at the tip, as a share of its width in the middle: 100 % for a blunt cut", set: (v: number) => ed.setLockTips(m.ids, { tipWidth: v }), release: () => ed.commitProps('Tip width') },
+      { kind: 'caption', text: "The widths are shares of each lock's own width in the middle, so wide and narrow locks keep their sizes. For a blunt cut: Open, and the tip width at 100 %." },
+      { kind: 'toggle', id: 'many-flat', gap: 8, label: `Lie flat on the head${t.flat && t.flat < t.count ? ` (${t.flat} of ${t.count})` : ''}`, aria: 'Lie flat on the head', help: "Each lock's profile faces out from the head's centre, its wide side along the head, all the way down, and its root is closed; off, it starts as V1's do, which stands it up on top of the head", value: t.flat === t.count, set: (v: boolean) => ed.setLockTips(m.ids, { flat: !!v }, v ? 'Lie flat on the head' : 'Frames as drawn') },
+    ] });
+    rows.push(...alongRows(ed, m.ids, m.firstTube, { count: t.count + m.flat }));
+    if (m.flat) rows.push({ kind: 'caption', text: `The ${m.flat} flat lock${m.flat === 1 ? ' takes' : 's take'} width and twist; a flat strip has no depth.` });
+    const s = m.segs;
+    if (s.count) rows.push({ kind: 'fold', key: 'many-mesh', title: 'Mesh', rows: [
+      ...(s.curved ? [{ kind: 'slider', id: 'many-split', label: `Split curved edges${spread(s.split)}`, value: Math.round(s.split.mean), min: SEG_LIMITS.split[0], max: SEG_LIMITS.split[1], step: 1, reset: 1, display: `×${Math.round(s.split.mean)} · ${s.around.min === s.around.max ? s.around.min : `${s.around.min}–${s.around.max}`} points round`, digits: 0, help: "Each curved edge of each lock's profile cut into this many; edges between corners stay straight", set: (v: number) => ed.setLockSegments(m.ids, { split: v }), release: () => ed.commitProps('Split curved edges') }] : []),
+      { kind: 'slider', id: 'many-step', label: `Loop length${s.step.max - s.step.min > 1e-5 ? ' (mixed)' : s.own ? '' : " (group's)"}`, value: s.step.mean, min: SEG_LIMITS.step[0], max: SEG_LIMITS.step[1], step: 0.0005, reset: manyGroupStep.value, display: mm(s.step.mean), unit: 'mm', help: "How far apart each lock's loops are; Reset gives back their group's", set: (v: number) => ed.setLockSegments(m.ids, { step: v }), release: () => ed.commitProps('Loop length') },
+      ...(s.count < t.count ? [{ kind: 'caption', text: 'Braids make their own strands and are left as they are.' }] : []),
+    ] });
+    const w = m.waves;
+    rows.push({ kind: 'fold', key: 'many-waves', title: 'Waves', rows: w.waved ? [
+      ...(w.waved < w.count ? [{ kind: 'caption', text: `${w.waved} of ${w.count} wave.` }] : []),
+      { kind: 'slider', id: 'many-wave-amp', label: `Depth${spread(w.amp)}`, value: w.amp.mean, min: 0, max: 0.06, step: 0.0005, display: mm(w.amp.mean), unit: 'mm', set: (v: number) => ed.setLockWaves(m.ids, { amp: v }), release: () => ed.commitProps('Wave depth') },
+      { kind: 'slider', id: 'many-wave-freq', label: `Waves${spread(w.freq)}`, value: w.freq.mean, min: 0.5, max: 12, step: 0.5, reset: 3, display: `${+w.freq.mean.toFixed(1)}`, digits: 1, set: (v: number) => ed.setLockWaves(m.ids, { freq: v }), release: () => ed.commitProps('Waves') },
+      { kind: 'slider', id: 'many-wave-rot', label: `Plane${spread(w.rot)}`, value: w.rot.mean, min: -180, max: 180, step: 5, centred: true, reset: 0, display: deg(w.rot.mean), unit: 'deg', help: 'The plane each lock waves in, turned about its line: 0° in and out from the head, 90° side to side', set: (v: number) => ed.setLockWaves(m.ids, { rot: v }), release: () => ed.commitProps('Wave plane') },
+      { kind: 'slider', id: 'many-wave-pure', label: `Regular${spread(w.pure)}`, value: w.pure.mean, min: 0, max: 1, step: 0.01, reset: 1, display: pct(w.pure.mean), unit: 'pct', set: (v: number) => ed.setLockWaves(m.ids, { pure: v }), release: () => ed.commitProps('Wave regularity') },
+      { kind: 'caption', text: 'Each lock keeps a seed of its own, so they wave out of step with one another.' },
+      ...(w.waved < w.count ? [{ kind: 'buttons', gap: 8, items: [btn('many-wave-add-rest', `Add waves to the other ${w.count - w.waved}`, () => ed.addLockWaves(m.ids, w.first), { icon: 'wind', help: "Waves like the first of them that waves, in the outliner's order, each with a seed of its own" })] }] : []),
+      { kind: 'buttons', gap: 8, items: [btn('many-wave-remove', 'Remove waves', () => ed.removeLockWaves(m.ids), { icon: 'trash-2' })] },
+    ] : [{ kind: 'buttons', items: [btn('many-wave-add', `Add waves to ${w.count} locks`, () => ed.addLockWaves(m.ids), { icon: 'wind' })] }] });
+  } else {
+    rows.push({ kind: 'caption', gap: 8, text: 'None of them is a profile lock; wall locks take their tips from their group.' });
+  }
+  if (!t.count && m.flat) rows.push(...alongRows(ed, m.ids, m.firstRibbon, { count: m.flat, flat: true }));
+  const L = m.lengths;
+  if (L) rows.push({ kind: 'fold', key: 'many-length', title: 'Length', rows: [
+    { kind: 'caption', text: `${L.max - L.min < 0.0005 ? cm(L.mean) : `${cm(L.min)} to ${cm(L.max)}`}${L.count > 1 ? `, ${cm(L.mean)} on average` : ''}` },
+    { kind: 'slider', id: 'many-length-by', mt: true, label: 'Longer by', value: lengthBy.value, min: LENGTH_LIMITS.by[0], max: LENGTH_LIMITS.by[1], step: 0.005, centred: true, reset: 0, display: signedMm(lengthBy.value), unit: 'smm', help: 'Every selected lock longer (right) or shorter (left) by the same amount: its root and the part before From stay put, the rest stretches along its own line and the tip carries on straight. Type a length in mm; one undo step', set: (v: number) => lengthMany(v), release: (v: number) => lengthMany(v, true) },
+    { kind: 'slider', id: 'many-length-from', mt: true, label: 'From', value: lengthFrom.value, min: LENGTH_LIMITS.from[0], max: LENGTH_LIMITS.from[1], step: 0.05, reset: LENGTH_DEFAULTS.from, display: pct(lengthFrom.value), unit: 'pct', help: 'Where along each lock the change starts, as a share of its length: the part before it stays as it is', set: (v: number) => { lengthFrom.value = v; } },
+  ] });
+  rows.push(...bonesRows(ed, m.ids, 'many', tryOn.on));
+  if (t.count || m.flat) rows.push({ kind: 'buttons', gap: 8, items: [btn('many-make-mesh', `Editable meshes${meshable.value.length ? ` (${meshable.value.length})` : ''}`, () => ed.makeMeshes(meshable.value), { icon: 'box', disabled: !meshable.value.length, help: meshable.value.length ? 'Turn the selected profile and flat locks into meshes to shape with the brushes; each keeps its lock to go back to' : 'None of them can be made into a mesh' })] });
+  rows.push({ kind: 'select', id: 'many-group', label: 'Group', value: '', placeholder: 'Move to a group…', options: groupOptions(), set: (v: string) => ed.moveToGroup(v) });
+  rows.push({ kind: 'buttons', items: [btn('many-delete', 'Delete', () => ed.deleteSelected(), { icon: 'trash-2' })] });
+  return rows;
+}
+function tubeRows(u: any): any[] {
+  const pl = place.value, plName = places[pl].label.toLowerCase(), seg = tubeSeg.value, rows: any[] = [];
+  rows.push({ kind: 'fold', key: 'profile', title: `Profile · ${u.name}`, rows: [
+    { kind: 'select', id: 'profile-preset', aria: 'Profile preset', value: '', placeholder: 'Preset for all three…',
+      options: [...presets.map((p) => ({ value: p.value, label: p.label, group: 'Built in' })), ...Object.keys(ownProfiles.value).map((n) => ({ value: `own:${n}`, label: n, group: 'Your own' }))], set: (v: string) => pickProfileValue(v) },
+    { kind: 'segmented', id: 'profile-place', mt: true, label: 'Profile', value: String(pl), options: places.map((p) => ({ value: String(p.value), label: p.label })), set: (v: string) => { place.value = Number(v) || 0; } },
+    // the profile editor: `set({ op: 'move', j, xy })` while a point is dragged and `release()` when let go;
+    // `set({ op: 'insert', j })` (a point on edge j) and `set({ op: 'remove', j })` are a step each
+    { kind: 'profile', id: 'profile-editor', mt: true, points: u.profs[pl], ghost: pl > 0 ? u.profs[pl - 1] : null,
+      set: (v: any) => { if (v?.op === 'move') ed.moveProfilePoint(u.id, pl, +v.j, v.xy); else if (v?.op === 'insert') ed.insertProfilePoint(u.id, +v.j); else if (v?.op === 'remove') ed.removeProfilePoint(u.id, +v.j); },
+      release: () => ed.commitProps('Move profile point') },
+    { kind: 'buttons', items: [...(pl > 0 ? [btn('profile-same', `Same as ${places[pl - 1].label.toLowerCase()}`, () => ed.copyProfile(u.id, pl - 1, pl), { icon: 'copy', fit: true })] : []), { text: `${u.profs[0].length} points · click an edge to add · double-click to remove` }] },
+    { kind: 'field', id: 'profile-save-name', value: profileName.value, live: true, maxlength: 40, placeholder: 'Profile name', aria: 'A name for the profile shown', set: (v: string) => { profileName.value = String(v ?? ''); }, enter: () => { if (!profileNameWhy.value) saveProfile(); },
+      items: [btn('profile-save', 'Save Profile', () => saveProfile(), { disabled: !!profileNameWhy.value, help: profileNameWhy.value || `Keep the ${plName} profile as “${profileName.value.trim()}”, in this browser, for any lock` }),
+        btn('profile-delete', 'Delete', () => deleteProfile(), { disabled: !shownProfileOwn.value, help: shownProfileOwn.value ? `Delete your profile “${shownProfileOwn.value}” from this browser` : 'Show one of your own profiles to delete it' })] },
+    { kind: 'toggle', id: 'tube-card', label: 'Hair card (one flat strip)', aria: 'Hair card', help: "A hair card: one flat strip as wide as the profile, lying along the head, with no ends: two vertices a row instead of the profile's, for characters that must cost little. The profile is kept for when it's off", value: !!u.card, set: (v: boolean) => ed.setProps('tube', u.id, { card: v || undefined }, v ? 'Hair card' : 'Profile, not a card') },
+    { kind: 'slider', id: 'tube-lift', label: 'Offset from the curve', value: u.lift ?? 0, min: LIFT_LIMITS[0], max: LIFT_LIMITS[1], step: 0.05, centred: true, reset: 0, display: `${Math.round((u.lift ?? 0) * 100)} %`, unit: 'pct', help: "The profile moved out from its curve (+) or in towards the head (−), a share of the lock's depth", set: (v: number) => ed.setProps('tube', u.id, { lift: Math.abs(v) < 1e-9 ? undefined : v }), release: () => ed.commitProps('Profile offset') },
+    { kind: 'slider', id: 'tube-radius', mt: true, label: `Radius, ${plName}`, value: u.r[pl], min: 0.001, max: 0.06, step: 0.0005, display: mm(u.r[pl]), unit: 'mm', set: (v: number) => setTube('r', pl, v), release: () => ed.commitProps('Profile radius') },
+    { kind: 'slider', id: 'tube-rot', label: `Rotation, ${plName}`, value: u.rot[pl], min: -180, max: 180, step: 1, centred: true, reset: 0, display: deg(u.rot[pl]), unit: 'deg', set: (v: number) => setTube('rot', pl, v), release: () => ed.commitProps('Profile rotation') },
+    { kind: 'toggle', id: 'tube-flat', label: 'Lie flat on the head', help: "The profile faces out from the head's centre, its wide side along the head, all the way down, and its root is closed; off, it starts as V1's do, which stands it up on top of the head", value: u.face === 'head', set: (v: boolean) => ed.setLockTips([u.curve], { flat: !!v }, v ? 'Lie flat on the head' : 'Frames as drawn') },
+    { kind: 'toggle', id: 'tube-collapse', label: 'Narrow the tip to a point', aria: 'Narrow the tip', value: !!u.collapse, set: (v: boolean) => ed.setProps('tube', u.id, { collapse: !!v }, v ? 'Tip to a point' : 'Open tip') },
+    ...(u.collapse ? [{ kind: 'slider', id: 'tube-tip', label: 'Tip length', value: u.tipLen, min: 0.02, max: 0.8, step: 0.01, reset: 0.25, display: pct(u.tipLen), unit: 'pct', set: (v: number) => ed.setProps('tube', u.id, { tipLen: v }), release: () => ed.commitProps('Tip length') }] : []),
+  ] });
+  rows.push(...alongRows(ed, [u.curve], u));
+  if (seg) rows.push({ kind: 'fold', key: 'mesh', title: 'Mesh', rows: [
+    seg.curved
+      ? { kind: 'slider', id: 'tube-split', label: 'Split curved edges', value: seg.split, min: SEG_LIMITS.split[0], max: SEG_LIMITS.split[1], step: 1, reset: 1, display: `×${seg.split} · ${seg.around} points round`, digits: 0, help: 'Each curved edge of the profile cut into this many, along a curve through its points, so a round lock comes out rounder; edges between corners stay straight. Fewer points: remove them in the profile', set: (v: number) => ed.setLockSegments([u.curve], { split: v }), release: () => ed.commitProps('Split curved edges') }
+      : { kind: 'caption', text: `${seg.around} points round. The profile turns sharply at every point, so there are no curved edges to split.` },
+    { kind: 'slider', id: 'tube-step', label: `Loop length${seg.own ? '' : " (group's)"}`, value: seg.step, min: SEG_LIMITS.step[0], max: SEG_LIMITS.step[1], step: 0.0005, reset: seg.groupStep, display: mm(seg.step), unit: 'mm', help: "How far apart this lock's loops are (closer on bends, as the group's): shorter is smoother along it and heavier. Reset gives back the group's", set: (v: number) => ed.setLockSegments([u.curve], { step: v }), release: () => ed.commitProps('Loop length') },
+  ] });
+  rows.push({ kind: 'buttons', gap: 10, items: [btn('tube-drill', 'Make drill ringlet', () => ed.makeDrill(), { icon: 'rotate-cw', help: `${DRILL_TITLE}. Replaces this lock's profile, radius, rotation, twist, curls, waves and graphs along it` })] });
+  const b = u.braid;
+  rows.push({ kind: 'fold', key: 'braid', title: 'Braid', rows: b ? [
+    { kind: 'caption', text: "Three strands plaited along the curve, which runs down its middle. The radius above is half its width and narrows it the same way; the profile is each strand's." },
+    { kind: 'slider', id: 'braid-width', label: 'Width', value: 2 * u.r[0], min: 0.004, max: 0.1, step: 0.0005, display: mm(2 * u.r[0]), unit: 'mm', set: (v: number) => setBraidWidth(v), release: () => ed.commitProps('Braid width') },
+    { kind: 'slider', id: 'braid-tight', label: 'Tightness', help: 'How close the crossings are: at 1 a stitch is half as long as the plait is wide; higher packs them closer', value: b.tight, min: 0.25, max: 4, step: 0.05, reset: 1, display: b.tight.toFixed(2), digits: 2, set: (v: number) => ed.setBraid(u.id, { tight: v }), release: () => ed.setBraid(u.id, {}, 'Braid tightness') },
+    { kind: 'slider', id: 'braid-depth', label: 'Depth', help: "How far the strands go in and out where they cross, in strand widths: lower lies flatter, but much below the strand's own depth they pass through each other", value: b.depth, min: 0.3, max: 2, step: 0.05, reset: 0.8, display: b.depth.toFixed(2), digits: 2, set: (v: number) => ed.setBraid(u.id, { depth: v }), release: () => ed.setBraid(u.id, {}, 'Braid depth') },
+    { kind: 'slider', id: 'braid-tail', label: 'Tuft', help: 'The share of the lock after the tie, where the strands come loose and narrow to points; 0 plaits to the tip', value: b.tail, min: 0, max: 0.4, step: 0.01, reset: 0.1, display: pct(b.tail), unit: 'pct', set: (v: number) => ed.setBraid(u.id, { tail: v }), release: () => ed.setBraid(u.id, {}, 'Braid tuft') },
+    { kind: 'buttons', items: [btn('braid-remove', 'Remove braid', () => ed.removeBraid(u.id), { icon: 'trash-2' })] },
+  ] : [{ kind: 'buttons', items: [btn('tube-braid', 'Make braid', () => ed.makeBraid(), { icon: 'merge', help: `${BRAID_TITLE}. Replaces this lock's profile, radius, rotation, twist, curls, waves and graphs along it` })] }] });
+  const c = u.curl;
+  rows.push({ kind: 'fold', key: 'curls', title: 'Curls', rows: c ? [
+    { kind: 'segmented', id: 'curl-set', label: 'Curl settings for', value: curlSet.value, options: curlSets, set: (v: string) => { curlSet.value = v || 'whole'; } },
+    ...(curlSet.value === 'whole' ? [
+      { kind: 'slider', id: 'curl-radius', mt: true, label: curlEven(c.r) ? 'Coil radius' : 'Coil radius at the root', value: c.r[0], min: 0.001, max: 0.06, step: 0.0005, display: mm(c.r[0]), unit: 'mm', set: (v: number) => ed.setCurl(u.id, { radius: v }), release: () => ed.commitProps('Coil radius') },
+      { kind: 'slider', id: 'curl-turns', label: 'Turns', value: turnsOf(c), min: 0.5, max: 24, step: 0.5, reset: 6, display: `${+turnsOf(c).toFixed(2)}`, digits: 1, set: (v: number) => ed.setCurl(u.id, { turns: v }), release: () => ed.commitProps('Curl turns') },
+      ...(!curlEven(c.r) || !curlEven(c.d) ? [{ kind: 'caption', text: 'Set per place: these scale every place together.' }] : []),
+    ] : [
+      { kind: 'caption', gap: 8, text: 'Coil radius at each place; between them it changes smoothly.' },
+      ...curlPlaces.map((p, k) => ({ kind: 'slider', id: `curl-r-${k}`, label: p, value: c.r[k], min: 0, max: 0.06, step: 0.0005, display: mm(c.r[k]), unit: 'mm', set: (v: number) => ed.setCurlAt(u.id, k, { radius: v }), release: () => ed.commitProps(`Coil radius, ${p.toLowerCase()}`) })),
+      { kind: 'caption', gap: 8, text: `Turns a quarter of the lock at each place (total ${+turnsOf(c).toFixed(2)}).` },
+      ...curlPlaces.map((p, k) => ({ kind: 'slider', id: `curl-d-${k}`, label: p, value: Math.abs(c.d[k]), min: 0, max: 8, step: 0.05, display: `${+Math.abs(c.d[k]).toFixed(2)}`, digits: 2, set: (v: number) => ed.setCurlAt(u.id, k, { rate: v }), release: () => ed.commitProps(`Curl turns, ${p.toLowerCase()}`) })),
+    ]),
+    { kind: 'slider', id: 'curl-phase', label: 'Start angle', value: c.phase, min: -180, max: 180, step: 5, centred: true, reset: 0, display: deg(c.phase), unit: 'deg', set: (v: number) => ed.setCurl(u.id, { phase: v }), release: () => ed.commitProps('Curl start') },
+    { kind: 'toggle', id: 'curl-way', label: 'Wind the other way', value: curlWay(c) < 0, set: (v: boolean) => { ed.setCurl(u.id, { way: v ? -1 : 1 }); ed.commitProps('Curl direction'); } },
+    { kind: 'toggle', id: 'curl-flat', label: 'Lie flat round the coil', help: "The profile lies flat round the coil, its width along it and its depth out from the coil's middle, as a ribbon wound round a rod. Off, it is carried along the line, and a flat profile turns every way round the coil and stands out like a frill", value: !!c.flat, set: (v: boolean) => { ed.setCurl(u.id, { flat: !!v }); ed.commitProps(v ? 'Curl lies flat' : 'Curl not flat'); } },
+    { kind: 'toggle', id: 'curl-follow', label: 'Profile turns with the coil', help: c.flat ? 'Lying flat, the profile already turns with the coil' : 'The profile turns as the coil winds', value: !!c.follow, disabled: !!c.flat, set: (v: boolean) => { ed.setCurl(u.id, { follow: !!v }); ed.commitProps('Curl follow'); } },
+    { kind: 'buttons', gap: 8, items: [btn('curl-remove', 'Remove curls', () => ed.removeCurl(u.id), { icon: 'trash-2' })] },
+  ] : [{ kind: 'buttons', items: [btn('curl-add', 'Add curls', () => ed.addCurlTo(u.id), { icon: 'rotate-cw' })] }] });
+  const w = u.wave;
+  rows.push({ kind: 'fold', key: 'waves', title: 'Waves', rows: w ? [
+    { kind: 'slider', id: 'wave-amp', label: 'Depth', value: w.amp, min: 0, max: 0.06, step: 0.0005, display: mm(w.amp), unit: 'mm', set: (v: number) => ed.setWave(u.id, { amp: v }), release: () => ed.commitProps('Wave depth') },
+    { kind: 'slider', id: 'wave-freq', label: 'Waves', value: w.freq, min: 0.5, max: 12, step: 0.5, reset: 3, display: `${w.freq}`, digits: 1, set: (v: number) => ed.setWave(u.id, { freq: v }), release: () => ed.commitProps('Waves') },
+    { kind: 'slider', id: 'wave-rot', label: 'Plane', value: w.rot, min: -180, max: 180, step: 5, centred: true, reset: 0, display: deg(w.rot), unit: 'deg', set: (v: number) => ed.setWave(u.id, { rot: v }), release: () => ed.commitProps('Wave plane') },
+    { kind: 'slider', id: 'wave-pure', label: 'Regular', value: w.pure, min: 0, max: 1, step: 0.01, reset: 1, display: pct(w.pure), unit: 'pct', set: (v: number) => ed.setWave(u.id, { pure: v }), release: () => ed.commitProps('Wave regularity') },
+    { kind: 'buttons', gap: 8, items: [btn('wave-remove', 'Remove waves', () => ed.removeWave(u.id), { icon: 'trash-2' })] },
+  ] : [{ kind: 'buttons', items: [btn('wave-add', 'Add waves', () => ed.addWaveTo(u.id), { icon: 'wind' })] }] });
+  const tw = u.twist;
+  rows.push({ kind: 'fold', key: 'twist', title: 'Twist', rows: tw ? [
+    { kind: 'slider', id: 'twist-deg', label: 'Angle at full weight', value: tw.deg, min: 0, max: 720, step: 5, reset: 180, display: deg(tw.deg), unit: 'deg', set: (v: number) => ed.setProps('tube', u.id, { twist: { ...tube.value.twist, deg: v } }), release: () => ed.commitProps('Twist angle') },
+    { kind: 'slider', id: 'twist-turns', label: 'Turns at full weight', value: Math.abs(tw.deg) / 360, min: 0, max: 12, step: 0.25, display: `${+(Math.abs(tw.deg) / 360).toFixed(2)}`, digits: 2, set: (v: number) => ed.setTwistTurns(u.id, v), release: () => ed.commitProps('Twist turns') },
+    { kind: 'toggle', id: 'twist-smooth', label: 'Smooth wraps', help: 'More loops where the twist turns fast, so no loop turns over 30° from the one before: smooth wraps on a drill, at the cost of more triangles', value: !!tw.smooth, set: (v: boolean) => setTwistSmooth(!!v) },
+    { kind: 'buttons', items: [btn('twist-brush', 'Paint twist (T)', () => { tool.value = 'twist'; }, { icon: 'rotate-cw', on: tool.value === 'twist' }), btn('twist-remove', 'Remove', () => ed.removeTwist(u.id), { icon: 'trash-2' })] },
+  ] : [{ kind: 'buttons', items: [btn('twist-add', 'Add twist', () => { ed.addTwistTo(u.id); tool.value = 'twist'; }, { icon: 'rotate-cw' })] }] });
+  return rows;
+}
+function ribbonRows(r: any, at: any): any[] {
+  return [
+    { kind: 'heading', level: 3, gap: 18, text: `Flat lock · ${r.name}` },
+    { kind: 'caption', text: at.some ? 'At the selected anchors' : 'At every anchor (select anchors to set them one by one)' },
+    { kind: 'slider', id: 'flat-width', mt: true, label: 'Width', value: at.width, min: 0, max: 0.08, step: 0.0005, display: mm(at.width), unit: 'mm', set: (v: number) => ed.setRibbonAt(r.id, ribTargets(), { width: v }), release: () => ed.commitProps('Flat lock width') },
+    { kind: 'slider', id: 'flat-rot', label: 'Rotation', value: at.rot, min: -180, max: 180, step: 1, centred: true, reset: 0, display: deg(at.rot), unit: 'deg', set: (v: number) => ed.setRibbonAt(r.id, ribTargets(), { rot: v }), release: () => ed.commitProps('Flat lock rotation') },
+    { kind: 'slider', id: 'flat-smooth', label: 'Smoothing', value: r.smooth, min: 0, max: 1, step: 0.01, reset: 0.4, display: pct(r.smooth), unit: 'pct', set: (v: number) => ed.setProps('ribbon', r.id, { smooth: v }), release: () => ed.commitProps('Flat lock smoothing') },
+    ...(!r.split ? [{ kind: 'slider', id: 'flat-tip', label: 'Tip', value: r.tip, min: 0, max: 0.8, step: 0.01, reset: 0.25, display: pct(r.tip), unit: 'pct', set: (v: number) => ed.setProps('ribbon', r.id, { tip: v }), release: () => ed.commitProps('Flat lock tip') }] : []),
+    { kind: 'caption', gap: 12, text: 'Split tip' },
+    { kind: 'segmented', id: 'flat-split', label: 'Split tip', value: String(r.split?.n || 0), options: splitCounts, set: (v: string) => setSplitCount(r.id, Number(v || 0)) },
+    ...(r.split ? [
+      { kind: 'slider', id: 'flat-split-len', mt: true, label: 'Split depth', value: r.split.len, min: 0.05, max: 0.6, step: 0.01, reset: SPLIT_DEFAULTS.len, display: pct(r.split.len), unit: 'pct', help: 'How far up the lock the points start, as a share of its length', set: (v: number) => ed.setSplit(r.id, { len: v }), release: () => ed.commitProps('Split depth') },
+      { kind: 'slider', id: 'flat-split-spread', label: 'Spread', value: r.split.spread, min: 0, max: 1, step: 0.01, reset: SPLIT_DEFAULTS.spread, display: pct(r.split.spread), unit: 'pct', help: "How far the points fan out: 0 keeps them within the lock's width", set: (v: number) => ed.setSplit(r.id, { spread: v }), release: () => ed.commitProps('Split spread') },
+      { kind: 'caption', text: `The lock divides into ${r.split.n} points, each narrowing to its own tip; they take the place of the Tip setting. Curves and a wall gives one pointed tip again.` },
+    ] : []),
+    ...alongRows(ed, [r.curve], r, { flat: true }),
+    { kind: 'buttons', items: [btn('flat-convert', 'Curves and a wall', () => ed.convertFlatLock(r.id), { icon: 'check', primary: true }), btn('flat-plain', 'Plain', () => ed.plainCurve(r.id), { icon: 'pencil', fit: true })] },
+  ];
+}
+function curveMainRows(): any[] {
+  const c = curve.value, u = tube.value, r = ribbon.value, walled = curveWalled.value;
+  const rows: any[] = [
+    { kind: 'heading', level: 2, text: c.name },
+    { kind: 'caption', text: `${c.anchors.length} anchors` },
+    { kind: 'slider', id: 'curve-round', mt: true, label: 'Roundness', value: c.round, min: 0, max: 1, step: 0.01, reset: 0.6, display: pct(c.round), unit: 'pct', set: (v: number) => ed.setProps('curve', c.id, { round: v }), release: () => ed.commitProps('Roundness') },
+    { kind: 'slider', id: 'curve-fair', label: 'Smoothing', value: c.fair, min: 0, max: 1, step: 0.01, reset: 0.5, display: pct(c.fair), unit: 'pct', set: (v: number) => ed.setProps('curve', c.id, { fair: v }), release: () => ed.commitProps('Smoothing') },
+    { kind: 'toggle', id: 'curve-closed', label: 'Close the loop', help: loopWhy.value || "Join the last anchor back to the first: a profile lock on it goes round with no seam and no ends, such as a bun's ring. It stays on the head, without a spring chain", value: !!c.closed, disabled: !!loopWhy.value, set: (v: boolean) => ed.setCurveClosed(c.id, !!v) },
+    ...(c.closed && u && (u.curl || u.wave?.amp) ? [{ kind: 'caption', text: "A loop doesn't curl or wave: its curls and waves come back when it's opened." }] : []),
+    { kind: 'caption', gap: 12, text: 'Layer' },
+    { kind: 'segmented', id: 'curve-layer', label: 'Layer', value: layerOf(c), options: LAYERS.map((l: any) => ({ value: l.id, label: l.name })), set: (v: string) => setLayer(v) },
+    { kind: 'select', id: 'curve-group', label: 'Group', value: c.group, options: groupOptions(), set: (v: string) => ed.moveToGroup(v) },
+    ...bonesRows(ed, [c.id], 'curve', tryOn.on),
+  ];
+  if (u) rows.push(...tubeRows(u));
+  else if (r && ribAt.value) rows.push(...ribbonRows(r, ribAt.value));
+  else if (!walled) rows.push({ kind: 'buttons', items: [btn('add-profile', 'Add profile', () => ed.addProfile(), { icon: 'shapes', help: 'Make a lock of this one curve by sweeping a profile along it' }), btn('make-flat', 'Flat lock', () => ed.makeFlatLock(), { icon: 'layers', help: 'Make a flat strip along this curve' })] });
+  if (!walled && !u && !r) {
+    rows.push({ kind: 'buttons', items: [btn('add-drill', 'Drill ringlet', () => ed.makeDrill(), { icon: 'rotate-cw', help: DRILL_TITLE }), btn('add-braid', 'Braid', () => ed.makeBraid(), { icon: 'merge', help: BRAID_TITLE })] });
+    if (c.anchors.length >= 2) rows.push(...curtainRows(ed.ui.curtain, c.anchors.length, makeCurtain));
+  }
+  if (u || r) {
+    rows.push({ kind: 'buttons', items: [btn('make-mesh', 'Editable mesh', () => ed.makeMeshes([c.id]), { icon: 'box', disabled: !!meshWhyNow.value, help: meshWhyNow.value || 'Turn this lock into a mesh to shape vertex by vertex with the brushes; the lock is kept inside it to go back to' })] });
+    if (meshWhyNow.value) rows.push({ kind: 'caption', id: 'make-mesh-why', text: `Editable mesh: ${meshWhyNow.value}.` });
+  }
+  rows.push({ kind: 'buttons', items: [btn('delete', 'Delete', () => ed.deleteSelected(), { icon: 'trash-2' })] });
+  return rows;
+}
+function wallMainRows(): any[] {
+  const w = wall.value;
+  return [
+    { kind: 'heading', level: 2, text: w.name },
+    { kind: 'caption', text: `${getCurve(doc.value, w.a)?.name} to ${getCurve(doc.value, w.b)?.name}` },
+    { kind: 'slider', id: 'wall-bulge', mt: true, label: 'Bulge', value: w.bulge, min: -1, max: 1, step: 0.01, centred: true, reset: 0.15, display: w.bulge.toFixed(2), digits: 2, set: (v: number) => ed.setProps('wall', w.id, { bulge: v }), release: () => ed.commitProps('Bulge') },
+    { kind: 'slider', id: 'wall-segs', label: 'Segments', value: w.segs, min: 1, max: 8, step: 1, reset: 1, display: String(w.segs), digits: 0, set: (v: number) => ed.setProps('wall', w.id, { segs: Math.round(v) }), release: () => ed.commitProps('Segments') },
+    { kind: 'toggle', id: 'wall-flip', label: 'Bulge inward', value: !!w.flip, set: (v: boolean) => ed.setProps('wall', w.id, { flip: !!v }, 'Flip') },
+    { kind: 'buttons', items: [btn('split-wall', 'Split', () => ed.splitSelectedWall(view.value?.head), { icon: 'split' }), btn('wall-delete', 'Delete', () => ed.deleteSelected(), { icon: 'trash-2' })] },
+  ];
+}
+function groupMainRows(): any[] {
+  const g = group.value, cv = conv.value, sc = scalpCover.value, gt = groupTips.value;
+  const rows: any[] = [
+    { kind: 'heading', level: 2, text: g.name },
+    { kind: 'heading', level: 3, text: 'Conversion' },
+    { kind: 'slider', id: 'conv-step', label: 'Loop step', value: cv.step, min: 0.002, max: 0.03, step: 0.0005, reset: 0.0094, display: mm(cv.step), unit: 'mm', set: (v: number) => ed.setConv(g.id, { step: v }), release: () => ed.commitProps('Loop step') },
+    { kind: 'slider', id: 'conv-dev', label: 'Closer on bends', value: cv.dev, min: 0, max: 1, step: 0.01, reset: 0.3, display: pct(cv.dev), unit: 'pct', set: (v: number) => ed.setConv(g.id, { dev: v }), release: () => ed.commitProps('Closer on bends') },
+    { kind: 'slider', id: 'conv-volume', label: 'Volume', value: cv.volume || 0, min: 0, max: 0.03, step: 0.0005, reset: 0, display: mm(cv.volume || 0), unit: 'mm', set: (v: number) => ed.setConv(g.id, { volume: v }), release: () => ed.commitProps('Volume') },
+    { kind: 'slider', id: 'conv-orient', label: 'Loops across the lock', value: cv.loopOrient, min: 0, max: 1, step: 0.01, reset: 0.8, display: pct(cv.loopOrient), unit: 'pct', set: (v: number) => ed.setConv(g.id, { loopOrient: v }), release: () => ed.commitProps('Loop orientation') },
+    { kind: 'slider', id: 'conv-clump', label: 'Curves per spring chain', value: cv.clump || 0, min: 0, max: 8, step: 1, reset: 0, display: cv.clump ? String(cv.clump) : 'One chain', digits: 0, help: 'A wide lock in one line of curves gets a chain per this many curves, so it moves in clumps (in Try On and the item)', set: (v: number) => ed.setConv(g.id, { clump: Math.round(v) }), release: () => ed.commitProps('Curves per chain') },
+    { kind: 'toggle', id: 'group-sym', label: 'Mirror across the head', value: !!g.sym, set: (v: boolean) => ed.setProps('group', g.id, { sym: !!v }, v ? 'Mirror on' : 'Mirror off') },
+    ...(g.sym ? [{ kind: 'buttons', gap: 6, items: [btn('bake-mirror', 'Make the mirror real', () => ed.bakeMirror(g.id), { icon: 'copy' })] }] : []),
+  ];
+  if (sc) {
+    rows.push(
+      { kind: 'heading', level: 3, text: 'Scalp cover' },
+      { kind: 'caption', text: 'Under the locks, so no scalp shows between them. The hairline is in degrees down from the top of the head.' },
+      { kind: 'slider', id: 'scalp-gap', mt: true, label: 'Gap from the head', value: sc.gap, min: 0, max: 0.01, step: 0.0005, reset: 0.002, display: mm(sc.gap), unit: 'mm', set: (v: number) => ed.setProps('scalp', sc.id, { gap: v }), release: () => ed.commitProps('Scalp gap') },
+    );
+    if (sc.line) rows.push(
+      { kind: 'caption', gap: 6, text: `The hairline is an outline of ${sc.line.length} points: drag them on the head with Select${g.sym ? ' (each moves its mirror too)' : ''}.` },
+      { kind: 'buttons', gap: 6, items: [btn('scalp-plain', 'Back to the sliders', () => ed.plainScalpOutline(sc.id), { icon: 'sliders-horizontal', help: 'The hairline from the three sliders again, as it was' })] },
+    );
+    else rows.push(
+      { kind: 'slider', id: 'scalp-front', label: 'Hairline in front', value: sc.front, min: 20, max: 90, step: 1, reset: 50, display: deg(sc.front), unit: 'deg', set: (v: number) => ed.setProps('scalp', sc.id, { front: v }), release: () => ed.commitProps('Scalp hairline') },
+      { kind: 'slider', id: 'scalp-side', label: 'Hairline at the sides', value: sc.side, min: 40, max: 120, step: 1, reset: 85, display: deg(sc.side), unit: 'deg', set: (v: number) => ed.setProps('scalp', sc.id, { side: v }), release: () => ed.commitProps('Scalp hairline') },
+      { kind: 'slider', id: 'scalp-back', label: 'Hairline behind', value: sc.back, min: 60, max: 140, step: 1, reset: 105, display: deg(sc.back), unit: 'deg', set: (v: number) => ed.setProps('scalp', sc.id, { back: v }), release: () => ed.commitProps('Scalp hairline') },
+      { kind: 'buttons', gap: 6, items: [btn('scalp-shape', 'Shape the outline point by point', () => { ed.shapeScalpOutline(sc.id); pickTool('select'); }, { icon: 'spline', help: "Turn the hairline into points to drag on the head, for a widow's peak, a side parting or an uneven nape" })] },
+    );
+    rows.push(
+      { kind: 'buttons', gap: 6, items: [btn('scalp-roots', 'Root area from this hairline', () => ed.rootsFromHairline(), { icon: 'paintbrush', help: 'The root area (where hair may root) becomes the scalp above this hairline' })] },
+      { kind: 'buttons', gap: 6, items: [btn('scalp-measure', 'Measure the head again', () => remeasureScalp(sc.id), { icon: 'scan-face', help: 'After changing the head' })] },
+      { kind: 'buttons', gap: 6, items: [btn('scalp-remove', 'Remove the cover', () => ed.removeScalp(sc.id), { icon: 'trash-2' })] },
+    );
+  }
+  rows.push(
+    { kind: 'heading', level: 3, text: 'Tips' },
+    { kind: 'segmented', id: 'conv-tip', label: 'Tips', value: cv.tip, options: tips, set: (v: string) => { if (v) ed.setGroupTips(g.id, v); } },
+  );
+  if (gt?.count) rows.push({ kind: 'caption', gap: 4, text: `Sets its ${gt.count} profile lock${gt.count === 1 ? '' : 's'} too: Open cuts them off, Point and Gradual narrow them to a point, each keeping its own tip length.${gt.differ ? ` Now ${gt.pointed} of ${gt.count} narrow to a point.` : ''}` });
+  if (gt?.differ) rows.push({ kind: 'buttons', gap: 6, items: [btn('group-apply-tips', `Apply ${tips.find((x) => x.value === cv.tip)?.label || cv.tip} to its ${gt.count} profile lock${gt.count === 1 ? '' : 's'}`, () => ed.setGroupTips(g.id, cv.tip), { icon: 'check' })] });
+  if (gt?.count) rows.push({ kind: 'buttons', gap: 6, items: [btn('group-select-locks', 'Select its locks', () => ed.selectGroupLocks(g.id), { icon: 'mouse-pointer-2', help: 'Select every curve of this group, to set their tips and widths together' })] });
+  rows.push({ kind: 'caption', gap: 12, text: 'Colour is in Materials.' });
+  return rows;
+}
+function guideLineMainRows(): any[] {
+  const u = guideLine.value;
+  return [
+    { kind: 'heading', level: 2, text: u.name },
+    { kind: 'caption', text: `Across ${u.hits.length} curves` },
+    { kind: 'slider', id: 'guide-density', mt: true, label: 'Loop density', value: u.density, min: 0.25, max: 4, step: 0.05, reset: 1, display: `${u.density.toFixed(2)}×`, unit: 'x', set: (v: number) => ed.setProps('guide', u.id, { density: v }), release: () => ed.commitProps('Loop density') },
+    { kind: 'slider', id: 'guide-radius', label: 'Radius', value: u.radius, min: 0, max: 20, step: 0.5, reset: 4, display: `${u.radius} loops`, digits: 1, suffix: ' loops', set: (v: number) => ed.setProps('guide', u.id, { radius: v }), release: () => ed.commitProps('Guide radius') },
+    { kind: 'slider', id: 'guide-blend', label: 'Fade', value: u.blend, min: 0, max: 1, step: 0.01, reset: 1, display: pct(u.blend), unit: 'pct', set: (v: number) => ed.setProps('guide', u.id, { blend: v }), release: () => ed.commitProps('Guide fade') },
+  ];
+}
+function anchorsMainRows(): any[] {
+  const n = ed.sel.anchors.length;
+  return [
+    { kind: 'heading', level: 2, text: `${n} anchor${n === 1 ? '' : 's'}` },
+    { kind: 'para', text: `Drag to move${n >= 2 ? ', or weld them into one (J)' : ''}${n === 2 ? '. In Flat lock drawing, a new lock branches from between them' : ''}.` },
+    { kind: 'buttons', items: [
+      ...(n >= 2 ? [btn('weld', 'Weld', () => ed.weldSelected(), { icon: 'merge' })] : []),
+      ...(n === 1 ? [btn('cut', 'Cut curve here', () => ed.splitAtAnchor(), { icon: 'scissors' })] : []),
+      ...(zipN.value.up >= 2 ? [btn('zip-up', `Zip ${zipN.value.up} above`, () => ed.zip('up'), { icon: 'merge' })] : []),
+      ...(zipN.value.down >= 2 ? [btn('zip-down', `Zip ${zipN.value.down} below`, () => ed.zip('down'), { icon: 'merge' })] : []),
+    ] },
+    ...(n >= 2 ? curtainRows(ed.ui.curtain, n, makeCurtain) : []),
+  ];
+}
+// a fold row's id, its open state (folds.js, remembered on this computer) and its setter, at any depth
+function withFolds(rows: any[]): any[] {
+  return rows.map((r) => (r.kind === 'fold' ? { ...r, id: `fold-${r.key}`, open: folds[r.key] !== false, set: (v: boolean) => setFold(r.key, !!v), rows: withFolds(r.rows) } : r));
+}
+const mainSections = computed<any[]>(() => foldedSections(mainContexts()));
+function foldedSections(secs: any[]) { return secs.map((sec) => ({ ...sec, rows: withFolds(sec.rows) })); }
+function mainContexts(): any[] {
+  void ed.ui.revision; guideRev.value; void alongUi.channel; void alongUi.saveName; void profileName.value;
+  let ctx: { id: string; anchor?: string; rows: any[] } | null = null;
+  if (nothingSelected.value) ctx = { id: 'nothing', rows: [
+    { kind: 'heading', level: 2, text: 'No lock selected' },
+    { kind: 'para', text: 'Select a lock in the viewport or outliner to edit its properties.' },
+    { kind: 'para', text: 'To begin a hairstyle, choose Draw from the toolbar, add one from the preset library, or open an example generated hair to trace over.' },
+    { kind: 'heading', level: 3, gap: 18, text: 'This hairstyle' },
+    { kind: 'kv', items: docCounts.value.map((r: any[]) => ({ k: r[0], v: String(r[1]) })) },
+    ...(ed.ui.message ? [{ kind: 'note', gap: 12, text: ed.ui.message }] : []),
+  ] };
+  else if (showGuidePanel.value) ctx = { id: 'guide', rows: guideMainRows() };
+  else if (accSel.value) ctx = { id: 'accessory', anchor: 'accessory-panel', rows: accessoryMainRows() };
+  else if (meshSel.value) ctx = { id: 'mesh', anchor: 'mesh-panel', rows: meshMainRows() };
+  else if (many.value) ctx = { id: 'many', rows: manyMainRows() };
+  else if (curve.value) ctx = { id: 'curve', rows: curveMainRows() };
+  else if (wall.value) ctx = { id: 'wall', rows: wallMainRows() };
+  else if (group.value && conv.value) ctx = { id: 'group', rows: groupMainRows() };
+  else if (guideLine.value) ctx = { id: 'guide-line', rows: guideLineMainRows() };
+  else if (ed.sel.anchors.length) ctx = { id: 'anchors', rows: anchorsMainRows() };
+  return [
+    ...(ctx ? [ctx] : []),
+    ...(ed.ui.message && !nothingSelected.value ? [{ id: 'message', rows: [{ kind: 'note', text: ed.ui.message }] }] : []),
+    ...(convTotals.value ? [{ id: 'converted', rows: [{ kind: 'heading', level: 3, text: 'Converted' }, { kind: 'kv', id: 'converted', items: convTotals.value.map((r: any[]) => ({ k: r[0], v: String(r[1]) })) }] }] : []),
+  ];
+}
 // the tabs a host shows with its own controls, by name, and their tables
 const ATTRIBUTE_TABLES: Record<string, () => any[]> = { display: () => displaySections.value, materials: () => materialSections.value };
 const hostedTabs = computed(() => rightTabs.map((t) => t[0]).filter((t) => leftOut(t) && ATTRIBUTE_TABLES[t]));
@@ -2010,12 +2384,17 @@ const lastOwnTab = ref('main');
 watch(rightTab, (t) => { if (!hostedTabs.value.includes(t)) lastOwnTab.value = t; }, { immediate: true });
 const pageRightTab = computed(() => (hostedTabs.value.includes(rightTab.value) ? lastOwnTab.value : rightTab.value));
 function attributesData() { return Object.fromEntries(Object.entries(ATTRIBUTE_TABLES).map(([tab, f]) => [tab, { sections: f() }])); }
-function fieldRow(tab: string, id: string) {
-  for (const sec of ATTRIBUTE_TABLES[tab]?.() || []) for (const row of sec.rows) {
+function rowIn(rows: any[], id: string): any {
+  for (const row of rows) {
     if (row.id === id) return row;
-    if (row.kind === 'buttons') { const b = row.items.find((x: any) => x.id === id); if (b) return { ...b, kind: 'button' }; }
+    if ((row.kind === 'buttons' || row.kind === 'field') && row.items) { const b = row.items.find((x: any) => x.id === id); if (b) return { ...b, kind: 'button' }; }
     if (row.kind === 'colour' && id === `${row.id}-reset`) return { kind: 'button', id, press: row.reset };
+    if (row.kind === 'fold') { const r = rowIn(row.rows, id); if (r) return r; }
   }
+  return null;
+}
+function fieldRow(tab: string, id: string) {
+  for (const sec of ATTRIBUTE_TABLES[tab]?.() || []) { const r = rowIn(sec.rows, id); if (r) return r; }
   return null;
 }
 // `done`: the drag that set it has ended, so a slider that keeps its change as an undo step then (Materials) does
@@ -2525,395 +2904,7 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
         </div>
         <div class="hs-panel-body" style="padding: 0 6px">
           <div v-show="pageRightTab === 'main'" role="tabpanel" aria-labelledby="attribute-main">
-            <section v-if="nothingSelected" class="hs-section">
-              <h2>No lock selected</h2>
-              <p>Select a lock in the viewport or outliner to edit its properties.</p>
-              <p>To begin a hairstyle, choose Draw from the toolbar, add one from the preset library, or open an example generated hair to trace over.</p>
-              <h3 style="margin-top: 18px">This hairstyle</h3>
-              <dl class="hs-kv"><template v-for="row in docCounts" :key="row[0]"><dt>{{ row[0] }}</dt><dd>{{ row[1] }}</dd></template></dl>
-              <div v-if="ed.ui.message" class="hs-note" style="margin-top: 12px">{{ ed.ui.message }}</div>
-            </section>
-
-            <section v-else-if="showGuidePanel" class="hs-section">
-              <h2>{{ guide.name }}</h2>
-              <p>A generated hair, shown as a guide to draw over. It is never written into the hair item.</p>
-              <Fold k="guide-look" title="Look">
-              <Segmented id="guide-look" :model-value="guide.look.mode" :options="looks" block label="Look" @update:model-value="(v: string) => guideLook({ mode: v })" />
-              <Slider v-if="guide.look.mode !== 'solid'" id="guide-opacity" class="mt-2" name="Opacity" :value="guide.look.opacity" :min="0.05" :max="1" :step="0.05" :display="pct(guide.look.opacity)" @update:value="(v: number) => guideLook({ opacity: v })" />
-              <div class="hs-setting"><span>Visible</span><Toggle :model-value="guide.look.visible" label="Visible" @update:model-value="(v: boolean) => guideLook({ visible: v })" /></div>
-              <div class="hs-setting"><span>Draw onto it</span><Toggle :model-value="surface === 'guide'" label="Draw onto it" @update:model-value="(v: boolean) => (surface = v ? 'guide' : 'head')" /></div>
-              </Fold>
-              <Fold k="guide-fit" title="Fit">
-              <div class="hs-row" style="margin-top: 0">
-                <button type="button" class="hs-btn grow primary" @click="fitToHead"><Icon name="scan-face" />Fit to head</button>
-                <button type="button" :class="['hs-btn', 'grow', { on: tool === 'place' }]" @click="pickTool('place')"><Icon name="move-3d" />Move and resize (P)</button>
-              </div>
-              <Segmented id="fit-axes" class="mt-2" :model-value="fitOpts.axes ? 'axes' : 'one'" :options="[{ value: 'axes', label: 'Width, height, depth' }, { value: 'one', label: 'One size' }]" block label="Fit sizes by" @update:model-value="(v?: string) => (fitOpts.axes = v === 'axes')" />
-              <div class="hs-setting" style="margin-top: 6px" title="The scalp takes the fit; each lock's length below it moves with its root instead of growing with the size"><span>Keep the lengths</span><Toggle id="fit-lengths" :model-value="fitOpts.lengths" label="Keep the lengths" @update:model-value="(v: boolean) => (fitOpts.lengths = v)" /></div>
-              <Slider id="fit-gap" class="mt-2" name="Gap from the head" :value="fitOpts.gap" :min="0" :max="0.015" :step="0.0005" :reset-to="0.003" :display="mm(fitOpts.gap)" @update:value="(v: number) => (fitOpts.gap = v)" />
-              <p v-if="place3.fitted" class="caption" style="margin-top: 6px">{{ place3.fitted }}</p>
-              <Slider id="guide-size-main" class="mt-2" name="Size" :value="place3.u" :min="0.3" :max="2" :step="0.01" :reset-to="1" :display="`${place3.u.toFixed(2)}×`" @update:value="(v: number) => setPlace('u', 0, v)" />
-              <Slider v-for="(ax, i) in ['Width', 'Height', 'Depth']" :id="`guide-main-${ax.toLowerCase()}`" :key="`m${ax}`" :name="ax" :value="place3.s[i]" :min="0.5" :max="1.6" :step="0.01" :reset-to="1" :display="`${place3.s[i].toFixed(2)}×`" @update:value="(v: number) => setPlace('s', i, v)" />
-              <Slider v-for="(ax, i) in ['Left–right', 'Up–down', 'Back–front']" :id="`guide-main-move-${i}`" :key="`mt${i}`" :name="ax" :value="place3.t[i]" :min="-0.15" :max="0.15" :step="0.001" centred :reset-to="0" :display="mm(place3.t[i])" @update:value="(v: number) => setPlace('t', i, v)" />
-              <div class="hs-row">
-                <button type="button" class="hs-btn grow" @click="resetPlace"><Icon name="rotate-ccw" />As it was made</button>
-                <span class="caption grow" style="align-self: center">Turning is in Display › Transform.</span>
-              </div>
-              </Fold>
-              <Fold k="guide-scalp" title="Fit to scalp">
-              <p class="caption">Pushes the hair out where it sits inside the head (or touches it); Snug also draws in hair floating just above. Undo takes it back.</p>
-              <Slider id="scalp-margin" class="mt-2" name="Gap" :value="scalp.margin" :min="0" :max="0.01" :step="0.0005" :reset-to="0.002" :display="mm(scalp.margin)" @update:value="(v: number) => (scalp.margin = v)" />
-              <Slider id="scalp-snug" name="Snug" :value="scalp.snug" :min="0" :max="1" :step="0.05" :reset-to="0" :display="pct(scalp.snug)" @update:value="(v: number) => (scalp.snug = v)" />
-              <button id="fit-scalp" type="button" class="hs-btn primary" style="width: 100%; margin-top: 6px" :disabled="busy" @click="fitScalp"><Icon name="scan-face" />Fit to scalp</button>
-              <p v-if="scalp.result" class="caption" style="margin-top: 6px">{{ scalp.result }}</p>
-              </Fold>
-              <Fold k="guide-locks" title="As locks">
-              <p class="caption">Its {{ guideInfo.springs }} spring chains become profile locks you can edit. As strands, each chain's cards that lie close together make one lock, as wide as those cards, with its own spring chain; one per chain follows the chain's bones and is as wide as all the hair they move.</p>
-              <div class="hs-row" style="margin-top: 6px">
-                <button id="locks-as-strands" type="button" :class="['hs-btn', 'grow', { on: asStrands }]" :aria-pressed="asStrands" @click="asStrands = true">Strands</button>
-                <button id="locks-per-chain" type="button" :class="['hs-btn', 'grow', { on: !asStrands }]" :aria-pressed="!asStrands" @click="asStrands = false">One per chain</button>
-              </div>
-              <button id="locks-from-chains" type="button" class="hs-btn primary" style="width: 100%; margin-top: 8px" :disabled="!guideInfo.springs" @click="locksFromGuide"><Icon name="spline" />Make locks from its spring chains</button>
-              </Fold>
-              <Fold k="guide-brushes-fold" title="Brushes">
-              <button id="guide-brushes" type="button" :class="['hs-btn', { on: tool === 'sculpt' && sculpt.kind !== 'cards' }]" style="width: 100%" title="Move, Smooth and Inflate; their size and strength are in the options bar" @click="useBrush(sculpt.kind === 'cards' ? 'move' : sculpt.kind)"><Icon name="brush" />Shape it with the brushes (B)</button>
-              </Fold>
-              <Fold k="guide-cards" title="Cards">
-              <p class="caption">Pick cards with Select Cards (click, Shift adds), then delete them or shorten them along their own line. {{ cardsPicked ? `${cardsPicked} of ${guide.cardCount} picked.` : `${guide.cardCount} cards.` }} Locks made from its chains leave out a chain whose cards are all deleted; a shortened card's lock keeps its length.</p>
-              <button id="select-cards" type="button" :class="['hs-btn', { on: tool === 'sculpt' && sculpt.kind === 'cards' }]" style="width: 100%; margin-top: 6px" @click="useBrush('cards')"><Icon name="mouse-pointer-2" />Select Cards</button>
-              <Slider id="card-keep" class="mt-2" name="Keep" :value="cardKeep" :min="0.1" :max="0.95" :step="0.05" :reset-to="0.7" :display="pct(cardKeep)" @update:value="(v: number) => (cardKeep = v)" />
-              <div class="hs-row">
-                <button id="shorten-cards" type="button" class="hs-btn grow" :disabled="!cardsPicked" @click="shortenCards"><Icon name="scissors" />Shorten</button>
-                <button id="delete-cards" type="button" class="hs-btn grow" :disabled="!cardsPicked" @click="deleteCards"><Icon name="trash-2" />Delete cards</button>
-              </div>
-              <div class="hs-row">
-                <button type="button" class="hs-btn grow" :disabled="!meshUndoN" @click="undoStroke"><Icon name="undo-2" />Undo hair change</button>
-                <button id="export-guide" type="button" class="hs-btn grow primary" @click="exportGuide"><Icon name="download" />Export GLB</button>
-              </div>
-              </Fold>
-              <Fold k="guide-holds" title="What it holds">
-              <dl class="hs-kv">
-                <dt>Meshes</dt><dd>{{ guideInfo.meshes }}</dd>
-                <dt>Vertices</dt><dd>{{ fmt(guideInfo.verts) }}</dd>
-                <dt>Triangles</dt><dd>{{ fmt(guideInfo.tris) }}</dd>
-                <dt>Bones</dt><dd>{{ guideInfo.joints }}</dd>
-                <dt>Spring chains</dt><dd>{{ guideInfo.springs }}{{ guideInfo.springs ? ` (${guideInfo.chainMin}–${guideInfo.chainMax} joints)` : '' }}</dd>
-                <dt>Colliders</dt><dd>{{ guideInfo.colliders }}</dd>
-                <dt>Material</dt><dd>{{ guideInfo.mtoon ? 'MToon' : guideInfo.materials[0] || '—' }}</dd>
-                <dt>Made by</dt><dd>{{ guideInfo.generator || '—' }}</dd>
-              </dl>
-              <div v-if="guideInfo.licence || guideInfo.copyright" class="hs-licence"><b>Licence record</b> · {{ guideInfo.attribution || guideInfo.copyright }}{{ guideInfo.licence ? ` · ${guideInfo.licence}` : '' }}<br />{{ guideInfo.notice }}<br /><span style="color: #a7a4ae">Kept unchanged in the exported GLB.</span></div>
-              </Fold>
-            </section>
-
-            <section v-else-if="accSel" id="accessory-panel" class="hs-section">
-              <h2>{{ accSel.name }}</h2>
-              <div v-if="accLock" id="acc-follows" class="caption">{{ kindOf(accSel.kind).label }} · on a lock of {{ accLock }}: it swings with the lock, and goes out with the hair (File › Export Hair Item…)<template v-if="accPairLock">. Its copy follows the lock of {{ accPairLock }} nearest it</template></div>
-              <div v-else id="acc-follows" class="caption">{{ kindOf(accSel.kind).label }} · on the head: it goes out as an accessory item of its own (File › Export Accessories Item…)</div>
-              <label class="hs-flabel" for="acc-name">Name</label>
-              <input id="acc-name" class="hs-field" :value="accSel.name" :maxlength="ACCESSORY_LIMITS.name" @change="ed.setAccessory(accSel.id, { name: ($event.target as HTMLInputElement).value.trim() || accSel.name }, 'Rename accessory')" />
-              <ColourRow id="acc-colour" name="Colour" :value="accSel.colour" @update:value="(v: string) => ed.setAccessory(accSel.id, { colour: v })" @reset="ed.setAccessory(accSel.id, { colour: LIBRARY.find((e) => e.kind === accSel.kind)?.colour || accSel.colour }, 'Accessory colour')" />
-              <Slider id="acc-size" class="mt-2" name="Size" :value="accSel.size" :min="ACCESSORY_LIMITS.size[0]" :max="ACCESSORY_LIMITS.size[1]" :step="0.001" :display="mm(accSel.size)" @update:value="(v: number) => ed.setAccessory(accSel.id, { size: v })" @release="ed.commitAccessory('Accessory size')" />
-              <Slider id="acc-detail" class="mt-2" :name="kindOf(accSel.kind).detail" :value="accSel.detail" :min="kindOf(accSel.kind).range[0]" :max="kindOf(accSel.kind).range[1]" :step="kindOf(accSel.kind).step" :display="kindOf(accSel.kind).whole ? String(accSel.detail) : `${Math.round(accSel.detail * 100)} %`" @update:value="(v: number) => ed.setAccessory(accSel.id, { detail: v })" @release="ed.commitAccessory(kindOf(accSel.kind).detail)" />
-              <Slider id="acc-spin" class="mt-2" name="Spin" :value="accSel.spin" :min="ACCESSORY_LIMITS.spin[0]" :max="ACCESSORY_LIMITS.spin[1]" :step="1" :reset-to="0" :display="deg(accSel.spin)" title="Turned about its own middle, on the hair" @update:value="(v: number) => ed.setAccessory(accSel.id, { spin: v })" @release="ed.commitAccessory('Spin accessory')" />
-              <Slider id="acc-tilt" class="mt-2" name="Tilt" :value="accSel.tilt" :min="ACCESSORY_LIMITS.tilt[0]" :max="ACCESSORY_LIMITS.tilt[1]" :step="1" :reset-to="0" :display="deg(accSel.tilt)" title="Tipped forward or back off the hair" @update:value="(v: number) => ed.setAccessory(accSel.id, { tilt: v })" @release="ed.commitAccessory('Tilt accessory')" />
-              <Slider id="acc-lift" class="mt-2" name="Lift" :value="accSel.lift" :min="ACCESSORY_LIMITS.lift[0]" :max="ACCESSORY_LIMITS.lift[1]" :step="0.001" :reset-to="0" :display="mm(accSel.lift)" title="Out from the hair it sits on (less: into it)" @update:value="(v: number) => ed.setAccessory(accSel.id, { lift: v })" @release="ed.commitAccessory('Lift accessory')" />
-              <div class="hs-setting" style="margin-top: 8px" title="On: it keeps to the lock under it, while you edit and when it swings. Off: it stays with the head"><span>Follow the lock</span><Toggle id="acc-follow" :model-value="!!accLock" label="Follow the lock" @update:model-value="(v: boolean) => ed.setAccessory(accSel.id, { follow: v }, v ? 'Follow the lock' : 'Follow the head')" /></div>
-              <div class="hs-setting" style="margin-top: 8px" title="A copy on the other side of the head, for pairs. On a lock, the copy follows the mirrored lock when its group is mirrored, else the lock nearest the copy, as the accessory follows its own"><span>Pair across the head</span><Toggle id="acc-mirror" :model-value="!!accSel.mirror" label="Pair across the head" @update:model-value="(v: boolean) => ed.setAccessory(accSel.id, { mirror: v }, v ? 'Pair accessory' : 'Single accessory')" /></div>
-              <p class="caption" style="margin-top: 8px; line-height: 1.5">Drag it with Select to slide it over the hair; let go on a lock and it follows that lock.</p>
-              <div class="hs-row">
-                <button v-if="!accLock" id="acc-export" type="button" class="hs-btn grow" @click="openExport('accessories')"><Icon name="download" />Export accessories</button>
-                <button id="acc-delete" type="button" class="hs-btn" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>
-              </div>
-            </section>
-
-            <section v-else-if="meshSel" id="mesh-panel" class="hs-section">
-              <h2>{{ meshSel.list.length === 1 ? meshSel.list[0].name : `${meshSel.list.length} meshes selected` }}</h2>
-              <div class="caption">{{ fmt(meshSel.verts) }} vertices · {{ meshSel.list.length === 1 ? `made from a ${meshSel.list[0].from === 'tube' ? 'profile' : 'flat'} lock` : 'locks made into meshes' }}</div>
-              <p class="caption" style="margin-top: 8px; line-height: 1.5">Shape it with the Brush (B): Move, Smooth and Inflate act on its vertices; its root row stays on the head. It goes into the item as it is shaped.</p>
-              <BonesPanel :editor="ed" :ids="meshSel.ids" prefix="mesh" :trying-on="tryOn.on" />
-              <label class="hs-flabel" for="mesh-group">Group</label>
-              <select id="mesh-group" class="hs-field" :value="meshSel.list[0].group" @change="ed.moveToGroup(($event.target as HTMLSelectElement).value)">
-                <option v-for="g in doc.groups" :key="g.id" :value="g.id">{{ g.name }}</option>
-              </select>
-              <div class="hs-row">
-                <button id="back-to-lock" type="button" class="hs-btn grow" :disabled="!!meshSel.why" :title="meshSel.why || 'Put the lock back as it was before it was made into a mesh: the brushing done on the mesh is lost (Undo brings it back)'" @click="ed.backToLocks(meshSel.ids)"><Icon name="undo-2" />Back to the lock</button>
-                <button id="mesh-delete" type="button" class="hs-btn" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>
-              </div>
-              <p v-if="meshSel.why" class="caption">{{ meshSel.why }}.</p>
-            </section>
-
-            <section v-else-if="many" class="hs-section">
-              <h2>{{ many.count }} curves selected</h2>
-              <div class="caption">{{ [many.tips.count && `${many.tips.count} profile lock${many.tips.count === 1 ? '' : 's'}`, many.flat && `${many.flat} flat`, many.other && `${many.other} other`].filter(Boolean).join(' · ') }}</div>
-              <template v-if="many.tips.count">
-                <Fold k="many-tips" title="Tips">
-                <Segmented id="many-tip" :model-value="manyTip" :options="[{ value: 'point', label: 'Point', title: 'Narrow each tip to a point' }, { value: 'open', label: 'Open', title: 'Cut each tip off, closed' }]" block label="Tips" @update:model-value="(v?: string) => ed.setLockTips(many.ids, { collapse: v === 'point' }, v === 'point' ? 'Tips to a point' : 'Open tips')" />
-                <p v-if="!manyTip" class="caption" style="margin-top: 4px">{{ many.tips.pointed }} of {{ many.tips.count }} narrow to a point.</p>
-                <Slider v-if="many.tips.pointed" id="many-tip-len" class="mt-2" :name="`Tip length${spread(many.tips.tipLen)}`" :value="many.tips.tipLen.mean" :min="0.02" :max="0.8" :step="0.01" :reset-to="0.25" :display="pct(many.tips.tipLen.mean)" @update:value="(v: number) => ed.setLockTips(many.ids, { tipLen: v })" @release="ed.commitProps('Tip length')" />
-                <Slider id="many-root-width" class="mt-2" :name="`Root width${spread(many.tips.rootWidth)}`" :value="Math.min(1, many.tips.rootWidth.mean)" :min="0.05" :max="1" :step="0.01" :reset-to="1" :display="pct(many.tips.rootWidth.mean)" title="Each lock's width at the root, as a share of its width in the middle: lower for strands that part neatly at the crown" @update:value="(v: number) => ed.setLockTips(many.ids, { rootWidth: v })" @release="ed.commitProps('Root width')" />
-                <Slider id="many-tip-width" class="mt-2" :name="`Tip width${spread(many.tips.tipWidth)}`" :value="Math.min(1, many.tips.tipWidth.mean)" :min="0.05" :max="1" :step="0.01" :reset-to="1" :display="pct(many.tips.tipWidth.mean)" title="Each lock's width at the tip, as a share of its width in the middle: 100 % for a blunt cut" @update:value="(v: number) => ed.setLockTips(many.ids, { tipWidth: v })" @release="ed.commitProps('Tip width')" />
-                <p class="caption">The widths are shares of each lock's own width in the middle, so wide and narrow locks keep their sizes. For a blunt cut: Open, and the tip width at 100 %.</p>
-                <div class="hs-setting" style="margin-top: 8px" title="Each lock's profile faces out from the head's centre, its wide side along the head, all the way down, and its root is closed; off, it starts as V1's do, which stands it up on top of the head"><span>Lie flat on the head{{ many.tips.flat && many.tips.flat < many.tips.count ? ` (${many.tips.flat} of ${many.tips.count})` : '' }}</span><Toggle id="many-flat" :model-value="many.tips.flat === many.tips.count" label="Lie flat on the head" @update:model-value="(v: boolean) => ed.setLockTips(many.ids, { flat: v }, v ? 'Lie flat on the head' : 'Frames as drawn')" /></div>
-                </Fold>
-                <AlongPanel :editor="ed" :ids="many.ids" :tube="many.firstTube" :count="many.tips.count + many.flat" />
-                <p v-if="many.flat" class="caption" style="margin-top: 0">The {{ many.flat }} flat lock{{ many.flat === 1 ? ' takes' : 's take' }} width and twist; a flat strip has no depth.</p>
-                <Fold v-if="many.segs.count" k="many-mesh" title="Mesh">
-                  <Slider v-if="many.segs.curved" id="many-split" :name="`Split curved edges${spread(many.segs.split)}`" :value="Math.round(many.segs.split.mean)" :min="SEG_LIMITS.split[0]" :max="SEG_LIMITS.split[1]" :step="1" :reset-to="1" :display="`×${Math.round(many.segs.split.mean)} · ${many.segs.around.min === many.segs.around.max ? many.segs.around.min : `${many.segs.around.min}–${many.segs.around.max}`} points round`" title="Each curved edge of each lock's profile cut into this many; edges between corners stay straight" @update:value="(v: number) => ed.setLockSegments(many.ids, { split: v })" @release="ed.commitProps('Split curved edges')" />
-                  <Slider id="many-step" :name="`Loop length${many.segs.step.max - many.segs.step.min > 1e-5 ? ' (mixed)' : many.segs.own ? '' : ' (group\'s)'}`" :value="many.segs.step.mean" :min="SEG_LIMITS.step[0]" :max="SEG_LIMITS.step[1]" :step="0.0005" :reset-to="manyGroupStep" :display="mm(many.segs.step.mean)" title="How far apart each lock's loops are; Reset gives back their group's" @update:value="(v: number) => ed.setLockSegments(many.ids, { step: v })" @release="ed.commitProps('Loop length')" />
-                  <p v-if="many.segs.count < many.tips.count" class="caption">Braids make their own strands and are left as they are.</p>
-                </Fold>
-                <Fold k="many-waves" title="Waves">
-                <template v-if="many.waves.waved">
-                  <p v-if="many.waves.waved < many.waves.count" class="caption" style="margin-top: 0">{{ many.waves.waved }} of {{ many.waves.count }} wave.</p>
-                  <Slider id="many-wave-amp" :name="`Depth${spread(many.waves.amp)}`" :value="many.waves.amp.mean" :min="0" :max="0.06" :step="0.0005" :display="mm(many.waves.amp.mean)" @update:value="(v: number) => ed.setLockWaves(many.ids, { amp: v })" @release="ed.commitProps('Wave depth')" />
-                  <Slider id="many-wave-freq" :name="`Waves${spread(many.waves.freq)}`" :value="many.waves.freq.mean" :min="0.5" :max="12" :step="0.5" :reset-to="3" :display="`${+many.waves.freq.mean.toFixed(1)}`" @update:value="(v: number) => ed.setLockWaves(many.ids, { freq: v })" @release="ed.commitProps('Waves')" />
-                  <Slider id="many-wave-rot" :name="`Plane${spread(many.waves.rot)}`" :value="many.waves.rot.mean" :min="-180" :max="180" :step="5" centred :reset-to="0" :display="deg(many.waves.rot.mean)" title="The plane each lock waves in, turned about its line: 0° in and out from the head, 90° side to side" @update:value="(v: number) => ed.setLockWaves(many.ids, { rot: v })" @release="ed.commitProps('Wave plane')" />
-                  <Slider id="many-wave-pure" :name="`Regular${spread(many.waves.pure)}`" :value="many.waves.pure.mean" :reset-to="1" :display="pct(many.waves.pure.mean)" @update:value="(v: number) => ed.setLockWaves(many.ids, { pure: v })" @release="ed.commitProps('Wave regularity')" />
-                  <p class="caption">Each lock keeps a seed of its own, so they wave out of step with one another.</p>
-                  <button v-if="many.waves.waved < many.waves.count" id="many-wave-add-rest" type="button" class="hs-btn" style="width: 100%; margin-top: 8px" title="Waves like the first of them that waves, in the outliner's order, each with a seed of its own" @click="ed.addLockWaves(many.ids, many.waves.first)"><Icon name="wind" />Add waves to the other {{ many.waves.count - many.waves.waved }}</button>
-                  <button id="many-wave-remove" type="button" class="hs-btn" style="width: 100%; margin-top: 8px" @click="ed.removeLockWaves(many.ids)"><Icon name="trash-2" />Remove waves</button>
-                </template>
-                <button v-else id="many-wave-add" type="button" class="hs-btn" style="width: 100%" @click="ed.addLockWaves(many.ids)"><Icon name="wind" />Add waves to {{ many.waves.count }} locks</button>
-                </Fold>
-              </template>
-              <p v-else class="caption" style="margin-top: 8px">None of them is a profile lock; wall locks take their tips from their group.</p>
-              <AlongPanel v-if="!many.tips.count && many.flat" :editor="ed" :ids="many.ids" :tube="many.firstRibbon" :count="many.flat" flat />
-              <Fold v-if="many.lengths" k="many-length" title="Length">
-                <div class="caption">{{ many.lengths.max - many.lengths.min < 0.0005 ? cm(many.lengths.mean) : `${cm(many.lengths.min)} to ${cm(many.lengths.max)}` }}{{ many.lengths.count > 1 ? `, ${cm(many.lengths.mean)} on average` : '' }}</div>
-                <Slider id="many-length-by" class="mt-2" name="Longer by" :value="lengthBy" :min="LENGTH_LIMITS.by[0]" :max="LENGTH_LIMITS.by[1]" :step="0.005" centred :reset-to="0" :display="signedMm(lengthBy)" title="Every selected lock longer (right) or shorter (left) by the same amount: its root and the part before From stay put, the rest stretches along its own line and the tip carries on straight. Type a length in mm; one undo step" @update:value="(v: number) => lengthMany(v)" @release="(v: number) => lengthMany(v, true)" />
-                <Slider id="many-length-from" class="mt-2" name="From" :value="lengthFrom" :min="LENGTH_LIMITS.from[0]" :max="LENGTH_LIMITS.from[1]" :step="0.05" :reset-to="LENGTH_DEFAULTS.from" :display="pct(lengthFrom)" title="Where along each lock the change starts, as a share of its length: the part before it stays as it is" @update:value="(v: number) => (lengthFrom = v)" />
-              </Fold>
-              <BonesPanel :editor="ed" :ids="many.ids" prefix="many" :trying-on="tryOn.on" />
-              <div v-if="many.tips.count || many.flat" class="hs-row" style="margin-top: 8px">
-                <button id="many-make-mesh" type="button" class="hs-btn grow" :disabled="!meshable.length" :title="meshable.length ? 'Turn the selected profile and flat locks into meshes to shape with the brushes; each keeps its lock to go back to' : 'None of them can be made into a mesh'" @click="ed.makeMeshes(meshable)"><Icon name="box" />Editable meshes{{ meshable.length ? ` (${meshable.length})` : '' }}</button>
-              </div>
-              <label class="hs-flabel" for="many-group">Group</label>
-              <select id="many-group" class="hs-field" value="" @change="ed.moveToGroup(($event.target as HTMLSelectElement).value); ($event.target as HTMLSelectElement).value = ''">
-                <option value="" disabled>Move to a group…</option>
-                <option v-for="g in doc.groups" :key="g.id" :value="g.id">{{ g.name }}</option>
-              </select>
-              <div class="hs-row">
-                <button id="many-delete" type="button" class="hs-btn grow" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>
-              </div>
-            </section>
-
-            <section v-else-if="curve" class="hs-section">
-              <h2>{{ curve.name }}</h2>
-              <div class="caption">{{ curve.anchors.length }} anchors</div>
-              <Slider id="curve-round" class="mt-2" name="Roundness" :value="curve.round" :display="pct(curve.round)" :reset-to="0.6" @update:value="(v: number) => ed.setProps('curve', curve.id, { round: v })" @release="ed.commitProps('Roundness')" />
-              <Slider id="curve-fair" name="Smoothing" :value="curve.fair" :display="pct(curve.fair)" :reset-to="0.5" @update:value="(v: number) => ed.setProps('curve', curve.id, { fair: v })" @release="ed.commitProps('Smoothing')" />
-              <div class="hs-setting" :title="loopWhy || 'Join the last anchor back to the first: a profile lock on it goes round with no seam and no ends, such as a bun\'s ring. It stays on the head, without a spring chain'"><span>Close the loop</span><Toggle id="curve-closed" :model-value="!!curve.closed" label="Close the loop" :disabled="!!loopWhy" @update:model-value="(v: boolean) => ed.setCurveClosed(curve.id, v)" /></div>
-              <p v-if="curve.closed && tube && (tube.curl || tube.wave?.amp)" class="caption">A loop doesn't curl or wave: its curls and waves come back when it's opened.</p>
-              <div class="caption" style="margin-top: 12px">Layer</div>
-              <Segmented id="curve-layer" :model-value="layerOf(curve)" :options="LAYERS.map((l: any) => ({ value: l.id, label: l.name }))" block label="Layer" @update:model-value="setLayer" />
-              <label class="hs-flabel" for="curve-group">Group</label>
-              <select id="curve-group" class="hs-field" :value="curve.group" @change="ed.moveToGroup(($event.target as HTMLSelectElement).value)">
-                <option v-for="g in doc.groups" :key="g.id" :value="g.id">{{ g.name }}</option>
-              </select>
-              <BonesPanel :editor="ed" :ids="[curve.id]" prefix="curve" :trying-on="tryOn.on" />
-              <template v-if="tube">
-                <Fold k="profile" :title="`Profile · ${tube.name}`">
-                <select id="profile-preset" class="hs-field" value="" aria-label="Profile preset" @change="pickProfile">
-                  <option value="" disabled>Preset for all three…</option>
-                  <optgroup label="Built in"><option v-for="p in presets" :key="p.value" :value="p.value">{{ p.label }}</option></optgroup>
-                  <optgroup v-if="Object.keys(ownProfiles).length" label="Your own"><option v-for="(_, n) in ownProfiles" :key="`own-${n}`" :value="`own:${n}`">{{ n }}</option></optgroup>
-                </select>
-                <Segmented id="profile-place" class="mt-2" v-model="place" :options="places" block label="Profile" />
-                <ProfileEditor id="profile-editor" class="mt-2" :points="tube.profs[place]" :ghost="place > 0 ? tube.profs[place - 1] : null"
-                  @move="(j: number, xy: any) => ed.moveProfilePoint(tube.id, place, j, xy)" @release="ed.commitProps('Move profile point')"
-                  @insert="(j: number) => ed.insertProfilePoint(tube.id, j)" @remove="(j: number) => ed.removeProfilePoint(tube.id, j)" />
-                <div class="hs-row">
-                  <button v-if="place > 0" id="profile-same" type="button" class="hs-btn" @click="ed.copyProfile(tube.id, place - 1, place)"><Icon name="copy" />Same as {{ places[place - 1].label.toLowerCase() }}</button>
-                  <span class="caption grow">{{ tube.profs[0].length }} points · click an edge to add · double-click to remove</span>
-                </div>
-                <div class="hs-row">
-                  <input id="profile-save-name" v-model="profileName" class="hs-field grow" type="text" :maxlength="40" placeholder="Profile name" aria-label="A name for the profile shown" @keydown.enter="!profileNameWhy && saveProfile()" />
-                  <button id="profile-save" type="button" class="hs-btn" :disabled="!!profileNameWhy" :title="profileNameWhy || `Keep the ${places[place].label.toLowerCase()} profile as “${profileName.trim()}”, in this browser, for any lock`" @click="saveProfile">Save Profile</button>
-                  <button id="profile-delete" type="button" class="hs-btn" :disabled="!shownProfileOwn" :title="shownProfileOwn ? `Delete your profile “${shownProfileOwn}” from this browser` : 'Show one of your own profiles to delete it'" @click="deleteProfile">Delete</button>
-                </div>
-                <div class="hs-setting" title="A hair card: one flat strip as wide as the profile, lying along the head, with no ends: two vertices a row instead of the profile's, for characters that must cost little. The profile is kept for when it's off"><span>Hair card (one flat strip)</span><Toggle id="tube-card" :model-value="!!tube.card" label="Hair card" @update:model-value="(v: boolean) => ed.setProps('tube', tube.id, { card: v || undefined }, v ? 'Hair card' : 'Profile, not a card')" /></div>
-                <Slider id="tube-lift" :name="'Offset from the curve'" :value="tube.lift ?? 0" :min="LIFT_LIMITS[0]" :max="LIFT_LIMITS[1]" :step="0.05" centred :reset-to="0" :display="`${Math.round((tube.lift ?? 0) * 100)} %`" :title="'The profile moved out from its curve (+) or in towards the head (−), a share of the lock\'s depth'" @update:value="(v: number) => ed.setProps('tube', tube.id, { lift: Math.abs(v) < 1e-9 ? undefined : v })" @release="ed.commitProps('Profile offset')" />
-                <Slider id="tube-radius" class="mt-2" :name="`Radius, ${places[place].label.toLowerCase()}`" :value="tube.r[place]" :min="0.001" :max="0.06" :step="0.0005" :display="mm(tube.r[place])" @update:value="(v: number) => setTube('r', place, v)" @release="ed.commitProps('Profile radius')" />
-                <Slider id="tube-rot" :name="`Rotation, ${places[place].label.toLowerCase()}`" :value="tube.rot[place]" :min="-180" :max="180" :step="1" centred :display="deg(tube.rot[place])" :reset-to="0" @update:value="(v: number) => setTube('rot', place, v)" @release="ed.commitProps('Profile rotation')" />
-                <div class="hs-setting" title="The profile faces out from the head's centre, its wide side along the head, all the way down, and its root is closed; off, it starts as V1's do, which stands it up on top of the head"><span>Lie flat on the head</span><Toggle id="tube-flat" :model-value="tube.face === 'head'" label="Lie flat on the head" @update:model-value="(v: boolean) => ed.setLockTips([tube.curve], { flat: v }, v ? 'Lie flat on the head' : 'Frames as drawn')" /></div>
-                <div class="hs-setting"><span>Narrow the tip to a point</span><Toggle id="tube-collapse" :model-value="tube.collapse" label="Narrow the tip" @update:model-value="(v: boolean) => ed.setProps('tube', tube.id, { collapse: v }, v ? 'Tip to a point' : 'Open tip')" /></div>
-                <Slider v-if="tube.collapse" id="tube-tip" name="Tip length" :value="tube.tipLen" :min="0.02" :max="0.8" :step="0.01" :display="pct(tube.tipLen)" :reset-to="0.25" @update:value="(v: number) => ed.setProps('tube', tube.id, { tipLen: v })" @release="ed.commitProps('Tip length')" />
-                </Fold>
-                <AlongPanel :editor="ed" :ids="[tube.curve]" :tube="tube" />
-                <Fold v-if="tubeSeg" k="mesh" title="Mesh">
-                  <Slider v-if="tubeSeg.curved" id="tube-split" name="Split curved edges" :value="tubeSeg.split" :min="SEG_LIMITS.split[0]" :max="SEG_LIMITS.split[1]" :step="1" :reset-to="1" :display="`×${tubeSeg.split} · ${tubeSeg.around} points round`" title="Each curved edge of the profile cut into this many, along a curve through its points, so a round lock comes out rounder; edges between corners stay straight. Fewer points: remove them in the profile" @update:value="(v: number) => ed.setLockSegments([tube.curve], { split: v })" @release="ed.commitProps('Split curved edges')" />
-                  <p v-else class="caption" style="margin-top: 0">{{ tubeSeg.around }} points round. The profile turns sharply at every point, so there are no curved edges to split.</p>
-                  <Slider id="tube-step" :name="`Loop length${tubeSeg.own ? '' : ' (group\'s)'}`" :value="tubeSeg.step" :min="SEG_LIMITS.step[0]" :max="SEG_LIMITS.step[1]" :step="0.0005" :reset-to="tubeSeg.groupStep" :display="mm(tubeSeg.step)" title="How far apart this lock's loops are (closer on bends, as the group's): shorter is smoother along it and heavier. Reset gives back the group's" @update:value="(v: number) => ed.setLockSegments([tube.curve], { step: v })" @release="ed.commitProps('Loop length')" />
-                </Fold>
-                <button id="tube-drill" type="button" class="hs-btn" style="width: 100%; margin-top: 10px" :title="`${DRILL_TITLE}. Replaces this lock's profile, radius, rotation, twist, curls, waves and graphs along it`" @click="ed.makeDrill()"><Icon name="rotate-cw" />Make drill ringlet</button>
-                <Fold k="braid" title="Braid">
-                <template v-if="tube.braid">
-                  <p class="caption">Three strands plaited along the curve, which runs down its middle. The radius above is half its width and narrows it the same way; the profile is each strand's.</p>
-                  <Slider id="braid-width" name="Width" :value="2 * tube.r[0]" :min="0.004" :max="0.1" :step="0.0005" :display="mm(2 * tube.r[0])" @update:value="(v: number) => setBraidWidth(v)" @release="ed.commitProps('Braid width')" />
-                  <Slider id="braid-tight" name="Tightness" title="How close the crossings are: at 1 a stitch is half as long as the plait is wide; higher packs them closer" :value="tube.braid.tight" :min="0.25" :max="4" :step="0.05" :display="`${tube.braid.tight.toFixed(2)}`" :reset-to="1" @update:value="(v: number) => ed.setBraid(tube.id, { tight: v })" @release="ed.setBraid(tube.id, {}, 'Braid tightness')" />
-                  <Slider id="braid-depth" name="Depth" title="How far the strands go in and out where they cross, in strand widths: lower lies flatter, but much below the strand's own depth they pass through each other" :value="tube.braid.depth" :min="0.3" :max="2" :step="0.05" :display="`${tube.braid.depth.toFixed(2)}`" :reset-to="0.8" @update:value="(v: number) => ed.setBraid(tube.id, { depth: v })" @release="ed.setBraid(tube.id, {}, 'Braid depth')" />
-                  <Slider id="braid-tail" name="Tuft" title="The share of the lock after the tie, where the strands come loose and narrow to points; 0 plaits to the tip" :value="tube.braid.tail" :min="0" :max="0.4" :step="0.01" :display="pct(tube.braid.tail)" :reset-to="0.1" @update:value="(v: number) => ed.setBraid(tube.id, { tail: v })" @release="ed.setBraid(tube.id, {}, 'Braid tuft')" />
-                  <button id="braid-remove" type="button" class="hs-btn" style="width: 100%" @click="ed.removeBraid(tube.id)"><Icon name="trash-2" />Remove braid</button>
-                </template>
-                <button v-else id="tube-braid" type="button" class="hs-btn" style="width: 100%" :title="`${BRAID_TITLE}. Replaces this lock's profile, radius, rotation, twist, curls, waves and graphs along it`" @click="ed.makeBraid()"><Icon name="merge" />Make braid</button>
-                </Fold>
-                <Fold k="curls" title="Curls">
-                <template v-if="tube.curl">
-                  <Segmented id="curl-set" :model-value="curlSet" :options="curlSets" block label="Curl settings for" @update:model-value="(v?: string) => (curlSet = v || 'whole')" />
-                  <template v-if="curlSet === 'whole'">
-                    <Slider id="curl-radius" class="mt-2" :name="curlEven(tube.curl.r) ? 'Coil radius' : 'Coil radius at the root'" :value="tube.curl.r[0]" :min="0.001" :max="0.06" :step="0.0005" :display="mm(tube.curl.r[0])" @update:value="(v: number) => ed.setCurl(tube.id, { radius: v })" @release="ed.commitProps('Coil radius')" />
-                    <Slider id="curl-turns" name="Turns" :value="turnsOf(tube.curl)" :min="0.5" :max="24" :step="0.5" :display="`${+turnsOf(tube.curl).toFixed(2)}`" :reset-to="6" @update:value="(v: number) => ed.setCurl(tube.id, { turns: v })" @release="ed.commitProps('Curl turns')" />
-                    <div v-if="!curlEven(tube.curl.r) || !curlEven(tube.curl.d)" class="caption">Set per place: these scale every place together.</div>
-                  </template>
-                  <template v-else>
-                    <div class="caption mt-2">Coil radius at each place; between them it changes smoothly.</div>
-                    <Slider v-for="(p, k) in curlPlaces" :id="`curl-r-${k}`" :key="`r${k}`" :name="p" :value="tube.curl.r[k]" :min="0" :max="0.06" :step="0.0005" :display="mm(tube.curl.r[k])" @update:value="(v: number) => ed.setCurlAt(tube.id, k, { radius: v })" @release="ed.commitProps(`Coil radius, ${p.toLowerCase()}`)" />
-                    <div class="caption mt-2">Turns a quarter of the lock at each place (total {{ +turnsOf(tube.curl).toFixed(2) }}).</div>
-                    <Slider v-for="(p, k) in curlPlaces" :id="`curl-d-${k}`" :key="`d${k}`" :name="p" :value="Math.abs(tube.curl.d[k])" :min="0" :max="8" :step="0.05" :display="`${+Math.abs(tube.curl.d[k]).toFixed(2)}`" @update:value="(v: number) => ed.setCurlAt(tube.id, k, { rate: v })" @release="ed.commitProps(`Curl turns, ${p.toLowerCase()}`)" />
-                  </template>
-                  <Slider id="curl-phase" name="Start angle" :value="tube.curl.phase" :min="-180" :max="180" :step="5" centred :reset-to="0" :display="deg(tube.curl.phase)" @update:value="(v: number) => ed.setCurl(tube.id, { phase: v })" @release="ed.commitProps('Curl start')" />
-                  <div class="hs-setting"><span>Wind the other way</span><Toggle id="curl-way" :model-value="curlWay(tube.curl) < 0" label="Wind the other way" @update:model-value="(v: boolean) => { ed.setCurl(tube.id, { way: v ? -1 : 1 }); ed.commitProps('Curl direction'); }" /></div>
-                  <div class="hs-setting" title="The profile lies flat round the coil, its width along it and its depth out from the coil's middle, as a ribbon wound round a rod. Off, it is carried along the line, and a flat profile turns every way round the coil and stands out like a frill"><span>Lie flat round the coil</span><Toggle id="curl-flat" :model-value="!!tube.curl.flat" label="Lie flat round the coil" @update:model-value="(v: boolean) => { ed.setCurl(tube.id, { flat: v }); ed.commitProps(v ? 'Curl lies flat' : 'Curl not flat'); }" /></div>
-                  <div class="hs-setting" :title="tube.curl.flat ? 'Lying flat, the profile already turns with the coil' : 'The profile turns as the coil winds'"><span>Profile turns with the coil</span><Toggle id="curl-follow" :model-value="tube.curl.follow" label="Profile turns with the coil" :disabled="!!tube.curl.flat" @update:model-value="(v: boolean) => { ed.setCurl(tube.id, { follow: v }); ed.commitProps('Curl follow'); }" /></div>
-                  <button id="curl-remove" type="button" class="hs-btn" style="width: 100%; margin-top: 8px" @click="ed.removeCurl(tube.id)"><Icon name="trash-2" />Remove curls</button>
-                </template>
-                <button v-else id="curl-add" type="button" class="hs-btn" style="width: 100%" @click="ed.addCurlTo(tube.id)"><Icon name="rotate-cw" />Add curls</button>
-                </Fold>
-                <Fold k="waves" title="Waves">
-                <template v-if="tube.wave">
-                  <Slider id="wave-amp" name="Depth" :value="tube.wave.amp" :min="0" :max="0.06" :step="0.0005" :display="mm(tube.wave.amp)" @update:value="(v: number) => ed.setWave(tube.id, { amp: v })" @release="ed.commitProps('Wave depth')" />
-                  <Slider id="wave-freq" name="Waves" :value="tube.wave.freq" :min="0.5" :max="12" :step="0.5" :reset-to="3" :display="`${tube.wave.freq}`" @update:value="(v: number) => ed.setWave(tube.id, { freq: v })" @release="ed.commitProps('Waves')" />
-                  <Slider id="wave-rot" name="Plane" :value="tube.wave.rot" :min="-180" :max="180" :step="5" centred :reset-to="0" :display="deg(tube.wave.rot)" @update:value="(v: number) => ed.setWave(tube.id, { rot: v })" @release="ed.commitProps('Wave plane')" />
-                  <Slider id="wave-pure" name="Regular" :value="tube.wave.pure" :reset-to="1" :display="pct(tube.wave.pure)" @update:value="(v: number) => ed.setWave(tube.id, { pure: v })" @release="ed.commitProps('Wave regularity')" />
-                  <button id="wave-remove" type="button" class="hs-btn" style="width: 100%; margin-top: 8px" @click="ed.removeWave(tube.id)"><Icon name="trash-2" />Remove waves</button>
-                </template>
-                <button v-else id="wave-add" type="button" class="hs-btn" style="width: 100%" @click="ed.addWaveTo(tube.id)"><Icon name="wind" />Add waves</button>
-                </Fold>
-                <Fold k="twist" title="Twist">
-                <template v-if="tube.twist">
-                  <Slider id="twist-deg" name="Angle at full weight" :value="tube.twist.deg" :min="0" :max="720" :step="5" :display="deg(tube.twist.deg)" :reset-to="180" @update:value="(v: number) => ed.setProps('tube', tube.id, { twist: { ...tube.twist, deg: v } })" @release="ed.commitProps('Twist angle')" />
-                  <Slider id="twist-turns" name="Turns at full weight" :value="Math.abs(tube.twist.deg) / 360" :min="0" :max="12" :step="0.25" :display="`${+(Math.abs(tube.twist.deg) / 360).toFixed(2)}`" @update:value="(v: number) => ed.setTwistTurns(tube.id, v)" @release="ed.commitProps('Twist turns')" />
-                  <div class="hs-setting" title="More loops where the twist turns fast, so no loop turns over 30° from the one before: smooth wraps on a drill, at the cost of more triangles"><span>Smooth wraps</span><Toggle id="twist-smooth" :model-value="!!tube.twist.smooth" label="Smooth wraps" @update:model-value="(v: boolean) => setTwistSmooth(v)" /></div>
-                  <div class="hs-row">
-                    <button id="twist-brush" type="button" :class="['hs-btn', 'grow', { on: tool === 'twist' }]" @click="tool = 'twist'"><Icon name="rotate-cw" />Paint twist (T)</button>
-                    <button id="twist-remove" type="button" class="hs-btn grow" @click="ed.removeTwist(tube.id)"><Icon name="trash-2" />Remove</button>
-                  </div>
-                </template>
-                <button v-else id="twist-add" type="button" class="hs-btn" style="width: 100%" @click="ed.addTwistTo(tube.id); tool = 'twist'"><Icon name="rotate-cw" />Add twist</button>
-                </Fold>
-              </template>
-              <template v-else-if="ribbon && ribAt">
-                <h3 style="margin-top: 18px">Flat lock · {{ ribbon.name }}</h3>
-                <div class="caption">{{ ribAt.some ? 'At the selected anchors' : 'At every anchor (select anchors to set them one by one)' }}</div>
-                <Slider id="flat-width" class="mt-2" name="Width" :value="ribAt.width" :min="0" :max="0.08" :step="0.0005" :display="mm(ribAt.width)" @update:value="(v: number) => ed.setRibbonAt(ribbon.id, ribTargets(), { width: v })" @release="ed.commitProps('Flat lock width')" />
-                <Slider id="flat-rot" name="Rotation" :value="ribAt.rot" :min="-180" :max="180" :step="1" centred :reset-to="0" :display="deg(ribAt.rot)" @update:value="(v: number) => ed.setRibbonAt(ribbon.id, ribTargets(), { rot: v })" @release="ed.commitProps('Flat lock rotation')" />
-                <Slider id="flat-smooth" name="Smoothing" :value="ribbon.smooth" :display="pct(ribbon.smooth)" :reset-to="0.4" @update:value="(v: number) => ed.setProps('ribbon', ribbon.id, { smooth: v })" @release="ed.commitProps('Flat lock smoothing')" />
-                <Slider v-if="!ribbon.split" id="flat-tip" name="Tip" :value="ribbon.tip" :min="0" :max="0.8" :step="0.01" :display="pct(ribbon.tip)" :reset-to="0.25" @update:value="(v: number) => ed.setProps('ribbon', ribbon.id, { tip: v })" @release="ed.commitProps('Flat lock tip')" />
-                <div class="caption" style="margin-top: 12px">Split tip</div>
-                <Segmented id="flat-split" :model-value="String(ribbon.split?.n || 0)" :options="splitCounts" block label="Split tip" @update:model-value="(v?: string) => setSplitCount(ribbon.id, Number(v || 0))" />
-                <template v-if="ribbon.split">
-                  <Slider id="flat-split-len" class="mt-2" name="Split depth" :value="ribbon.split.len" :min="0.05" :max="0.6" :step="0.01" :display="pct(ribbon.split.len)" :reset-to="SPLIT_DEFAULTS.len" title="How far up the lock the points start, as a share of its length" @update:value="(v: number) => ed.setSplit(ribbon.id, { len: v })" @release="ed.commitProps('Split depth')" />
-                  <Slider id="flat-split-spread" name="Spread" :value="ribbon.split.spread" :min="0" :max="1" :step="0.01" :display="pct(ribbon.split.spread)" :reset-to="SPLIT_DEFAULTS.spread" title="How far the points fan out: 0 keeps them within the lock's width" @update:value="(v: number) => ed.setSplit(ribbon.id, { spread: v })" @release="ed.commitProps('Split spread')" />
-                  <p class="caption">The lock divides into {{ ribbon.split.n }} points, each narrowing to its own tip; they take the place of the Tip setting. Curves and a wall gives one pointed tip again.</p>
-                </template>
-                <AlongPanel :editor="ed" :ids="[ribbon.curve]" :tube="ribbon" flat />
-                <div class="hs-row">
-                  <button id="flat-convert" type="button" class="hs-btn grow primary" @click="ed.convertFlatLock(ribbon.id)"><Icon name="check" />Curves and a wall</button>
-                  <button id="flat-plain" type="button" class="hs-btn" @click="ed.plainCurve(ribbon.id)"><Icon name="pencil" />Plain</button>
-                </div>
-              </template>
-              <div v-else-if="!curveWalled" class="hs-row">
-                <button id="add-profile" type="button" class="hs-btn grow" title="Make a lock of this one curve by sweeping a profile along it" @click="ed.addProfile()"><Icon name="shapes" />Add profile</button>
-                <button id="make-flat" type="button" class="hs-btn grow" title="Make a flat strip along this curve" @click="ed.makeFlatLock()"><Icon name="layers" />Flat lock</button>
-              </div>
-              <div v-if="!curveWalled && !tube && !ribbon" class="hs-row">
-                <button id="add-drill" type="button" class="hs-btn grow" :title="DRILL_TITLE" @click="ed.makeDrill()"><Icon name="rotate-cw" />Drill ringlet</button>
-                <button id="add-braid" type="button" class="hs-btn grow" :title="BRAID_TITLE" @click="ed.makeBraid()"><Icon name="merge" />Braid</button>
-              </div>
-              <CurtainPanel v-if="!curveWalled && !tube && !ribbon && curve.anchors.length >= 2" :settings="ed.ui.curtain" :roots="curve.anchors.length" @make="makeCurtain" />
-              <div v-if="tube || ribbon" class="hs-row">
-                <button id="make-mesh" type="button" class="hs-btn grow" :disabled="!!meshWhyNow" :title="meshWhyNow || 'Turn this lock into a mesh to shape vertex by vertex with the brushes; the lock is kept inside it to go back to'" @click="ed.makeMeshes([curve.id])"><Icon name="box" />Editable mesh</button>
-              </div>
-              <p v-if="(tube || ribbon) && meshWhyNow" id="make-mesh-why" class="caption">Editable mesh: {{ meshWhyNow }}.</p>
-              <div class="hs-row">
-                <button id="delete" type="button" class="hs-btn grow" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>
-              </div>
-            </section>
-
-            <section v-else-if="wall" class="hs-section">
-              <h2>{{ wall.name }}</h2>
-              <div class="caption">{{ getCurve(doc, wall.a)?.name }} to {{ getCurve(doc, wall.b)?.name }}</div>
-              <Slider id="wall-bulge" class="mt-2" name="Bulge" :value="wall.bulge" :min="-1" :max="1" centred :reset-to="0.15" @update:value="(v: number) => ed.setProps('wall', wall.id, { bulge: v })" @release="ed.commitProps('Bulge')" />
-              <Slider id="wall-segs" name="Segments" :value="wall.segs" :min="1" :max="8" :step="1" :display="String(wall.segs)" :reset-to="1" @update:value="(v: number) => ed.setProps('wall', wall.id, { segs: Math.round(v) })" @release="ed.commitProps('Segments')" />
-              <div class="hs-setting"><span>Bulge inward</span><Toggle id="wall-flip" :model-value="wall.flip" label="Bulge inward" @update:model-value="(v: boolean) => ed.setProps('wall', wall.id, { flip: v }, 'Flip')" /></div>
-              <div class="hs-row">
-                <button id="split-wall" type="button" class="hs-btn grow" @click="ed.splitSelectedWall(view?.head)"><Icon name="split" />Split</button>
-                <button type="button" class="hs-btn grow" @click="ed.deleteSelected()"><Icon name="trash-2" />Delete</button>
-              </div>
-            </section>
-
-            <section v-else-if="group && conv" class="hs-section">
-              <h2>{{ group.name }}</h2>
-              <h3>Conversion</h3>
-              <Slider id="conv-step" name="Loop step" :value="conv.step" :min="0.002" :max="0.03" :step="0.0005" :display="mm(conv.step)" :reset-to="0.0094" @update:value="(v: number) => ed.setConv(group.id, { step: v })" @release="ed.commitProps('Loop step')" />
-              <Slider id="conv-dev" name="Closer on bends" :value="conv.dev" :display="pct(conv.dev)" :reset-to="0.3" @update:value="(v: number) => ed.setConv(group.id, { dev: v })" @release="ed.commitProps('Closer on bends')" />
-              <Slider id="conv-volume" name="Volume" :value="conv.volume || 0" :min="0" :max="0.03" :step="0.0005" :display="mm(conv.volume || 0)" :reset-to="0" @update:value="(v: number) => ed.setConv(group.id, { volume: v })" @release="ed.commitProps('Volume')" />
-              <Slider id="conv-orient" name="Loops across the lock" :value="conv.loopOrient" :display="pct(conv.loopOrient)" :reset-to="0.8" @update:value="(v: number) => ed.setConv(group.id, { loopOrient: v })" @release="ed.commitProps('Loop orientation')" />
-              <Slider id="conv-clump" name="Curves per spring chain" :value="conv.clump || 0" :min="0" :max="8" :step="1" :display="conv.clump ? String(conv.clump) : 'One chain'" :reset-to="0" title="A wide lock in one line of curves gets a chain per this many curves, so it moves in clumps (in Try On and the item)" @update:value="(v: number) => ed.setConv(group.id, { clump: Math.round(v) })" @release="ed.commitProps('Curves per chain')" />
-              <div class="hs-setting"><span>Mirror across the head</span><Toggle id="group-sym" :model-value="group.sym" label="Mirror across the head" @update:model-value="(v: boolean) => ed.setProps('group', group.id, { sym: v }, v ? 'Mirror on' : 'Mirror off')" /></div>
-              <button v-if="group.sym" id="bake-mirror" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="ed.bakeMirror(group.id)"><Icon name="copy" />Make the mirror real</button>
-              <template v-if="scalpCover">
-                <h3>Scalp cover</h3>
-                <p class="caption">Under the locks, so no scalp shows between them. The hairline is in degrees down from the top of the head.</p>
-                <Slider id="scalp-gap" class="mt-2" name="Gap from the head" :value="scalpCover.gap" :min="0" :max="0.01" :step="0.0005" :reset-to="0.002" :display="mm(scalpCover.gap)" @update:value="(v: number) => ed.setProps('scalp', scalpCover.id, { gap: v })" @release="ed.commitProps('Scalp gap')" />
-                <template v-if="scalpCover.line">
-                  <p class="caption" style="margin-top: 6px">The hairline is an outline of {{ scalpCover.line.length }} points: drag them on the head with Select{{ group?.sym ? ' (each moves its mirror too)' : '' }}.</p>
-                  <button id="scalp-plain" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" title="The hairline from the three sliders again, as it was" @click="ed.plainScalpOutline(scalpCover.id)"><Icon name="sliders-horizontal" />Back to the sliders</button>
-                </template>
-                <template v-else>
-                <Slider id="scalp-front" name="Hairline in front" :value="scalpCover.front" :min="20" :max="90" :step="1" :reset-to="50" :display="deg(scalpCover.front)" @update:value="(v: number) => ed.setProps('scalp', scalpCover.id, { front: v })" @release="ed.commitProps('Scalp hairline')" />
-                <Slider id="scalp-side" name="Hairline at the sides" :value="scalpCover.side" :min="40" :max="120" :step="1" :reset-to="85" :display="deg(scalpCover.side)" @update:value="(v: number) => ed.setProps('scalp', scalpCover.id, { side: v })" @release="ed.commitProps('Scalp hairline')" />
-                <Slider id="scalp-back" name="Hairline behind" :value="scalpCover.back" :min="60" :max="140" :step="1" :reset-to="105" :display="deg(scalpCover.back)" @update:value="(v: number) => ed.setProps('scalp', scalpCover.id, { back: v })" @release="ed.commitProps('Scalp hairline')" />
-                <button id="scalp-shape" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" title="Turn the hairline into points to drag on the head, for a widow's peak, a side parting or an uneven nape" @click="ed.shapeScalpOutline(scalpCover.id); pickTool('select')"><Icon name="spline" />Shape the outline point by point</button>
-                </template>
-                <button id="scalp-roots" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" title="The root area (where hair may root) becomes the scalp above this hairline" @click="ed.rootsFromHairline()"><Icon name="paintbrush" />Root area from this hairline</button>
-                <button id="scalp-measure" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" title="After changing the head" @click="remeasureScalp(scalpCover.id)"><Icon name="scan-face" />Measure the head again</button>
-                <button id="scalp-remove" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="ed.removeScalp(scalpCover.id)"><Icon name="trash-2" />Remove the cover</button>
-              </template>
-              <h3>Tips</h3>
-              <Segmented id="conv-tip" :model-value="conv.tip" :options="tips" block label="Tips" @update:model-value="(v?: string) => v && ed.setGroupTips(group.id, v)" />
-              <p v-if="groupTips?.count" class="caption" style="margin-top: 4px">Sets its {{ groupTips.count }} profile lock{{ groupTips.count === 1 ? '' : 's' }} too: Open cuts them off, Point and Gradual narrow them to a point, each keeping its own tip length.{{ groupTips.differ ? ` Now ${groupTips.pointed} of ${groupTips.count} narrow to a point.` : '' }}</p>
-              <button v-if="groupTips?.differ" id="group-apply-tips" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="ed.setGroupTips(group.id, conv.tip)"><Icon name="check" />Apply {{ tips.find((t) => t.value === conv.tip)?.label || conv.tip }} to its {{ groupTips.count }} profile lock{{ groupTips.count === 1 ? '' : 's' }}</button>
-              <button v-if="groupTips?.count" id="group-select-locks" type="button" class="hs-btn" style="width: 100%; margin-top: 6px" title="Select every curve of this group, to set their tips and widths together" @click="ed.selectGroupLocks(group.id)"><Icon name="mouse-pointer-2" />Select its locks</button>
-              <p class="caption" style="margin-top: 12px">Colour is in Materials.</p>
-            </section>
-
-            <section v-else-if="guideLine" class="hs-section">
-              <h2>{{ guideLine.name }}</h2>
-              <div class="caption">Across {{ guideLine.hits.length }} curves</div>
-              <Slider id="guide-density" class="mt-2" name="Loop density" :value="guideLine.density" :min="0.25" :max="4" :step="0.05" :display="`${guideLine.density.toFixed(2)}×`" :reset-to="1" @update:value="(v: number) => ed.setProps('guide', guideLine.id, { density: v })" @release="ed.commitProps('Loop density')" />
-              <Slider id="guide-radius" name="Radius" :value="guideLine.radius" :min="0" :max="20" :step="0.5" :display="`${guideLine.radius} loops`" :reset-to="4" @update:value="(v: number) => ed.setProps('guide', guideLine.id, { radius: v })" @release="ed.commitProps('Guide radius')" />
-              <Slider id="guide-blend" name="Fade" :value="guideLine.blend" :display="pct(guideLine.blend)" :reset-to="1" @update:value="(v: number) => ed.setProps('guide', guideLine.id, { blend: v })" @release="ed.commitProps('Guide fade')" />
-            </section>
-
-            <section v-else-if="ed.sel.anchors.length" class="hs-section">
-              <h2>{{ ed.sel.anchors.length }} anchor{{ ed.sel.anchors.length === 1 ? '' : 's' }}</h2>
-              <p>Drag to move{{ ed.sel.anchors.length >= 2 ? ', or weld them into one (J)' : '' }}{{ ed.sel.anchors.length === 2 ? '. In Flat lock drawing, a new lock branches from between them' : '' }}.</p>
-              <div class="hs-row">
-                <button v-if="ed.sel.anchors.length >= 2" id="weld" type="button" class="hs-btn grow" @click="ed.weldSelected()"><Icon name="merge" />Weld</button>
-                <button v-if="ed.sel.anchors.length === 1" id="cut" type="button" class="hs-btn grow" @click="ed.splitAtAnchor()"><Icon name="scissors" />Cut curve here</button>
-                <button v-if="zipN.up >= 2" id="zip-up" type="button" class="hs-btn grow" @click="ed.zip('up')"><Icon name="merge" />Zip {{ zipN.up }} above</button>
-                <button v-if="zipN.down >= 2" id="zip-down" type="button" class="hs-btn grow" @click="ed.zip('down')"><Icon name="merge" />Zip {{ zipN.down }} below</button>
-              </div>
-              <CurtainPanel v-if="ed.sel.anchors.length >= 2" :settings="ed.ui.curtain" :roots="ed.sel.anchors.length" @make="makeCurtain" />
-            </section>
-
-            <section v-if="ed.ui.message && !nothingSelected" class="hs-section"><div class="hs-note">{{ ed.ui.message }}</div></section>
-            <section v-if="convTotals" class="hs-section">
-              <h3>Converted</h3>
-              <dl id="converted" class="hs-kv"><template v-for="row in convTotals" :key="row[0]"><dt>{{ row[0] }}</dt><dd>{{ row[1] }}</dd></template></dl>
-            </section>
+            <section v-for="sec in mainSections" :id="sec.anchor" :key="sec.id" class="hs-section"><FormRows :rows="sec.rows" /></section>
           </div>
 
           <div v-if="!hostedTabs.includes('display')" v-show="pageRightTab === 'display'" role="tabpanel" aria-labelledby="attribute-display">
