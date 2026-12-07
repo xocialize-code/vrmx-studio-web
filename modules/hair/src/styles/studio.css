@@ -242,17 +242,16 @@ body { font-family: var(--font); font-size: 12px; color: var(--c-text); -webkit-
 .hs-options.at-pointer { position: fixed; z-index: 120; height: auto; max-width: min(620px, calc(100vw - 16px)); padding: 8px 10px; flex-wrap: wrap; row-gap: 8px; white-space: normal; overflow: visible; border: 1px solid #454545; border-radius: 8px; background: var(--hs-menu); box-shadow: 0 12px 32px #000000a0; }
 .hs-options.at-pointer > .grow, .hs-options.at-pointer > .hs-opt-view { display: none; }
 .hs-help h2 { margin-bottom: 10px; }
-.hs-help-none { margin: 10px 2px 0; font-size: 12px; color: var(--hs-label); }
-.hs-help-list { list-style: none; margin: 10px 0 0; padding: 0; }
-.hs-help-list li { border-bottom: 1px solid #ffffff0d; }
+#help-none { margin: 10px 2px 0; font-size: 12px; color: var(--hs-label); }
+.hs-help-topic { border-bottom: 1px solid #ffffff0d; }
 .hs-help-h { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 4px 2px; font-size: 12.5px; font-weight: 600; color: var(--hs-heading); text-align: left; }
 .hs-help-h .ico { width: 13px; height: 13px; color: var(--hs-label); transition: transform 0.12s; }
-.hs-help-list li.open .hs-help-h .ico { transform: rotate(90deg); }
+.hs-help-topic.open .hs-help-h .ico { transform: rotate(90deg); }
 .hs-help-h kbd, .hs-radial-item kbd { margin-left: auto; padding: 0 5px; border: 1px solid #ffffff24; border-radius: 3px; font: inherit; font-size: 10.5px; color: var(--hs-label); }
 .hs-help-body { padding: 0 4px 10px 21px; }
 .hs-help-body p { margin: 0 0 8px; font-size: 12px; line-height: 1.5; color: #cfcfcf; }
-.hs-help-acts { display: flex; flex-wrap: wrap; gap: 6px; }
-.hs-help-acts .hs-btn { height: 26px; }
+.hs-help-body .hs-row { flex-wrap: wrap; gap: 6px; }
+.hs-help-body .hs-btn { height: 26px; }
 /* the walkthrough: a card and a ring, nothing that blocks the page */
 .hs-walk { position: fixed; inset: 0; pointer-events: none; z-index: 140; }
 .hs-walk-ring { position: fixed; border: 2px solid var(--c-accent); border-radius: 8px; box-shadow: 0 0 0 4px #0a84ff33, 0 0 18px #0a84ff66; animation: hs-walk-pulse 1.4s ease-in-out infinite; }

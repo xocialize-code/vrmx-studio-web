@@ -20,7 +20,7 @@ exactly as before.
 | `onMenus(fn)` | Calls `fn(menus)` when the menus change (an item's label, key, disabled or checked state), at most once per frame and apart from `onState`, so a drag sends states without menus; returns a function that stops it |
 | `outline()` | The Outliner as data (below) |
 | `onOutline(fn)` | Calls `fn(outline)` when the Outliner changes, at most once per frame and on a signal of its own; returns a function that stops it. The page builds the outline only once a host has asked for it. A drag of an anchor sends no outline (measured: 30 frames of moving sent none, and about 28 states) |
-| `attributes()` | The Attributes tabs a host can draw itself, as tables (below): `{ main: { sections }, display: { sections }, materials: { sections } }` (Help stays the page's) |
+| `attributes()` | The Attributes tabs a host can draw itself, as tables (below): `{ main: { sections }, display: { sections }, materials: { sections }, help: { sections } }` |
 | `onAttributes(fn)` | Calls `fn(attributes)` when a table changes, at most once per frame and on a signal of its own, built only once a host listens; returns a function that stops it. A slider dragged for 30 frames sent 29 tables and no state |
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there before |
 | `host()` | `{ name, replaced }`: which parts a host has replaced |
@@ -104,9 +104,14 @@ page's own Outliner opens the lock's group and scrolls to it.
 - `select` (`id`, `label` above it or `aria`, `value`, `options`: `{ value, label, group }` listed under their groups,
   `placeholder`: shown when no option is the value, as on a list that names an action such as Move to a group…);
 - `field` (`id`, `label`, `aria`, `value`, `placeholder`, `maxlength`, `live`: set as it is typed, else when Return is
-  pressed or the box is left; `items`: buttons beside it, the first of which Return presses, as Save Shape);
+  pressed or the box is left; `items`: buttons beside it, the first of which Return presses, as Save Shape; `search`: a
+  search box, which Escape empties; `focus`: a count that goes up when the page asks for the box to take the keyboard,
+  as Help › Help does for Help's search box);
 - `fold` (`id` `fold-<key>`, `title`, `open`, `rows`): rows that fold away under a title, remembered on this computer.
   `setField('main', 'fold-<key>', open)` opens or shuts it; folded, its rows are still in the table and still answer;
+- `topic` (`id` `help-<topic>`, `title`, `hint`: the key of the topic's tool, `open`, `rows`): a Help topic, opened with
+  `setField('help', id, true)`. One is open at a time, and only it carries its rows (its text, Show me and Use); with
+  one topic found by the search it is open by itself;
 - `graph` (`id`, `aria`, `points`: `[t, value]` from root (t 0) to tip (1), `lo`, `hi`, `neutral`, `unit` `pct` or
   `deg`, `snap` `[t, value]` for Shift): Along the lock. The line through the points is `core/along.js`'s `graphAt`.
   `set({ op: 'move', points })` as a point is dragged, with `done` when it is let go (the undo step);
@@ -114,7 +119,7 @@ page's own Outliner opens the lock's group and scrolls to it.
 - `profile` (`id`, `points`: `[x, y]` around the profile, y outward, in −1.25…1.25; `ghost`: the profile before it, or
   null): `set({ op: 'move', j, xy })` with `done` when let go, `set({ op: 'insert', j })` (on the edge after point j),
   `set({ op: 'remove', j })`;
-- `para` (`text`), `licence` (`title`, `text`, `detail`, `foot`: a generated hair's licence record);
+- `para` (`text`, and `id` on one a test finds, as `help-none`), `licence` (`title`, `text`, `detail`, `foot`: a generated hair's licence record);
 - `kv` (`id`, `items`: `{ k, v }`), `caption` (`id`, `text`), `subhead` (`text`, `detail`), `note` (`text`, `tone`).
 
 `gap` (points above) and `mt` are the page's spacing. Rows come and go with what they describe (the light's sliders
@@ -141,8 +146,9 @@ takes their room. The parts are:
 - `rail`: the tools;
 - `dock`: the Outliner and Attributes;
 - `outliner`: the Outliner alone; the Attributes keep the dock and take its whole height;
-- `main`, `display`, `materials`: the Attributes' tab of that name, once a host draws it from its table. The dock's tab row leaves it out, and the
-  page never shows an empty panel (with Main hosted it shows Help): when something brings Display forward (a picture opened, Ref chosen in the
+- `main`, `display`, `materials`, `help`: the Attributes' tab of that name, once a host draws it from its table. The dock's tab row leaves it out, and the
+  page never shows an empty panel while it has a tab of its own (with Main hosted it shows Help); a host that draws all four and the Outliner
+  leaves out the `dock` as well: when something brings Display forward (a picture opened, Ref chosen in the
   Outliner, the address; Try On's Springs brings Materials), the page goes on showing its own last tab and the state's
   `tabs.right` names the hosted one, for the host to show;
 - `status`: the status bar.
@@ -160,13 +166,10 @@ including those made with ⌥1 and ⌥2.
 
 ## Not yet
 
-- Help as a table: Display (the plan's step 7b), Materials (7c) and Main (7d) are done; until Help is, a host leaves it
-  to the page.
-- Help's "show me" and the walkthrough point at the page's own controls; with Main hosted, a step that points into Main
-  finds nothing to point at.
+- Help's Show me and the walkthrough point at the page's own controls, by id (`src/help/topics.js`). A control a host
+  draws instead (the menus, the rail, the options row, the Outliner, the Attributes' tabs) isn't on the page, so the
+  card says it isn't on screen just now. For a host to point at its own control it would need to hear each step.
 - Try On's Springs scrolls the page's Materials to its Springs section (the section's `anchor`); a host drawing
   Materials brings the tab forward but doesn't scroll to it.
 - Renderer (Display) reloads the page with the choice in its address, so a host hears everything again from the new
   page and must hide its parts again (VRMX Studio does, when a navigation commits).
-- Help and the walkthrough point at the page's Outliner (`outliner`, `outliner-ref`, `outliner-meshes`); with
-  `outliner` hosted that is hidden, so their highlight finds nothing.

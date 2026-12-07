@@ -20,6 +20,7 @@ import ViewCube from './components/ViewCube.vue';
 import { curtainRows } from './tables/curtain.js';
 import { alongRows, alongUi } from './tables/along.js';
 import { bonesRows } from './tables/bones.js';
+import { helpRows } from './tables/help.js';
 import FormRows from './components/FormRows.vue';
 import { getMesh, meshWhy, lockWhy } from './core/meshItem.js';
 import { LIBRARY, KINDS, ACCESSORY_LIMITS, getAccessory } from './core/accessory.js';
@@ -27,10 +28,9 @@ import { accessoryItem, accessoryGlb, headOnly } from './core/accessoryItem.js';
 import { lockFrame } from './core/accessoryFollow.js';
 import { sampleCurves } from './core/wall.js';
 import { getMesh as meshOf } from './core/meshItem.js';
-import HelpPanel from './components/HelpPanel.vue';
 import Walkthrough from './components/Walkthrough.vue';
 import RadialMenu from './components/RadialMenu.vue';
-import { WALKTHROUGH } from './help/topics.js';
+import { WALKTHROUGH, HELP_TOPICS } from './help/topics.js';
 import { sliceAt, ringInside, radiusFor } from './help/radial.js';
 import { layout, DOCK_LIMITS, dragSize, clampTo, folds, setFold } from './folds.js';
 import Viewport from './viewport/Viewport.vue';
@@ -1620,7 +1620,7 @@ const menus = computed<Menu[]>(() => {
       { label: 'Reset View', action: () => viewFrom('front') },
     ] },
     { id: 'help', label: 'Help', items: [
-      { label: 'Help', id: 'help-menu', action: () => { rightTab.value = 'help'; nextTick(() => document.getElementById('help-search')?.focus()); } },
+      { label: 'Help', id: 'help-menu', action: () => { rightTab.value = 'help'; helpFocus.value++; nextTick(() => document.getElementById('help-search')?.focus()); } },
       { label: 'Walkthrough', id: 'walkthrough-menu', action: () => startWalk() },
       { sep: true },
       { label: 'Keyboard Shortcuts', action: () => (dialog.value = 'keys') },
@@ -2375,8 +2375,18 @@ function mainContexts(): any[] {
     ...(convTotals.value ? [{ id: 'converted', rows: [{ kind: 'heading', level: 3, text: 'Converted' }, { kind: 'kv', id: 'converted', items: convTotals.value.map((r: any[]) => ({ k: r[0], v: String(r[1]) })) }] }] : []),
   ];
 }
+// the Help tab (tables/help.js): what is searched for, the topic opened, and a count that goes up when Help › Help asks
+// for the search box, so a host drawing the tab can give its own box the focus
+const helpQuery = ref('');
+const helpOpen = ref<string | null>(null);
+const helpFocus = ref(0);
+const helpSections = computed<any[]>(() => [{ id: 'help', rows: helpRows(HELP_TOPICS, {
+  query: helpQuery.value, open: helpOpen.value, focus: helpFocus.value, tools,
+  setQuery: (q: string) => { helpQuery.value = q; }, setOpen: (id: string | null) => { helpOpen.value = id; },
+  show: (t: any) => showControl(t.show, t.title, t.tab), use: (t: string) => pickTool(t), walkthrough: () => startWalk(),
+}) }]);
 // the tabs a host shows with its own controls, by name, and their tables
-const ATTRIBUTE_TABLES: Record<string, () => any[]> = { main: () => mainSections.value, display: () => displaySections.value, materials: () => materialSections.value };
+const ATTRIBUTE_TABLES: Record<string, () => any[]> = { main: () => mainSections.value, display: () => displaySections.value, materials: () => materialSections.value, help: () => helpSections.value };
 const hostedTabs = computed(() => rightTabs.map((t) => t[0]).filter((t) => leftOut(t) && ATTRIBUTE_TABLES[t]));
 // the page never shows an empty tab: with the tab in front hosted, it keeps showing its own last one, and the state tells
 // the host which is in front (tabs.right)
@@ -2394,7 +2404,7 @@ function rowIn(rows: any[], id: string): any {
     if (row.id === id) return row;
     if ((row.kind === 'buttons' || row.kind === 'field') && row.items) { const b = row.items.find((x: any) => x.id === id); if (b) return { ...b, kind: 'button' }; }
     if (row.kind === 'colour' && id === `${row.id}-reset`) return { kind: 'button', id, press: row.reset };
-    if (row.kind === 'fold') { const r = rowIn(row.rows, id); if (r) return r; }
+    if (row.kind === 'fold' || row.kind === 'topic') { const r = rowIn(row.rows, id); if (r) return r; }
   }
   return null;
 }
@@ -2919,8 +2929,8 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
           <div v-if="!hostedTabs.includes('materials')" v-show="pageRightTab === 'materials'" role="tabpanel" aria-labelledby="attribute-materials">
             <section v-for="sec in materialSections" :id="sec.anchor" :key="sec.id" class="hs-section"><FormRows :rows="sec.rows" /></section>
           </div>
-          <div v-show="pageRightTab === 'help'" role="tabpanel" aria-labelledby="attribute-help">
-            <HelpPanel :tools="tools" @show="showControl" @use="pickTool" @walkthrough="startWalk" />
+          <div v-if="!hostedTabs.includes('help')" v-show="pageRightTab === 'help'" role="tabpanel" aria-labelledby="attribute-help">
+            <section v-for="sec in helpSections" :key="sec.id" class="hs-section hs-help"><FormRows :rows="sec.rows" /></section>
           </div>
         </div>
       </aside>
