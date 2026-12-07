@@ -2376,13 +2376,18 @@ function mainContexts(): any[] {
   ];
 }
 // the tabs a host shows with its own controls, by name, and their tables
-const ATTRIBUTE_TABLES: Record<string, () => any[]> = { display: () => displaySections.value, materials: () => materialSections.value };
+const ATTRIBUTE_TABLES: Record<string, () => any[]> = { main: () => mainSections.value, display: () => displaySections.value, materials: () => materialSections.value };
 const hostedTabs = computed(() => rightTabs.map((t) => t[0]).filter((t) => leftOut(t) && ATTRIBUTE_TABLES[t]));
 // the page never shows an empty tab: with the tab in front hosted, it keeps showing its own last one, and the state tells
 // the host which is in front (tabs.right)
 const lastOwnTab = ref('main');
 watch(rightTab, (t) => { if (!hostedTabs.value.includes(t)) lastOwnTab.value = t; }, { immediate: true });
-const pageRightTab = computed(() => (hostedTabs.value.includes(rightTab.value) ? lastOwnTab.value : rightTab.value));
+// (its own last one, else the first it still shows: it starts on Main, which a host may draw)
+const pageRightTab = computed(() => {
+  const hosted = hostedTabs.value;
+  if (!hosted.includes(rightTab.value)) return rightTab.value;
+  return hosted.includes(lastOwnTab.value) ? rightTabs.map((t) => t[0]).find((t) => !hosted.includes(t)) || lastOwnTab.value : lastOwnTab.value;
+});
 function attributesData() { return Object.fromEntries(Object.entries(ATTRIBUTE_TABLES).map(([tab, f]) => [tab, { sections: f() }])); }
 function rowIn(rows: any[], id: string): any {
   for (const row of rows) {
@@ -2903,7 +2908,7 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
           <button v-for="t in rightTabs.filter((x) => !hostedTabs.includes(x[0]))" :id="`attribute-${t[0]}`" :key="t[0]" type="button" role="tab" :aria-selected="pageRightTab === t[0]" :class="{ on: pageRightTab === t[0] }" @click="rightTab = t[0]">{{ t[1] }}</button>
         </div>
         <div class="hs-panel-body" style="padding: 0 6px">
-          <div v-show="pageRightTab === 'main'" role="tabpanel" aria-labelledby="attribute-main">
+          <div v-if="!hostedTabs.includes('main')" v-show="pageRightTab === 'main'" role="tabpanel" aria-labelledby="attribute-main">
             <section v-for="sec in mainSections" :id="sec.anchor" :key="sec.id" class="hs-section"><FormRows :rows="sec.rows" /></section>
           </div>
 

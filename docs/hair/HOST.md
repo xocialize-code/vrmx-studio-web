@@ -20,7 +20,7 @@ exactly as before.
 | `onMenus(fn)` | Calls `fn(menus)` when the menus change (an item's label, key, disabled or checked state), at most once per frame and apart from `onState`, so a drag sends states without menus; returns a function that stops it |
 | `outline()` | The Outliner as data (below) |
 | `onOutline(fn)` | Calls `fn(outline)` when the Outliner changes, at most once per frame and on a signal of its own; returns a function that stops it. The page builds the outline only once a host has asked for it. A drag of an anchor sends no outline (measured: 30 frames of moving sent none, and about 28 states) |
-| `attributes()` | The Attributes tabs a host can draw itself, as tables (below): `{ display: { sections }, materials: { sections } }` so far |
+| `attributes()` | The Attributes tabs a host can draw itself, as tables (below): `{ main: { sections }, display: { sections }, materials: { sections } }` (Help stays the page's) |
 | `onAttributes(fn)` | Calls `fn(attributes)` when a table changes, at most once per frame and on a signal of its own, built only once a host listens; returns a function that stops it. A slider dragged for 30 frames sent 29 tables and no state |
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there before |
 | `host()` | `{ name, replaced }`: which parts a host has replaced |
@@ -91,14 +91,31 @@ page's own Outliner opens the lock's group and scrolls to it.
 - `segmented` (`id`, `label`, `value`, `options`: `{ value, label }`);
 - `slider` (`id`, `label`, `value`, `min`, `max`, `step`, `centred`, `reset` where it has a default, `display`: the
   value as the page shows it, `unit` for a value a drag has moved ahead of the page: `pct` (0 to 1 shown as a
-  percentage), `spct` (the same, signed), `mm` (metres shown in millimetres), `deg`, `x` (a factor), or none: the
-  number with `digits` places (2 unless given) and its `suffix`; and `help`);
+  percentage), `spct` (the same, signed), `mm` (metres shown in millimetres), `smm` (the same, signed), `deg`, `x` (a
+  factor), or none: the number times `scale` (1 unless given) with `digits` places (2 unless given) and its `suffix`;
+  and `help`). A number typed into it is taken as the page's slider takes it: on one shown in % of 0…1, "60" is 0.6;
+  on one shown in mm that keeps metres (`max` at most 1), "10" is 0.01; otherwise as it is, inside the range;
 - `colour` (`id`, `label`, `value`: `#rrggbb`, `caption`, `changed` where it can follow another colour, `indent` for a
   group's root and shade under its own colour). Moving the picker sets the colour as it goes; Keep colours (a button,
   `group-colour-done`) makes the undo step;
 - `label` (`text`, `help`): a setting's name with no control of its own, over the sliders that follow it;
-- `buttons` (`items`: `{ id, label, icon, primary, on, disabled, help }`; `icon` is the page's Lucide name);
-- `kv` (`items`: `{ k, v }`), `caption` (`text`), `subhead` (`text`, `detail`), `note` (`text`, `tone`).
+- `buttons` (`items`: `{ id, label, icon, primary, on, disabled, help, fit }`; `icon` is the page's Lucide name; `fit`:
+  its own width, not a share of the row's; an item with `text` and no id is words between the buttons);
+- `select` (`id`, `label` above it or `aria`, `value`, `options`: `{ value, label, group }` listed under their groups,
+  `placeholder`: shown when no option is the value, as on a list that names an action such as Move to a group…);
+- `field` (`id`, `label`, `aria`, `value`, `placeholder`, `maxlength`, `live`: set as it is typed, else when Return is
+  pressed or the box is left; `items`: buttons beside it, the first of which Return presses, as Save Shape);
+- `fold` (`id` `fold-<key>`, `title`, `open`, `rows`): rows that fold away under a title, remembered on this computer.
+  `setField('main', 'fold-<key>', open)` opens or shuts it; folded, its rows are still in the table and still answer;
+- `graph` (`id`, `aria`, `points`: `[t, value]` from root (t 0) to tip (1), `lo`, `hi`, `neutral`, `unit` `pct` or
+  `deg`, `snap` `[t, value]` for Shift): Along the lock. The line through the points is `core/along.js`'s `graphAt`.
+  `set({ op: 'move', points })` as a point is dragged, with `done` when it is let go (the undo step);
+  `set({ op: 'insert', t })` and `set({ op: 'remove', j })` are a step each;
+- `profile` (`id`, `points`: `[x, y]` around the profile, y outward, in −1.25…1.25; `ghost`: the profile before it, or
+  null): `set({ op: 'move', j, xy })` with `done` when let go, `set({ op: 'insert', j })` (on the edge after point j),
+  `set({ op: 'remove', j })`;
+- `para` (`text`), `licence` (`title`, `text`, `detail`, `foot`: a generated hair's licence record);
+- `kv` (`id`, `items`: `{ k, v }`), `caption` (`id`, `text`), `subhead` (`text`, `detail`), `note` (`text`, `tone`).
 
 `gap` (points above) and `mt` are the page's spacing. Rows come and go with what they describe (the light's sliders
 only while it stays put, the generated hair's section only while one is open, one subhead and three sliders per
@@ -124,8 +141,8 @@ takes their room. The parts are:
 - `rail`: the tools;
 - `dock`: the Outliner and Attributes;
 - `outliner`: the Outliner alone; the Attributes keep the dock and take its whole height;
-- `display`, `materials`: the Attributes' tab of that name, once a host draws it from its table. The dock's tab row leaves it out, and the
-  page never shows an empty panel: when something brings Display forward (a picture opened, Ref chosen in the
+- `main`, `display`, `materials`: the Attributes' tab of that name, once a host draws it from its table. The dock's tab row leaves it out, and the
+  page never shows an empty panel (with Main hosted it shows Help): when something brings Display forward (a picture opened, Ref chosen in the
   Outliner, the address; Try On's Springs brings Materials), the page goes on showing its own last tab and the state's
   `tabs.right` names the hosted one, for the host to show;
 - `status`: the status bar.
@@ -143,8 +160,10 @@ including those made with ⌥1 and ⌥2.
 
 ## Not yet
 
-- Main and Help as tables: Display (the plan's step 7b) and Materials (7c) are done; the others follow one at a time,
-  and until each does a host leaves that tab to the page.
+- Help as a table: Display (the plan's step 7b), Materials (7c) and Main (7d) are done; until Help is, a host leaves it
+  to the page.
+- Help's "show me" and the walkthrough point at the page's own controls; with Main hosted, a step that points into Main
+  finds nothing to point at.
 - Try On's Springs scrolls the page's Materials to its Springs section (the section's `anchor`); a host drawing
   Materials brings the tab forward but doesn't scroll to it.
 - Renderer (Display) reloads the page with the choice in its address, so a host hears everything again from the new
