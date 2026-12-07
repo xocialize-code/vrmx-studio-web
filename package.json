@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "VRMX Studio for the web: one app, the shell, holding the modules (the hair designer; the Avatar Editor next).",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "type": "module",
   "workspaces": [
     "packages/*",

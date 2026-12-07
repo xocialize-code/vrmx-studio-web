@@ -4,7 +4,7 @@
   "private": true,
   "description": "Effects for VRMX Studio's 3D stage. First: the appear animation (the build-up reveal) shown when a model or an item changes.",
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "exports": { ".": "./src/index.js" },
   "scripts": {
     "test": "node --test test/"

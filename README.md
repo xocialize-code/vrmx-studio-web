@@ -10,19 +10,20 @@ VRMX-I world items, VRMX-S scenes). It follows the macOS app (`../vrmx-studio`),
 worked out here in the browser, used as the reference while the Mac app's version is made, and later becomes part of
 one web app for vrmxstudio.com.
 
-Public since 2026-12-06, so that the Mac app can take it as a submodule without a token. Each module carries its own
-licence and notices (the table below). Parts marked "the repository's" have no licence of their own yet: they can be
-read here, but not reused, until the operator chooses one.
+Public since 2026-12-06, so that the Mac app can take it as a submodule without a token. The whole repository is under the
+[Apache License 2.0](LICENSE), with the notices in [NOTICE](NOTICE) (since 2026-12-06, the operator's choice). The hair
+designer keeps its own [NOTICE](modules/hair/NOTICE) too, and hairs made with HairDeck keep their "Built with DINOv3"
+attribution.
 
 ## Modules
 
 | Folder | What | Licence |
 |---|---|---|
-| `src/` | The shell: the module selector and switching (`Shell.vue`, `ModuleSwitch.vue`, `modules.ts`) | the repository's |
-| `src/studio/` | The studio kit every module shares (the `@` alias): components, icons, tokens, and the stage's framing and tone helpers. Some files come from VRMXA Avatar Studio (Xocialize's own), and the hair module uses them under its Apache-2.0 | the repository's; Apache-2.0 within the hair module |
-| `packages/stage-effects/` | `@xocialize/stage-effects`: the appear animation (the build-up reveal), from VRMXA Avatar Studio | the repository's |
+| `src/` | The shell: the module selector and switching (`Shell.vue`, `ModuleSwitch.vue`, `modules.ts`) | Apache-2.0 |
+| `src/studio/` | The studio kit every module shares (the `@` alias): components, icons, tokens, and the stage's framing and tone helpers. Some files come from VRMXA Avatar Studio (Xocialize's own) | Apache-2.0 |
+| `packages/stage-effects/` | `@xocialize/stage-effects`: the appear animation (the build-up reveal), from VRMXA Avatar Studio | Apache-2.0 |
 | `modules/hair/` | The hair designer: VRMXA Hair Editor 2.0 (alpha), on the VRMXG engine. Hair editor based on Stylized HairMesh Creator / HairHarpy by catarackta | Apache-2.0, with its [NOTICE](modules/hair/NOTICE) |
-| `modules/avatar/` | The Avatar Editor (VRMX-A): a character made from Spec, opened from and saved to a `.vrmxa`. Being built (phase 1); its [README](modules/avatar/README.md) says how far it is | the repository's |
+| `modules/avatar/` | The Avatar Editor (VRMX-A): a character made from Spec, opened from and saved to a `.vrmxa`. Being built (phase 1); its [README](modules/avatar/README.md) says how far it is | Apache-2.0 |
 
 ## One app: the shell
 

@@ -1,0 +1,21 @@
+VRMX Studio Web
+Copyright 2026 Xocialize LLC
+
+Released under the Apache License, Version 2.0 (LICENSE), as a whole: the shell (src/), the studio kit (src/studio/),
+packages/stage-effects/, the modules (modules/), the hair corpus (corpus/), the documents (docs/) and the skill
+(Skill/). Some files of the studio kit and of packages/stage-effects/ come from VRMXA Avatar Studio, also by
+Xocialize LLC.
+
+The hair designer (modules/hair/) carries its own NOTICE, which goes with it: it is based on Stylized HairMesh Creator
+/ HairHarpy by catarackta (https://catarackta.netlify.app/), adapted from the V1 source with the author's written
+permission.
+
+Built with DINOv3. The hairs and sculpts made by HairDeck and TRELLIS.2 (in corpus/, and the hairs the modules ship)
+carry the attribution "Built with DINOv3" in their records; Meta's DINOv3 License
+(https://ai.meta.com/resources/models-and-libraries/dinov3-license/) asks that it stay with them, and with what is made
+from them.
+
+The Spec base model the modules draw on is not part of this repository. It is distributed separately under the VRM
+Public License 1.0 (https://vrm.dev/licenses/1.0/); pictures here that show it show a model under that licence.
+
+Icons come from Lucide (lucide-vue-next, ISC licence), installed as a dependency, not copied here.

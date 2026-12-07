@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "VRMX Studio's Avatar Editor (VRMX-A) for the web: a character made from Spec, its look, eyes and hair, saved as a .vrmxa.",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "test": "vitest run"
