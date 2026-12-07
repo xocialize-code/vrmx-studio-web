@@ -1,12 +1,18 @@
 # VRMX Studio Web
 
+> **Alpha: a work in progress.** Everything here is still being built and changes often. Features may be missing,
+> unfinished or broken, files saved today may not open in a later version, and the formats it writes (VRMX-A, VRMX-W)
+> are drafts that are still changing. Use it to try things out and keep copies of anything you care about; don't rely
+> on it for finished work yet.
+
 The web version of VRMX Studio, the editor that makes the VRMX containers (VRMX-A characters, VRMX-W worn items,
 VRMX-I world items, VRMX-S scenes). It follows the macOS app (`../vrmx-studio`), which is built first: a module is
 worked out here in the browser, used as the reference while the Mac app's version is made, and later becomes part of
 one web app for vrmxstudio.com.
 
-Private for now. Making it public, and the licence of the whole, are the operator's decisions; each module carries its
-own licence and notices.
+Public since 2026-12-06, so that the Mac app can take it as a submodule without a token. Each module carries its own
+licence and notices (the table below). Parts marked "the repository's" have no licence of their own yet: they can be
+read here, but not reused, until the operator chooses one.
 
 ## Modules
 
