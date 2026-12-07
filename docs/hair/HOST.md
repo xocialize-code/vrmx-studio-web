@@ -158,6 +158,11 @@ projects moves them as `{ path: base64 }`:
 - `openProjectFiles(files, { copy })` → `{ ok, id, name }` or `{ ok: false, message }`: opens a project in place of
   the open one, without asking (the host asks). `copy` makes a new project from it (a built-in one), with a new id,
   unsaved.
+- `openGenerated(glb, { file, name, reference })` → `{ ok, id, name }` or `{ ok: false, message }`: a generated hair
+  (a GLB, base64) as a new project, in place of the open one, without asking (the host asks). The hair is kept as
+  `Design/generated.glb` with its licence record, under `file` (its name in the record); `reference`
+  (`{ base64, type, name }`) becomes the front reference picture; `name` names the project. Unsaved. The Mac's Gaea
+  Item Creator opens its hairs this way.
 
 **Unsaved** means the project has changes not yet kept where the person keeps projects (the Mac app's Library; on the
 web, a ZIP download). The page counts the changes the autosave sees, never those made while a project is opened,

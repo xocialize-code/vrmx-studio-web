@@ -70,7 +70,7 @@ import { BUILT_IN_ELEMENTS, builtInElement } from './core/presets.js';
 import { parseElement, extractElement } from './core/element.js';
 import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
 import { APP_NAME, CREDIT_TEXT, CREDIT_URL } from './credit.js';
-import { createHost, filesToText, filesFromText } from './host.js';
+import { createHost, filesToText, filesFromText, fromBase64 } from './host.js';
 import { createHostApi } from './hostApi.js';
 // Inside VRMX Studio for the web, the shell's module selector takes the title's place (the shell's src/shell.ts); built on
 // its own, the editor shows its title as before.
@@ -864,6 +864,29 @@ async function openProjectFiles(text: Record<string, string>, o: { copy?: boolea
   } finally { busy.value = false; }
   setUnsaved(!!o?.copy);
   ed.ui.message = o?.copy ? `Opened a copy of ${r.project.name}: save it to keep it in your Library` : `Opened ${r.project.name}`;
+  autosaveSoon();
+  return { ok: true, id: project.id, name: exportForm.name };
+}
+/**
+ * A generated hair from a host (VRMX Studio's Gaea Item Creator) as a new project, replacing the open one without
+ * asking (the host asks): a new id, the hair kept as Design/generated.glb with its licence record, the picture it was
+ * made from as the front reference when one is given, and not yet saved. → { ok, id, name } or { ok: false, message }
+ */
+async function openGenerated(glb: string, o: { file?: string, name?: string, reference?: { base64: string, type: string, name?: string } } = {}) {
+  let bytes: Uint8Array;
+  try { bytes = fromBase64(glb); } catch { return { ok: false, message: 'The generated hair didn\'t come as base64' }; }
+  busy.value = true;
+  try {
+    await quietly(async () => {
+      await clearParts();
+      await openGuide(bytes, o?.file || 'generated.glb');
+      if (o?.reference?.base64) await setReferenceBytes('front', o.reference.base64, o.reference.type, o.reference.name || 'front.png');
+      if (o?.name?.trim()) exportForm.name = o.name.trim();
+    });
+  } finally { busy.value = false; }
+  if (!guide.value) return { ok: false, message: ed.ui.message || 'That file couldn\'t be opened as a hair' };
+  setUnsaved(true);
+  ed.ui.message = `Opened ${o?.file || 'the generated hair'}: Fit to Head next, then save it to keep it in your Library`;
   autosaveSoon();
   return { ok: true, id: project.id, name: exportForm.name };
 }
@@ -2685,7 +2708,7 @@ const hostApi = createHostApi({
     viewFrom, toggleTryOn, undo, redo,
     newProject, saveProject: (asNew = false) => saveProject(!!asNew), saveZip, openFile,
     // the project in and out as files, for a host that keeps projects (host.save)
-    projectSnapshot, openProjectFiles, markSaved: (mark?: number) => markSaved(mark == null ? undefined : Number(mark)),
+    projectSnapshot, openProjectFiles, openGenerated, markSaved: (mark?: number) => markSaved(mark == null ? undefined : Number(mark)),
     exportItem: (kind: 'hair' | 'accessories' | 'avatar' = 'hair') => openExport(kind),
     showDialog: (d: string | null) => { dialog.value = d; },
     startWalk,
