@@ -152,7 +152,8 @@ projects moves them as `{ path: base64 }`:
 - `projectSnapshot({ name, asNew })` → `{ id, name, mark, files }`: the project's files, once the icon shows the
   hairstyle as it is. `name` renames the project; `asNew` (Save As…) gives it a new id, and its next item is a new item
   (the old item's reference goes; `item.source`, what it started from, stays).
-- `markSaved(mark)`: the files of that snapshot are kept. The project is saved again unless it changed after the
+- `markSaved(mark)`: the files of that snapshot are kept. The open project takes the snapshot's name, id and item
+  only now, so a save that fails or is cancelled leaves it as it was; it is saved again unless it changed after the
   snapshot (`mark` is the change count it was taken at).
 - `openProjectFiles(files, { copy })` → `{ ok, id, name }` or `{ ok: false, message }`: opens a project in place of
   the open one, without asking (the host asks). `copy` makes a new project from it (a built-in one), with a new id,
@@ -161,7 +162,7 @@ projects moves them as `{ path: base64 }`:
 **Unsaved** means the project has changes not yet kept where the person keeps projects (the Mac app's Library; on the
 web, a ZIP download). The page counts the changes the autosave sees, never those made while a project is opened,
 restored or cleared; selecting isn't a change. It is kept in this browser's storage, so a reload of unsaved work still
-says so. An empty new project and a visit opened by a link start saved. A host shows it (the window's dot) and asks
+says so. An empty new project and a visit opened by a link start saved; a project kept before the page counted changes reads as unsaved, and with a host that saves, so does a ZIP opened through Open…. A host shows it (the window's dot) and asks
 before closing.
 
 ## Leaving parts out
