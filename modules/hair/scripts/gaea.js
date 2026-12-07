@@ -3,8 +3,8 @@
 // are the ones docs/hair/GAEA-STEP.md settled on (2026-12-04); scripts/gaea-hair.mjs imports them from here.
 //
 // Not part of the web build: the operator took Gaea out of VRMX Studio for the web on 2026-12-06 (the Mac plan's Q7).
-// The step lived in the page (Reference › Hair-Only Picture through Gaea) until then; on the Mac it becomes the hair
-// designer's Gaea panel. This file stays as the scripts' client and as the reference for that panel.
+// The step lived in the page (Reference › Hair-Only Picture through Gaea) until then; on the Mac it is the Gaea Item
+// Creator's (vrmx-studio App/VRMXStudio/Gaea, whose presets copy these). This file stays as the scripts' client.
 //
 // A page may call Gaea only from an origin the operator allowed (Gaea 1.15.0: Settings › General › Browser origins,
 // or `gaea origins add <origin>`; AB-A-0384). Native callers (the scripts) send no origin and are unaffected.

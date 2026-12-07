@@ -1,6 +1,6 @@
 // The Gaea step by hand (gap plan A6, docs/hair/GAEA-STEP.md): one picture → hair items from the local Gaea's HairDeck,
 // on Spec, one per seed, with everything needed to make them again. The Klein wig step's instructions are in
-// scripts/gaea.js (the web editor's own Gaea step was taken out on 2026-12-06; the Mac's Gaea panel takes it over).
+// scripts/gaea.js (the web editor's own Gaea step was taken out on 2026-12-06; the Mac's Gaea Item Creator takes it over).
 //
 //   node scripts/gaea-hair.mjs PICTURE (--box X,Y,W,H | --locate) [--prep clean|hat|wig] [--seeds 1,2,3,4]
 //                              [--out DIR] [--body BODY.vrm] [--quality standard] [--texture atlas|none] [--no-physics]

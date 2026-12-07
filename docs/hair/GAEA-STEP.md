@@ -176,14 +176,18 @@ node scripts/gaea-hair.mjs PICTURE --box 0.38,0.0,0.26,0.37 --seeds 42,7
   - `steps.json`, every request as sent (without upload ids): the box, the instruction, the colour check, and each
     job's time and warnings.
 
-## What the app will do
+## What the app does
 
-The app is the Mac's VRMX Studio: its hair designer's Gaea panel (the Avatar Editor Mac plan, §0). VRMX Studio for the
-web calls no Gaea (the operator's word, 2026-12-06): it opens a generated hair as a file. (A page could call Gaea only
-from an origin the operator allowed, Gaea › Settings › General › Browser origins; that is no longer needed.)
+The Mac's VRMX Studio runs these steps in its **Gaea Item Creator**, a module of its own (vrmx-studio
+`Docs/plans/GAEA-ITEM-CREATOR-PLAN.md`; it replaced the hair designer's Gaea panel on 2026-12-07). The person decides at
+each point:
+- the picture, opened or made from a description;
+- the Klein edits (Remove the Hat, Remove Ribbons and Ornaments, the wig sheet, or any instruction), each kept as a
+  picture of its own;
+- the box, drawn on the picture;
+- one to four seeds side by side, worn on Spec in the engine view;
+- the chosen hair opened in the hair designer as a new project (`openGenerated`, [HOST.md](HOST.md)), which saves it
+  in the Library.
 
-
-Planned as step 9 of vrmx-studio's `Docs/plans/HAIR-DESIGNER-MAC-PLAN.md` (a draft). The same steps, with the user
-deciding at each point: the picture; the optional ornament removal and wig sheet, each
-shown first; a box from `image.locate`, corrected by hand; three or four seeds side by side for long hair; the chosen
-hair opened into the project.
+Its presets are copies of `scripts/gaea.js`: change them there first. VRMX Studio for the web calls no Gaea (the
+operator's word, 2026-12-06): it opens a generated hair as a file. Challenge run 4 went through the app.
