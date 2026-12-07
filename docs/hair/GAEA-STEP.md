@@ -1,7 +1,7 @@
 # The Gaea step, by hand
 
 How to make a generated hair from one character picture with the local Gaea and HairDeck, and bring it into the hair
-editor's project (gap plan A6). The web editor took one of these steps itself from 2026-12-05 (the wig sheet as a hair-only reference picture, H2-1) until the operator took Gaea out of VRMX Studio for the web on 2026-12-06; every step is run by the script now, and the instructions are in `modules/hair/scripts/gaea.js`. On the Mac the hair designer gets a Gaea panel. The reasons
+editor's project (gap plan A6). The web editor took one of these steps itself from 2026-12-05 (the wig sheet as a hair-only reference picture, H2-1) until the operator took Gaea out of VRMX Studio for the web on 2026-12-06; every step is run by the script now, and the instructions are in `modules/hair/scripts/gaea.js`. On the Mac, VRMX Studio's Gaea Item Creator runs these steps (see the end of this file). The reasons
 behind each choice are in [BEST-PRACTICES.md](BEST-PRACTICES.md) ("Pictures for Gaea", "Seeds") and in the gap plan
 ("A1b and A6").
 

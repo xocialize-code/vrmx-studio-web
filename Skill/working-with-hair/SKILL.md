@@ -30,10 +30,11 @@ finding goes into BEST-PRACTICES, not into this file:
    picture, spreads into a wide cape. The Klein **wig sheet** (`--prep wig`, which needs `--box`) gives a tidy hair,
    but it comes out symmetric and loses plaits. `--prep clean` can recolour very dark hair, and the colour check can't
    see it (black has no hue). For a picture to trace, not a hair item, make the wig sheet with the script and drop
-   it on the front plane: the web editor has no Gaea step of its own since 2026-12-06 (the operator's word; it
-   comes back as the Mac hair designer's Gaea panel).
+   it on the front plane: the web editor has no Gaea step of its own since 2026-12-06 (the operator's word). On the
+   Mac the Gaea Item Creator does these steps (below). A hat over the hair: `--prep hat` (Klein seed 3 was the
+   cleanest in run 4).
 2. **Through Gaea:** from `modules/hair`, run
-   `node scripts/gaea-hair.mjs PICTURE --box x,y,w,h --seeds 42,7,3,11 [--prep wig|clean]`. Output goes to the
+   `node scripts/gaea-hair.mjs PICTURE --box x,y,w,h --seeds 42,7,3,11 [--prep wig|clean|hat]`. Output goes to the
    git-ignored `work/gaea-hair/`.
 3. **Pick the seed by measuring, not by eye.** Seeds differ more than small box changes do. Compare the hairs with
    `npm run fit-report HAIR.glb` and `npm run compare-hair A.glb B.glb …` (size, depth, lowest point).
@@ -99,6 +100,24 @@ repository. The steps:
    write its `item.json`. Meshes go to Git LFS (`.gitattributes`), points copies to plain git; Gaea's own job records
    stay out (they hold this Mac's paths).
    `npm run check` (`check-sculpt.mjs`) fits every item's sculpt on Spec.
+
+## The Gaea Item Creator on the Mac (run 4)
+
+VRMX Studio's native Gaea module (the module selector's third choice) does the pipeline's steps 1–4 with the app's
+own engine connection; `docs/hair/challenge/run-4.md` is the run through it. Runs are kept in the working folder's
+`Gaea/`, one folder each with `run.json`, `pictures/` and `hairs/`. An agent drives it through the app's probe
+(AppProbe `probe_command`), and reads state `gaea`:
+
+1. `gaea.show`, then `gaea.engine {url}` (Gaea's MES address) if no engine is chosen. It chooses Gaea in the
+   person's own settings: say so.
+2. `gaea.newRun {name}`, `gaea.picture {path}`.
+3. `gaea.edit {preset: hat|clean|wig, seed}` (the presets are `gaea.js`'s) or `{instruction, seed}`, or
+   `gaea.generate {prompt, seed}`. Jobs run in the background: poll state `gaea` until `busy` is empty.
+4. `gaea.box {x, y, width, height}` on the picture in front (fractions), `gaea.hairs {seeds}`, then compare the
+   hairs with `compare-hair` before choosing.
+5. `gaea.open {hair, reference?, discard?}` opens the hair in the hair designer as a new unsaved project; the picture
+   goes in as the front reference only when asked. From there the hair designer's own probe commands
+   (`hair.execute {command}`) do Fit to Head and the rest.
 
 ## Driving the editor from a session
 
