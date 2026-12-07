@@ -14,6 +14,11 @@
 //                                accept list. The browser clicks `input`, and the input's own change handler passes
 //                                the file on; a host that opens files itself calls `take(file)` with a File (or with
 //                                null when the person cancels)
+//   save({ asNew }) → { saved, name } | { cancelled } | { failed }
+//                                keep the project where the host keeps projects (the Mac app's Library/Hair). The
+//                                browser has none: without it Save is the ZIP download. A host that saves reads the
+//                                project out with the `projectSnapshot` action (its files, base64 by path) and says it
+//                                is kept with `markSaved`
 
 /** The browser as host. */
 export function browserHost() {
@@ -29,7 +34,7 @@ export function browserHost() {
   };
 }
 
-const PARTS = ['download', 'confirm', 'openFile'];
+const PARTS = ['download', 'confirm', 'openFile', 'save'];
 
 /**
  * The host in use: the browser's, with any part a host has replaced. `set(parts)` replaces some (a part set to null
@@ -43,6 +48,13 @@ export function createHost(base = browserHost()) {
     download: (...a) => (own.download || base.download)(...a),
     confirm: async (...a) => !!(await (own.confirm || base.confirm)(...a)),
     openFile: (...a) => (own.openFile || base.openFile)(...a),
+    /** Whether a host keeps projects itself (the browser doesn't). */
+    get saves() { return !!(own.save || base.save); },
+    save: async (...a) => {
+      const fn = own.save || base.save;
+      if (!fn) return { failed: 'nothing here keeps projects' };
+      try { return (await fn(...a)) || { failed: 'the host said nothing' }; } catch (e) { return { failed: String(e?.message || e) }; }
+    },
     set(parts = {}) {
       const before = { ...own };
       for (const k of Object.keys(parts)) {
@@ -56,3 +68,21 @@ export function createHost(base = browserHost()) {
   };
   return host;
 }
+
+// A project's files over a bridge: bytes as base64 text, by path (what JSON and a web view's messages carry).
+/** @param {Uint8Array} bytes */
+export function toBase64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+/** @param {string} text */
+export function fromBase64(text) {
+  const s = atob(text), out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+/** @param {Map<string, Uint8Array>} files → { path: base64 } */
+export const filesToText = (files) => Object.fromEntries([...files].map(([k, v]) => [k, toBase64(v)]));
+/** @param {Record<string, string>} text → Map path → Uint8Array */
+export const filesFromText = (text) => new Map(Object.entries(text || {}).map(([k, v]) => [k, fromBase64(String(v))]));

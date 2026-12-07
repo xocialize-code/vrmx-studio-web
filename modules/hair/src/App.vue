@@ -70,7 +70,7 @@ import { BUILT_IN_ELEMENTS, builtInElement } from './core/presets.js';
 import { parseElement, extractElement } from './core/element.js';
 import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
 import { APP_NAME, CREDIT_TEXT, CREDIT_URL } from './credit.js';
-import { createHost } from './host.js';
+import { createHost, filesToText, filesFromText } from './host.js';
 import { createHostApi } from './hostApi.js';
 // Inside VRMX Studio for the web, the shell's module selector takes the title's place (the shell's src/shell.ts); built on
 // its own, the editor shows its title as before.
@@ -585,6 +585,8 @@ function traceSketches() {
 // ---- files ----
 // the host (src/host.js): the browser, unless VRMX Studio on the Mac has replaced a part through the handle's setHost
 const host = createHost();
+// a host that keeps projects itself (the Mac app's Library): File offers Save, Save As… and the ZIP beside them
+const hostSaves = ref(false);
 function download(bytes: BlobPart, name: string, type: string) { host.download(bytes, name, type); }
 // a file of a kind, opened by the host: the browser clicks the kind's file input, whose change handler takes it on
 const fileKinds: Record<string, { accept: string; input: () => HTMLInputElement | null; take: (f: File) => any }> = {
@@ -758,10 +760,90 @@ function projectParts() {
     icon: projectIcon.value,
   };
 }
-function saveProject() {
+/** The project as a ZIP download: Save on the web (where it counts as saved), Save Project as ZIP… with a host. */
+async function saveZip() {
+  const mark = await settled();
   const p = projectParts();
   download(writeProject(p), `${folderName(p.name)}.zip`, 'application/zip');
+  if (!hostSaves.value) markSaved(mark);
   ed.ui.message = `Saved the hair project as ${folderName(p.name)}.zip: unzipped into Library/Hair it is the same folder the Mac app keeps.`;
+}
+/** Save (Save As… with `asNew`): where the host keeps projects (the Mac app's Library), else the ZIP. → what happened */
+async function saveProject(asNew = false) {
+  if (!hostSaves.value) { await saveZip(); return { saved: true, zip: true }; }
+  const r: any = await host.save({ asNew: !!asNew });
+  if (r.saved) ed.ui.message = `Saved ${r.name || exportForm.name} in the Library`;
+  else if (r.failed) ed.ui.message = `The hair project wasn't saved: ${r.failed}`;
+  return r;
+}
+// ---- unsaved (vrmx-studio HAIR-DESIGNER-MAC-PLAN step 8): the project has changes not yet kept where the person keeps
+// projects (the Mac app's Library; on the web, a ZIP). Counted from the same watch as the autosave, never while a
+// project is being opened or restored; kept on this machine, so a reload of unsaved work still says so. A host shows
+// it (the window's dot) and asks before closing.
+const UNSAVED_KEY = 'vrmxa-hair-editor:unsaved';
+const changes = ref(0);
+const unsaved = ref(((v) => v === '1')((() => { try { return localStorage.getItem(UNSAVED_KEY); } catch { return null; } })()));
+let opening = 0;
+function setUnsaved(v: boolean) {
+  unsaved.value = v;
+  try { localStorage.setItem(UNSAVED_KEY, v ? '1' : '0'); } catch { /* private mode */ }
+}
+function changedNow() { if (autosaving && !opening) { changes.value++; if (!unsaved.value) setUnsaved(true); } }
+/** Run an opening step without its changes counting: the watch's last calls come a tick after it ends. */
+async function quietly<T>(fn: () => Promise<T>): Promise<T> {
+  opening++;
+  try { return await fn(); } finally { await nextTick(); opening--; }
+}
+/** Saved as it was at `mark` (what `settled` gave): unsaved again if anything changed since. */
+function markSaved(mark?: number) { if (mark == null || mark === changes.value) setUnsaved(false); }
+/** Wait for the watch to count what just changed, and for the icon to show the hairstyle as it is. → the change count */
+async function settled() {
+  await nextTick();
+  clearTimeout(iconTimer);
+  for (let i = 0; i < 3; i++) {
+    await drawIcon();
+    if (!ed.document.curves.length || projectIcon.value?.of === iconOf(ed.saveText())) break;
+  }
+  return changes.value;
+}
+/**
+ * The project as files, for a host that keeps it (`save`): { id, name, mark, files: { path: base64 } }. `name` renames
+ * it; `asNew` makes it a new project (Save As…), with a new id, whose item will be a new item (the old one's reference
+ * goes; where it started from stays). Pass `mark` back to `markSaved` once the files are kept.
+ */
+async function projectSnapshot(o: { name?: string, asNew?: boolean } = {}) {
+  if (o?.name?.trim()) exportForm.name = o.name.trim();
+  if (o?.asNew) {
+    project.id = newId(); project.created = stamp();
+    if (project.item) project.item = { ...project.item, hair: null, accessories: null };
+  }
+  const mark = await settled();
+  const { manifest, files } = projectFiles(projectParts());
+  return { id: manifest.id, name: manifest.name, mark, files: filesToText(files) };
+}
+/**
+ * Open a project a host read from its folder ({ path: base64 }), replacing the open one without asking (the host
+ * asks). `copy`: a new project made from it (a built-in one), with a new id and not yet saved. → { ok, id, name } or
+ * { ok: false, message }
+ */
+async function openProjectFiles(text: Record<string, string>, o: { copy?: boolean } = {}) {
+  let r: any;
+  try { r = projectFromFiles(filesFromText(text)); } catch (e: any) { r = { ok: false, message: `That project couldn't be read: ${e?.message || e}` }; }
+  if (!r.ok) { ed.ui.message = r.message; return { ok: false, message: r.message }; }
+  busy.value = true;
+  try {
+    await quietly(async () => {
+      await applyProject(r.project);
+      if (o?.copy) {
+        project.id = newId(); project.created = stamp();
+        if (project.item) project.item = { ...project.item, hair: null, accessories: null };
+      }
+    });
+  } finally { busy.value = false; }
+  setUnsaved(!!o?.copy);
+  ed.ui.message = o?.copy ? `Opened a copy of ${r.project.name}: save it to keep it in your Library` : `Opened ${r.project.name}`;
+  autosaveSoon();
+  return { ok: true, id: project.id, name: exportForm.name };
 }
 // put a project's parts back: the generated hair with its edits, placement and Fit to head's reshaping, the pictures,
 // the last item; the document too unless `keepDocument` (a reload, where localStorage's copy is the newer one)
@@ -837,14 +919,20 @@ async function openProjectBytes(bytes: Uint8Array) {
   const r: any = readProject(bytes);
   if (!r.ok) { ed.ui.message = r.message; return; }
   busy.value = true;
-  try { await applyProject(r.project); ed.ui.message = `Opened the hair project ${r.project.name}`; } finally { busy.value = false; }
+  try { await quietly(() => applyProject(r.project)); ed.ui.message = `Opened the hair project ${r.project.name}`; } finally { busy.value = false; }
+  setUnsaved(false); // as it is in the file
   autosaveSoon();
 }
 async function newProject() {
-  if (!(await host.confirm('Start a new hair project? The open hairstyle, generated hair, pictures and item are cleared here (save the project first to keep them).'))) return;
+  if (unsaved.value && !(await host.confirm('Start a new hair project? The open hairstyle, generated hair, pictures and item are cleared here (save the project first to keep them).'))) return;
   await clearProject();
 }
+// an empty project has nothing to lose: it starts saved
 async function clearProject() {
+  await quietly(clearParts);
+  setUnsaved(false);
+}
+async function clearParts() {
   closeGuide();
   for (const side of SIDES) await setReference(side, null);
   sketch.strokes = []; sketchUndo.length = 0; sketchRedo.length = 0; sketchRev.value++;
@@ -869,14 +957,17 @@ let restoredDone: () => void = () => {};
 const restored = new Promise<void>((r) => { restoredDone = r; });
 async function restoreProject() {
   try {
-    if (linkVisit) return; // a link: leave the stored project alone
+    if (linkVisit) { setUnsaved(false); return; } // a link: leave the stored project alone
     const files = await store.read();
     if (files.size) {
       const r = projectFromFiles(files);
       // the browser's kept copy is the newer document; with none (none yet, or too big for it), the project's
       if (r.ok) { busy.value = true; try { await applyProject(r.project, { keepDocument: ed.startedFromStorage }); } finally { busy.value = false; } }
-    }
+    } else setUnsaved(false); // nothing kept: nothing unsaved
+    // the watch's calls for what the restore changed come a tick later: not changes
+    opening++;
     autosaving = true;
+    nextTick(() => { opening--; });
   } finally { restoredDone(); }
 }
 function flushAutosave() { if (autosaving && autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = 0; try { store.write(projectFiles(projectParts()).files); } catch { /* */ } } }
@@ -1510,7 +1601,11 @@ const menus = computed<Menu[]>(() => {
       { label: 'New Project…', action: newProject },
       { label: 'New Hairstyle…', action: () => (dialog.value = 'new') },
       { label: 'Open…', action: () => openFile('doc') },
-      { label: 'Save Project (ZIP)', key: '⌘S', action: saveProject },
+      ...(hostSaves.value
+        ? [{ label: 'Save', id: 'save-menu', key: '⌘S', action: () => saveProject() },
+           { label: 'Save As…', id: 'save-as-menu', key: '⇧⌘S', action: () => saveProject(true) },
+           { label: 'Save Project as ZIP…', id: 'save-zip-menu', action: saveZip }]
+        : [{ label: 'Save Project (ZIP)', id: 'save-menu', key: '⌘S', action: () => saveProject() }]),
       { label: 'Save Hairstyle Only (JSON)', action: saveHairstyle },
       { sep: true },
       { label: 'Export Hair Item…', action: () => openExport('hair') },
@@ -2539,6 +2634,9 @@ const hostApi = createHostApi({
     dialog: dialog.value,
     busy: busy.value,
     hosted: [...hostedParts.value],
+    // the project: which one, and whether it has changes not yet saved (the window's dot)
+    project: { id: project.id, name: exportForm.name.trim() || 'Hair' },
+    unsaved: unsaved.value,
   }),
   actions: {
     pickTool, useBrush,
@@ -2561,7 +2659,9 @@ const hostApi = createHostApi({
     setWorkspace: (w: string) => { if (workspaces.some((x) => x.value === w)) workspace.value = w; },
     setTabs: (c: any) => { if (c?.left) leftTab.value = c.left; if (c?.right) rightTab.value = c.right; },
     viewFrom, toggleTryOn, undo, redo,
-    newProject, saveProject, openFile,
+    newProject, saveProject: (asNew = false) => saveProject(!!asNew), saveZip, openFile,
+    // the project in and out as files, for a host that keeps projects (host.save)
+    projectSnapshot, openProjectFiles, markSaved: (mark?: number) => markSaved(mark == null ? undefined : Number(mark)),
     exportItem: (kind: 'hair' | 'accessories' | 'avatar' = 'hair') => openExport(kind),
     showDialog: (d: string | null) => { dialog.value = d; },
     startWalk,
@@ -2625,7 +2725,7 @@ onMounted(() => {
   offerWalk();
   window.addEventListener('keydown', onKey);
   document.addEventListener('pointerdown', closeFlyout, true);
-  watch(() => [ed.ui.revision, guideRev.value, refsRev.value, refOwnView.value, sketchRev.value, sketch.ownView, exportForm.name, lastItem.value, JSON.stringify(place3)], autosaveSoon);
+  watch(() => [ed.ui.revision, guideRev.value, refsRev.value, refOwnView.value, sketchRev.value, sketch.ownView, exportForm.name, lastItem.value, JSON.stringify(place3)], () => { autosaveSoon(); changedNow(); });
   window.addEventListener('pagehide', flushAutosave);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAutosave(); });
   watchCamera();
@@ -2653,7 +2753,12 @@ onMounted(() => {
       walkWatch ??= watch(() => JSON.stringify(walkData()), () => hostApi.notifyWalk());
       return hostApi.onWalk(fn);
     },
-    setHost: host.set, host: () => ({ name: host.name, replaced: host.replaced() }),
+    setHost: (parts: any) => {
+      const back = host.set(parts);
+      hostSaves.value = host.saves;
+      return () => { back(); hostSaves.value = host.saves; };
+    },
+    host: () => ({ name: host.name, replaced: host.replaced() }),
     setHosted: (parts: string[]) => { hostedParts.value = hostedFrom(parts); },
   };
 });

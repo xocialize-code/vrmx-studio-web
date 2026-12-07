@@ -2,7 +2,8 @@
 // parts of the browser's file handling and questions; state() is JSON-safe; onState hears each change once a frame,
 // only when the snapshot differs; actions run by name.
 import { describe, it, expect } from 'vitest';
-import { createHost } from '../src/host.js';
+import { createHost, toBase64, fromBase64, filesToText, filesFromText } from '../src/host.js';
+import { projectFiles, projectFromFiles } from '../src/core/project.js';
 import { createHostApi } from '../src/hostApi.js';
 
 const fakeBase = () => {
@@ -220,5 +221,49 @@ describe('the host API', () => {
     step = null;
     api.notifyWalk(); run();
     expect(got).toEqual([{ at: 0, count: 8, title: 'Menus', text: 'File…', show: 'fileMenuToggle', tab: null, hosted: true }, null]);
+  });
+});
+
+describe('saving where the host keeps projects (vrmx-studio HAIR-DESIGNER-MAC-PLAN step 8)', () => {
+  it('has no save in the browser, and a host that adds one gets its answer back', async () => {
+    const host = createHost(fakeBase().base);
+    expect(host.saves).toBe(false);
+    expect((await host.save({ asNew: false })).failed).toBeTruthy();
+    const asked = [];
+    const back = host.set({ save: async (o) => { asked.push(o); return { saved: true, name: 'Bob' }; } });
+    expect(host.saves).toBe(true);
+    expect(await host.save({ asNew: true })).toEqual({ saved: true, name: 'Bob' });
+    expect(asked).toEqual([{ asNew: true }]);
+    back();
+    expect(host.saves).toBe(false);
+  });
+
+  it('turns a failing or silent host save into failed, never saved', async () => {
+    const host = createHost(fakeBase().base);
+    host.set({ save: async () => { throw new Error('disk full'); } });
+    expect(await host.save({})).toEqual({ failed: 'disk full' });
+    host.set({ save: async () => undefined });
+    expect((await host.save({})).saved).toBeUndefined();
+    host.set({ save: async () => ({ cancelled: true }) });
+    expect(await host.save({})).toEqual({ cancelled: true });
+  });
+
+  it('carries bytes as base64 both ways, past the chunk size', () => {
+    const bytes = new Uint8Array(70000).map((_, i) => (i * 31) & 255);
+    expect([...fromBase64(toBase64(bytes))]).toEqual([...bytes]);
+    expect(toBase64(new Uint8Array([104, 105]))).toBe('aGk=');
+  });
+
+  it('gives a project back from its files sent as text', () => {
+    const doc = JSON.stringify({ format: 'vrmxa-hair', version: 1, groups: [], curves: [], walls: [] });
+    const { files } = projectFiles({ id: 'A1B2', name: 'Bob', created: '2026-12-07T00:00:00Z', modified: '2026-12-07T00:00:00Z', document: doc, licences: [], references: {}, sketches: [], output: null, item: { source: 'long-bangs' }, icon: { png: new Uint8Array([1, 2, 3]), of: 'x' } });
+    const text = filesToText(files);
+    expect(Object.values(text).every((v) => typeof v === 'string')).toBe(true);
+    const r = projectFromFiles(filesFromText(text));
+    expect(r.ok).toBe(true);
+    expect(r.project.id).toBe('A1B2');
+    expect(r.project.name).toBe('Bob');
+    expect(r.project.item).toEqual({ source: 'long-bangs' });
+    expect([...r.project.icon.png]).toEqual([1, 2, 3]);
   });
 });

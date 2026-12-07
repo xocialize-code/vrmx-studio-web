@@ -32,14 +32,17 @@ exactly as before.
 `proportional`, `rootBrush`, `brush`, `sketch` (its settings and a stroke count), `display` (`mode`, `showWalls`,
 `keepOut`, `layer`, `surface`), `rootArea` (the painted cells, the share of the head, how many locks are rooted
 outside, whether anything is painted), `twistLock` (the profile lock whose twist the Twist brush paints, or null), `workspace`, `tabs` (`left`, `right`), `tryOn`, `selection` (counts per kind, the group, whether
-the generated hair is selected), `generatedHair`, `undo`, `redo`, `revision`, `message`, `dialog`, `busy` and `hosted`.
+the generated hair is selected), `generatedHair`, `undo`, `redo`, `revision`, `message`, `dialog`, `busy`, `hosted`,
+`project` (`id`, `name`) and `unsaved` (below).
 
 **The actions:**
 - tools: `pickTool`, `useBrush`, `setPlaceMode`;
 - settings: `setSculpt`, `setProportional`, `setRootBrush`, `setBrush`, `setSketch`, `setDisplay`, `setWorkspace`,
   `setTabs`. Each takes the keys to change, and ignores keys the setting doesn't have;
 - view and history: `viewFrom`, `toggleTryOn`, `undo`, `redo`;
-- files: `newProject`, `saveProject`, `openFile(kind)`, `exportItem(kind)`;
+- files: `newProject` (asks first only when the project is unsaved), `saveProject(asNew)` (Save, or Save As…: the
+  host's `save` when it has one, else the ZIP), `saveZip`, `openFile(kind)`, `exportItem(kind)`; and for a host that
+  keeps projects, `projectSnapshot`, `openProjectFiles` and `markSaved` (below);
 - dialogs: `showDialog`, `startWalk`; the walkthrough's card when a host draws it: `walkGo(i)` (Back and Next) and
   `walkEnd(done)` (End, and Done or Got it on the last step; Esc in the page ends it too);
 - menus: `runMenu(id)` runs a menu item as a click on it would, checking again that it isn't disabled
@@ -139,6 +142,27 @@ What a page can't do on its own goes through the host. Each part may be async, a
 | `download(bytes, name, type)` | a download | Save Project, Export Hair Item, a hairstyle, a fitted generated hair |
 | `confirm(text)` → boolean | `window.confirm` | before New Project, opening a hair from the Avatar Editor over work, deleting a preset or a profile |
 | `openFile(kind, { accept, input, take })` | clicks the kind's file input | `doc`, `guide`, `head`, `reference`. A host that opens files itself calls `take(file)` with a `File`, or with `null` when the person cancels |
+| `save({ asNew })` → `{ saved, name }`, `{ cancelled }` or `{ failed }` | none: Save is the ZIP download | Save and Save As… in a host that keeps projects (VRMX Studio's Library). With it the File menu offers Save (⌘S), Save As… (⇧⌘S) and Save Project as ZIP…; a host that throws or says nothing is taken as failed, never saved |
+
+## Projects a host keeps
+
+A hair project is a folder of files (`src/core/project.js`; on the Mac, `Library/Hair/<Name>/`). A host that keeps
+projects moves them as `{ path: base64 }`:
+
+- `projectSnapshot({ name, asNew })` → `{ id, name, mark, files }`: the project's files, once the icon shows the
+  hairstyle as it is. `name` renames the project; `asNew` (Save As…) gives it a new id, and its next item is a new item
+  (the old item's reference goes; `item.source`, what it started from, stays).
+- `markSaved(mark)`: the files of that snapshot are kept. The project is saved again unless it changed after the
+  snapshot (`mark` is the change count it was taken at).
+- `openProjectFiles(files, { copy })` → `{ ok, id, name }` or `{ ok: false, message }`: opens a project in place of
+  the open one, without asking (the host asks). `copy` makes a new project from it (a built-in one), with a new id,
+  unsaved.
+
+**Unsaved** means the project has changes not yet kept where the person keeps projects (the Mac app's Library; on the
+web, a ZIP download). The page counts the changes the autosave sees, never those made while a project is opened,
+restored or cleared; selecting isn't a change. It is kept in this browser's storage, so a reload of unsaved work still
+says so. An empty new project and a visit opened by a link start saved. A host shows it (the window's dot) and asks
+before closing.
 
 ## Leaving parts out
 
