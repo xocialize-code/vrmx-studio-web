@@ -21,6 +21,7 @@ import CurtainPanel from './components/CurtainPanel.vue';
 import AlongPanel from './components/AlongPanel.vue';
 import Fold from './components/Fold.vue';
 import BonesPanel from './components/BonesPanel.vue';
+import FormRows from './components/FormRows.vue';
 import { getMesh, meshWhy, lockWhy } from './core/meshItem.js';
 import { LIBRARY, KINDS, ACCESSORY_LIMITS, getAccessory } from './core/accessory.js';
 import { accessoryItem, accessoryGlb, headOnly } from './core/accessoryItem.js';
@@ -79,7 +80,7 @@ const shell = inject<{ switcher: Component; active?: { value: string }; open?: (
 // A host's own controls in place of the page's (vrmx-studio HAIR-DESIGNER-MAC-PLAN §4): ?hosted=top,options,rail,dock,status
 // leaves those parts out (`switcher` is the shell's selector; the shell keeps that list), and the viewport keeps the
 // rest. The handle's setHosted changes it without a reload.
-const HOSTED_PARTS = ['switcher', 'top', 'options', 'rail', 'outliner', 'dock', 'status'];
+const HOSTED_PARTS = ['switcher', 'top', 'options', 'rail', 'outliner', 'display', 'dock', 'status'];
 const hostedFrom = (parts: any) => (Array.isArray(parts) ? parts : String(parts || '').split(',')).map((x: string) => String(x).trim()).filter((x: string) => HOSTED_PARTS.includes(x));
 const hostedParts = (shell as any)?.hosted ?? ref<string[]>(hostedFrom(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('hosted') : ''));
 const leftOut = (part: string) => hostedParts.value.includes(part);
@@ -1832,6 +1833,123 @@ function onPointerDownAnywhere(e: PointerEvent) {
 // host can run it by id however the labels change (Undo's name) and wherever conditional items come and go
 // The outliner as data, for a host that draws it itself (vrmx-studio HAIR-DESIGNER-MAC-PLAN step 7): what each tab
 // lists, with the ids the actions below take. Sent on a signal of its own, and only once a host listens.
+// ---- the Attributes panel as data (the Mac plan's step 7b): one table per tab, drawn by the page (FormRows) and by a host
+// that shows the tab with its own controls (docs/hair/HOST.md). A row is what it shows; a control's row carries `set(v)`,
+// a button `press()`, which a host reaches by id (setField, pressField). Sliders give `unit` too, so a host can show the
+// value while a drag runs ahead of the page: 'pct' (0…1 as %), 'mm' (metres as mm), 'deg', 'x' (a factor).
+const lightTexts = {
+  fixed: "Held still as you turn the view, as a scene's sun is, so the shade and the shadow line fall where the game puts them: the side away from the light is in shade. Scene sun is the engine's sample scenes': 45° up, to the character's left.",
+  view: 'Lit from up and to the right of the view, so whatever you look at is lit while you draw.',
+};
+const displaySections = computed<any[]>(() => {
+  refsRev.value; guideRev.value; // the pictures and the generated hair hand back the same objects as they change
+  const g = guide.value, r = refs.value;
+  const view3d: any[] = [
+    { kind: 'heading', level: 2, text: '3D View' },
+    { kind: 'toggle', id: 'show-walls', label: 'Walls', aria: 'Show walls', value: showWalls.value, set: (v: boolean) => { showWalls.value = !!v; } },
+    { kind: 'toggle', id: 'display-converted-mesh', label: 'Converted mesh', value: mode.value === 'mesh', set: (v: boolean) => { mode.value = v ? 'mesh' : 'walls'; } },
+    { kind: 'toggle', id: 'item-look', label: "Item's look", aria: "The item's look in Mesh mode", value: itemLook.value, set: (v: boolean) => setItemLook(!!v) },
+    { kind: 'caption', text: lookState.error ? `The item's look couldn't be made: ${lookState.error}` : "Mesh mode drawn in the item's own material, as Try On and the game show it: colours, root and shade, highlight and rim, kept up as you change them. Off, each group in one flat colour." },
+    { kind: 'heading', level: 3, text: 'Light', gap: 16 },
+    { kind: 'segmented', id: 'preview-light', label: 'Light', value: previewLight.fixed ? 'fixed' : 'view', options: [{ value: 'view', label: 'Follows the view' }, { value: 'fixed', label: 'Stays put' }], set: (v: string) => setPreviewLight({ fixed: v === 'fixed' }) },
+    ...(previewLight.fixed ? [
+      { kind: 'slider', id: 'light-turn', mt: true, label: 'Turn', value: previewLight.turn, min: -180, max: 180, step: 1, centred: true, reset: SCENE_SUN.turn, display: deg(previewLight.turn), unit: 'deg', help: 'Round the character from in front: towards its left, or past 90° behind it', set: (v: number) => setPreviewLight({ turn: v }) },
+      { kind: 'slider', id: 'light-height', label: 'Height', value: previewLight.height, min: 0, max: 90, step: 1, reset: SCENE_SUN.height, display: deg(previewLight.height), unit: 'deg', help: 'Up from level', set: (v: number) => setPreviewLight({ height: v }) },
+      { kind: 'buttons', items: [{ id: 'light-sun', label: 'Scene sun', icon: 'sun', disabled: previewLight.turn === SCENE_SUN.turn && previewLight.height === SCENE_SUN.height, press: () => setPreviewLight({ ...SCENE_SUN }) }] },
+    ] : []),
+    { kind: 'caption', gap: 6, text: previewLight.fixed ? lightTexts.fixed : lightTexts.view },
+    { kind: 'heading', level: 3, text: 'Head', gap: 16 },
+    { kind: 'kv', items: [
+      { k: 'Head', v: info.clay ? 'Clay head' : info.title ? `${info.title}${info.version ? ` (VRM ${info.version})` : ''}` : '—' },
+      { k: 'Renderer', v: `${backendNames[info.backend] || info.backend || '—'} · VRMX engine` },
+    ] },
+    { kind: 'buttons', items: [
+      { id: 'import-head', label: 'Import head…', icon: 'user-round', press: () => openFile('head') },
+      { id: 'clay-head', label: 'Clay head', disabled: !!info.clay, press: () => useClay() },
+    ] },
+    { kind: 'segmented', id: 'head-look', mt: true, label: 'Head look', value: headLook.value, options: [{ value: 'bust', label: 'Bust' }, { value: 'clay', label: 'Clay' }, { value: 'textured', label: 'Textured' }], set: (v: string) => setHeadLook(v) },
+    { kind: 'caption', gap: 6, text: 'Bust trims the body below the neck. Clay or Textured shows it whole, to draw long hair onto the shoulders and back.' },
+    { kind: 'segmented', id: 'backend', mt: true, label: 'Renderer', value: backendChoice, options: backends, set: (v: string) => setBackend(v) },
+    ...(info.clay ? [{ kind: 'note', tone: 'info', text: "Spec isn't in this build, so the clay head stands in (its head bone is where Spec's is). Import Spec's VRM to draw on it." }] : []),
+  ];
+  const generated: any[] = g ? [
+    { kind: 'heading', level: 3, text: 'Generated hair' },
+    { kind: 'segmented', id: 'display-guide-look', label: 'Guide look', value: g.look.mode, options: looks, set: (v: string) => guideLook({ mode: v }) },
+    ...(g.look.mode !== 'solid' ? [{ kind: 'slider', id: 'guide-opacity-2', mt: true, label: 'Guide opacity', value: g.look.opacity, min: 0.05, max: 1, step: 0.05, display: pct(g.look.opacity), unit: 'pct', set: (v: number) => guideLook({ opacity: v }) }] : []),
+    { kind: 'toggle', id: 'display-guide-visible', label: 'Visible', value: !!g.look.visible, set: (v: boolean) => guideLook({ visible: !!v }) },
+  ] : [];
+  const axes = ['X', 'Y', 'Z'];
+  const transform: any[] = [
+    { kind: 'heading', level: 2, text: 'Transform' },
+    { kind: 'caption', text: 'Move and resize the generated hair to fit the head. Locks made from it land where it is shown, and Export Edited Hair writes it where it is shown.' },
+    ...(g ? [
+      { kind: 'buttons', items: [
+        { id: 'fit-to-head', label: 'Fit to head', icon: 'scan-face', primary: true, press: () => fitToHead() },
+        { id: 'place-tool', label: 'Handles (P)', icon: 'move-3d', on: tool.value === 'place', press: () => pickTool('place') },
+      ] },
+      { kind: 'segmented', id: 'place-mode', mt: true, label: 'Handles', value: placeMode.value, options: [{ value: 'move', label: 'Move' }, { value: 'turn', label: 'Turn' }, { value: 'size', label: 'Size' }], set: (v: string) => { placeMode.value = v; } },
+      ...(place3.fitted ? [{ kind: 'caption', gap: 6, text: place3.fitted }] : []),
+    ] : []),
+    { kind: 'heading', level: 3, text: 'Translation', gap: 12 },
+    ...(g ? axes.map((ax, i) => ({ kind: 'slider', id: `guide-move-${ax.toLowerCase()}`, label: ax, value: place3.t[i], min: -0.15, max: 0.15, step: 0.001, centred: true, reset: 0, display: mm(place3.t[i]), unit: 'mm', set: (v: number) => setPlace('t', i, v) })) : []),
+    { kind: 'heading', level: 3, text: 'Rotation' },
+    ...(g ? axes.map((ax, i) => ({ kind: 'slider', id: `guide-turn-${ax.toLowerCase()}`, label: ax, value: place3.r[i], min: -180, max: 180, step: 1, centred: true, reset: 0, display: deg(place3.r[i]), unit: 'deg', set: (v: number) => setPlace('r', i, v) })) : []),
+    { kind: 'heading', level: 3, text: 'Scale' },
+    ...(g ? [
+      { kind: 'slider', id: 'guide-scale', label: 'Size', value: place3.u, min: 0.3, max: 2, step: 0.01, reset: 1, display: `${place3.u.toFixed(2)}×`, unit: 'x', set: (v: number) => setPlace('u', 0, v) },
+      ...['Width', 'Height', 'Depth'].map((ax, i) => ({ kind: 'slider', id: `guide-size-${ax.toLowerCase()}`, label: ax, value: place3.s[i], min: 0.5, max: 1.6, step: 0.01, reset: 1, display: `${place3.s[i].toFixed(2)}×`, unit: 'x', set: (v: number) => setPlace('s', i, v) })),
+      { kind: 'buttons', gap: 6, items: [{ id: 'reset-place', label: 'Back to where it was made', icon: 'rotate-ccw', press: () => resetPlace() }] },
+    ] : [{ kind: 'caption', text: 'Open a generated hair to place it.' }]),
+  ];
+  const shown = SIDES.filter((sd: string) => r?.[sd]?.url);
+  const pictures: any[] = [
+    { kind: 'heading', level: 3, text: 'Reference pictures' },
+    { kind: 'toggle', id: 'display-ref-own-view', label: 'Each only in its own view', value: refOwnView.value, set: (v: boolean) => setOwnView(!!v) },
+    ...shown.flatMap((sd: string) => [
+      { kind: 'subhead', text: sd, detail: r[sd].name },
+      { kind: 'slider', id: `ref-${sd}-opacity`, label: 'Opacity', value: r[sd].opacity, min: 0.05, max: 1, step: 0.05, display: pct(r[sd].opacity), unit: 'pct', set: (v: number) => refUpdate(sd, { opacity: v }) },
+      { kind: 'slider', id: `ref-${sd}-scale`, label: 'Size', value: r[sd].scale, min: 0.3, max: 3, step: 0.05, reset: 1, display: `${r[sd].scale.toFixed(2)}×`, unit: 'x', set: (v: number) => refUpdate(sd, { scale: v }) },
+      { kind: 'slider', id: `ref-${sd}-lift`, label: 'Height', value: r[sd].lift, min: -0.3, max: 0.3, step: 0.005, centred: true, reset: 0, display: mm(r[sd].lift), unit: 'mm', set: (v: number) => refUpdate(sd, { lift: v }) },
+    ]),
+    ...(shown.length ? [] : [{ kind: 'caption', gap: 6, text: "No pictures yet: drop them in the outliner's Ref tab or use the Reference menu." }]),
+  ];
+  return [
+    { id: 'view', rows: view3d },
+    ...(g ? [{ id: 'generated', rows: generated }] : []),
+    { id: 'transform', rows: transform },
+    { id: 'pictures', rows: pictures },
+  ];
+});
+// the tabs a host shows with its own controls, by name, and their tables
+const ATTRIBUTE_TABLES: Record<string, () => any[]> = { display: () => displaySections.value };
+const hostedTabs = computed(() => rightTabs.map((t) => t[0]).filter((t) => leftOut(t) && ATTRIBUTE_TABLES[t]));
+// the page never shows an empty tab: with the tab in front hosted, it keeps showing its own last one, and the state tells
+// the host which is in front (tabs.right)
+const lastOwnTab = ref('main');
+watch(rightTab, (t) => { if (!hostedTabs.value.includes(t)) lastOwnTab.value = t; }, { immediate: true });
+const pageRightTab = computed(() => (hostedTabs.value.includes(rightTab.value) ? lastOwnTab.value : rightTab.value));
+function attributesData() { return Object.fromEntries(Object.entries(ATTRIBUTE_TABLES).map(([tab, f]) => [tab, { sections: f() }])); }
+function fieldRow(tab: string, id: string) {
+  for (const sec of ATTRIBUTE_TABLES[tab]?.() || []) for (const row of sec.rows) {
+    if (row.id === id) return row;
+    if (row.kind === 'buttons') { const b = row.items.find((x: any) => x.id === id); if (b) return { ...b, kind: 'button' }; }
+  }
+  return null;
+}
+async function setField(tab: string, id: string, value: any) {
+  const row = fieldRow(tab, id);
+  if (!row || typeof row.set !== 'function') return { ran: false, why: row ? 'not a control' : 'no such row' };
+  await row.set(value);
+  return { ran: true };
+}
+async function pressField(tab: string, id: string) {
+  const row = fieldRow(tab, id);
+  if (!row || row.kind !== 'button') return { ran: false, why: row ? 'not a button' : 'no such row' };
+  if (row.disabled) return { ran: false, why: 'disabled' };
+  await row.press();
+  return { ran: true };
+}
+let attributesWatch: (() => void) | null = null;
 function outlineData() {
   const g = guide.value;
   const d = live();
@@ -1973,9 +2091,12 @@ const hostApi = createHostApi({
     pickReference, clearReference: (side: string) => setReference(side, null), setReferenceBytes, referenceThumb,
     setOwnView: (v: boolean) => setOwnView(!!v),
     newGroup: () => ed.newGroup(), addCrown: () => ed.addCrown(view.value?.fitCrown()), addScalpCover, openExampleGuide,
+    // the Attributes tabs a host draws from their tables: a control's row by id, as a click on it would
+    setField, pressField,
   },
   menus: menusData,
   outline: outlineData,
+  attributes: attributesData,
   layout: {
     tools: tools.map(({ value, icon, key, name, title }) => ({ value, icon, key, name, title })),
     railGroups: railGroups.map((g) => ({ id: g.id, name: g.name, members: g.members.map((m) => m.value) })),
@@ -2024,6 +2145,12 @@ onMounted(() => {
     onOutline: (fn: (o: any) => void) => {
       outlineWatch ??= watch(() => JSON.stringify(outlineData()), () => hostApi.notifyOutline());
       return hostApi.onOutline(fn);
+    },
+    // the Attributes tabs as tables (display so far), watched the same way
+    attributes: hostApi.attributes,
+    onAttributes: (fn: (a: any) => void) => {
+      attributesWatch ??= watch(() => JSON.stringify(attributesData()), () => hostApi.notifyAttributes());
+      return hostApi.onAttributes(fn);
     },
     setHost: host.set, host: () => ({ name: host.name, replaced: host.replaced() }),
     setHosted: (parts: string[]) => { hostedParts.value = hostedFrom(parts); },
@@ -2302,7 +2429,7 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
               </div>
             </div>
             <div class="hs-setting" style="margin-top: 10px"><span>Each only in its own view</span><Toggle :model-value="refOwnView" label="Each only in its own view" @update:model-value="setOwnView" /></div>
-            <p class="caption" style="margin-top: 8px; line-height: 1.5">Pictures sit behind the head and are kept with the project. Opacity, size and height are on the Main tab.</p>
+            <p class="caption" style="margin-top: 8px; line-height: 1.5">Pictures sit behind the head and are kept with the project. Opacity, size and height are on the Display tab.</p>
           </div>
         </div>
       </aside>
@@ -2310,10 +2437,10 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
         <div v-show="!layout.outlinerFolded" class="hs-split" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the outliner" @pointerdown="outlinerDrag"></div>
         <aside class="hs-panel hs-right" aria-label="Attributes">
         <div class="hs-tabs" role="tablist">
-          <button v-for="t in rightTabs" :id="`attribute-${t[0]}`" :key="t[0]" type="button" role="tab" :aria-selected="rightTab === t[0]" :class="{ on: rightTab === t[0] }" @click="rightTab = t[0]">{{ t[1] }}</button>
+          <button v-for="t in rightTabs.filter((x) => !hostedTabs.includes(x[0]))" :id="`attribute-${t[0]}`" :key="t[0]" type="button" role="tab" :aria-selected="pageRightTab === t[0]" :class="{ on: pageRightTab === t[0] }" @click="rightTab = t[0]">{{ t[1] }}</button>
         </div>
         <div class="hs-panel-body" style="padding: 0 6px">
-          <div v-show="rightTab === 'main'" role="tabpanel" aria-labelledby="attribute-main">
+          <div v-show="pageRightTab === 'main'" role="tabpanel" aria-labelledby="attribute-main">
             <section v-if="nothingSelected" class="hs-section">
               <h2>No lock selected</h2>
               <p>Select a lock in the viewport or outliner to edit its properties.</p>
@@ -2705,84 +2832,11 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
             </section>
           </div>
 
-          <div v-show="rightTab === 'display'" role="tabpanel" aria-labelledby="attribute-display">
-            <section class="hs-section">
-              <h2>3D View</h2>
-              <div class="hs-setting"><span>Walls</span><Toggle id="show-walls" v-model="showWalls" label="Show walls" /></div>
-              <div class="hs-setting"><span>Converted mesh</span><Toggle :model-value="mode === 'mesh'" label="Converted mesh" @update:model-value="(v: boolean) => (mode = v ? 'mesh' : 'walls')" /></div>
-              <div class="hs-setting"><span>Item's look</span><Toggle id="item-look" :model-value="itemLook" label="The item's look in Mesh mode" @update:model-value="setItemLook" /></div>
-              <p class="caption">{{ lookState.error ? `The item's look couldn't be made: ${lookState.error}` : "Mesh mode drawn in the item's own material, as Try On and the game show it: colours, root and shade, highlight and rim, kept up as you change them. Off, each group in one flat colour." }}</p>
-              <h3 style="margin-top: 16px">Light</h3>
-              <Segmented id="preview-light" :model-value="previewLight.fixed ? 'fixed' : 'view'" :options="[{ value: 'view', label: 'Follows the view' }, { value: 'fixed', label: 'Stays put' }]" block label="Light" @update:model-value="(v?: string) => setPreviewLight({ fixed: v === 'fixed' })" />
-              <template v-if="previewLight.fixed">
-                <Slider id="light-turn" class="mt-2" name="Turn" :value="previewLight.turn" :min="-180" :max="180" :step="1" centred :reset-to="SCENE_SUN.turn" :display="deg(previewLight.turn)" title="Round the character from in front: towards its left, or past 90° behind it" @update:value="(v: number) => setPreviewLight({ turn: v })" />
-                <Slider id="light-height" name="Height" :value="previewLight.height" :min="0" :max="90" :step="1" :reset-to="SCENE_SUN.height" :display="deg(previewLight.height)" title="Up from level" @update:value="(v: number) => setPreviewLight({ height: v })" />
-                <div class="hs-row"><button id="light-sun" type="button" class="hs-btn grow" :disabled="previewLight.turn === SCENE_SUN.turn && previewLight.height === SCENE_SUN.height" @click="setPreviewLight({ ...SCENE_SUN })"><Icon name="sun" />Scene sun</button></div>
-              </template>
-              <p class="caption" style="margin-top: 6px">{{ previewLight.fixed ? "Held still as you turn the view, as a scene's sun is, so the shade and the shadow line fall where the game puts them: the side away from the light is in shade. Scene sun is the engine's sample scenes': 45° up, to the character's left." : 'Lit from up and to the right of the view, so whatever you look at is lit while you draw.' }}</p>
-              <h3 style="margin-top: 16px">Head</h3>
-              <dl class="hs-kv">
-                <dt>Head</dt><dd>{{ info.clay ? 'Clay head' : info.title ? `${info.title}${info.version ? ` (VRM ${info.version})` : ''}` : '—' }}</dd>
-                <dt>Renderer</dt><dd>{{ backendNames[info.backend] || info.backend || '—' }} · VRMX engine</dd>
-              </dl>
-              <div class="hs-row">
-                <button type="button" class="hs-btn grow" @click="openFile('head')"><Icon name="user-round" />Import head…</button>
-                <button type="button" class="hs-btn grow" :disabled="info.clay" @click="useClay">Clay head</button>
-              </div>
-              <Segmented id="head-look" class="mt-2" :model-value="headLook" :options="[{ value: 'bust', label: 'Bust' }, { value: 'clay', label: 'Clay' }, { value: 'textured', label: 'Textured' }]" block label="Head look" @update:model-value="setHeadLook" />
-              <p class="caption" style="margin-top: 6px">Bust trims the body below the neck. Clay or Textured shows it whole, to draw long hair onto the shoulders and back.</p>
-              <Segmented id="backend" class="mt-2" :model-value="backendChoice" :options="backends" block label="Renderer" @update:model-value="setBackend" />
-              <div v-if="info.clay" class="hs-note info" style="margin-top: 10px">Spec isn't in this build, so the clay head stands in (its head bone is where Spec's is). Import Spec's VRM to draw on it.</div>
-            </section>
-            <section v-if="guide" class="hs-section">
-              <h3>Generated hair</h3>
-              <Segmented :model-value="guide.look.mode" :options="looks" block label="Guide look" @update:model-value="(v: string) => guideLook({ mode: v })" />
-              <Slider v-if="guide.look.mode !== 'solid'" id="guide-opacity-2" class="mt-2" name="Guide opacity" :value="guide.look.opacity" :min="0.05" :max="1" :step="0.05" :display="pct(guide.look.opacity)" @update:value="(v: number) => guideLook({ opacity: v })" />
-              <div class="hs-setting"><span>Visible</span><Toggle :model-value="guide.look.visible" label="Visible" @update:model-value="(v: boolean) => guideLook({ visible: v })" /></div>
-            </section>
-            <section class="hs-section">
-              <h2>Transform</h2>
-              <p class="caption">Move and resize the generated hair to fit the head. Locks made from it land where it is shown, and Export Edited Hair writes it where it is shown.</p>
-              <template v-if="guide">
-                <div class="hs-row">
-                  <button id="fit-to-head" type="button" class="hs-btn grow primary" @click="fitToHead"><Icon name="scan-face" />Fit to head</button>
-                  <button id="place-tool" type="button" :class="['hs-btn', 'grow', { on: tool === 'place' }]" @click="pickTool('place')"><Icon name="move-3d" />Handles (P)</button>
-                </div>
-                <Segmented id="place-mode" class="mt-2" v-model="placeMode" :options="[{ value: 'move', label: 'Move' }, { value: 'turn', label: 'Turn' }, { value: 'size', label: 'Size' }]" block label="Handles" />
-                <p v-if="place3.fitted" class="caption" style="margin-top: 6px">{{ place3.fitted }}</p>
-              </template>
-              <h3 style="margin-top: 12px">Translation</h3>
-              <template v-if="guide">
-                <Slider v-for="(ax, i) in ['X', 'Y', 'Z']" :id="`guide-move-${ax.toLowerCase()}`" :key="`t${ax}`" :name="ax" :value="place3.t[i]" :min="-0.15" :max="0.15" :step="0.001" centred :reset-to="0" :display="mm(place3.t[i])" @update:value="(v: number) => setPlace('t', i, v)" />
-              </template>
-              <h3>Rotation</h3>
-              <template v-if="guide">
-                <Slider v-for="(ax, i) in ['X', 'Y', 'Z']" :id="`guide-turn-${ax.toLowerCase()}`" :key="`r${ax}`" :name="ax" :value="place3.r[i]" :min="-180" :max="180" :step="1" centred :reset-to="0" :display="deg(place3.r[i])" @update:value="(v: number) => setPlace('r', i, v)" />
-              </template>
-              <h3>Scale</h3>
-              <template v-if="guide">
-                <Slider id="guide-scale" name="Size" :value="place3.u" :min="0.3" :max="2" :step="0.01" :reset-to="1" :display="`${place3.u.toFixed(2)}×`" @update:value="(v: number) => setPlace('u', 0, v)" />
-                <Slider v-for="(ax, i) in ['Width', 'Height', 'Depth']" :id="`guide-size-${ax.toLowerCase()}`" :key="`s${ax}`" :name="ax" :value="place3.s[i]" :min="0.5" :max="1.6" :step="0.01" :reset-to="1" :display="`${place3.s[i].toFixed(2)}×`" @update:value="(v: number) => setPlace('s', i, v)" />
-                <button type="button" class="hs-btn" style="width: 100%; margin-top: 6px" @click="resetPlace"><Icon name="rotate-ccw" />Back to where it was made</button>
-              </template>
-              <p v-else class="caption">Open a generated hair to place it.</p>
-            </section>
-            <section class="hs-section">
-              <h3>Reference pictures</h3>
-              <div class="hs-setting"><span>Each only in its own view</span><Toggle :model-value="refOwnView" label="Each only in its own view" @update:model-value="setOwnView" /></div>
-              <template v-for="s in SIDES" :key="s">
-                <template v-if="refs?.[s]?.url">
-                  <div class="caption" style="margin-top: 10px; text-transform: capitalize; color: #d8d8de; font-weight: 700">{{ s }} · <span style="font-weight: 400; color: #a5a0ad">{{ refs[s].name }}</span></div>
-                  <Slider :id="`ref-${s}-opacity`" name="Opacity" :value="refs[s].opacity" :min="0.05" :max="1" :step="0.05" :display="pct(refs[s].opacity)" @update:value="(v: number) => refUpdate(s, { opacity: v })" />
-                  <Slider :id="`ref-${s}-scale`" name="Size" :value="refs[s].scale" :min="0.3" :max="3" :step="0.05" :display="`${refs[s].scale.toFixed(2)}×`" :reset-to="1" @update:value="(v: number) => refUpdate(s, { scale: v })" />
-                  <Slider :id="`ref-${s}-lift`" name="Height" :value="refs[s].lift" :min="-0.3" :max="0.3" :step="0.005" centred :display="mm(refs[s].lift)" :reset-to="0" @update:value="(v: number) => refUpdate(s, { lift: v })" />
-                </template>
-              </template>
-              <p v-if="!hasRefs" class="caption" style="margin-top: 6px">No pictures yet: drop them in the outliner's Ref tab or use the Reference menu.</p>
-            </section>
+          <div v-if="!hostedTabs.includes('display')" v-show="pageRightTab === 'display'" role="tabpanel" aria-labelledby="attribute-display">
+            <section v-for="sec in displaySections" :key="sec.id" class="hs-section"><FormRows :rows="sec.rows" /></section>
           </div>
 
-          <div v-show="rightTab === 'materials'" role="tabpanel" aria-labelledby="attribute-materials">
+          <div v-show="pageRightTab === 'materials'" role="tabpanel" aria-labelledby="attribute-materials">
             <section class="hs-section">
               <h2>Materials</h2>
               <p style="margin-bottom: 10px">Each group's colour is the colour its locks are drawn and written in, at their tips.</p>
@@ -2842,7 +2896,7 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
               <div class="hs-setting"><span>Tint as a guide</span><Toggle :model-value="guide.look.tint" label="Tint as a guide" @update:model-value="(v: boolean) => guideLook({ tint: v })" /></div>
             </section>
           </div>
-          <div v-show="rightTab === 'help'" role="tabpanel" aria-labelledby="attribute-help">
+          <div v-show="pageRightTab === 'help'" role="tabpanel" aria-labelledby="attribute-help">
             <HelpPanel :tools="tools" @show="showControl" @use="pickTool" @walkthrough="startWalk" />
           </div>
         </div>

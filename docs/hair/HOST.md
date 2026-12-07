@@ -20,6 +20,8 @@ exactly as before.
 | `onMenus(fn)` | Calls `fn(menus)` when the menus change (an item's label, key, disabled or checked state), at most once per frame and apart from `onState`, so a drag sends states without menus; returns a function that stops it |
 | `outline()` | The Outliner as data (below) |
 | `onOutline(fn)` | Calls `fn(outline)` when the Outliner changes, at most once per frame and on a signal of its own; returns a function that stops it. The page builds the outline only once a host has asked for it. A drag of an anchor sends no outline (measured: 30 frames of moving sent none, and about 28 states) |
+| `attributes()` | The Attributes tabs a host can draw itself, as tables (below): `{ display: { sections } }` so far |
+| `onAttributes(fn)` | Calls `fn(attributes)` when a table changes, at most once per frame and on a signal of its own, built only once a host listens; returns a function that stops it. A slider dragged for 30 frames sent 29 tables and no state |
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there before |
 | `host()` | `{ name, replaced }`: which parts a host has replaced |
 | `setHosted(parts)` | Which parts of the page to leave out (below), without a reload |
@@ -49,7 +51,11 @@ the generated hair is selected), `generatedHair`, `undo`, `redo`, `revision`, `m
 - reference pictures: `pickReference(side)` (opens the file, through the host), `clearReference(side)`,
   `setReferenceBytes(side, base64, type, name)` (a picture the host was given, such as one dropped on its panel),
   `referenceThumb(side, size = 240)` (a JPEG data URL at most `size` pixels across, or null: the page's pictures are
-  blob URLs a host can't open), `setOwnView(on)`.
+  blob URLs a host can't open), `setOwnView(on)`;
+- the Attributes tables' rows: `setField(tab, id, value)` sets a control's row (a toggle's boolean, a segmented row's
+  choice, a slider's number in the row's own units), and `pressField(tab, id)` presses a button of a buttons row. Both
+  run the function the page's own control runs, and answer `{ ran: true }`, or `{ ran: false, why }` (`no such row`,
+  `not a control`, `not a button`, `disabled`).
 
 **`layout.options`**, so a host's options bar offers what the page's does: `surfaces` (Draw on), `falloffs`, `layers`
 (id, name, colour), `brushes` (kind, label), `sketch` (`colours`, `widths`), and `ranges` (`min`, `max`, `step`, and
@@ -75,6 +81,22 @@ mode); `accessories`, `library` and `placing` / `placingName`; `noCurves`; `gene
 the row to bring into view, with a count that goes up each time a lock is picked in the viewport in Mesh mode, as the
 page's own Outliner opens the lock's group and scrolls to it.
 
+**The Attributes tables:** each tab is `{ sections: [{ id, rows }] }`, the same table the page draws its own tab from
+(`src/components/FormRows.vue`), so the two can't drift apart. A row has a `kind`:
+- `heading` (`text`, `level` 2 or 3);
+- `toggle` (`id`, `label`, `aria`, `value`: true or false);
+- `segmented` (`id`, `label`, `value`, `options`: `{ value, label }`);
+- `slider` (`id`, `label`, `value`, `min`, `max`, `step`, `centred`, `reset` where it has a default, `display`: the
+  value as the page shows it, `unit` for a value a drag has moved ahead of the page: `pct` (0 to 1 shown as a
+  percentage), `mm` (metres shown in millimetres), `deg`, `x` (a factor), and `help`);
+- `buttons` (`items`: `{ id, label, icon, primary, on, disabled, help }`; `icon` is the page's Lucide name);
+- `kv` (`items`: `{ k, v }`), `caption` (`text`), `subhead` (`text`, `detail`), `note` (`text`, `tone`).
+
+`gap` (points above) and `mt` are the page's spacing. Rows come and go with what they describe (the light's sliders
+only while it stays put, the generated hair's section only while one is open, one subhead and three sliders per
+picture), and a caption's text changes with it, so a host draws whatever the table holds now. The state's `tabs.right`
+says which Attributes tab is in front.
+
 ## The host (`src/host.js`)
 
 What a page can't do on its own goes through the host. Each part may be async, and the page awaits it:
@@ -94,6 +116,10 @@ takes their room. The parts are:
 - `rail`: the tools;
 - `dock`: the Outliner and Attributes;
 - `outliner`: the Outliner alone; the Attributes keep the dock and take its whole height;
+- `display`: the Attributes' Display tab, once a host draws it from its table. The dock's tab row leaves it out, and the
+  page never shows an empty panel: when something brings Display forward (a picture opened, Ref chosen in the
+  Outliner, the address), the page goes on showing its own last tab and the state's `tabs.right` names Display, for the
+  host to show;
 - `status`: the status bar.
 
 `switcher` is the shell's module selector. The shell keeps the list (`window.__studio.hosted`, `setHosted`), so it
@@ -109,7 +135,9 @@ including those made with ⌥1 and ⌥2.
 
 ## Not yet
 
-- The Attributes panel as data (§5.3 of the plan): its groups, labels, ranges and units as tables, one tab at a time
-  (the plan's step 7b and on). Until then a host that shows its own Outliner leaves the page's Attributes in place.
+- Main, Materials and Help as tables: Display is the first (the plan's step 7b); the others follow one at a time, and
+  until each does a host leaves that tab to the page.
+- Renderer (Display) reloads the page with the choice in its address, so a host hears everything again from the new
+  page and must hide its parts again (VRMX Studio does, when a navigation commits).
 - Help and the walkthrough point at the page's Outliner (`outliner`, `outliner-ref`, `outliner-meshes`); with
   `outliner` hosted that is hidden, so their highlight finds nothing.

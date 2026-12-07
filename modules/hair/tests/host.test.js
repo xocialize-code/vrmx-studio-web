@@ -183,4 +183,28 @@ describe('the host API', () => {
     expect(api.outline().groups[0].open).toBe(true);
     expect(api.outlineSent).toBe(2);
   });
+
+  it('sends the Attributes tables on a signal of their own, without the rows\' functions', () => {
+    const queue = [];
+    const walls = { on: true };
+    const api = createHostApi({
+      snapshot: () => ({ tool: 'select' }),
+      actions: {},
+      attributes: () => ({ display: { sections: [{ id: 'view', rows: [{ kind: 'toggle', id: 'show-walls', label: 'Walls', value: walls.on, set: (v) => { walls.on = v; } }] }] } }),
+      schedule: (fn) => queue.push(fn),
+    });
+    const run = () => { while (queue.length) queue.shift()(); };
+    const got = [], states = [];
+    api.onAttributes((x) => got.push(x));
+    api.onState((x) => states.push(x));
+    api.notifyAttributes(); run();
+    expect(got.length).toBe(1);
+    expect(states.length).toBe(0);
+    const row = got[0].display.sections[0].rows[0];
+    expect(row).toEqual({ kind: 'toggle', id: 'show-walls', label: 'Walls', value: true }); // set stays in the page
+    walls.on = false;
+    api.notifyAttributes(); run();
+    expect(got[1].display.sections[0].rows[0].value).toBe(false);
+    expect(api.attributesSent).toBe(2);
+  });
 });

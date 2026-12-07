@@ -12,6 +12,8 @@
 //   onMenus(fn)      fn(menus) when they change, on a signal of their own, so the state stays small
 //   outline()        the outliner as data (its tabs' groups, locks, accessories, generated hair, guides, pictures)
 //   onOutline(fn)    fn(outline) when it changes, on a signal of its own
+//   attributes()     the Attributes tabs a host can draw, as tables of rows (docs/hair/HOST.md)
+//   onAttributes(fn) fn(attributes) when they change, on a signal of their own
 //
 // The page builds it from its own state (App.vue): `snapshot` reads, `actions` act, `notify()` says something may have
 // changed (a watch on the snapshot calls it).
@@ -57,12 +59,13 @@ export function createSignal(read, schedule = defaultSchedule, what = 'state') {
 }
 
 /**
- * @param {{ snapshot: () => any, actions: Record<string, Function>, layout?: any, menus?: () => any[], outline?: () => any, schedule?: (fn: () => void) => void }} o
+ * @param {{ snapshot: () => any, actions: Record<string, Function>, layout?: any, menus?: () => any[], outline?: () => any, attributes?: () => any, schedule?: (fn: () => void) => void }} o
  */
-export function createHostApi({ snapshot, actions, layout = {}, menus = () => [], outline = () => null, schedule = defaultSchedule }) {
+export function createHostApi({ snapshot, actions, layout = {}, menus = () => [], outline = () => null, attributes = () => ({}), schedule = defaultSchedule }) {
   const state = createSignal(snapshot, schedule, 'state');
   const menuSignal = createSignal(menus, schedule, 'menus');
   const outlineSignal = createSignal(outline, schedule, 'outline');
+  const attributeSignal = createSignal(attributes, schedule, 'attributes');
   return {
     state: state.current,
     onState: state.on,
@@ -74,6 +77,9 @@ export function createHostApi({ snapshot, actions, layout = {}, menus = () => []
     outline: outlineSignal.current,
     onOutline: outlineSignal.on,
     notifyOutline: outlineSignal.notify,
+    attributes: attributeSignal.current,
+    onAttributes: attributeSignal.on,
+    notifyAttributes: attributeSignal.notify,
     async do(name, ...args) {
       const fn = actions[name];
       if (typeof fn !== 'function') throw new Error(`no action ${name}: the actions are ${Object.keys(actions).join(', ')}`);
@@ -85,6 +91,7 @@ export function createHostApi({ snapshot, actions, layout = {}, menus = () => []
     get sent() { return state.sent; },
     get menusSent() { return menuSignal.sent; },
     get outlineSent() { return outlineSignal.sent; },
+    get attributesSent() { return attributeSignal.sent; },
   };
 }
 
