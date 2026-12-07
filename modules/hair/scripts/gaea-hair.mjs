@@ -2,13 +2,14 @@
 // on Spec, one per seed, with everything needed to make them again. The Klein wig step's instructions are in
 // scripts/gaea.js (the web editor's own Gaea step was taken out on 2026-12-06; the Mac's Gaea panel takes it over).
 //
-//   node scripts/gaea-hair.mjs PICTURE (--box X,Y,W,H | --locate) [--prep clean|wig] [--seeds 1,2,3,4]
+//   node scripts/gaea-hair.mjs PICTURE (--box X,Y,W,H | --locate) [--prep clean|hat|wig] [--seeds 1,2,3,4]
 //                              [--out DIR] [--body BODY.vrm] [--quality standard] [--texture atlas|none] [--no-physics]
 //                              [--prep-seed 1] [--gaea http://127.0.0.1:17630]
 //
 // --box: the box around all of the hair and the face, as shares of the upright picture (x, y, width, height).
 // --locate: ask Gaea's image.locate for it instead (needs gaea-plugin-locate); check the box it prints.
 // --prep clean: Klein 4B takes the ribbons and ornaments out first; the hair colour is then checked against the picture.
+// --prep hat: Klein 4B takes a hat off and draws the hair under it (the colour is checked as after clean).
 // --prep wig: Klein 4B redraws the hair alone, from the front, as a wig sheet; its box is then the whole sheet.
 // The steps and their reasons: docs/hair/GAEA-STEP.md.
 // Writes to DIR (default: the repository's git-ignored work/gaea-hair/<picture name>): the picture as sent, <name>-s<seed>.glb with its preview and job
@@ -18,7 +19,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync } from '
 import { join, extname, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { WIG_INSTRUCTION, CLEAN_INSTRUCTION, WIG_SIZE } from './gaea.js';
+import { WIG_INSTRUCTION, CLEAN_INSTRUCTION, HAT_INSTRUCTION, WIG_SIZE } from './gaea.js';
 
 const args = process.argv.slice(2);
 const arg = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
@@ -26,7 +27,7 @@ const flag = (k) => args.includes(`--${k}`);
 const SWITCHES = ['--locate', '--no-physics']; // every other option takes a value
 const picture = args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !SWITCHES.includes(args[i - 1])));
 if (!picture || (!arg('box') && !flag('locate'))) {
-  console.log('usage: node scripts/gaea-hair.mjs PICTURE (--box X,Y,W,H | --locate) [--prep clean|wig] [--seeds 1,2,3,4] [--out DIR]');
+  console.log('usage: node scripts/gaea-hair.mjs PICTURE (--box X,Y,W,H | --locate) [--prep clean|hat|wig] [--seeds 1,2,3,4] [--out DIR]');
   process.exit(2);
 }
 
@@ -40,7 +41,7 @@ const out = resolve(arg('out', here(`../../../work/gaea-hair/${name}`)));
 const types = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.vrm': 'model/gltf-binary', '.glb': 'model/gltf-binary' };
 if (!existsSync(picture)) { console.log(`no picture at ${picture}`); process.exit(2); }
 if (!existsSync(body)) { console.log(`no body at ${body} (set VRMXA_SPEC_VRM or --body)`); process.exit(2); }
-if (prep && !['clean', 'wig'].includes(prep)) { console.log('--prep is clean or wig'); process.exit(2); }
+if (prep && !['clean', 'wig', 'hat'].includes(prep)) { console.log('--prep is clean, wig or hat'); process.exit(2); }
 mkdirSync(out, { recursive: true });
 
 // The two Klein instructions of docs/hair/GAEA-STEP.md, step 2 (tried on 2026-12-04: gap plan, "A1b and A6"), shared with the editor.
@@ -123,10 +124,10 @@ let source = picture, sourceType = types[extname(picture).toLowerCase()];
 if (!sourceType) { console.log(`${picture}: send a PNG, JPEG or WebP`); process.exit(2); }
 writeFileSync(join(out, basename(picture)), readFileSync(picture));
 if (prep) {
-  const instruction = prep === 'wig' ? WIG : CLEAN;
+  const instruction = { wig: WIG, clean: CLEAN, hat: HAT_INSTRUCTION }[prep];
   // the wig sheet at 768 × 1024; a cleaned picture at its own aspect, about a megapixel, sides a multiple of 16
   let size = { ...WIG_SIZE };
-  if (prep === 'clean') {
+  if (prep !== 'wig') {
     const dims = execFileSync('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', picture], { encoding: 'utf8' });
     const w = Number(/pixelWidth: (\d+)/.exec(dims)[1]), h = Number(/pixelHeight: (\d+)/.exec(dims)[1]), k = Math.sqrt(1048576 / (w * h));
     size = { width: Math.round((w * k) / 16) * 16, height: Math.round((h * k) / 16) * 16 };
@@ -141,7 +142,7 @@ if (prep) {
   source = join(out, `${name}-${prep}.png`); sourceType = 'image/png';
   writeFileSync(source, await get(image(job).href));
   let note = ' — check it keeps the style (Klein makes every hair a symmetric front wig)';
-  if (prep === 'clean') {
+  if (prep !== 'wig') {
     const c = colourChange(picture, source);
     steps.requests.at(-1).colour = c;
     const advice = { recoloured: '. RECOLOURED: try another --prep-seed, or use the picture as it is', duller: '. DULLER: look at it before using it, or try another --prep-seed', kept: '' }[c?.verdict];

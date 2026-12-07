@@ -21,6 +21,11 @@ export const WIG_INSTRUCTION = 'Show only this character\'s hair, from the front
 export const CLEAN_INSTRUCTION = 'Remove every ribbon, bow, hair tie, hair clip, crown, bun cover and hair ornament from this character\'s hair, and fill the hair in '
   + 'where they were with the same hair colours and strand direction. Keep the hair\'s shape, length, parting, bangs, curls and colours exactly as they are. '
   + 'Keep buns and other shapes made of hair. Change nothing else in the picture.';
+/** The hat taken off and the hair under it drawn in, the rest of the picture kept (--prep hat; 2026-12-07, first tried on
+ *  challenge run 4's picture, a wide hat hiding the crown). Harder than CLEAN: Klein has to invent the crown and parting. */
+export const HAT_INSTRUCTION = 'Remove the hat from this character\'s head, with its shadow, and show the hair that was under it: draw the top of the head, '
+  + 'the crown and the parting with the same hair colour, shine and strand direction as the hair that shows. Keep the bangs, side locks, length and '
+  + 'every strand that shows exactly as they are. Change nothing else in the picture.';
 export const WIG_SIZE = Object.freeze({ width: 768, height: 1024 });
 export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 

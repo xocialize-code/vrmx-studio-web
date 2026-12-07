@@ -165,7 +165,8 @@ node scripts/gaea-hair.mjs PICTURE --box 0.38,0.0,0.26,0.37 --seeds 42,7
 ```
 
 - `--box x,y,width,height`: step 3, as shares. `--locate` asks `image.locate` instead, when it is installed.
-- `--prep clean` or `--prep wig`: the Klein step first, with `--prep-seed N`. After "clean" the script checks the hair
+- `--prep clean`, `--prep hat` or `--prep wig`: the Klein step first, with `--prep-seed N`. `hat` takes a hat off and draws the
+  hair under it (BEST-PRACTICES, "Klein takes a hat off well"). After "clean" the script checks the hair
   colour and says whether it was kept, made duller or recoloured. It finds the picture's main hue and compares that
   hue's pixels, saturation and brightness; the thresholds were set by eye and aren't calibrated.
 - `--seeds`: one hair per seed, 1–4 by default.

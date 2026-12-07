@@ -147,6 +147,25 @@ How to add a note:
   saturation ×0.89 and brightness ×1.05, and said nothing was wrong: black has no hue to compare, so it measured the
   picture's red accents instead. Look at the Klein picture yourself for dark or grey hair. *Measured (one picture,
   2026-12-05).*
+- **Klein takes a hat off well: offer "remove the hat" as a step** (`--prep hat`, `HAT_INSTRUCTION` in
+  `scripts/gaea.js`).
+  - The picture was long silver hair under a wide hat that hid the crown.
+  - Klein seeds 1–4 each drew a believable crown, two with a visible parting. All four kept the bangs, the side locks
+    and the colour, and left the rest of the picture as it was. Each took about 15 s.
+  - HairDeck on the hat-off picture (seed 42, one per Klein seed) gave hairs within 9–11 mm of each other on average.
+    The Klein seed matters less than the HairDeck seed.
+
+  *Measured (one picture, four Klein seeds, 2026-12-07).*
+- **The colour check doesn't see silver or white hair either.** On the hat test it measured the hat and coat's purple
+  (hue 265°) as "the hair", and called seed 4 "recoloured" when the hair was unchanged. Pale hair, like black, has too
+  little hue. The check needs a lightness rule for pale and dark hair. Until then, look at the picture yourself.
+  *Measured (2026-12-07).*
+- **Hair blowing sideways still makes a cape after the hat is off.** The four HairDeck hairs of the hat test were
+  82–94 cm across, with a lowest point 57–60 cm below the head bone. A wig sheet made from the hat-off picture
+  (Klein seed 1) narrowed them to 46–53 cm, but they lost length, to a lowest point of 30–38 cm below the head bone. Klein
+  also redrew the long blown hair as two front tails. Neither is the hair in the picture. Keep both pictures, and
+  choose in the editor, where the cape's width can be pulled in and the length kept. Klein steps chain: a wig sheet
+  made from a Klein picture works. *Measured (one picture, 2026-12-07).*
 - **As a reference picture, clear the wig sheet's white from its edges inwards, not by colour.** A flood fill through
   near-white pixels from the picture's edges clears the background and keeps every white the hair encloses: the empty
   face, shine highlights, white hair. Clearing all white would hole the highlights. On our test picture the fill cleared
