@@ -71,16 +71,25 @@ import { BUILT_IN_ELEMENTS, builtInElement } from './core/presets.js';
 import { parseElement, extractElement } from './core/element.js';
 import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
 import { APP_NAME, CREDIT_TEXT, CREDIT_URL } from './credit.js';
+import { createHost } from './host.js';
+import { createHostApi } from './hostApi.js';
 // Inside VRMX Studio for the web, the shell's module selector takes the title's place (the shell's src/shell.ts); built on
 // its own, the editor shows its title as before.
 const shell = inject<{ switcher: Component; active?: { value: string }; open?: (id: string) => void; provide?: (id: string, h: object) => () => void; handle?: (id: string) => Promise<any> } | null>('vrmx-studio-shell', null);
+// A host's own controls in place of the page's (vrmx-studio HAIR-DESIGNER-MAC-PLAN §4): ?hosted=top,options,rail,dock,status
+// leaves those parts out (`switcher` is the shell's selector; the shell keeps that list), and the viewport keeps the
+// rest. The handle's setHosted changes it without a reload.
+const HOSTED_PARTS = ['switcher', 'top', 'options', 'rail', 'dock', 'status'];
+const hostedFrom = (parts: any) => (Array.isArray(parts) ? parts : String(parts || '').split(',')).map((x: string) => String(x).trim()).filter((x: string) => HOSTED_PARTS.includes(x));
+const hostedParts = (shell as any)?.hosted ?? ref<string[]>(hostedFrom(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('hosted') : ''));
+const leftOut = (part: string) => hostedParts.value.includes(part);
 // inside VRMX Studio's shell, the keys are this module's only while it is in front (the others stay mounted, hidden)
 const inFront = () => !shell?.active || shell.active.value === 'hair';
 
 // A visit opened by a link (?guide=, ?preset=, ?locks=1 …) shows that state and keeps nothing: the hairstyle kept in
 // this browser, like the project (projectStore), is read but not written, so a test link never replaces the work here.
 // (the shell's ?module= only says which module is in front: a visit by it keeps and restores the project as any other)
-const linkVisit = typeof location !== 'undefined' && [...new URLSearchParams(location.search).keys()].some((k) => k !== 'renderer' && k !== 'module');
+const linkVisit = typeof location !== 'undefined' && [...new URLSearchParams(location.search).keys()].some((k) => k !== 'renderer' && k !== 'module' && k !== 'hosted');
 const ed: any = createEditor({ autosave: !linkVisit });
 // a first visit (nothing kept from before) starts with the usual groups, empty and ready to draw into: the fringe, the
 // mirrored side fringe and sides, the back, an under-layer (PRD H2-5) and accents
@@ -498,7 +507,7 @@ const refs = computed<any>(() => { refsRev.value; return view.value?.references?
 const hasRefs = computed(() => !!refs.value && SIDES.some((s: string) => refs.value[s]?.url));
 const refOwnView = ref(true);
 const refFiles: Record<string, { bytes: Uint8Array, type: string, name: string }> = {}; // the pictures' own bytes, for the project
-function pickReference(side: string) { refSide.value = side; refInput.value?.click(); }
+function pickReference(side: string) { refSide.value = side; openFile('reference'); }
 async function setReference(side: string, file: File | null) {
   const r = view.value?.references;
   if (!r) return;
@@ -508,7 +517,6 @@ async function setReference(side: string, file: File | null) {
   refsRev.value++;
   leftTab.value = 'ref';
 }
-function onRefFile(e: Event) { const t = e.target as HTMLInputElement; const f = t.files?.[0] || null; t.value = ''; if (f) setReference(refSide.value, f); }
 const dragOver = ref<string | null>(null);
 function onDrop(side: string, e: DragEvent) { dragOver.value = null; const f = e.dataTransfer?.files?.[0]; if (f && f.type.startsWith('image/')) setReference(side, f); }
 async function onDropAnywhere(e: DragEvent) {
@@ -575,11 +583,23 @@ function traceSketches() {
 }
 
 // ---- files ----
-function download(bytes: BlobPart, name: string, type: string) {
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([bytes], { type })), download: name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+// the host (src/host.js): the browser, unless VRMX Studio on the Mac has replaced a part through the handle's setHost
+const host = createHost();
+function download(bytes: BlobPart, name: string, type: string) { host.download(bytes, name, type); }
+// a file of a kind, opened by the host: the browser clicks the kind's file input, whose change handler takes it on
+const fileKinds: Record<string, { accept: string; input: () => HTMLInputElement | null; take: (f: File) => any }> = {
+  doc: { accept: '.zip,application/zip,.json,application/json,.vrmxw,.glb,.vrm', input: () => docInput.value, take: (f) => openDocFile(f) },
+  guide: { accept: '.glb,.vrm,model/gltf-binary', input: () => guideInput.value, take: async (f) => openGuide(new Uint8Array(await f.arrayBuffer()), f.name) },
+  head: { accept: '.vrm,.glb', input: () => headInput.value, take: (f) => openHeadFile(f) },
+  reference: { accept: 'image/*', input: () => refInput.value, take: (f) => setReference(refSide.value, f) },
+};
+function openFile(kind: string) {
+  const k = fileKinds[kind];
+  if (!k) throw new Error(`no file kind ${kind}: ${Object.keys(fileKinds).join(', ')}`);
+  return host.openFile(kind, { accept: k.accept, input: k.input(), take: (f: File | null) => (f ? k.take(f) : undefined) });
 }
+/** A file input's change: its file goes on as the host's would. */
+function fromInput(kind: string, e: Event) { const t = e.target as HTMLInputElement; const f = t.files?.[0] || null; t.value = ''; if (f) return fileKinds[kind].take(f); }
 const fileName = (s: string) => (s.trim() || 'hair').replace(/[^\w.-]+/g, '-').toLowerCase();
 async function newFrom(kind: string) {
   if (kind === 'blockout') ed.blockOut(view.value?.fitCrown());
@@ -677,7 +697,7 @@ async function saveCustom(kind: 'element' | 'hairstyle') {
   } finally { presetForm.busy = false; }
 }
 async function deleteCustom(r: any) {
-  if (!window.confirm(`Delete your preset “${r.name}” from this browser? This can’t be undone.`)) return;
+  if (!(await host.confirm(`Delete your preset “${r.name}” from this browser? This can’t be undone.`))) return;
   if (!(await presetStore.remove(r.id))) { presetForm.note = 'This browser wouldn’t delete it'; return; }
   if (thumbs[`c:${r.id}`]) { URL.revokeObjectURL(thumbs[`c:${r.id}`]); delete thumbs[`c:${r.id}`]; }
   await refreshCustom();
@@ -821,7 +841,7 @@ async function openProjectBytes(bytes: Uint8Array) {
   autosaveSoon();
 }
 async function newProject() {
-  if (!window.confirm('Start a new hair project? The open hairstyle, generated hair, pictures and item are cleared here (save the project first to keep them).')) return;
+  if (!(await host.confirm('Start a new hair project? The open hairstyle, generated hair, pictures and item are cleared here (save the project first to keep them).'))) return;
   await clearProject();
 }
 async function clearProject() {
@@ -860,11 +880,7 @@ async function restoreProject() {
   } finally { restoredDone(); }
 }
 function flushAutosave() { if (autosaving && autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = 0; try { store.write(projectFiles(projectParts()).files); } catch { /* */ } } }
-async function onDocFile(e: Event) {
-  const t = e.target as HTMLInputElement;
-  const f = t.files?.[0];
-  t.value = '';
-  if (!f) return;
+async function openDocFile(f: File) {
   if (/\.zip$/i.test(f.name)) await openProjectBytes(new Uint8Array(await f.arrayBuffer()));
   else if (/\.vrmxw$/i.test(f.name)) {
     const r = await documentFromItem(new Uint8Array(await f.arrayBuffer()));
@@ -874,11 +890,8 @@ async function onDocFile(e: Event) {
     await openGuide(new Uint8Array(await f.arrayBuffer()), f.name);
   } else ed.open(await f.text());
 }
-async function onGuideFile(e: Event) { const t = e.target as HTMLInputElement; const f = t.files?.[0]; t.value = ''; if (f) await openGuide(new Uint8Array(await f.arrayBuffer()), f.name); }
 const headBytes = shallowRef<Uint8Array | null>(null);
-async function onHeadFile(e: Event) {
-  const t = e.target as HTMLInputElement; const f = t.files?.[0]; t.value = '';
-  if (!f) return;
+async function openHeadFile(f: File) {
   busy.value = true;
   try {
     const b = new Uint8Array(await f.arrayBuffer());
@@ -1083,7 +1096,7 @@ async function openFromAvatar(bytes: Uint8Array, { accessories = null, asNew = f
   if (!asNew && here?.id === r.item.id && (here.revision ?? 1) >= (r.item.revision ?? 1)) return { ok: true, same: true };
   if (asNew && project.item?.source === source && !here && ed.document.curves.length) return { ok: true, same: true };
   const empty = !ed.document.curves.length && !(ed.document.accessories || []).length && !guide.value;
-  if (!empty && !window.confirm(`Open “${r.item.name}” from the Avatar Editor? The open hair project is cleared here (save it first to keep it).`)) return { ok: false, cancelled: true };
+  if (!empty && !(await host.confirm(`Open “${r.item.name}” from the Avatar Editor? The open hair project is cleared here (save it first to keep it).`))) return { ok: false, cancelled: true };
   await clearProject();
   ed.open(serializeDocument(r.document));
   takeLicences(r.licences);
@@ -1204,9 +1217,9 @@ function saveProfile() {
   ed.ui.message = kept ? `${r.replaced ? 'Replaced' : 'Saved'} your profile “${name}” (the ${places[place.value].label.toLowerCase()} one), in this browser` : `Saved “${name}” for this visit: the browser wouldn't keep it`;
   profileName.value = '';
 }
-function deleteProfile() {
+async function deleteProfile() {
   const n = shownProfileOwn.value;
-  if (!n || !window.confirm(`Delete your profile “${n}” from this browser? Locks that use it keep their shape.`)) return;
+  if (!n || !(await host.confirm(`Delete your profile “${n}” from this browser? Locks that use it keep their shape.`))) return;
   saveOwnProfiles(withoutOwnProfile(ownProfiles.value, n));
   ed.ui.message = `Deleted your profile “${n}”`;
 }
@@ -1467,16 +1480,16 @@ function onKey(e: KeyboardEvent) {
   if (mod) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && tool.value === 'sculpt' && sculpt.kind === 'cards' && cardsPicked.value) { e.preventDefault(); deleteCards(); }
   else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); ed.deleteSelected(); }
-  else if (k === 'v') tool.value = 'select';
-  else if (k === 'd') tool.value = 'draw';
-  else if (k === 'k') tool.value = 'sketch';
-  else if (k === 'r') tool.value = 'roots';
-  else if (k === 'g') tool.value = 'move';
+  else if (k === 'v') pickTool('select');
+  else if (k === 'd') pickTool('draw');
+  else if (k === 'k') pickTool('sketch');
+  else if (k === 'r') pickTool('roots');
+  else if (k === 'g') pickTool('move');
   else if (k === 'w') ed.wallSelected();
   else if (k === 'j') ed.weldSelected();
-  else if (k === 'u') tool.value = 'guide';
-  else if (k === 'x') tool.value = 'scissors';
-  else if (k === 't') tool.value = 'twist';
+  else if (k === 'u') pickTool('guide');
+  else if (k === 'x') pickTool('scissors');
+  else if (k === 't') pickTool('twist');
   else if (k === 'b') useBrush(sculpt.kind);
   else if (k === 'p') pickTool('place');
   else if (k === 'o') proportional.on = !proportional.on;
@@ -1500,7 +1513,7 @@ const menus = computed<Menu[]>(() => {
     { id: 'file', label: 'File', items: [
       { label: 'New Project…', action: newProject },
       { label: 'New Hairstyle…', action: () => (dialog.value = 'new') },
-      { label: 'Open…', action: () => docInput.value?.click() },
+      { label: 'Open…', action: () => openFile('doc') },
       { label: 'Save Project (ZIP)', key: '⌘S', action: saveProject },
       { label: 'Save Hairstyle Only (JSON)', action: saveHairstyle },
       { sep: true },
@@ -1508,11 +1521,11 @@ const menus = computed<Menu[]>(() => {
       { label: 'Export Accessories Item…', id: 'export-accessories-menu', disabled: !headAccessories.value, action: () => openExport('accessories') },
       ...(shell?.handle ? [{ label: 'Use on Avatar', id: 'use-on-avatar', disabled: busy.value, action: useOnAvatar }] : []),
       { sep: true },
-      { label: 'Open Generated Hair…', action: () => guideInput.value?.click() },
+      { label: 'Open Generated Hair…', action: () => openFile('guide') },
       { label: 'Open Example Hair', id: 'open-example-hair', action: openExampleGuide },
       { label: 'Export Edited Hair (GLB)', disabled: !g, action: exportGuide },
       { sep: true },
-      { label: 'Import Head (VRM)…', action: () => headInput.value?.click() },
+      { label: 'Import Head (VRM)…', action: () => openFile('head') },
       { label: 'Use Clay Head', disabled: info.clay, action: useClay },
     ] },
     { id: 'edit', label: 'Edit', items: [
@@ -1807,6 +1820,69 @@ function onPointerDownAnywhere(e: PointerEvent) {
   if (atPointer.value && !optsBar.value?.contains(e.target as Node) && !(e.target as HTMLElement)?.closest?.('.hs-dropdown, select')) closeAtPointer();
 }
 
+// ---- the host's way in (src/hostApi.js; vrmx-studio HAIR-DESIGNER-MAC-PLAN §5): what the panels show, as one small
+// snapshot, and the actions the page's own buttons and keys run, by name. A native toolbar or panel reads `state()`,
+// hears `onState`, and calls `do(name, …)`; it never sets the page's state any other way.
+const assign = (target: any, changes: any) => { for (const k of Object.keys(changes || {})) if (k in target) target[k] = changes[k]; };
+const hostApi = createHostApi({
+  snapshot: () => ({
+    module: 'hair',
+    tool: tool.value,
+    placeMode: placeMode.value,
+    rail: Object.fromEntries(railGroups.map((g) => [g.id, shownOf(g).value])),
+    sculpt: { ...sculpt, target: sculptTarget.value },
+    proportional: { ...proportional },
+    rootBrush: { ...rootBrush },
+    brush: { ...brush },
+    sketch: { mode: sketch.mode, colour: sketch.colour, width: sketch.width, shown: sketch.shown, ownView: sketch.ownView, strokes: sketch.strokes.length },
+    display: { mode: mode.value, showWalls: showWalls.value, keepOut: keepOut.value, layer: activeLayer.value },
+    workspace: workspace.value,
+    tabs: { left: leftTab.value, right: rightTab.value },
+    tryOn: { on: tryOn.on, busy: tryOn.busy, motion: tryOn.motion },
+    selection: {
+      curves: ed.sel.curves.length, walls: ed.sel.walls.length, anchors: ed.sel.anchors.length, meshes: ed.sel.meshes.length,
+      accessories: ed.sel.accessories.length, guides: ed.sel.guides.length, group: ed.sel.group || null, generatedHair: guideSelected.value,
+    },
+    generatedHair: !!guide.value,
+    undo: ed.ui.undoName || null,
+    redo: ed.ui.redoName || null,
+    revision: ed.ui.revision,
+    message: ed.ui.message || '',
+    dialog: dialog.value,
+    busy: busy.value,
+    hosted: [...hostedParts.value],
+  }),
+  actions: {
+    pickTool, useBrush,
+    setPlaceMode: (m: string) => { if (placeModes.some((x) => x.value === m)) placeMode.value = m; },
+    setSculpt: (c: any) => assign(sculpt, c),
+    setProportional: (c: any) => assign(proportional, c),
+    setRootBrush: (c: any) => assign(rootBrush, c),
+    setBrush: (c: any) => assign(brush, c),
+    setSketch: (c: any) => assign(sketch, { ...c, strokes: undefined }),
+    setDisplay: (c: any) => {
+      if (c?.mode === 'walls' || c?.mode === 'mesh') mode.value = c.mode;
+      if (typeof c?.showWalls === 'boolean') showWalls.value = c.showWalls;
+      if (typeof c?.keepOut === 'boolean') keepOut.value = c.keepOut;
+      if (c?.layer) activeLayer.value = c.layer;
+    },
+    setWorkspace: (w: string) => { if (workspaces.some((x) => x.value === w)) workspace.value = w; },
+    setTabs: (c: any) => { if (c?.left) leftTab.value = c.left; if (c?.right) rightTab.value = c.right; },
+    viewFrom, toggleTryOn, undo, redo,
+    newProject, saveProject, openFile,
+    exportItem: (kind: 'hair' | 'accessories' | 'avatar' = 'hair') => openExport(kind),
+    showDialog: (d: string | null) => { dialog.value = d; },
+    startWalk,
+  },
+  layout: {
+    tools: tools.map(({ value, icon, key, name, title }) => ({ value, icon, key, name, title })),
+    railGroups: railGroups.map((g) => ({ id: g.id, name: g.name, members: g.members.map((m) => m.value) })),
+    placeModes, workspaces,
+    hostedParts: HOSTED_PARTS,
+  },
+});
+watch(() => JSON.stringify(hostApi.state()), () => hostApi.notify());
+
 onMounted(() => {
   window.addEventListener('keydown', onKeyCapture, true);
   window.addEventListener('keyup', onKeyUp);
@@ -1820,15 +1896,21 @@ onMounted(() => {
   window.addEventListener('pagehide', flushAutosave);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAutosave(); });
   watchCamera();
-  (window as any).__hairEditor = { info, editor: ed, tool, view: () => view.value, guide: () => guide.value, commands };
+  (window as any).__hairEditor = {
+    info, editor: ed, tool, view: () => view.value, guide: () => guide.value, commands,
+    // the host's way in (vrmx-studio HAIR-DESIGNER-MAC-PLAN §5)
+    state: hostApi.state, onState: hostApi.onState, do: hostApi.do, actions: hostApi.actions, layout: hostApi.layout,
+    setHost: host.set, host: () => ({ name: host.name, replaced: host.replaced() }),
+    setHosted: (parts: string[]) => { hostedParts.value = hostedFrom(parts); },
+  };
 });
 onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKeyCapture, true); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('pointermove', onPointerTrack); window.removeEventListener('pointerdown', onPointerDownAnywhere, true); window.removeEventListener('blur', onBlurAll); clearTimeout(heldTimer); window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', closeFlyout, true); cancelAnimationFrame(raf); });
 </script>
 
 <template>
   <div class="app hs" :style="{ '--dock': `${layout.dock}px` }" @dragover.prevent @drop.prevent="onDropAnywhere">
-    <main class="hs-main">
-    <header class="hs-top">
+    <main :class="['hs-main', ...hostedParts.map((p: string) => `left-out-${p}`)]">
+    <header v-show="!leftOut('top')" class="hs-top">
       <MenuBar :menus="menus" />
       <div v-if="shell" class="hs-modules"><component :is="shell.switcher" /></div>
       <div v-else class="hs-title"><img src="/favicon.svg" alt="" width="18" height="18" /><span>{{ APP_NAME }}</span><span class="ver">2.0</span></div>
@@ -1836,13 +1918,13 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
         <button id="keys" type="button" class="hs-icon-link" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" @click="dialog = 'keys'"><Icon name="keyboard" /></button>
         <button id="about" type="button" class="hs-icon-link" title="About" aria-label="About" @click="dialog = 'about'"><Icon name="info" /></button>
       </div>
-      <input ref="docInput" type="file" aria-label="Open a hair project, hairstyle, hair item or generated hair" accept=".zip,application/zip,.json,application/json,.vrmxw,.glb,.vrm" hidden @change="onDocFile" />
-      <input ref="guideInput" type="file" aria-label="Open a generated hair" accept=".glb,.vrm,model/gltf-binary" hidden @change="onGuideFile" />
-      <input ref="headInput" type="file" aria-label="Import a head" accept=".vrm,.glb" hidden @change="onHeadFile" />
-      <input ref="refInput" type="file" aria-label="Load a reference picture" accept="image/*" hidden @change="onRefFile" />
+      <input ref="docInput" type="file" aria-label="Open a hair project, hairstyle, hair item or generated hair" accept=".zip,application/zip,.json,application/json,.vrmxw,.glb,.vrm" hidden @change="fromInput('doc', $event)" />
+      <input ref="guideInput" type="file" aria-label="Open a generated hair" accept=".glb,.vrm,model/gltf-binary" hidden @change="fromInput('guide', $event)" />
+      <input ref="headInput" type="file" aria-label="Import a head" accept=".vrm,.glb" hidden @change="fromInput('head', $event)" />
+      <input ref="refInput" type="file" aria-label="Load a reference picture" accept="image/*" hidden @change="fromInput('reference', $event)" />
     </header>
 
-    <div id="tool-options" ref="optsBar" :class="['hs-options', { 'at-pointer': atPointer }]" role="toolbar" aria-label="Tool options" :style="atPointer ? { left: `${atPointer.x}px`, top: `${atPointer.y}px` } : undefined" @pointerleave="leaveOptions">
+    <div v-show="!leftOut('options') || atPointer" id="tool-options" ref="optsBar" :class="['hs-options', { 'at-pointer': atPointer }]" role="toolbar" aria-label="Tool options" :style="atPointer ? { left: `${atPointer.x}px`, top: `${atPointer.y}px` } : undefined" @pointerleave="leaveOptions">
       <span class="hs-opt-title"><Icon :name="toolIcon" />{{ toolNames[tool] }}</span>
       <template v-if="tool === 'select' || tool === 'move'">
         <label id="proportional" class="hs-check" title="Moving anchors drags the anchors near them, less the farther they are (O)"><input id="proportional-on" type="checkbox" :checked="proportional.on" @change="proportional.on = ($event.target as HTMLInputElement).checked" />Proportional editing <span class="key">O</span></label>
@@ -1924,7 +2006,7 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
       </span>
     </div>
 
-    <nav class="hs-rail" aria-label="Tools">
+    <nav v-show="!leftOut('rail')" class="hs-rail" aria-label="Tools">
       <div v-for="g in railGroups" :key="g.id" class="hs-slot-wrap">
         <button :id="`slot-${g.id}`" type="button" :class="['hs-slot', { on: g.members.some((m: any) => m.value === tool), more: g.members.length > 1 }]"
           :title="`${shownOf(g).title}${g.members.length > 1 ? ' · hold or right-click for ' + g.members.filter((m: any) => m !== shownOf(g)).map((m: any) => m.name).join(', ') : ''}`" :aria-label="shownOf(g).name"
@@ -1978,8 +2060,8 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
           </div>
         </Viewport>
 
-      <div class="hs-edge" role="separator" aria-orientation="vertical" aria-label="Drag to resize the panels" @pointerdown="dockDrag"></div>
-      <div class="hs-dock">
+      <div v-show="!leftOut('dock')" class="hs-edge" role="separator" aria-orientation="vertical" aria-label="Drag to resize the panels" @pointerdown="dockDrag"></div>
+      <div v-show="!leftOut('dock')" class="hs-dock">
         <aside :class="['hs-panel', 'hs-left', { folded: layout.outlinerFolded }]" :style="layout.outlinerFolded ? undefined : { height: `${layout.outliner}px` }" aria-label="Outliner">
         <div class="hs-tabhead">
           <div class="hs-tabs" role="tablist">
@@ -2064,7 +2146,7 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
             </div>
             <div class="hs-outliner-actions">
               <button id="open-example" type="button" class="hs-btn grow" @click="openExampleGuide"><Icon name="sparkles" />Example hair</button>
-              <button type="button" class="hs-btn grow" @click="guideInput?.click()"><Icon name="folder-open" />Open GLB…</button>
+              <button type="button" class="hs-btn grow" @click="openFile('guide')"><Icon name="folder-open" />Open GLB…</button>
             </div>
             <p class="caption" style="margin-top: 12px; line-height: 1.5">A generated hair opens as a see-through guide to draw over and shape with the brushes. The converted locks are listed here in Mesh mode (C).</p>
           </div>
@@ -2519,7 +2601,7 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
                 <dt>Renderer</dt><dd>{{ backendNames[info.backend] || info.backend || '—' }} · VRMX engine</dd>
               </dl>
               <div class="hs-row">
-                <button type="button" class="hs-btn grow" @click="headInput?.click()"><Icon name="user-round" />Import head…</button>
+                <button type="button" class="hs-btn grow" @click="openFile('head')"><Icon name="user-round" />Import head…</button>
                 <button type="button" class="hs-btn grow" :disabled="info.clay" @click="useClay">Clay head</button>
               </div>
               <Segmented id="head-look" class="mt-2" :model-value="headLook" :options="[{ value: 'bust', label: 'Bust' }, { value: 'clay', label: 'Clay' }, { value: 'textured', label: 'Textured' }]" block label="Head look" @update:model-value="setHeadLook" />
@@ -2642,7 +2724,7 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
       </aside>
       </div>
 
-      <footer class="hs-status">
+      <footer v-show="!leftOut('status')" class="hs-status">
       <span>{{ toolNames[tool] }} · {{ selCount }} selected</span>
       <span class="where">{{ workspaceLabel }} / {{ mode === 'mesh' ? 'Mesh' : 'Walls' }}</span>
       <span class="budget" title="Mesh budget: the selection's, the whole hairstyle's, and the frame rate">{{ selectedBudget ? `${fmt(selectedBudget.verts)} / ${fmt(selectedBudget.tris)} selected · ` : '' }}{{ fmt(totals.verts) }} verts · {{ fmt(totals.tris) }} tris · {{ fps }} FPS</span>

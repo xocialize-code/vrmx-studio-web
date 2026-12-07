@@ -75,8 +75,11 @@ body { font-family: var(--font); font-size: 12px; color: var(--c-text); -webkit-
 
 /* ---- the shell ---- */
 .hs { position: relative; display: block; height: 100vh; height: 100dvh; background: var(--hs-pasteboard); overflow: hidden; --rail: 44px; --dock: 300px; }
-.hs-main { position: relative; height: 100%; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr) 5px var(--dock); grid-template-rows: 36px 38px minmax(0, 1fr) 24px;
+.hs-main { position: relative; height: 100%; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr) var(--edge, 5px) var(--dock); grid-template-rows: var(--top, 36px) var(--opts, 38px) minmax(0, 1fr) var(--status, 24px);
   grid-template-areas: 'top top top top' 'opts opts opts opts' 'rail stage edge dock' 'status status status status'; }
+/* a host's own controls in place of these parts (App.vue, ?hosted=) */
+.hs-main.left-out-top { --top: 0px; } .hs-main.left-out-options { --opts: 0px; } .hs-main.left-out-rail { --rail: 0px; }
+.hs-main.left-out-dock { --dock: 0px; --edge: 0px; } .hs-main.left-out-status { --status: 0px; }
 .hs-panel-h2 { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #a6a6a6; margin: 2px 0 10px; }
 .hs-dialog .dh h2 { font-size: 14px; font-weight: 700; color: #eeeeee; }
 .hs-dh3 { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #a6a6a6; margin-bottom: 6px; }

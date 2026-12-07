@@ -8,7 +8,7 @@ const shell = inject<StudioShell>(SHELL_KEY)!;
 </script>
 
 <template>
-  <div class="vs-switch">
+  <div v-if="!shell.hosted?.value.includes('switcher')" class="vs-switch">
     <span class="vs-brand"><img src="/favicon.svg" alt="" width="18" height="18" />VRMX Studio</span>
     <div class="vs-modules" role="tablist" aria-label="Modules">
       <button
