@@ -48,7 +48,7 @@ function restoreKept() {
   return false;
 }
 if (!restoreKept()) outfit.commands.newOutfit();
-watch(() => [os.name, os.garments, os.dirty, project.id], () => {
+watch(() => [os.name, os.garments, os.dirty, os.items, os.worn, project.id], () => {
   try { localStorage.setItem(KEEP_KEY, JSON.stringify({ ...outfit.commands.kept(), project: { ...project } })); } catch { /* private mode */ }
 }, { deep: true });
 const selected = computed(() => os.garments.find((g: any) => g.id === os.selected) || null);
