@@ -117,6 +117,45 @@ describe('export', () => {
     expect(docs[1].bake).toBe(3);
   });
 
+  it('a lined sweatshirt with a hood exports clean, alone and under a jacket: the hood a part of its own, the lining painted inside its rim', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['hoodie', 'jacket'] });
+    const [top, jacket] = o.state.garments;
+    o.commands.setValue(top.id, 'hood', 'down');
+    o.commands.setValue(top.id, 'hoodSize', 0.7);
+    o.commands.setTrimAt(top.id, []);
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    for (const r of out) expect(r.findings, r.fileName).toEqual([]);
+    const docs = await Promise.all(out.map((r) => recipeOfItem(r.item)));
+    expect(docs.map((d) => [d.recipe.values.hood, d.recipe.values.hoodSize])).toEqual([['down', 0.7], [undefined, undefined]]);
+    // unlined and with no trim asked, a hood in plain cloth is a flat material: nothing is painted
+    const built = makeGarment(body, top.recipe);
+    expect(built.parts.map((p) => p.name)).toEqual(['shell', 'hood']);
+    expect(partLooks(top.recipe.look, built.parts).map(needsBake)).toEqual([false, false]);
+    expect(parseGlb(out[0].item.entries.get('model.glb')).json.images).toBe(undefined);
+    expect('bake' in docs[0]).toBe(false);
+    // the jacket is built as over the same top without its hood, and keeps the top's recipe, hood and all
+    expect(docs[1].build.over.map((r) => r.values.hood)).toEqual(['down']);
+    const pair = buildOutfit(body, [top.recipe, jacket.recipe]);
+    const bare = buildOutfit(body, [{ ...top.recipe, values: { ...top.recipe.values, hood: 'none' } }, jacket.recipe]);
+    pair[1].parts.forEach((p, k) => expect(Buffer.compare(Buffer.from(p.position.buffer), Buffer.from(bare[1].parts[k].position.buffer)), p.name).toBe(0));
+    // lined, the inside of the hood's rim is painted: the hood's cloth is the item's one texture, the bake the stage draws
+    o.commands.setLining(top.id, true);
+    const lined = await exportItems(specVrm, [top], { meta: META, body });
+    expect(lined[0].findings).toEqual([]);
+    const looks = partLooks(top.recipe.look, built.parts);
+    expect(looks.map(needsBake)).toEqual([false, true]);
+    const { json, bin } = parseGlb(lined[0].item.entries.get('model.glb'));
+    // each part's cloth and its lining behind it
+    expect(json.meshes[0].primitives.map((p) => !!json.materials[p.material].pbrMetallicRoughness.baseColorTexture)).toEqual([false, false, true, false]);
+    expect(json.images.length).toBe(1);
+    expect((await recipeOfItem(lined[0].item)).bake).toBe(3);
+    const baked = bakePart(built.parts[1], looks[1]);
+    const png = encodePng(baked.width, baked.height, baked.rgb), view = json.bufferViews[json.images[0].bufferView];
+    expect(Buffer.compare(Buffer.from(bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength)), Buffer.from(png))).toBe(0);
+    expect(rebuildFromDocument(body, await recipeOfItem(lined[0].item)).parts.map((p) => p.name)).toEqual(['shell', 'hood']);
+  });
+
   it('a patterned, trimmed garment exports clean with a texture per part, the same the stage draws', async () => {
     const o = createOutfit();
     o.commands.newOutfit({ presets: ['tshirt', 'jacket'] });

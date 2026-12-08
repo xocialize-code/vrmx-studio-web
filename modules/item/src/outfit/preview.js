@@ -74,8 +74,8 @@ function geometryOf(part, uv = part.uv) {
 }
 
 // what a garment's paint depends on: the whole look when any of its parts is painted (its cloth, or a collar, cuffs,
-// a frill or a petticoat with a look of its own), else its flat colours
-const FLAT_COLOURS = ['base', ...BAND_NAMES, ...HANG_NAMES, 'lining'];
+// a hood, a frill or a petticoat with a look of its own), else its flat colours
+const FLAT_COLOURS = ['base', ...BAND_NAMES, 'hood', ...HANG_NAMES, 'lining'];
 const lookSig = (r) => (bakesAny(r) ? JSON.stringify([r.look]) : JSON.stringify([...FLAT_COLOURS.map((k) => r.look?.colors?.[k]), r.look?.shading]));
 // the shape the bake depends on: the garment's own, not the cloth under it
 const ownSig = (r, under) => JSON.stringify([r.family, r.style, r.values, under]);

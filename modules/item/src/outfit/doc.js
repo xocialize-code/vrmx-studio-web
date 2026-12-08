@@ -12,7 +12,7 @@
 //                setClosure(id, { type?, colour? }) (type null for none), setBelt(id, { on?, colour?, width?, buckle? }),
 //                setBow(id, '#rrggbb' | null), setStripes(id, { count?, colour?, at? }) (count 0 for none),
 //                setTrimAt(id, [edges] | null) (null: every edge),
-//                setBandColour(id, 'collar' | 'cuff' | 'frill' | 'petticoat', '#rrggbb' | true | null) (that part's own colour;
+//                setBandColour(id, 'collar' | 'cuff' | 'hood' | 'frill' | 'petticoat', '#rrggbb' | true | null) (that part's own colour;
 //                null for the cloth's), rename(id, name), setName(name),
 //                undo(), redo(), setItems(refs, worn) (not an undo step: which items the garments were made into, and
 //                which were last worn on the Avatar Editor's character),
@@ -61,25 +61,27 @@ export function detailColour(recipe, detail) {
 }
 /**
  * The parts a garment can have beside its cloth, each a value of the recipe and a colour of the look: the bands on
- * its edges (vrmx-core BAND_NAMES: a collar, cuffs) and what hangs from its hem (HANG_NAMES: a frill, a petticoat).
+ * its edges (vrmx-core BAND_NAMES: a collar, cuffs), a hood, and what hangs from its hem (HANG_NAMES: a frill, a
+ * petticoat).
  */
-export const BANDS = Object.freeze([...BAND_NAMES, ...HANG_NAMES]);
+export const BANDS = Object.freeze([...BAND_NAMES, 'hood', ...HANG_NAMES]);
 // a value that leaves such a part off: no value, 'none', or 0
 const isOff = (v) => v == null || v === 'none' || v === 0;
-/** Those a garment has now: a collar, cuffs, a frill, a petticoat. */
+/** Those a garment has now: a collar, cuffs, a hood, a frill, a petticoat. With its hood on it has no collar. */
 export function bandsOn(recipe) {
   const fields = FAMILIES[recipe.family]?.styles[recipe.style]?.fields || [];
-  return BANDS.filter((b) => fields.includes(b) && !isOff(recipe.values?.[b]));
+  const on = BANDS.filter((b) => fields.includes(b) && !isOff(recipe.values?.[b]));
+  return on.includes('hood') ? on.filter((b) => b !== 'collar') : on;
 }
 /**
  * The colour a collar, cuffs or a petticoat start in on a garment: a pale one where it shows on the cloth, else none
- * (the cloth's own colour: a pale shirt's collar is the shirt's). A frill (`band` 'frill') starts as the cloth it is
- * sewn to.
+ * (the cloth's own colour: a pale shirt's collar is the shirt's). A frill and a hood (`band` 'frill', 'hood') start as
+ * the cloth they are sewn to.
  * @param {{ look?: { colors?: Record<string, string> } }} recipe
  * @param {string | null} [band]
  */
 export function bandColour(recipe, band = null) {
-  if (band === 'frill') return null;
+  if (band === 'frill' || band === 'hood') return null;
   const base = recipe.look?.colors?.base;
   return base && Math.abs(lightness(DETAIL_COLOURS.light) - lightness(base)) >= 0.12 ? DETAIL_COLOURS.light : null;
 }
@@ -256,7 +258,7 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       });
     },
     /**
-     * A collar's, the cuffs', a frill's or a petticoat's own colour (`band`: one of BANDS): a colour, true for the one
+     * A collar's, the cuffs', a hood's, a frill's or a petticoat's own colour (`band`: one of BANDS): a colour, true for the one
      * it starts in (a pale one), or null for the cloth's own.
      */
     setBandColour(id, band, colour, { coalesce = true } = {}) {

@@ -252,13 +252,16 @@ describe('the tailor table', () => {
     expect(Object.keys(TAILOR_ROWS).sort()).toEqual(Object.keys(FIELDS).sort());
     for (const [family, f] of Object.entries(FAMILIES)) {
       for (const [style, s] of Object.entries(f.styles)) {
-        // with a collar and cuffs on, so their sizes have rows too
+        // with a collar and cuffs on, so their sizes have rows too; a hood's size has none until the hood is on
         const recipe = { family, style, values: { collar: 'flat', cuff: 'band' } };
-        expect(rowsFor(recipe).map((r) => r.field).sort(), `${family}/${style}`).toEqual([...s.fields].sort());
-        expect(groupsFor(recipe).flatMap((g) => g.rows).length).toBe(s.fields.length);
+        const but = (...off) => s.fields.filter((k) => !off.includes(k)).sort();
+        expect(rowsFor(recipe).map((r) => r.field).sort(), `${family}/${style}`).toEqual(but('hoodSize'));
+        expect(groupsFor(recipe).flatMap((g) => g.rows).length).toBe(but('hoodSize').length);
+        // with a hood on too: its size, and no collar (a hood has the neckline to itself)
+        const hooded = { family, style, values: { collar: 'flat', cuff: 'band', hood: 'down' } };
+        expect(rowsFor(hooded).map((r) => r.field).sort(), `${family}/${style}`).toEqual(s.fields.includes('hood') ? but('collar', 'collarSize') : [...s.fields].sort());
         // without them a size has nothing to change, and no row
-        const sizes = ['collarSize', 'cuffSize'].filter((k) => s.fields.includes(k));
-        expect(rowsFor({ family, style, values: {} }).map((r) => r.field).sort(), `${family}/${style}`).toEqual(s.fields.filter((k) => !sizes.includes(k)).sort());
+        expect(rowsFor({ family, style, values: {} }).map((r) => r.field).sort(), `${family}/${style}`).toEqual(but('collarSize', 'cuffSize', 'hoodSize'));
       }
       expect(stylesOf(family).map((x) => x.id)).toEqual(Object.keys(f.styles));
     }
@@ -398,7 +401,7 @@ describe('a frill and a petticoat', () => {
     o.commands.newOutfit({ presets: ['dress', 'skirt', 'apron', 'tshirt'] });
     let [dress, skirt, apron, tee] = o.state.garments;
     const again = () => { [dress, skirt, apron, tee] = o.state.garments; };
-    expect(BANDS).toEqual(['collar', 'cuff', 'frill', 'petticoat']);
+    expect(BANDS).toEqual(['collar', 'cuff', 'hood', 'frill', 'petticoat']);
     // a new garment has neither, and its recipe neither value
     for (const g of o.state.garments) {
       expect(bandsOn(g.recipe)).toEqual([]);
@@ -475,5 +478,93 @@ describe('a frill and a petticoat', () => {
     expect([frill.name, frill.show(0), frill.show(0.5), frill.show(1)]).toEqual(['Frill', 'none', '5.0 cm', '8.0 cm']);
     expect([petticoat.name, petticoat.show(0), petticoat.show(0.2), petticoat.show(1)]).toEqual(['Petticoat', 'none', '2.4 cm', '6.0 cm']);
     expect([frill.def.min, frill.def.max, frill.def.default, frill.def.optional]).toEqual([0, 1, 0, true]);
+  });
+});
+
+describe('a hood', () => {
+  it('is a value a top holds once set; it starts as the cloth, and has the neckline to itself while it is on', () => {
+    const now = clock();
+    const o = createOutfit({ now });
+    o.commands.newOutfit({ presets: ['hoodie', 'tshirt', 'jacket', 'dress', 'tank'] });
+    let [top, tee, jacket, dress, tank] = o.state.garments;
+    const again = () => { [top, tee, jacket, dress, tank] = o.state.garments; };
+    // a new garment has none, and its recipe neither value
+    for (const g of o.state.garments) {
+      expect(bandsOn(g.recipe)).toEqual([]);
+      expect(['hood', 'hoodSize'].filter((k) => k in g.recipe.values)).toEqual([]);
+    }
+    // a hood is the cloth it is sewn to: put on, it takes no colour
+    expect(bandColour(top.recipe, 'hood')).toBe(null);
+    o.commands.setValue(top.id, 'hood', 'down');
+    expect(top.recipe.values.hood).toBe('down');
+    expect('hood' in (top.recipe.look.colors || {})).toBe(false);
+    expect(o.state.undoLabel).toMatch(/hood$/);
+    expect(bandsOn(top.recipe)).toEqual(['hood']);
+    o.commands.undo();
+    again();
+    expect('hood' in top.recipe.values).toBe(false);
+    o.commands.redo();
+    again();
+    expect(top.recipe.values.hood).toBe('down');
+    // its size, kept in range, and joined into one step while it is dragged
+    now.add(5000);
+    o.commands.setValue(top.id, 'hoodSize', 0.2);
+    now.add(100);
+    expect(o.commands.setValue(top.id, 'hoodSize', 2)).toBe(1);
+    o.commands.undo();
+    again();
+    expect('hoodSize' in top.recipe.values).toBe(false);
+    expect(top.recipe.values.hood).toBe('down');
+    expect(() => o.commands.setValue(top.id, 'hood', 'up')).toThrow(/none, down/);
+    // a colour of its own, the cloth's again, and its own again (a pale one, as the Look panel's switch gives)
+    o.commands.setBandColour(top.id, 'hood', '#226B62');
+    expect(top.recipe.look.colors.hood).toBe('#226b62');
+    o.commands.setBandColour(top.id, 'hood', null);
+    expect('hood' in top.recipe.look.colors).toBe(false);
+    expect(o.state.undoLabel).toMatch(/hood in the cloth's colour$/);
+    o.commands.setBandColour(top.id, 'hood', true);
+    expect(top.recipe.look.colors.hood).toBe(DETAIL_COLOURS.light);
+    // with a hood on, a collar is not one of the garment's parts: its values stay, and it is back with the hood off
+    o.commands.setValue(tee.id, 'collar', 'flat');
+    o.commands.setValue(tee.id, 'collarSize', 0.8, { coalesce: false });
+    const collarColour = tee.recipe.look.colors.collar ?? null;
+    expect(bandsOn(tee.recipe)).toEqual(['collar']);
+    o.commands.setValue(tee.id, 'hood', 'down', { coalesce: false });
+    expect(bandsOn(tee.recipe)).toEqual(['hood']);
+    expect([tee.recipe.values.collar, tee.recipe.values.collarSize, tee.recipe.look.colors.collar ?? null]).toEqual(['flat', 0.8, collarColour]);
+    expect(() => o.commands.setBandColour(tee.id, 'collar', '#ffffff')).toThrow(/no collar/);
+    o.commands.setValue(tee.id, 'hood', 'none', { coalesce: false });
+    expect(bandsOn(tee.recipe)).toEqual(['collar']);
+    expect(() => o.commands.setBandColour(tee.id, 'hood', '#ffffff')).toThrow(/no hood/);
+    // only the tops with shoulders: a jacket, a dress and a strap top take none
+    for (const g of [jacket, dress, tank]) {
+      expect(() => o.commands.setValue(g.id, 'hood', 'down')).toThrow(/no hood/);
+      expect(() => o.commands.setBandColour(g.id, 'hood', '#ffffff')).toThrow(/no hood/);
+    }
+    // everything set checks clean, and the outfit file brings it back
+    for (const g of o.state.garments) expect(o.findings(g.id).filter((f) => f.severity === 'error')).toEqual([]);
+    const q = createOutfit();
+    q.commands.open(JSON.stringify(o.commands.toFile()));
+    expect(q.recipes()).toEqual(o.recipes());
+  });
+
+  it('has rows in the Tailor table under Neckline: its size only while it is on, and no collar rows then', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['hoodie', 'jacket', 'dress'] });
+    const [top, jacket, dress] = o.state.garments;
+    const neck = (g) => groupsFor(g.recipe).find((x) => x.id === 'neck')?.rows.map((r) => r.field);
+    expect(neck(top)).toEqual(['neckline', 'neckDepth', 'collar', 'hood']);
+    expect(neck(dress)).toEqual(['neckline', 'neckDepth', 'collar']);
+    expect(neck(jacket)).toBe(undefined);
+    o.commands.setValue(top.id, 'collar', 'stand');
+    expect(neck(top)).toEqual(['neckline', 'neckDepth', 'collar', 'collarSize', 'hood']);
+    o.commands.setValue(top.id, 'hood', 'down');
+    expect(neck(top)).toEqual(['neckline', 'neckDepth', 'hood', 'hoodSize']);
+    const rows = rowsFor(top.recipe), hood = rows.find((r) => r.field === 'hood'), size = rows.find((r) => r.field === 'hoodSize');
+    expect([hood.name, hood.show('none'), hood.show('down'), hood.def.optional]).toEqual(['Hood', 'None', 'Down', true]);
+    expect([size.name, size.show(0.5), size.def.min, size.def.max, size.def.default]).toEqual(['Hood size', '50 %', 0, 1, 0.5]);
+    expect(hood.means).toMatch(/no collar/);
+    o.commands.setValue(top.id, 'hood', 'none');
+    expect(neck(top)).toEqual(['neckline', 'neckDepth', 'collar', 'collarSize', 'hood']);
   });
 });

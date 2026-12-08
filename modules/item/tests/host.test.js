@@ -258,3 +258,43 @@ describe('a frill and a petticoat as commands', () => {
     expect(rows()['garment.frill']).toBeUndefined();
   });
 });
+
+describe('a hood as commands', () => {
+  const ctxOf = (outfit) => ({ outfit, menus: [], view: 'front', views: ['front'], viewNames: {}, panel: 'tailor', panels: ['tailor'], act: {} });
+  it('lists it under Tailor, Neckline with its size and colours while it is on, and no collar rows then', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['hoodie', 'jacket'] });
+    const rows = () => Object.fromEntries(catalogRows(ctxOf(o)).map((r) => [r.id, r]));
+    expect(runCatalog('garment.collar', { value: 'flat' }, ctxOf(o))).toEqual({ ran: true });
+    let by = rows();
+    expect(by['garment.hood']).toMatchObject({ value: 'none', display: 'None', menu: ['Tailor', 'Neckline'] });
+    expect(by['garment.hood'].schema.properties.value).toMatchObject({ enum: ['none', 'down'] });
+    for (const id of ['garment.hoodSize', 'garment.hoodOwn', 'garment.hoodColour']) expect(by[id], id).toBeUndefined();
+    for (const id of ['garment.collar', 'garment.collarSize', 'garment.collarOwn', 'garment.collarColour']) expect(by[id], id).toBeDefined();
+    expect(runCatalog('garment.hood', { value: 'up' }, ctxOf(o)).ran).toBe(false);
+    expect(runCatalog('garment.hood', { value: 'down' }, ctxOf(o))).toEqual({ ran: true });
+    by = rows();
+    expect(by['garment.hood']).toMatchObject({ value: 'down', display: 'Down' });
+    expect(by['garment.hoodSize']).toMatchObject({ value: 0.5, display: '50 %', menu: ['Tailor', 'Neckline'] });
+    expect(by['garment.hoodOwn']).toMatchObject({ value: false, menu: ['Look'] });
+    expect(by['garment.hoodColour']).toMatchObject({ enabled: false, disabledReason: 'the hood is in the cloth\'s colour' });
+    for (const id of ['garment.collar', 'garment.collarSize', 'garment.collarOwn', 'garment.collarColour']) expect(by[id], id).toBeUndefined();
+    expect(JSON.stringify(catalogRows(ctxOf(o)))).not.toMatch(/exclusiveM|"type":\[/); // the host's validator reads neither
+    expect(runCatalog('garment.hoodSize', { value: 0.8 }, ctxOf(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.hoodColour', { value: '#112233' }, ctxOf(o)).ran).toBe(false);
+    expect(runCatalog('garment.hoodOwn', { value: true }, ctxOf(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.hoodColour', { value: '#226B62' }, ctxOf(o))).toEqual({ ran: true });
+    expect(o.state.garments[0].recipe.values).toMatchObject({ hood: 'down', hoodSize: 0.8, collar: 'flat' });
+    expect(o.state.garments[0].recipe.look.colors.hood).toBe('#226b62');
+    // off again: its rows go, and the collar's are back with the collar
+    expect(runCatalog('garment.hood', { value: 'none' }, ctxOf(o))).toEqual({ ran: true });
+    by = rows();
+    for (const id of ['garment.hoodSize', 'garment.hoodOwn', 'garment.hoodColour']) expect(by[id], id).toBeUndefined();
+    expect(by['garment.collar']).toMatchObject({ value: 'flat' });
+    expect(by['garment.collarOwn']).toBeDefined();
+    // a jacket has no hood row
+    o.commands.select(o.state.garments[1].id);
+    expect(rows()['garment.hood']).toBeUndefined();
+    expect(runCatalog('garment.hood', { value: 'down' }, ctxOf(o)).ran).toBe(false);
+  });
+});

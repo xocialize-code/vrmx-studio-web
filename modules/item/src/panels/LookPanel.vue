@@ -1,4 +1,4 @@
-<!-- The Look panel: the selected garment's colours (the cloth's, and a collar's, the cuffs', a frill's and a petticoat's own while it has them),
+<!-- The Look panel: the selected garment's colours (the cloth's, and a collar's, the cuffs', a hood's, a frill's and a petticoat's own while it has them),
      trim, stripes, pattern, painted details, lining and shading. A
      pattern, trim of another colour than the cloth, stripes and details (a closure, a belt, a bow) are baked into a
      texture per part (vrmx-core outfit/bake.js): the stage draws the same pixels the item gets. A garment is offered
@@ -25,10 +25,11 @@ const shading = computed({ get: () => look.value.shading || 'toon', set: (v: str
 const lining = computed({ get: () => !!colors.value.lining, set: (v: boolean) => props.act.setLining(props.garment.id, v) });
 const startTrim = computed(() => preset.value?.trimWidth ?? 0.012);
 
-// a collar, cuffs, a frill and a petticoat, while the garment has them: each in the cloth's colour or one of its own
+// a collar, cuffs, a hood, a frill and a petticoat, while the garment has them: each in the cloth's colour or one of its own
 const BAND_NAMES: Record<string, { name: string; toggle: string; caption: string }> = {
   collar: { name: 'Collar', toggle: 'Collar colour', caption: 'The collar, apart from the cloth' },
   cuff: { name: 'Cuffs', toggle: 'Cuff colour', caption: 'The cuffs, apart from the cloth' },
+  hood: { name: 'Hood', toggle: 'Hood colour', caption: 'The hood, apart from the cloth' },
   frill: { name: 'Frill', toggle: 'Frill colour', caption: 'The frill along the hem, apart from the cloth' },
   petticoat: { name: 'Petticoat', toggle: 'Petticoat colour', caption: 'The petticoat under the hem, apart from the cloth' },
 };

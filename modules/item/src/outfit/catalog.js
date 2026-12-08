@@ -22,6 +22,7 @@ const SHADINGS = ['toon', 'soft'];
 const BAND_ROWS = {
   collar: { own: 'Collar in its own colour', colour: 'Collar colour', off: 'the collar is in the cloth\'s colour', help: 'off, the collar is the garment\'s cloth, pattern and all' },
   cuff: { own: 'Cuffs in their own colour', colour: 'Cuff colour', off: 'the cuffs are in the cloth\'s colour', help: 'off, the cuffs are the garment\'s cloth, pattern and all' },
+  hood: { own: 'Hood in its own colour', colour: 'Hood colour', off: 'the hood is in the cloth\'s colour', help: 'off, the hood is the garment\'s cloth, pattern and all' },
   frill: { own: 'Frill in its own colour', colour: 'Frill colour', off: 'the frill is in the cloth\'s colour', help: 'off, the frill is the garment\'s cloth, pattern and all' },
   petticoat: { own: 'Petticoat in its own colour', colour: 'Petticoat colour', off: 'the petticoat is in the cloth\'s colour', help: 'off, the petticoat is the garment\'s cloth, pattern and all' },
 };
@@ -101,7 +102,7 @@ export function catalogRows(ctx) {
       add({ id: `garment.colour.${key}`, label: `${key[0].toUpperCase()}${key.slice(1)} colour`, menu: ['Look'], ...TYPE.colour(),
         value: look.colors?.[key] ?? undefined, help: COLOUR_HELP[key] });
     }
-    // a collar's, the cuffs', a frill's and a petticoat's own colour, while the garment has them
+    // a collar's, the cuffs', a hood's, a frill's and a petticoat's own colour, while the garment has them
     for (const band of bandsOn(r)) {
       const t = BAND_ROWS[band], own = look.colors?.[band] ?? null;
       add({ id: `garment.${band}Own`, label: t.own, menu: ['Look'], ...TYPE.bool(), value: !!own, help: t.help });
