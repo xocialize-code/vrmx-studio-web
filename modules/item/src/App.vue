@@ -103,7 +103,7 @@ async function startStage() {
     specBytes = await fetchSpec();
     body = outfitBody(specBytes);
     const shown = await s.load(specBytes, { reveal: true });
-    preview.value = markRaw(createOutfitPreview({ model: s.model, body, material: (c: any) => toonMaterial(c, s.mtoonMaterial) }));
+    preview.value = markRaw(createOutfitPreview({ model: s.model, body, material: (c: any, t: any) => toonMaterial(c, s.mtoonMaterial, t) }));
     show();
     ui.loading = '';
     markReady();

@@ -7,7 +7,9 @@
 //                (changes counts every change, undo and redo: a save marks the count it saved, markSaved(mark))
 //     commands   newOutfit({ name, presets }), add(presetOrFamily) → id, remove(id), select(id), move(id, by),
 //                setValue(id, field, value, { coalesce }), setStyle(id, style), setColour(id, key, '#rrggbb', { coalesce }),
-//                setShading(id, 'toon' | 'soft'), rename(id, name), setName(name), undo(), redo(),
+//                setShading(id, 'toon' | 'soft'), setTrimWidth(id, metres, { coalesce }),
+//                setPattern(id, { type?, scale? }, { coalesce }), setLining(id, on), rename(id, name), setName(name),
+//                undo(), redo(),
 //                toFile() → the outfit file's object, open(object | text), markSaved(mark?), kept(), restore(kept)
 //     recipes()  the garments' recipes in order;  unders()  how far each one's under-garment flares (vrmx-core underOf)
 //     findings(id)  vrmx-core checkRecipe's findings for one garment
@@ -16,7 +18,7 @@
 // The outfit file (.vrmxoutfit.json): { format: 'vrmx-outfit', version: 1, name, garments: [recipe …] }. It is the
 // designer's own working file; what it makes for people is the .vrmxw items (Export), each keeping its own recipe.
 import { reactive } from 'vue';
-import { FIELDS, FAMILIES, PRESETS, newRecipe, restyle, checkRecipe, underOf } from '@vrmxa-core/outfit/index.js';
+import { FIELDS, FAMILIES, PRESETS, BAKED_PATTERNS, newRecipe, restyle, checkRecipe, underOf } from '@vrmxa-core/outfit/index.js';
 
 export const OUTFIT_FORMAT = 'vrmx-outfit';
 export const OUTFIT_VERSION = 1;
@@ -26,6 +28,12 @@ export const STARTING_OUTFIT = Object.freeze(['tshirt', 'skirt', 'socks', 'shoes
 const COALESCE_MS = 1000;
 const HEX = /^#[0-9a-f]{6}$/i;
 const COLOUR_KEYS = ['base', 'pattern', 'trim', 'lining'];
+/** The look's ranges as the designer offers them (the recipe allows trim to 0.1 m, scale to 10). */
+export const TRIM_MAX = 0.06;
+export const PATTERN_SCALE = Object.freeze({ min: 0.25, max: 4 });
+/** The patterns the designer draws (vrmx-core bakes them); print and an image pattern wait for pictures. */
+export const PATTERNS = BAKED_PATTERNS;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const copy = (x) => JSON.parse(JSON.stringify(x));
 
@@ -156,6 +164,36 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       if (shading !== 'toon' && shading !== 'soft') throw new Error('shading is toon or soft');
       if ((g.recipe.look?.shading || 'toon') === shading) return;
       change(`${labelOf(g)} shading`, () => { g.recipe.look = { ...(g.recipe.look || {}), shading }; });
+    },
+    /** How wide the trim bands at the hems are, in metres (0 for none). → the value kept */
+    setTrimWidth(id, metres, { coalesce = true } = {}) {
+      const g = garment(id);
+      const v = Math.round(clamp(Number(metres) || 0, 0, TRIM_MAX) * 10000) / 10000;
+      if (g.recipe.look.trimWidth === v) return v;
+      change(`${labelOf(g)} trim width`, () => { g.recipe.look.trimWidth = v; }, coalesce ? `${id}:trimWidth` : null);
+      return v;
+    },
+    /** The cloth's pattern: its type (one the designer draws) and how large it repeats (1 the usual size). */
+    setPattern(id, { type, scale } = {}, { coalesce = true } = {}) {
+      const g = garment(id);
+      const was = g.recipe.look.pattern || { type: 'none', scale: 1, image: null };
+      if (type != null && !PATTERNS.includes(type)) throw new Error(`patterns are ${PATTERNS.join(', ')}`);
+      const next = { ...was, type: type ?? was.type, scale: scale == null ? was.scale ?? 1 : Math.round(clamp(Number(scale) || 1, PATTERN_SCALE.min, PATTERN_SCALE.max) * 100) / 100 };
+      if (next.type === was.type && next.scale === was.scale) return;
+      const what = next.type !== was.type ? 'pattern' : 'pattern scale';
+      change(`${labelOf(g)} ${what}`, () => { g.recipe.look.pattern = next; }, coalesce && next.type === was.type ? `${id}:patternScale` : null);
+    },
+    /** A lining inside the cloth, on or off; on, it takes the preset's lining colour, else the trim's. */
+    setLining(id, on) {
+      const g = garment(id);
+      const has = !!g.recipe.look.colors.lining;
+      if (has === !!on) return;
+      change(`${labelOf(g)} lining ${on ? 'on' : 'off'}`, () => {
+        const colors = { ...g.recipe.look.colors };
+        if (on) colors.lining = PRESETS[g.recipe.preset]?.look?.colors?.lining || colors.trim;
+        else delete colors.lining;
+        g.recipe.look.colors = colors;
+      });
     },
     rename(id, name) {
       const g = garment(id);

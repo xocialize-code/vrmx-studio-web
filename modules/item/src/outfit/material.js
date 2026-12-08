@@ -7,13 +7,17 @@ import { MToonMaterial } from '@vrmxg/three-vrm';
  * models with (`Cls`: MToonNodeMaterial on WebGPU), else three-vrm's own.
  * @param {{ base: number[], shade: number[], toony: number }} c
  * @param {any} [Cls]
+ * @param {THREE.Texture | null} [texture] a baked part's texture: `c` is then white with the baked shade
  */
-export function toonMaterial(c, Cls = null) {
+export function toonMaterial(c, Cls = null, texture = null) {
   const M = Cls || MToonMaterial;
-  return new M({
+  const m = new M({
     color: new THREE.Color().setRGB(c.base[0], c.base[1], c.base[2]),
     shadeColorFactor: new THREE.Color().setRGB(c.shade[0], c.shade[1], c.shade[2]),
     shadingToonyFactor: c.toony, shadingShiftFactor: 0, side: THREE.DoubleSide,
   });
+  // a baked part (vrmx-core outfit/bake.js): the texture is both base and shade, as in the item's material
+  if (texture) { m.map = texture; m.shadeMultiplyTexture = texture; m.needsUpdate = true; }
+  return m;
 }
 

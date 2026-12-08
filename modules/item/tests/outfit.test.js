@@ -3,7 +3,7 @@
 // each style exactly the values it takes.
 import { describe, it, expect } from 'vitest';
 import { FAMILIES, PRESETS, PRESET_IDS, FIELDS } from '@vrmxa-core/outfit/index.js';
-import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT } from '../src/outfit/doc.js';
+import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX } from '../src/outfit/doc.js';
 import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS } from '../src/outfit/tailor.js';
 
 const clock = () => { let t = 0; const now = () => t; now.add = (ms) => { t += ms; }; return now; };
@@ -84,6 +84,32 @@ describe('the outfit', () => {
     o.commands.rename(id, 'Long coat');
     expect(o.labelOf(o.state.garments[0])).toBe('Long coat');
     expect(o.findings(id).filter((f) => f.severity === 'error')).toEqual([]);
+  });
+
+  it('sets trim, pattern and lining, each one undo step, within the ranges the designer draws', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt', 'robe'] });
+    const [tee, robe] = o.state.garments;
+    expect(o.commands.setTrimWidth(tee.id, 0.5)).toBe(TRIM_MAX);
+    expect(o.commands.setTrimWidth(tee.id, -1, { coalesce: false })).toBe(0);
+    expect(tee.recipe.look.trimWidth).toBe(0);
+    o.commands.setPattern(tee.id, { type: 'plaid' });
+    expect(tee.recipe.look.pattern).toMatchObject({ type: 'plaid', scale: 1 });
+    expect(o.state.undoLabel).toMatch(/pattern$/);
+    o.commands.setPattern(tee.id, { scale: 9 });
+    expect(tee.recipe.look.pattern.scale).toBe(4);
+    expect(() => o.commands.setPattern(tee.id, { type: 'image' })).toThrow(/patterns are/);
+    expect(PATTERNS).not.toContain('image');
+    // lining: on takes the preset's lining colour (the robe's), else the trim's; off removes it
+    o.commands.setLining(tee.id, true);
+    expect(tee.recipe.look.colors.lining).toBe(tee.recipe.look.colors.trim);
+    expect(robe.recipe.look.colors.lining).toBe(PRESETS.robe.look.colors.lining);
+    o.commands.setLining(robe.id, false);
+    expect('lining' in robe.recipe.look.colors).toBe(false);
+    o.commands.undo(); // undo puts back a copy: read the garment again
+    expect(o.state.garments[1].recipe.look.colors.lining).toBe(PRESETS.robe.look.colors.lining);
+    // every look the designer can set checks clean against the recipe's schema
+    expect(o.findings(tee.id).filter((f) => f.severity === 'error')).toEqual([]);
   });
 
   it('saves and opens the outfit file; refuses one that is not', () => {

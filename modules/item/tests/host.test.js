@@ -95,6 +95,28 @@ describe('the catalog', () => {
     expect(runCatalog('garment.setThing', {}, ctx(o)).ran).toBe(false);
   });
 
+  it('lists the look as commands: trim width, pattern and its scale, lining, the colours each one uses', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt'] });
+    const rows = () => Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
+    let by = rows();
+    expect(by['garment.pattern'].schema.properties.value.enum).toEqual(['none', 'stripes', 'plaid', 'dots', 'knit', 'denim', 'camo']);
+    expect(by['garment.patternScale']).toMatchObject({ enabled: false, disabledReason: 'the garment has no pattern' });
+    expect(by['garment.lining']).toMatchObject({ value: false, params: '{"value":true|false}' });
+    expect(by['garment.colour.lining']).toBeUndefined();
+    expect(by['garment.trimWidth'].schema.properties.value).toMatchObject({ type: 'number', minimum: 0, maximum: 0.06 });
+    expect(JSON.stringify(catalogRows(ctx(o)))).not.toMatch(/exclusiveM|"type":\[/); // the host's validator reads neither
+    expect(runCatalog('garment.pattern', { value: 'stripes' }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.patternScale', { value: 2 }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.trimWidth', { value: 0.02 }, ctx(o))).toEqual({ ran: true, value: 0.02 });
+    expect(runCatalog('garment.lining', { value: 1 }, ctx(o)).ran).toBe(false);
+    expect(runCatalog('garment.lining', { value: true }, ctx(o))).toEqual({ ran: true });
+    by = rows();
+    expect(by['garment.patternScale']).toMatchObject({ enabled: true, value: 2, display: '2.00×' });
+    expect(by['garment.colour.lining'].value).toMatch(/^#[0-9a-f]{6}$/);
+    expect(o.state.garments[0].recipe.look).toMatchObject({ trimWidth: 0.02, pattern: { type: 'stripes', scale: 2 } });
+  });
+
   it('sets the export author and licence, and says why Export is off', () => {
     const o = createOutfit();
     o.commands.newOutfit({ presets: ['socks'] });

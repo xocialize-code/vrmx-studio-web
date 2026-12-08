@@ -3,13 +3,16 @@
 // vrmx-core outfit/item.js). The skin each garment covers is hidden while it is worn. Garments are built in their
 // layers' order (vrmx-core outfit/layers.js), each outer one clearing the cloth it is worn over, so a garment is built
 // again when it changes or when anything under it does. Live: a rebuild takes 30–160 ms, so a slider redraws as it
-// moves.
+// moves. A look with a pattern, or trim of another colour, is baked into a texture per part (vrmx-core outfit/bake.js,
+// the same pixels the item gets): on a change of look or of the garment's own shape, never when only the cloth under it
+// moved it (its rest shape and uvs don't change then), 2–46 ms a garment.
 //
-//   createOutfitPreview({ model, body, material }) → { update(garments) → { rebuilt, ms }, built(id), hidden,
+//   createOutfitPreview({ model, body, material }) → { update(garments) → { rebuilt, baked, ms }, built(id), baked(id), hidden,
 //     dispose() }
 //   model:    the stage's model (a three-vrm VRM or its scene), loaded from Spec
 //   body:     vrmx-core outfitBody(spec), from the same file
-//   material: (colours) → a three material (the stage's MToon class), colours as vrmx-core lookColours gives them
+//   material: (colours, texture?) → a three material (the stage's MToon class), colours as vrmx-core lookColours gives
+//             them; with a baked part's texture, white with vrmx-core's BAKED_SHADE
 //
 // Which three mesh is the body: the one the stage marks as the body's file primitive (userData.piece, "mesh/primitive").
 // The garments' joints index that skin's joints, which three keeps in the file's order (the stage never combines
@@ -17,7 +20,7 @@
 // (VRMUtils.removeUnnecessaryVertices), which renumbers them but keeps the triangles in order, so covered skin is
 // hidden by triangle: one the file's index makes of three covered vertices is left out.
 import * as THREE from 'three';
-import { makeGarment, lookColours, underOf, wornOver, buildOrder } from '@vrmxa-core/outfit/index.js';
+import { makeGarment, lookColours, underOf, wornOver, buildOrder, needsBake, bakePart, BAKED_SHADE } from '@vrmxa-core/outfit/index.js';
 
 /** The three mesh drawing the body's primitive, or null. */
 export function bodyMeshOf(model, body) {
@@ -44,11 +47,23 @@ export function shownTriangles(fileIndex, covered, drawn = fileIndex) {
   return out.slice(0, n);
 }
 
-function geometryOf(part) {
+/** A baked part as a three texture: RGB widened to RGBA, sRGB, rows as the item's PNG (uv v down, no flip). */
+export function bakedTexture(b) {
+  const n = b.width * b.height, rgba = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) { rgba[4 * i] = b.rgb[3 * i]; rgba[4 * i + 1] = b.rgb[3 * i + 1]; rgba[4 * i + 2] = b.rgb[3 * i + 2]; rgba[4 * i + 3] = 255; }
+  const t = new THREE.DataTexture(rgba, b.width, b.height, THREE.RGBAFormat);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.needsUpdate = true;
+  return t;
+}
+
+function geometryOf(part, uv = part.uv) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(part.position, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(part.normal, 3));
-  if (part.uv) g.setAttribute('uv', new THREE.BufferAttribute(part.uv, 2));
+  if (uv) g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(part.joints, 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(part.weights, 4));
   g.setIndex(new THREE.BufferAttribute(part.index, 1));
@@ -56,7 +71,9 @@ function geometryOf(part) {
   return g;
 }
 
-const lookSig = (r) => JSON.stringify([r.look?.colors?.base, r.look?.shading]);
+const lookSig = (r) => (needsBake(r.look) ? JSON.stringify([r.look]) : JSON.stringify([r.look?.colors?.base, r.look?.shading]));
+// the shape the bake depends on: the garment's own, not the cloth under it
+const ownSig = (r, under) => JSON.stringify([r.family, r.style, r.values, under]);
 // a garment's shape: its own values, the flare it clears and what is built under it (each inner garment's build count)
 const shapeSig = (r, under, inner) => JSON.stringify([r.family, r.style, r.values, under, inner]);
 
@@ -67,18 +84,36 @@ export function createOutfitPreview({ model, body, material }) {
   const threeIndex = bodyMesh.geometry.index.array.slice();
   if (threeIndex.length !== body.index.length) throw new Error(`the body on the stage has ${threeIndex.length / 3} triangles, the file ${body.index.length / 3}`);
   const parent = bodyMesh.parent;
-  const shown = new Map(); // id → { shape, look, built, meshes, material, build }
+  const shown = new Map(); // id → { shape, look, built, meshes, paint, build }
   let builds = 0; // counts every build: an inner garment's count in an outer one's shape rebuilds it when the inner one changes
   let hidden = 0;
 
+  function unpaint(paint) {
+    for (const m of new Set(paint.materials)) m.dispose();
+    for (const t of paint.textures) t.dispose();
+  }
   function drop(entry) {
     for (const m of entry.meshes) { m.removeFromParent(); m.geometry.dispose(); }
-    entry.material?.dispose();
+    unpaint(entry.paint);
+  }
+  // a garment's materials, one a part: flat (one shared), or each part's baked texture with the uvs it was baked for.
+  // `key` says what they were made from; a rebuild that only moved the garment out over new cloth keeps them
+  function paintOf(recipe, built, key) {
+    const look = recipe.look;
+    if (!needsBake(look)) {
+      const mat = material(lookColours(recipe));
+      return { key, baked: false, materials: built.parts.map(() => mat), textures: [], uvs: built.parts.map((p) => p.uv) };
+    }
+    const { toony } = lookColours(recipe);
+    const colours = { base: [1, 1, 1], shade: [...BAKED_SHADE], toony };
+    const bakes = built.parts.map((p) => bakePart(p, look));
+    const textures = bakes.map(bakedTexture);
+    return { key, baked: true, materials: textures.map((t) => material(colours, t)), textures, uvs: bakes.map((b) => b.uv), ms: bakes.reduce((a, b) => a + b.ms, 0) };
   }
 
-  function meshesOf(built, mat, name) {
-    return built.parts.map((part) => {
-      const m = new THREE.SkinnedMesh(geometryOf(part), mat);
+  function meshesOf(built, paint, name) {
+    return built.parts.map((part, k) => {
+      const m = new THREE.SkinnedMesh(geometryOf(part, paint.uvs[k]), paint.materials[k]);
       m.name = `outfit:${name}:${part.name}`;
       m.position.copy(bodyMesh.position);
       m.quaternion.copy(bodyMesh.quaternion);
@@ -113,15 +148,19 @@ export function createOutfitPreview({ model, body, material }) {
     get hidden() { return hidden; },
     /** What a garment was built as (makeGarment's result), or null. */
     built(id) { return shown.get(id)?.built ?? null; },
+    /** Whether a garment is drawn from baked textures. */
+    baked(id) { return !!shown.get(id)?.paint.baked; },
     /** The meshes drawing a garment. */
     meshes(id) { return shown.get(id)?.meshes ?? []; },
     /**
      * Shows these garments ([{ id, recipe }], in the outfit's order): builds, in layer order, what changed shape or has
-     * changed cloth under it, recolours what changed colour, drops what is gone. → { rebuilt: [ids], ms }
+     * changed cloth under it, repaints what changed its look, drops what is gone. → { rebuilt: [ids], baked (garments
+     * baked again), ms }
      */
     update(garments) {
       const t0 = performance.now();
       const rebuilt = [];
+      let baked = 0;
       const ids = new Set(garments.map((g) => g.id));
       let dropped = false;
       for (const [id, e] of shown) if (!ids.has(id)) { drop(e); shown.delete(id); dropped = true; }
@@ -131,24 +170,32 @@ export function createOutfitPreview({ model, body, material }) {
         const g = garments[i];
         const inner = over[i].map((j) => `${garments[j].id}:${shown.get(garments[j].id).build}`);
         const shape = shapeSig(g.recipe, unders[i], inner), look = lookSig(g.recipe);
+        const paintKey = `${ownSig(g.recipe, unders[i])}|${look}`;
         let e = shown.get(g.id);
         if (e && e.shape === shape && e.look === look) continue;
-        if (e && e.shape === shape) { // only the colour changed: a new material on the same meshes
-          const mat = material(lookColours(g.recipe));
-          for (const m of e.meshes) m.material = mat;
-          e.material?.dispose();
-          e.material = mat; e.look = look;
+        if (e && e.shape === shape) { // only the look changed: new materials on the same meshes
+          const paint = paintOf(g.recipe, e.built, paintKey);
+          e.meshes.forEach((m, k) => {
+            m.material = paint.materials[k];
+            if (paint.uvs[k] !== m.geometry.getAttribute('uv')?.array) m.geometry.setAttribute('uv', new THREE.BufferAttribute(paint.uvs[k], 2));
+          });
+          unpaint(e.paint);
+          e.paint = paint; e.look = look;
+          baked += paint.baked ? 1 : 0;
           continue;
         }
-        if (e) drop(e);
         const built = makeGarment(body, g.recipe, { under: unders[i], inner: over[i].map((j) => shown.get(garments[j].id).built) });
-        const mat = material(lookColours(g.recipe));
-        e = { shape, look, built, material: mat, meshes: meshesOf(built, mat, g.id), build: ++builds };
+        // moved over new cloth only: the same rest shape and uvs, so the same paint
+        const keep = e && e.paint.key === paintKey && e.paint.uvs.length === built.parts.length;
+        const paint = keep ? e.paint : paintOf(g.recipe, built, paintKey);
+        if (e) { for (const m of e.meshes) { m.removeFromParent(); m.geometry.dispose(); } if (!keep) unpaint(e.paint); }
+        if (!keep && paint.baked) baked++;
+        e = { shape, look, built, paint, meshes: meshesOf(built, paint, g.id), build: ++builds };
         shown.set(g.id, e);
         rebuilt.push(g.id);
       }
       if (rebuilt.length || dropped) hide();
-      return { rebuilt, ms: +(performance.now() - t0).toFixed(1) };
+      return { rebuilt, baked, ms: +(performance.now() - t0).toFixed(1) };
     },
     dispose() {
       for (const e of shown.values()) drop(e);

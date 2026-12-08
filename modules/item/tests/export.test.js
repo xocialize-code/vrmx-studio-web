@@ -4,10 +4,10 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { outfitBody, recipeOfItem, makeGarment, rebuildFromDocument, buildOutfit } from '@vrmxa-core/outfit/index.js';
+import { outfitBody, recipeOfItem, makeGarment, rebuildFromDocument, buildOutfit, bakePart } from '@vrmxa-core/outfit/index.js';
 import { createOutfit } from '../src/outfit/doc.js';
 import { exportItems, itemFileName } from '../src/outfit/export.js';
-import { shownTriangles } from '../src/outfit/preview.js';
+import { shownTriangles, bakedTexture } from '../src/outfit/preview.js';
 
 const spec = fileURLToPath(new URL('../../../../vrmx-specification/', import.meta.url));
 const specVrm = new Uint8Array(readFileSync(`${spec}assets/spec/spec.vrm`));
@@ -50,6 +50,28 @@ describe('export', () => {
     const whole = buildOutfit(body, o.state.garments.map((g) => g.recipe))[0];
     expect(again.parts[0].position).toEqual(whole.parts[0].position);
     expect(whole.cleared.moved).toBeGreaterThan(0);
+  });
+
+  it('a patterned, trimmed garment exports clean with a texture per part, the same the stage draws', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt', 'jacket'] });
+    const jacket = o.state.garments[1];
+    o.commands.setPattern(jacket.id, { type: 'plaid' });
+    o.commands.setTrimWidth(jacket.id, 0.02);
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    for (const r of out) expect(r.findings, r.fileName).toEqual([]);
+    // the jacket is built clearing the shirt; its rest shape and uvs are its own, so its bake is the one the stage
+    // keeps when only the cloth under it changes
+    const over = buildOutfit(body, o.state.garments.map((g) => g.recipe))[1];
+    const alone = makeGarment(body, jacket.recipe);
+    expect(over.cleared.moved).toBeGreaterThan(0);
+    const a = bakePart(over.parts[0], jacket.recipe.look), b = bakePart(alone.parts[0], jacket.recipe.look);
+    expect(Buffer.compare(Buffer.from(a.rgb), Buffer.from(b.rgb))).toBe(0);
+    expect(a.uv).toEqual(b.uv);
+    // the stage's texture is the bake's pixels with an opaque alpha
+    const t = bakedTexture(a);
+    expect([t.image.width, t.image.height]).toEqual([a.width, a.height]);
+    expect(Array.from(t.image.data.slice(0, 8))).toEqual([a.rgb[0], a.rgb[1], a.rgb[2], 255, a.rgb[3], a.rgb[4], a.rgb[5], 255]);
   });
 
   it('refuses without an author and a licence', async () => {

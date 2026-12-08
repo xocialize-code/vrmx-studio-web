@@ -15,6 +15,7 @@
 //          act: { setView(v), showPanel(id), runMenu(id), newOutfit({ name, presets }) } }
 import { FAMILIES, FIELDS, PRESET_IDS } from '@vrmxa-core/outfit/index.js';
 import { rowsFor, stylesOf, STYLE_NAMES, TAILOR_GROUPS } from './tailor.js';
+import { PATTERNS, PATTERN_SCALE, TRIM_MAX } from './doc.js';
 
 const COLOURS = ['base', 'pattern', 'trim', 'lining'];
 const SHADINGS = ['toon', 'soft'];
@@ -30,6 +31,7 @@ const TYPE = {
   choice: (list) => ({ params: `{"value":${list.map((v) => JSON.stringify(v)).join('|')}}`, schema: valued({ type: 'string', enum: list }) }),
   colour: () => ({ params: '{"value":"#rrggbb"}', schema: valued({ type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }) }),
   text: (max) => ({ params: '{"value":string}', schema: valued({ type: 'string', maxLength: max }) }),
+  bool: () => ({ params: '{"value":true|false}', schema: valued({ type: 'boolean' }) }),
 };
 
 /** Every command an agent can run now, with its value. */
@@ -78,11 +80,27 @@ export function catalogRows(ctx) {
       if (d.step) entry.step = d.step;
       add(entry);
     }
+    const look = r.look || {};
+    const COLOUR_HELP = {
+      base: 'the cloth\'s colour',
+      pattern: 'the pattern\'s second colour, over the base (with a pattern)',
+      trim: 'the band along the hems, cuffs and openings (with a trim width)',
+      lining: 'the inside of the cloth (with the lining on)',
+    };
     for (const key of COLOURS) {
+      if (key === 'lining' && !look.colors?.lining) continue;
       add({ id: `garment.colour.${key}`, label: `${key[0].toUpperCase()}${key.slice(1)} colour`, menu: ['Look'], ...TYPE.colour(),
-        value: r.look?.colors?.[key] ?? undefined, help: key === 'base' ? 'the colour drawn on the stage and in the item' : 'kept in the recipe; drawn once the texture bake lands' });
+        value: look.colors?.[key] ?? undefined, help: COLOUR_HELP[key] });
     }
-    add({ id: 'garment.shading', label: 'Shading', menu: ['Look'], ...TYPE.choice(SHADINGS), value: r.look?.shading || 'toon' });
+    add({ id: 'garment.trimWidth', label: 'Trim width', menu: ['Look'], ...TYPE.number(0, TRIM_MAX), step: 0.001, value: look.trimWidth ?? 0,
+      display: `${Math.round((look.trimWidth ?? 0) * 1000)} mm`, help: 'metres in from each hem the trim colour reaches; 0 for none' });
+    add({ id: 'garment.pattern', label: 'Pattern', menu: ['Look'], ...TYPE.choice([...PATTERNS]), value: look.pattern?.type || 'none',
+      help: 'drawn in the pattern colour over the base, baked into the item\'s texture' });
+    add({ id: 'garment.patternScale', label: 'Pattern scale', menu: ['Look'], ...TYPE.number(PATTERN_SCALE.min, PATTERN_SCALE.max), step: 0.05,
+      value: look.pattern?.scale ?? 1, display: `${(look.pattern?.scale ?? 1).toFixed(2)}×`, help: 'how large the pattern repeats; 1 is its usual size',
+      disabledReason: (look.pattern?.type || 'none') === 'none' ? 'the garment has no pattern' : null });
+    add({ id: 'garment.lining', label: 'Lining', menu: ['Look'], ...TYPE.bool(), value: !!look.colors?.lining, help: 'a lining inside the cloth, in the lining colour' });
+    add({ id: 'garment.shading', label: 'Shading', menu: ['Look'], ...TYPE.choice(SHADINGS), value: look.shading || 'toon' });
   }
 
   // the view, the panels, undo
@@ -134,6 +152,10 @@ export function runCatalog(id, params, ctx) {
     else if (id === 'garment.remove') c.remove(g);
     else if (id === 'garment.style') c.setStyle(g, v);
     else if (id === 'garment.shading') c.setShading(g, v);
+    else if (id === 'garment.trimWidth') return { ran: true, value: c.setTrimWidth(g, v, { coalesce: false }) };
+    else if (id === 'garment.pattern') c.setPattern(g, { type: v }, { coalesce: false });
+    else if (id === 'garment.patternScale') c.setPattern(g, { scale: v }, { coalesce: false });
+    else if (id === 'garment.lining') { if (typeof v !== 'boolean') return { ran: false, why: 'lining is true or false' }; c.setLining(g, v); }
     else if (id.startsWith('garment.colour.')) c.setColour(g, id.slice('garment.colour.'.length), v);
     else if (id.startsWith('garment.') && FIELDS[id.slice('garment.'.length)]) c.setValue(g, id.slice('garment.'.length), v);
     else if (id === 'export.author') ctx.exportForm.author = String(v);

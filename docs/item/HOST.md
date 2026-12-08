@@ -63,8 +63,9 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   it needs over unsaved changes), `garment.select`.
 - The selected garment (select first, then list again): `garment.name`, `garment.moveUp`, `garment.moveDown`,
   `garment.remove`, `garment.style`, a row for each value its style takes (`garment.length`, `garment.fit` …, from 0 to
-  1, or the field's choices), `garment.colour.base` (and `pattern`, `trim`, `lining`, kept for the texture bake),
-  `garment.shading`.
+  1, or the field's choices), `garment.colour.base`, `pattern`, `trim` (and `lining` while the lining is on),
+  `garment.trimWidth` (metres, 0 to 0.06), `garment.pattern` (none, stripes, plaid, dots, knit, denim, camo),
+  `garment.patternScale` (0.25 to 4, off without a pattern), `garment.lining` (true or false), `garment.shading`.
 - `export.author` and `export.licence`, the Export panel's form: Export stays off until the author is set.
 - `view`, `panel`, `edit.undo`, `edit.redo`, and the menus' other items as `menu.<id>` (Save, Export …). A menu item
   that is off says why in `disabledReason` when the page knows (Export without an author).
