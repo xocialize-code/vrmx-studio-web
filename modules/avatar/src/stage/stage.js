@@ -10,7 +10,7 @@
 // TSL path.
 //
 //   createStage(host, { onFrame, renderer, onLost, look }) →
-//     { load(bytes, { reveal, lift }), applyEdits(edits), setLift(m), specFit(accessors), setView(view), view, setExpression(name), expressions, blink(),
+//     { load(bytes, { reveal, lift }), applyEdits(edits), setLift(m), specFit(accessors), pictureOf(objects, { size, from, pitch }), setView(view), view, setExpression(name), expressions, blink(),
 //       showState({ binds, parts, weight, pictures, hide, blush } | null) (an expression state, VRMX-A §6.4),
 //       appear(o), reveal(obj, o), compile(), backend, frames, model, mtoonMaterial, renderer, scene, camera, controls,
 //       dispose() }
@@ -763,6 +763,71 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         camera.lookAt(was.target);
         camera.updateProjectionMatrix();
         controls.update();
+      }
+    },
+
+    /**
+     * A picture of only `objects` (meshes on this stage, such as a garment the Item Designer draws), the rest of the
+     * scene hidden for it: framed on their bounds as posed, seen from the front ('back', 'left' or 'right': the
+     * character's), looking down by `pitch` degrees (a hat's brim, shoes), lit from the camera, cropped square on a clear background, as a `size`-pixel PNG. A stage not on
+     * screen draws it on a square canvas of twice the size. Everything goes back as it was. null when there is nothing
+     * to picture or the stage can't draw now (lost, or the build-up playing).
+     */
+    async pictureOf(objects, { size = 256, margin = 1.15, from = 'front', pitch = 0 } = {}) {
+      const list = (objects || []).filter(Boolean);
+      if (disposed || rh.lost || !list.length || state.reveal) return null;
+      const keep = new Set();
+      for (const o of list) o.traverse((x) => keep.add(x));
+      const hide = [];
+      rh.scene.traverse((o) => { if ((o.isMesh || o.isLine || o.isPoints || o.isSprite) && o.visible && !keep.has(o)) { hide.push(o); o.visible = false; } });
+      const was = { pos: camera.position.clone(), target: controls.target.clone(), near: camera.near, far: camera.far, aspect: camera.aspect };
+      const offScreen = hidden();
+      const sizeWas = rh.renderer.getSize?.(new THREE.Vector2());
+      try {
+        rh.scene.updateMatrixWorld(true);
+        const box = new THREE.Box3();
+        for (const o of list) o.traverse((x) => {
+          if (!x.isMesh || !x.visible) return;
+          if (x.isSkinnedMesh) x.computeBoundingBox(); // as posed, not the bind pose's bounds
+          box.expandByObject(x);
+        });
+        if (box.isEmpty()) return null;
+        const c = box.getCenter(new THREE.Vector3()), dim = box.getSize(new THREE.Vector3());
+        let w = host.clientWidth, h = host.clientHeight;
+        if (offScreen) { w = h = size * 2; rh.resize(w, h); }
+        camera.aspect = w / h;
+        const half = w >= h ? THREE.MathUtils.degToRad(camera.fov) / 2 : Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect);
+        const sideOn = from === 'left' || from === 'right', across = sideOn ? dim.z : dim.x, deep = sideOn ? dim.x : dim.z;
+        if (!(Math.max(across, dim.y) > 0) || !Number.isFinite(across + dim.y)) return null;
+        // looking down, the frame takes in the depth too
+        const p = THREE.MathUtils.degToRad(Math.max(0, Math.min(80, pitch)));
+        const tall = dim.y * Math.cos(p) + deep * Math.sin(p);
+        const d = (Math.max(across, tall) / 2) * margin / Math.tan(half) + deep / 2;
+        const flat = d * Math.cos(p), up = d * Math.sin(p);
+        controls.target.copy(c);
+        if (from === 'back') camera.position.set(c.x, c.y + up, c.z - flat);
+        else if (sideOn) camera.position.set(c.x + (from === 'left' ? flat : -flat), c.y + up, c.z);
+        else camera.position.set(c.x, c.y + up, c.z + flat);
+        camera.near = Math.max(d / 200, 0.005); camera.far = d * 40;
+        camera.up.set(0, 1, 0); camera.lookAt(c); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+        aimLight(c, camera.position.clone().sub(c).normalize());
+        rh.render(1, false);
+        const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+        if (!blob) return null;
+        const img = await createImageBitmap(blob), side = Math.min(img.width, img.height);
+        const out = new OffscreenCanvas(size, size), g = out.getContext('2d');
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+        img.close();
+        return new Uint8Array(await (await out.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      } catch {
+        return null;
+      } finally {
+        for (const o of hide) o.visible = true;
+        camera.position.copy(was.pos); controls.target.copy(was.target); camera.near = was.near; camera.far = was.far;
+        camera.aspect = was.aspect; camera.lookAt(was.target); camera.updateProjectionMatrix(); controls.update();
+        if (offScreen && sizeWas) rh.resize(Math.max(1, sizeWas.x), Math.max(1, sizeWas.y)); // and sized again when shown
+        else resize();
       }
     },
 

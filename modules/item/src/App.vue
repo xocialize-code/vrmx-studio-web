@@ -216,6 +216,24 @@ function openProjectFiles(files: Record<string, string>, { copy = false } = {}) 
   }
 }
 
+// ---- pictures ------------------------------------------------------------------------------------------------------
+// Each garment's picture for closet lists: its meshes (and its lining) as the stage draws them on Spec, the body and the
+// other garments left out, from the front (hats and shoes from a little above), on a clear background (the stage's pictureOf). The item keeps it as its
+// thumbnail (VRMX-W §8). { garmentId: PNG bytes }; a garment the stage can't picture now is left out.
+async function garmentPictures(ids: string[] | null = null, size = 256) {
+  show(); // the stage as the outfit stands, so each picture is of what is exported
+  const s = stage.value, p = preview.value, out: Record<string, Uint8Array> = {};
+  if (!s?.pictureOf || !p) return out;
+  for (const g of os.garments) {
+    if (ids && !ids.includes(g.id)) continue;
+    // a hat's brim and shoes read from a little above
+    const pitch = ['headwear', 'footwear'].includes(g.recipe.family) ? 25 : 0;
+    const png = await s.pictureOf([...p.meshes(g.id), ...p.linings(g.id)], { size, pitch });
+    if (png) out[g.id] = png;
+  }
+  return out;
+}
+
 // ---- export --------------------------------------------------------------------------------------------------------
 const noAuthor = 'an item needs its author: set it in the Export panel (export.author)';
 const exportForm = reactive({ author: (typeof localStorage !== 'undefined' && localStorage.getItem(AUTHOR_KEY)) || '', licence: LICENCES[0].url });
@@ -227,7 +245,7 @@ async function runExport({ ids = null as string[] | null, download = true, meta 
   const m = meta || { authors: [exportForm.author.trim()], licenseUrl: exportForm.licence };
   exportState.busy = 'Writing the items…'; exportState.error = '';
   try {
-    const out = await exportItems(specBytes, plainGarments(), { meta: m, body, ids });
+    const out = await exportItems(specBytes, plainGarments(), { meta: m, body, ids, thumbnails: await garmentPictures(ids) });
     exportState.results = out;
     if (download && host.exportItems) {
       // the host writes them all at once (one folder chosen, not a panel for each)
@@ -258,7 +276,7 @@ async function itemsForAvatar() {
   const ids = () => garments.map((g: any) => os.items[g.id]?.id).filter(Boolean);
   if (forAvatar?.key === key && garments.every((g: any) => os.items[g.id])) return { ...forAvatar.result, drop: os.worn.filter((id: string) => !ids().includes(id)) };
   const refs = Object.fromEntries(garments.filter((g: any) => os.items[g.id]).map((g: any) => [g.id, { ...os.items[g.id], revision: (os.items[g.id]?.revision ?? 0) + 1 }]));
-  const out = await exportItems(spec, garments, { meta: { authors: [author], licenseUrl: exportForm.licence }, body, refs });
+  const out = await exportItems(spec, garments, { meta: { authors: [author], licenseUrl: exportForm.licence }, body, refs, thumbnails: await garmentPictures() });
   const made = Object.fromEntries(out.map((r) => [r.id, { id: r.item.manifest.id, revision: r.item.manifest.revision ?? 1, created: String(r.item.manifest.created || '') }]));
   // garments taken out of the outfit lose their entries; their items are dropped from the character below
   const live = new Set(garments.map((g: any) => g.id));
@@ -452,6 +470,7 @@ onMounted(() => {
       save: wait((o: { download?: boolean } = {}) => saveFile({ download: o.download ?? false })),
       exportItems: (o: { ids?: string[]; download?: boolean; meta?: any } = {}) => runExport({ ids: o.ids ?? null, download: o.download ?? false, meta: o.meta ?? null }),
       itemsForAvatar: () => itemsForAvatar(),
+      pictures: wait((o: { ids?: string[]; size?: number } = {}) => garmentPictures(o.ids ?? null, o.size ?? 256)),
       useOnAvatar: () => useOnAvatar(),
       setView: wait(setView),
       showPanel,

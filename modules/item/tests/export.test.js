@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { outfitBody, recipeOfItem, makeGarment, rebuildFromDocument, buildOutfit, bakePart } from '@vrmxa-core/outfit/index.js';
+import { outfitBody, recipeOfItem, makeGarment, rebuildFromDocument, buildOutfit, bakePart, encodePng } from '@vrmxa-core/outfit/index.js';
 import { createOutfit } from '../src/outfit/doc.js';
 import { exportItems, itemFileName } from '../src/outfit/export.js';
 import { shownTriangles, bakedTexture } from '../src/outfit/preview.js';
@@ -109,6 +109,18 @@ describe('export keeps an item\'s identity (slice 8)', () => {
     expect(out[0].item.manifest).toMatchObject({ id: m.id, revision: (m.revision ?? 1) + 1, created: m.created });
     expect(out[0].findings).toEqual([]);
     expect(out[1].item.manifest.id).not.toBe(m.id);
+  });
+});
+
+describe('export gives an item its picture', () => {
+  it('keeps the stage\'s picture of a garment as the item\'s thumbnail, still checking clean', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt', 'skirt'] });
+    const png = encodePng(4, 4, new Uint8Array(4 * 4 * 3).fill(200));
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body, thumbnails: { [o.state.garments[0].id]: png } });
+    expect(out[0].item.entries.get('thumbnail.png')).toEqual(png);
+    expect(out[0].findings).toEqual([]);
+    expect(out[1].item.entries.has('thumbnail.png')).toBe(false);
   });
 });
 

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readZip } from '@vrmxa-core/zip.js';
 import { readBundle } from '@vrmxa-core/index.js';
-import { outfitBody } from '@vrmxa-core/outfit/index.js';
+import { outfitBody, encodePng } from '@vrmxa-core/outfit/index.js';
 import { createCharacterStore, editsReshape } from '../src/character/store.js';
 import { createOutfit } from '../../item/src/outfit/doc.js';
 import { exportItems } from '../../item/src/outfit/export.js';
@@ -77,6 +77,27 @@ describe('wearing the Item Designer\'s items', () => {
     const w3 = await store.wearItems(again.map((r) => r.bytes), { source: 'the Item Designer', drop: w2.ids });
     expect(w3.changed).toBe(false);
     expect(closet(store).items.length).toBe(count - 1);
+  });
+
+  it('shows an item\'s picture in the list, a new one when the item is updated', async () => {
+    const store = newStore();
+    await store.newCharacter({ name: 'Pictures' });
+    const g = outfit.state.garments[0];
+    const png = (v) => encodePng(4, 4, new Uint8Array(48).fill(v));
+    const [a] = await exportItems(specVrm, outfit.state.garments, { meta: META, body, ids: [g.id], thumbnails: { [g.id]: png(100) } });
+    await store.wearItems([a.bytes]);
+    const c = store.state.clothes[0];
+    expect(store.closetPicture(c.thumbnail)).toEqual(png(100));
+    const m = a.item.manifest;
+    const o = createOutfit();
+    o.commands.open(outfit.commands.toFile());
+    o.commands.setColour(o.state.garments[0].id, 'base', '#aa3344');
+    const [b] = await exportItems(specVrm, o.state.garments, { meta: META, body, ids: [o.state.garments[0].id], thumbnails: { [o.state.garments[0].id]: png(50) }, refs: { [o.state.garments[0].id]: { id: m.id, revision: 2, created: m.created } } });
+    await store.wearItems([b.bytes]);
+    const c2 = store.state.clothes[0];
+    expect(c2.thumbnail).toBe(c.thumbnail); // the same path, a new picture there: the panel keys on the model too
+    expect(c2.model).not.toBe(c.model);
+    expect(store.closetPicture(c2.thumbnail)).toEqual(png(50));
   });
 
   it('takes an item off as a spare and puts it on again', async () => {

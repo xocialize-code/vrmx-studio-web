@@ -7,7 +7,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import Btn from '@/components/Btn.vue';
 import ListRow from '@/components/ListRow.vue';
 
-type Piece = { id: string; name: string; type: string; slot: string; worn: boolean; thumbnail: string | null; source: string | null };
+type Piece = { id: string; name: string; type: string; slot: string; worn: boolean; thumbnail: string | null; source: string | null; model?: string | null };
 const props = defineProps<{
   clothes: Piece[];
   lock: string | null;
@@ -36,7 +36,8 @@ const sub = (c: Piece) => [TYPE_NAMES[c.type] || c.type, c.source ? `from ${c.so
 
 // thumbnails, as URLs made from the closet's pictures
 const thumbs = ref<Record<string, string>>({});
-watch(() => props.clothes.map((c) => `${c.id}:${c.thumbnail}`).join(), () => {
+// keyed on the model too: an item updated in place keeps its picture's path, with a new picture there
+watch(() => props.clothes.map((c) => `${c.id}:${c.thumbnail}:${c.model}`).join(), () => {
   for (const u of Object.values(thumbs.value)) URL.revokeObjectURL(u);
   const next: Record<string, string> = {};
   for (const c of props.clothes) {

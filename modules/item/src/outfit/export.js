@@ -5,6 +5,7 @@
 //   exportItems(spec, garments, { meta, body, ids }) → [{ id, name, fileName, bytes, item, findings }]
 //   spec: Spec's bytes or parsed { json, bin };  garments: [{ id, recipe }];  ids: only these (all when left out)
 //   meta: { authors: [names], licenseUrl } (VRMX-W §11 asks for both)
+//   thumbnails: { garmentId: PNG bytes }: each item's picture for closet lists (VRMX-W §8), the stage's (App.vue)
 //   refs: { garmentId: { id, revision, created } }: the identity to give each garment's item (a newer revision of the
 //         item it was made into before); others get a new one
 import { outfitItem, outfitBody, underOf, wornOver, buildOutfit, PRESETS, FAMILIES } from '@vrmxa-core/outfit/index.js';
@@ -19,10 +20,10 @@ export function itemFileName(name) {
 /**
  * @param {Uint8Array | { json: any, bin: Uint8Array }} spec
  * @param {{ id: string, recipe: any }[]} garments
- * @param {{ meta?: { authors: string[], licenseUrl: string }, body?: any, ids?: string[] | null, refs?: Record<string, any> }} [o]
+ * @param {{ meta?: { authors: string[], licenseUrl: string }, body?: any, ids?: string[] | null, refs?: Record<string, any>, thumbnails?: Record<string, Uint8Array> }} [o]
  * @returns {Promise<{ id: string, name: string, fileName: string, bytes: Uint8Array, item: any, findings: any[] }[]>}
  */
-export async function exportItems(spec, garments, { meta, body, ids = null, refs = {} } = {}) {
+export async function exportItems(spec, garments, { meta, body, ids = null, refs = {}, thumbnails = {} } = {}) {
   if (!meta?.authors?.length || !meta.authors.every((a) => String(a).trim()) || !meta.licenseUrl) throw new Error('an item names its authors and a licence');
   body = body || outfitBody(spec);
   const recipes = garments.map((g) => g.recipe);
@@ -36,7 +37,7 @@ export async function exportItems(spec, garments, { meta, body, ids = null, refs
     if (ids && !ids.includes(g.id)) continue;
     const name = g.recipe.name || PRESETS[g.recipe.preset]?.label || FAMILIES[g.recipe.family].label;
     const ref = refs[g.id] || null;
-    const { bytes, item } = await outfitItem(spec, g.recipe, { meta, body, name, under: unders[i], over: over[i].map((j) => recipes[j]), built: built?.[i], ...(ref ? { id: ref.id, revision: ref.revision, created: ref.created } : {}) });
+    const { bytes, item } = await outfitItem(spec, g.recipe, { meta, body, name, under: unders[i], over: over[i].map((j) => recipes[j]), built: built?.[i], ...(thumbnails[g.id] ? { thumbnail: thumbnails[g.id] } : {}), ...(ref ? { id: ref.id, revision: ref.revision, created: ref.created } : {}) });
     let fileName = itemFileName(name);
     for (let n = 2; used.has(fileName); n++) fileName = itemFileName(`${name} ${n}`);
     used.add(fileName);

@@ -170,7 +170,7 @@ const blank = () => ({
   hair: /** @type {null | { id: string, name: string, thumbnail: string | null, designer: boolean, source: string | null, adjust: any, model?: string, accessories?: string[], recolourOf?: string | null }} */ (null),
   hairs: /** @type {{ id: string, name: string, worn: boolean }[]} */ ([]),
   /** the closet's other items (not hair, nor a hair's accessories), worn or spare, as the Clothes panel lists them */
-  clothes: /** @type {{ id: string, name: string, type: string, slot: string, worn: boolean, thumbnail: string | null, source: string | null }[]} */ ([]),
+  clothes: /** @type {{ id: string, name: string, type: string, slot: string, worn: boolean, thumbnail: string | null, source: string | null, model: string | null }[]} */ ([]),
   /** how far worn shoes raise the figure, metres (vrmx-core wornPieces' lift) */
   lift: 0,
   /** what the stage shows of the closet, as a key: when it changes the stage loads the model again */
@@ -307,7 +307,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     const withIt = e ? items.filter((x) => (x.origin?.withHair === root || x.origin?.withHair === e.id) && wornIds.has(x.id)).map((x) => x.name) : [];
     state.hair = e ? { id: e.id, model: e.model, name: e.name, thumbnail: e.thumbnail || null, designer: hasDesignerDocument(e), source: e.source ?? null, adjust: e.fitting?.adjust || null, accessories: withIt, recolourOf: e.origin?.recolourOf ?? null } : null;
     state.hairs = items.filter((x) => x.slot === 'hair').map((x) => ({ id: x.id, name: x.name, worn: x.id === closet?.hair }));
-    state.clothes = items.filter((x) => x.slot !== 'hair' && !x.origin?.withHair).map((x) => ({ id: x.id, name: x.name, type: x.type, slot: x.slot, worn: wornIds.has(x.id), thumbnail: x.thumbnail || null, source: x.source ?? null }));
+    state.clothes = items.filter((x) => x.slot !== 'hair' && !x.origin?.withHair).map((x) => ({ id: x.id, name: x.name, type: x.type, slot: x.slot, worn: wornIds.has(x.id), thumbnail: x.thumbnail || null, source: x.source ?? null, model: x.model || null }));
     state.shownKey = JSON.stringify(shownEntries(closet).map((x) => [x.id, x.model]));
     state.sections = Object.entries(b.docs).filter(([, v]) => v != null).map(([k]) => k).sort();
     state.database = !!b.manifest.database;
