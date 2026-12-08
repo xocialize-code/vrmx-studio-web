@@ -1,6 +1,8 @@
-<!-- The Look panel: the selected garment's colours, trim, pattern, lining and shading. A pattern, or trim of another
-     colour than the cloth, is baked into a texture per part (vrmx-core outfit/bake.js): the stage draws the same pixels
-     the item gets. Print and an image pattern wait for pictures, so they are not offered. -->
+<!-- The Look panel: the selected garment's colours, trim, stripes, pattern, painted details, lining and shading. A
+     pattern, trim of another colour than the cloth, stripes and details (a closure, a belt, a bow) are baked into a
+     texture per part (vrmx-core outfit/bake.js): the stage draws the same pixels the item gets. A garment is offered
+     only the details its family takes and the edges it has. Print and an image pattern wait for pictures, so they are
+     not offered. -->
 <script setup lang="ts">
 import { computed } from 'vue';
 import ColourRow from '@/components/ColourRow.vue';
@@ -8,8 +10,8 @@ import Segmented from '@/components/Segmented.vue';
 import Slider from '@/components/Slider.vue';
 import Toggle from '@/components/Toggle.vue';
 import Icon from '@/components/Icon.vue';
-import { PRESETS } from '@vrmxa-core/outfit/index.js';
-import { PATTERNS, PATTERN_SCALE, TRIM_MAX } from '../outfit/doc.js';
+import { PRESETS, CLOSURES, BELT_WIDTH, closureOf } from '@vrmxa-core/outfit/index.js';
+import { PATTERNS, PATTERN_SCALE, TRIM_MAX, DETAIL_COLOURS, edgesFor, takes } from '../outfit/doc.js';
 
 const props = defineProps<{ garment: any; disabled?: boolean; act: Record<string, any> }>();
 const look = computed(() => props.garment?.recipe.look || {});
@@ -21,6 +23,23 @@ const PATTERN_NAMES: Record<string, string> = { none: 'None', stripes: 'Stripes'
 const shading = computed({ get: () => look.value.shading || 'toon', set: (v: string) => props.act.setShading(props.garment.id, v) });
 const lining = computed({ get: () => !!colors.value.lining, set: (v: boolean) => props.act.setLining(props.garment.id, v) });
 const startTrim = computed(() => preset.value?.trimWidth ?? 0.012);
+
+// the edges the garment has, for its trim and its stripes
+const EDGE_NAMES: Record<string, string> = { neck: 'Neck', cuff: 'Cuffs', front: 'Front', waist: 'Waist', side: 'Sides', hem: 'Hem', sole: 'Sole' };
+const edges = computed(() => (props.garment ? edgesFor(props.garment.recipe) : []));
+const trimAt = computed(() => (Array.isArray(look.value.trimAt) ? edges.value.filter((e: string) => look.value.trimAt.includes(e)) : edges.value));
+const toggled = (list: string[], e: string) => (list.includes(e) ? list.filter((x) => x !== e) : [...list, e]);
+const stripes = computed(() => look.value.stripes || null);
+const stripeCount = computed({ get: () => String(stripes.value?.count ?? 0), set: (v: string) => props.act.setStripes(props.garment.id, { count: Number(v) }, { coalesce: false }) });
+
+// the painted details the garment's family takes
+const can = (detail: string) => !!props.garment && takes(props.garment.recipe, detail);
+const closure = computed(() => closureOf(look.value));
+const CLOSURE_NAMES: Record<string, string> = { none: 'None', buttons: 'Buttons', double: 'Two rows', zip: 'Zip', lacing: 'Lacing' };
+const belt = computed(() => look.value.belt || null);
+const beltOn = computed({ get: () => !!belt.value, set: (v: boolean) => props.act.setBelt(props.garment.id, { on: v }) });
+const buckleOn = computed({ get: () => !!belt.value?.buckle, set: (v: boolean) => props.act.setBelt(props.garment.id, { buckle: v }, { coalesce: false }) });
+const bowOn = computed({ get: () => !!look.value.bow, set: (v: boolean) => props.act.setBow(props.garment.id, v ? true : null) });
 </script>
 
 <template>
@@ -35,6 +54,22 @@ const startTrim = computed(() => preset.value?.trimWidth ?? 0.012);
     <Slider id="it-trim-width" name="Trim width" :value="look.trimWidth ?? 0" :min="0" :max="TRIM_MAX" :step="0.001" :reset-to="startTrim" :changed="(look.trimWidth ?? 0) !== startTrim"
       :display="`${Math.round((look.trimWidth ?? 0) * 1000)} mm`" title="How far the trim reaches in from each hem; 0 for none"
       @update:value="(v: number) => act.setTrimWidth(garment.id, v)" />
+    <template v-if="edges.length > 1 && (look.trimWidth ?? 0) > 0">
+      <label class="small it-sub">Trim on</label>
+      <div id="it-trim-at" class="seg block it-edges" role="group" aria-label="The edges that take the trim">
+        <button v-for="e in edges" :id="`it-trim-at-${e}`" :key="e" type="button" role="checkbox" :aria-checked="trimAt.includes(e)" :class="{ on: trimAt.includes(e) }" @click="act.setTrimAt(garment.id, toggled(trimAt, e))">{{ EDGE_NAMES[e] || e }}</button>
+      </div>
+    </template>
+
+    <h3>Stripes</h3>
+    <Segmented id="it-stripes" v-model="stripeCount" label="Stripes" :options="[{ value: '0', label: 'None' }, { value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }]" block />
+    <template v-if="stripes">
+      <ColourRow id="it-colour-stripes" name="Stripe colour" :value="stripes.color" caption="Lines along the edges below"
+        @update:value="(v: string) => act.setStripes(garment.id, { colour: v })" @reset="act.setStripes(garment.id, { colour: colors.pattern }, { coalesce: false })" />
+      <div id="it-stripes-at" class="seg block it-edges" role="group" aria-label="The edges the stripes follow">
+        <button v-for="e in edges" :id="`it-stripes-at-${e}`" :key="e" type="button" role="checkbox" :aria-checked="stripes.at.includes(e)" :class="{ on: stripes.at.includes(e) }" @click="act.setStripes(garment.id, { at: toggled(stripes.at, e) })">{{ EDGE_NAMES[e] || e }}</button>
+      </div>
+    </template>
 
     <h3>Pattern</h3>
     <div class="it-enum">
@@ -49,6 +84,38 @@ const startTrim = computed(() => preset.value?.trimWidth ?? 0.012);
       <Slider id="it-pattern-scale" name="Scale" :value="pattern.scale ?? 1" :min="PATTERN_SCALE.min" :max="PATTERN_SCALE.max" :step="0.05" :reset-to="1" :changed="(pattern.scale ?? 1) !== 1"
         :display="`${(pattern.scale ?? 1).toFixed(2)}×`" title="How large the pattern repeats; 1 is its usual size on cloth"
         @update:value="(v: number) => act.setPattern(garment.id, { scale: v })" />
+    </template>
+
+    <template v-if="can('closure') || can('belt') || can('bow')">
+      <h3>Details</h3>
+      <template v-if="can('closure')">
+        <div class="it-enum">
+          <label class="small" for="it-closure">Closure</label>
+          <span class="hs-select"><select id="it-closure" :value="closure?.type || 'none'" :disabled="disabled" @change="act.setClosure(garment.id, { type: ($event.target as HTMLSelectElement).value === 'none' ? null : ($event.target as HTMLSelectElement).value }, { coalesce: false })">
+            <option v-for="c in ['none', ...CLOSURES]" :key="c" :value="c">{{ CLOSURE_NAMES[c] || c }}</option>
+          </select><Icon name="chevron-down" class="chev" /></span>
+        </div>
+        <ColourRow v-if="closure" id="it-colour-closure" :name="closure.type === 'zip' ? 'Zip colour' : closure.type === 'lacing' ? 'Lace colour' : 'Button colour'" :value="closure.color || DETAIL_COLOURS.closure" caption="Down the front, or along an open front's edge"
+          @update:value="(v: string) => act.setClosure(garment.id, { colour: v })" @reset="act.setClosure(garment.id, { colour: DETAIL_COLOURS.closure }, { coalesce: false })" />
+      </template>
+      <template v-if="can('belt')">
+        <div class="it-toggle-row"><span class="small">Belt</span><Toggle id="it-belt" v-model="beltOn" label="Belt" /></div>
+        <template v-if="belt">
+          <ColourRow id="it-colour-belt" name="Belt colour" :value="belt.color" caption="A band at the waist"
+            @update:value="(v: string) => act.setBelt(garment.id, { colour: v })" @reset="act.setBelt(garment.id, { colour: DETAIL_COLOURS.belt }, { coalesce: false })" />
+          <Slider id="it-belt-width" name="Belt width" :value="belt.width" :min="BELT_WIDTH.min" :max="BELT_WIDTH.max" :step="0.001" :reset-to="BELT_WIDTH.default" :changed="belt.width !== BELT_WIDTH.default"
+            :display="`${Math.round(belt.width * 1000)} mm`" title="How wide the belt is"
+            @update:value="(v: number) => act.setBelt(garment.id, { width: v })" />
+          <div class="it-toggle-row"><span class="small">Buckle</span><Toggle id="it-buckle" v-model="buckleOn" label="Buckle" /></div>
+          <ColourRow v-if="belt.buckle" id="it-colour-buckle" name="Buckle colour" :value="belt.buckle" caption="At a closed front"
+            @update:value="(v: string) => act.setBelt(garment.id, { buckle: v })" @reset="act.setBelt(garment.id, { buckle: DETAIL_COLOURS.buckle }, { coalesce: false })" />
+        </template>
+      </template>
+      <template v-if="can('bow')">
+        <div class="it-toggle-row"><span class="small">Bow</span><Toggle id="it-bow" v-model="bowOn" label="Bow" /></div>
+        <ColourRow v-if="look.bow" id="it-colour-bow" name="Bow colour" :value="look.bow" caption="A ribbon at the collar"
+          @update:value="(v: string) => act.setBow(garment.id, v)" @reset="act.setBow(garment.id, DETAIL_COLOURS.bow, { coalesce: false })" />
+      </template>
     </template>
 
     <h3>Lining</h3>

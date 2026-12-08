@@ -76,6 +76,13 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   1, or the field's choices), `garment.colour.base`, `pattern`, `trim` (and `lining` while the lining is on),
   `garment.trimWidth` (metres, 0 to 0.06), `garment.pattern` (none, stripes, plaid, dots, knit, denim, camo),
   `garment.patternScale` (0.25 to 4, off without a pattern), `garment.lining` (true or false), `garment.shading`.
+- The selected garment's painted details: `garment.trimAt` (a list of the garment's edges that take the trim; the
+  row's schema names them, some of neck, cuff, front, waist, side, hem, sole), `garment.stripes` (0 to 3 lines),
+  `garment.stripesColour` and `garment.stripesAt` (a list of edges; both off without stripes). Where the garment's
+  family takes them: `garment.closure` (none, buttons, double, zip, lacing) and `garment.closureColour`; `garment.belt`
+  (true or false), `garment.beltColour`, `garment.beltWidth` (metres, 0.01 to 0.08), `garment.buckle` (true or false)
+  and `garment.buckleColour`; `garment.bow` (true or false) and `garment.bowColour`. A row a garment doesn't take is
+  not listed for it.
 - `export.author` and `export.licence`, the Export panel's form: Export stays off until the author is set.
 - `view`, `panel`, `edit.undo`, `edit.redo`, and the menus' other items as `menu.<id>` (Save, Export, Use on Avatar …). A menu item
   that is off says why in `disabledReason` when the page knows (Export without an author).

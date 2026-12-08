@@ -117,6 +117,49 @@ describe('the catalog', () => {
     expect(o.state.garments[0].recipe.look).toMatchObject({ trimWidth: 0.02, pattern: { type: 'stripes', scale: 2 } });
   });
 
+  it('lists the painted details and the edges as commands, each only where the garment takes it', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt', 'pants'] });
+    let by = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
+    expect(by['garment.trimAt']).toMatchObject({ value: ['neck', 'cuff', 'hem'] });
+    expect(by['garment.trimAt'].schema.properties.value).toMatchObject({ type: 'array', items: { enum: ['neck', 'cuff', 'hem'] } });
+    expect(by['garment.closure']).toMatchObject({ value: 'none' });
+    expect(by['garment.closure'].schema.properties.value.enum).toEqual(['none', 'buttons', 'double', 'zip', 'lacing']);
+    expect(by['garment.closureColour'].disabledReason).toMatch(/no closure/);
+    expect(by['garment.beltWidth'].schema.properties.value).toMatchObject({ type: 'number', minimum: 0.01, maximum: 0.08 });
+    expect(by['garment.stripes']).toMatchObject({ value: 0 });
+    expect(by['garment.stripesAt'].disabledReason).toMatch(/no stripes/);
+    expect(runCatalog('garment.closure', { value: 'double' }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.closureColour', { value: '#ddeeff' }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.closure', { value: 'toggles' }, ctx(o)).ran).toBe(false);
+    expect(runCatalog('garment.belt', { value: true }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.belt', { value: 'yes' }, ctx(o)).ran).toBe(false);
+    expect(runCatalog('garment.beltWidth', { value: 0.05 }, ctx(o))).toEqual({ ran: true, value: 0.05 });
+    expect(runCatalog('garment.buckle', { value: false }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.buckleColour', { value: '#c0c0c0' }, ctx(o)).ran).toBe(false); // the belt has no buckle
+    expect(runCatalog('garment.bow', { value: true }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.bowColour', { value: '#0000ff' }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.stripes', { value: 3 }, ctx(o))).toEqual({ ran: true, value: 3 });
+    expect(runCatalog('garment.stripesAt', { value: ['hem'] }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.stripesAt', { value: ['front'] }, ctx(o)).ran).toBe(false);
+    expect(runCatalog('garment.trimAt', { value: ['neck'] }, ctx(o))).toEqual({ ran: true });
+    expect(o.state.garments[0].recipe.look).toMatchObject({
+      closure: { type: 'double', color: '#ddeeff' }, belt: { width: 0.05, buckle: null }, bow: '#0000ff', trimAt: ['neck'],
+      stripes: { count: 3, at: ['hem'] },
+    });
+    by = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
+    expect(by['garment.closure'].value).toBe('double');
+    expect(by['garment.stripesAt'].value).toEqual(['hem']);
+    // trousers take a belt and nothing else of these
+    runCatalog('garment.select', { value: o.state.garments[1].id }, ctx(o));
+    by = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
+    expect(by['garment.belt']).toBeTruthy();
+    expect(by['garment.closure']).toBeUndefined();
+    expect(by['garment.bow']).toBeUndefined();
+    expect(by['garment.trimAt'].value).toEqual(['waist', 'hem']);
+    expect(runCatalog('garment.closure', { value: 'zip' }, ctx(o)).ran).toBe(false);
+  });
+
   it('sets the export author and licence, and says why Export is off', () => {
     const o = createOutfit();
     o.commands.newOutfit({ presets: ['socks'] });

@@ -5,10 +5,11 @@ clothing: an outfit of garments on Spec, each one a recipe from vrmx-core's outf
 exported as `.vrmxw` items that keep their recipe inside. The plan is `vrmx-studio/Docs/plans/OUTFIT-PLAN.md`; this
 module is its step 3 slice 4.
 
-**How far it is:** the shell (slice 4, 2026-12-08). Our own presets only. Not yet:
+**How far it is** (2026-12-08): our own presets, their layers, the look with its texture bake and lining, painted
+details (a closure, a belt, a bow, stripes, trim on named edges), Export, Use on Avatar, and the Mac host. Not yet:
 
-- trim, pattern, print and lining: they are kept in each recipe, but only the base colour is drawn until the texture
-  bake (a later slice);
+- print and an image pattern (they wait for pictures), a lace edge (it needs transparency in an item's material);
+- built details: a collar, a hood, frills, cuffs (vrmx-core's builder version 3);
 - loose cloth (strips with chains), the Gaea Item Creator's Outfit kind (Open in Item Designer), Ask Claude.
 
 ## What it does
@@ -18,7 +19,7 @@ module is its step 3 slice 4.
 | The stage | **Spec wearing the outfit, live**, on the Avatar Editor's stage (Front, Side and Face: 1, 2, 3). Each garment is built by vrmx-core's `makeGarment` and drawn on Spec's own skeleton, so it moves with the body as the exported item does. The skin a garment covers is hidden while it is worn. A rebuild takes about 30–100 ms, so a slider redraws as it moves. WebGPU, or WebGL with `?renderer=webgl` |
 | Outfit | **The garments in order**: select one to tailor it, move it up or down, take it off; Add from our 21 presets, by family. **Layers**: socks, legs and tops, then skirts and dresses, then aprons, then coats and robes (shoes, gloves and hats stand apart); in one layer a garment lower in the list is worn over those above it. Each outer garment is built to clear the cloth under it (vrmx-core `buildOutfit`), on the stage and in the item, and an apron or a robe also clears the widest skirt or dress under it. Changing a garment rebuilds it and everything worn over it |
 | Tailor | **The selected garment's values as sliders, from one table** (`src/outfit/tailor.js`: the rows its style takes, in groups), its style and its name. Changed and Reset are against the garment's preset. A witch hat's brim and crown read in metres |
-| Look | **Colours, trim, pattern and shading.** A flat look is the item's flat MToon (vrmx-core `lookColours`). A pattern (stripes, plaid, dots, knit, denim, camo, with its colour and scale), or trim of another colour (its width in mm), is baked into a texture per part by vrmx-core `bakePart`, the same pixels the item gets: again on a change of look or of the garment's own shape (2–46 ms), kept when only the cloth under it moved. A lining (on or off, its colour) draws the cloth one-sided and its inside as a second mesh in the lining colour (vrmx-core `liningOf`), as the item's lining primitive. Print and an image pattern wait for pictures |
+| Look | **Colours, trim, stripes, pattern, details and shading.** A flat look is the item's flat MToon (vrmx-core `lookColours`). A pattern (stripes, plaid, dots, knit, denim, camo, with its colour and scale), or trim of another colour (its width in mm), is baked into a texture per part by vrmx-core `bakePart`, the same pixels the item gets: again on a change of look or of the garment's own shape (2–46 ms), kept when only the cloth under it moved. A lining (on or off, its colour) draws the cloth one-sided and its inside as a second mesh in the lining colour (vrmx-core `liningOf`), as the item's lining primitive. **Painted details** are baked with the look, at twice the detail (a part 1024 px wide, 20–60 ms): the trim on the edges named (a garment's edges are some of neck, cuffs, front, waist, sides, hem and sole), 1 to 3 stripes along named edges, a closure down the front (buttons, two rows, a zip or lacing; along the edge of an open front), a belt at the waist with a buckle, and a bow at the collar. A garment is offered only what its family takes (vrmx-core `detailsOf`, `edgesOf`): a closure and a belt on tops, outer layers and dresses, a bow on tops and dresses, a belt on skirts and legs. Print and an image pattern wait for pictures |
 | Export | **Each garment, or all, as a `.vrmxw`** with its recipe kept in it, named for the author and a licence (VRMX-W §11; the author is the one the hair designer's export remembers), each checked with vrmx-core's `checkItem` and its findings listed. Each item keeps a picture of its garment as its thumbnail: the stage draws the garment alone, from the front (hats and shoes from a little above), on a clear background (the shared stage's `pictureOf`, about 25 ms a garment) |
 | Use on Avatar | **The outfit on the Avatar Editor's character** (File › Use on Avatar, or the Avatar Editor's Clothes panel): every garment made into an item as Export would and worn as one Undo step there. Each garment keeps the identity of its item, so wearing again after a change gives the same items a newer revision |
 | The outfit file | **Save and Open** a `.vrmxoutfit.json` (`{ format: 'vrmx-outfit', version: 1, name, garments: [recipe …], items?, worn? }`), the designer's own working file. The outfit is also kept on this computer as it changes and comes back on the next visit, still marked unsaved if it was |
@@ -41,6 +42,9 @@ The tests run in Node:
 - the outfit: add, remove, move, each one named undo step; a slider's drag joined into one step; values kept in range
   and refused where a style doesn't take them; restyle, recolour, rename; the outfit file saved, opened, and refused
   when it isn't one or a recipe has errors; kept between visits with its unsaved changes still marked;
+- the look's details: a closure, a belt and a bow only on the garments that take them, each one undo step, their
+  starting colours, the belt's width kept in range; trim and stripes only on the edges a garment has, every look
+  clean against the recipe's schema;
 - the tailor table: every style shows exactly the values it takes, every field has a row, headwear's names;
 - Export: every garment of an outfit checks clean with an apron clearing the dress, only the garments asked for, file
   names kept apart, refused without an author; a jacket built over the T-shirt under it, keeping its recipe, and built

@@ -3,7 +3,7 @@
 // each style exactly the values it takes.
 import { describe, it, expect } from 'vitest';
 import { FAMILIES, PRESETS, PRESET_IDS, FIELDS } from '@vrmxa-core/outfit/index.js';
-import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX } from '../src/outfit/doc.js';
+import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, edgesFor, takes } from '../src/outfit/doc.js';
 import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS } from '../src/outfit/tailor.js';
 
 const clock = () => { let t = 0; const now = () => t; now.add = (ms) => { t += ms; }; return now; };
@@ -110,6 +110,97 @@ describe('the outfit', () => {
     expect(o.state.garments[1].recipe.look.colors.lining).toBe(PRESETS.robe.look.colors.lining);
     // every look the designer can set checks clean against the recipe's schema
     expect(o.findings(tee.id).filter((f) => f.severity === 'error')).toEqual([]);
+  });
+
+  it('paints a closure, a belt and a bow on the garments that take them, each one undo step', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['shirt', 'tshirt', 'pants', 'socks'] });
+    let [shirt, tee, trousers, socks] = o.state.garments;
+    // which details a family takes
+    expect(['closure', 'belt', 'bow'].map((d) => takes(tee.recipe, d))).toEqual([true, true, true]);
+    expect(['closure', 'belt', 'bow'].map((d) => takes(trousers.recipe, d))).toEqual([false, true, false]);
+    expect(['closure', 'belt', 'bow'].some((d) => takes(socks.recipe, d))).toBe(false);
+    expect(() => o.commands.setClosure(trousers.id, { type: 'zip' })).toThrow(/no front to close/);
+    expect(() => o.commands.setBow(trousers.id, '#112233')).toThrow(/no bow/);
+    expect(() => o.commands.setBelt(socks.id, { on: true })).toThrow(/no belt/);
+    // the shirt comes with buttons; another kind keeps their colour; none takes them off
+    expect(shirt.recipe.look.closure).toEqual(PRESETS.shirt.look.closure);
+    o.commands.setClosure(shirt.id, { type: 'zip' });
+    expect(shirt.recipe.look.closure).toEqual({ type: 'zip', color: PRESETS.shirt.look.closure.color });
+    expect(o.state.undoLabel).toMatch(/closure$/);
+    expect(() => o.commands.setClosure(shirt.id, { type: 'toggles' })).toThrow(/buttons, double, zip, lacing/);
+    expect(() => o.commands.setClosure(shirt.id, { colour: 'white' })).toThrow(/#rrggbb/);
+    o.commands.setClosure(shirt.id, { type: null });
+    expect(shirt.recipe.look.closure).toBe(null);
+    o.commands.undo();
+    [shirt, tee, trousers, socks] = o.state.garments; // undo puts back copies: read the garments again
+    expect(shirt.recipe.look.closure.type).toBe('zip');
+    // turned on where there was none, a closure takes the trim colour when that differs from the cloth, else a pale one
+    o.commands.setClosure(tee.id, { type: 'buttons' });
+    const t = tee.recipe.look;
+    expect(t.closure.color).toBe(t.colors.trim.toLowerCase() !== t.colors.base.toLowerCase() ? t.colors.trim.toLowerCase() : DETAIL_COLOURS.closure);
+    o.commands.setClosure(tee.id, { colour: '#AA0000' });
+    expect(tee.recipe.look.closure).toEqual({ type: 'buttons', color: '#aa0000' });
+    // a belt: on with a buckle, its width kept in range, the buckle off and on again
+    expect(o.commands.setBelt(trousers.id, { on: true })).toBe(0.03);
+    expect(trousers.recipe.look.belt).toMatchObject({ width: 0.03, buckle: DETAIL_COLOURS.buckle });
+    expect(o.state.undoLabel).toMatch(/belt on$/);
+    expect(o.commands.setBelt(trousers.id, { width: 1 })).toBe(0.08);
+    expect(o.commands.setBelt(trousers.id, { width: 0.0456 })).toBe(0.046);
+    o.commands.setBelt(trousers.id, { buckle: false });
+    expect(trousers.recipe.look.belt.buckle).toBe(null);
+    o.commands.setBelt(trousers.id, { buckle: true });
+    expect(trousers.recipe.look.belt.buckle).toBe(DETAIL_COLOURS.buckle);
+    o.commands.setBelt(trousers.id, { buckle: '#C0C0C0', colour: '#101010' });
+    expect(trousers.recipe.look.belt).toEqual({ color: '#101010', width: 0.046, buckle: '#c0c0c0' });
+    o.commands.setBelt(trousers.id, { on: false });
+    expect(trousers.recipe.look.belt).toBe(null);
+    // a bow: on in its starting colour, another colour, off
+    o.commands.setBow(tee.id, true);
+    expect(tee.recipe.look.bow).toBe(DETAIL_COLOURS.bow);
+    o.commands.setBow(tee.id, '#0000FF');
+    expect(tee.recipe.look.bow).toBe('#0000ff');
+    o.commands.setBow(tee.id, null);
+    expect(tee.recipe.look.bow).toBe(null);
+    // every look the designer can set checks clean against the recipe's schema
+    o.commands.setBow(tee.id, true);
+    o.commands.setBelt(tee.id, { on: true });
+    for (const g of o.state.garments) expect(o.findings(g.id).filter((f) => f.severity === 'error')).toEqual([]);
+  });
+
+  it('puts the trim and stripes on the edges a garment has', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt', 'skirt', 'jacket'] });
+    const [tee, skirt, jacket] = o.state.garments;
+    expect(edgesFor(tee.recipe)).toEqual(['neck', 'cuff', 'hem']);
+    expect(edgesFor(skirt.recipe)).toEqual(['waist', 'hem']);
+    expect(edgesFor(jacket.recipe)).toContain('front');
+    // trim on some edges; every edge again (or null) leaves the look as it was
+    expect('trimAt' in tee.recipe.look).toBe(false);
+    o.commands.setTrimAt(tee.id, ['hem', 'neck']);
+    expect(tee.recipe.look.trimAt).toEqual(['neck', 'hem']); // in the garment's own order
+    expect(o.state.undoLabel).toMatch(/trim edges$/);
+    expect(() => o.commands.setTrimAt(tee.id, ['front'])).toThrow(/edges are neck, cuff, hem/);
+    o.commands.setTrimAt(tee.id, []);
+    expect(tee.recipe.look.trimAt).toEqual([]);
+    o.commands.setTrimAt(tee.id, ['neck', 'cuff', 'hem']);
+    expect('trimAt' in tee.recipe.look).toBe(false);
+    o.commands.setTrimAt(tee.id, ['cuff']);
+    o.commands.setTrimAt(tee.id, null);
+    expect('trimAt' in tee.recipe.look).toBe(false);
+    // stripes: on at the cuffs (a skirt: its hem) in the pattern colour, 1 to 3 lines, off at 0
+    expect(o.commands.setStripes(tee.id, { count: 2 })).toBe(2);
+    expect(tee.recipe.look.stripes).toEqual({ color: tee.recipe.look.colors.pattern.toLowerCase(), count: 2, at: ['cuff'] });
+    expect(o.commands.setStripes(skirt.id, { count: 9 })).toBe(3);
+    expect(skirt.recipe.look.stripes.at).toEqual(['hem']);
+    o.commands.setStripes(tee.id, { at: ['hem', 'cuff'], colour: '#FFFFFF' });
+    expect(tee.recipe.look.stripes).toEqual({ color: '#ffffff', count: 2, at: ['cuff', 'hem'] });
+    expect(() => o.commands.setStripes(skirt.id, { at: ['cuff'] })).toThrow(/edges are waist, hem/);
+    expect(o.commands.setStripes(tee.id, { count: 0 })).toBe(0);
+    expect(tee.recipe.look.stripes).toBe(null);
+    o.commands.undo();
+    expect(o.state.garments[0].recipe.look.stripes.count).toBe(2);
+    for (const g of o.state.garments) expect(o.findings(g.id).filter((f) => f.severity === 'error')).toEqual([]);
   });
 
   it('saves and opens the outfit file; refuses one that is not', () => {

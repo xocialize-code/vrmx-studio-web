@@ -13,9 +13,9 @@
 //   ctx: { outfit (createOutfit's), menus (the menu bar as data), view, views, viewNames, panel, panels,
 //          exportForm ({ author, licence }, the Export panel's), licences (their URLs),
 //          act: { setView(v), showPanel(id), runMenu(id), newOutfit({ name, presets }) } }
-import { FAMILIES, FIELDS, PRESET_IDS } from '@vrmxa-core/outfit/index.js';
+import { FAMILIES, FIELDS, PRESET_IDS, CLOSURES, BELT_WIDTH, STRIPES_MAX, closureOf } from '@vrmxa-core/outfit/index.js';
 import { rowsFor, stylesOf, STYLE_NAMES, TAILOR_GROUPS } from './tailor.js';
-import { PATTERNS, PATTERN_SCALE, TRIM_MAX } from './doc.js';
+import { PATTERNS, PATTERN_SCALE, TRIM_MAX, edgesFor, takes } from './doc.js';
 
 const COLOURS = ['base', 'pattern', 'trim', 'lining'];
 const SHADINGS = ['toon', 'soft'];
@@ -32,6 +32,7 @@ const TYPE = {
   colour: () => ({ params: '{"value":"#rrggbb"}', schema: valued({ type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }) }),
   text: (max) => ({ params: '{"value":string}', schema: valued({ type: 'string', maxLength: max }) }),
   bool: () => ({ params: '{"value":true|false}', schema: valued({ type: 'boolean' }) }),
+  list: (of) => ({ params: `{"value":[${of.map((v) => JSON.stringify(v)).join('|')},…]}`, schema: valued({ type: 'array', items: { type: 'string', enum: of } }) }),
 };
 
 /** Every command an agent can run now, with its value. */
@@ -99,6 +100,33 @@ export function catalogRows(ctx) {
     add({ id: 'garment.patternScale', label: 'Pattern scale', menu: ['Look'], ...TYPE.number(PATTERN_SCALE.min, PATTERN_SCALE.max), step: 0.05,
       value: look.pattern?.scale ?? 1, display: `${(look.pattern?.scale ?? 1).toFixed(2)}×`, help: 'how large the pattern repeats; 1 is its usual size',
       disabledReason: (look.pattern?.type || 'none') === 'none' ? 'the garment has no pattern' : null });
+    // trim on some edges only, stripes along edges, and the painted details the family takes
+    const edges = edgesFor(r);
+    add({ id: 'garment.trimAt', label: 'Trim edges', menu: ['Look'], ...TYPE.list(edges), value: Array.isArray(look.trimAt) ? edges.filter((e) => look.trimAt.includes(e)) : [...edges],
+      help: 'the edges that take the trim band; all of them is the usual' });
+    const stripes = look.stripes || null;
+    add({ id: 'garment.stripes', label: 'Stripes', menu: ['Look'], ...TYPE.integer(0, STRIPES_MAX), value: stripes?.count ?? 0, help: 'lines along the edges Stripe edges names; 0 for none' });
+    add({ id: 'garment.stripesColour', label: 'Stripe colour', menu: ['Look'], ...TYPE.colour(), value: stripes?.color ?? undefined, disabledReason: stripes ? null : 'the garment has no stripes' });
+    add({ id: 'garment.stripesAt', label: 'Stripe edges', menu: ['Look'], ...TYPE.list(edges), value: stripes ? [...stripes.at] : undefined, disabledReason: stripes ? null : 'the garment has no stripes' });
+    if (takes(r, 'closure')) {
+      const closure = closureOf(look);
+      add({ id: 'garment.closure', label: 'Closure', menu: ['Look', 'Details'], ...TYPE.choice(['none', ...CLOSURES]), value: closure?.type ?? 'none',
+        help: 'how the front closes, painted: a button strip, two rows of buttons, a zip or lacing; along the edge of an open front' });
+      add({ id: 'garment.closureColour', label: 'Closure colour', menu: ['Look', 'Details'], ...TYPE.colour(), value: closure?.color ?? undefined, disabledReason: closure ? null : 'the garment has no closure' });
+    }
+    if (takes(r, 'belt')) {
+      const belt = look.belt || null, off = belt ? null : 'the garment has no belt';
+      add({ id: 'garment.belt', label: 'Belt', menu: ['Look', 'Details'], ...TYPE.bool(), value: !!belt, help: 'a painted belt at the waist' });
+      add({ id: 'garment.beltColour', label: 'Belt colour', menu: ['Look', 'Details'], ...TYPE.colour(), value: belt?.color ?? undefined, disabledReason: off });
+      add({ id: 'garment.beltWidth', label: 'Belt width', menu: ['Look', 'Details'], ...TYPE.number(BELT_WIDTH.min, BELT_WIDTH.max), step: 0.001, value: belt?.width ?? undefined,
+        display: belt ? `${Math.round(belt.width * 1000)} mm` : undefined, help: 'metres', disabledReason: off });
+      add({ id: 'garment.buckle', label: 'Buckle', menu: ['Look', 'Details'], ...TYPE.bool(), value: !!belt?.buckle, help: 'a buckle at a closed front', disabledReason: off });
+      add({ id: 'garment.buckleColour', label: 'Buckle colour', menu: ['Look', 'Details'], ...TYPE.colour(), value: belt?.buckle ?? undefined, disabledReason: belt?.buckle ? null : 'the belt has no buckle' });
+    }
+    if (takes(r, 'bow')) {
+      add({ id: 'garment.bow', label: 'Bow', menu: ['Look', 'Details'], ...TYPE.bool(), value: !!look.bow, help: 'a painted ribbon bow at the collar' });
+      add({ id: 'garment.bowColour', label: 'Bow colour', menu: ['Look', 'Details'], ...TYPE.colour(), value: look.bow ?? undefined, disabledReason: look.bow ? null : 'the garment has no bow' });
+    }
     add({ id: 'garment.lining', label: 'Lining', menu: ['Look'], ...TYPE.bool(), value: !!look.colors?.lining, help: 'a lining inside the cloth, in the lining colour' });
     add({ id: 'garment.shading', label: 'Shading', menu: ['Look'], ...TYPE.choice(SHADINGS), value: look.shading || 'toon' });
   }
@@ -156,6 +184,19 @@ export function runCatalog(id, params, ctx) {
     else if (id === 'garment.pattern') c.setPattern(g, { type: v }, { coalesce: false });
     else if (id === 'garment.patternScale') c.setPattern(g, { scale: v }, { coalesce: false });
     else if (id === 'garment.lining') { if (typeof v !== 'boolean') return { ran: false, why: 'lining is true or false' }; c.setLining(g, v); }
+    else if (id === 'garment.trimAt') c.setTrimAt(g, v);
+    else if (id === 'garment.stripes') return { ran: true, value: c.setStripes(g, { count: v }, { coalesce: false }) };
+    else if (id === 'garment.stripesColour') c.setStripes(g, { colour: v }, { coalesce: false });
+    else if (id === 'garment.stripesAt') c.setStripes(g, { at: v });
+    else if (id === 'garment.closure') c.setClosure(g, { type: v === 'none' ? null : v }, { coalesce: false });
+    else if (id === 'garment.closureColour') c.setClosure(g, { colour: v }, { coalesce: false });
+    else if (id === 'garment.belt') { if (typeof v !== 'boolean') return { ran: false, why: 'belt is true or false' }; c.setBelt(g, { on: v }); }
+    else if (id === 'garment.beltColour') c.setBelt(g, { colour: v }, { coalesce: false });
+    else if (id === 'garment.beltWidth') return { ran: true, value: c.setBelt(g, { width: v }, { coalesce: false }) };
+    else if (id === 'garment.buckle') { if (typeof v !== 'boolean') return { ran: false, why: 'buckle is true or false' }; c.setBelt(g, { buckle: v }, { coalesce: false }); }
+    else if (id === 'garment.buckleColour') c.setBelt(g, { buckle: v }, { coalesce: false });
+    else if (id === 'garment.bow') { if (typeof v !== 'boolean') return { ran: false, why: 'bow is true or false' }; c.setBow(g, v ? true : null); }
+    else if (id === 'garment.bowColour') c.setBow(g, v, { coalesce: false });
     else if (id.startsWith('garment.colour.')) c.setColour(g, id.slice('garment.colour.'.length), v);
     else if (id.startsWith('garment.') && FIELDS[id.slice('garment.'.length)]) c.setValue(g, id.slice('garment.'.length), v);
     else if (id === 'export.author') ctx.exportForm.author = String(v);
