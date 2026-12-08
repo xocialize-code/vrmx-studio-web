@@ -31,6 +31,7 @@ import { baseEyes, presetState, withPresetState, readEyes, withSideSettings, pre
 import { newEdits, readEdits, editsForSave, editsHash, editsChangeLook, changedPaths, bakeAvatar, setEdit as setDocEdit, setEdits as setDocEdits, editLabel, faceInfo } from '@vrmxa-core/edit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { fitWorn, specContext } from '@vrmxa-core/fit/index.js';
+import { recipeOfItem } from '@vrmxa-core/outfit/index.js';
 import * as closetOps from '@vrmxa-core/closet/index.js';
 import { newCharacterMeta, writeShownPermissions, exportVrm as exportVrmOf, copyBundle, vrmLeavesOut } from '@vrmxa-core/character/index.js';
 import { drawThumbnail } from '@vrmxa-core/character/thumbnail.js';
@@ -234,8 +235,8 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   // The closet is changed in the bundle itself by vrmx-core's operations (each all or nothing), so an entry keeps the
   // closet's snapshot (closetSnapshot: its documents and files, shared bytes) and undo puts it back (restoreCloset).
   /** @typedef {{ label: string, key: string | null, at: number, doc: any, eyes: any, closet: any, states: any }} Step */
-  /** @type {{ bundle: any, doc: any, savedDoc: any, skippedEdits: string | null, eyesDoc: any, savedEyesDoc: any, eyesPictures: Map<string, Uint8Array>, base: any, spec: Uint8Array | null, specSha: string | null, undo: Step[], redo: Step[], closet: any, savedCloset: any, addedHere: Set<string>, statesDoc: Record<string, any>, savedStates: Record<string, any>, specJson: any, shownLift: number, fitParsed: any, specCtx: any, fitCache: Map<any, any> | null }} */
-  const raw = { bundle: null, doc: null, savedDoc: null, spec: null, specSha: null, undo: [], redo: [], skippedEdits: null, eyesDoc: null, savedEyesDoc: null, eyesPictures: new Map(), base: null, closet: null, savedCloset: null, addedHere: new Set(), statesDoc: {}, savedStates: {}, specJson: null, shownLift: 0, fitParsed: null, specCtx: null, fitCache: null };
+  /** @type {{ bundle: any, doc: any, savedDoc: any, skippedEdits: string | null, eyesDoc: any, savedEyesDoc: any, eyesPictures: Map<string, Uint8Array>, base: any, spec: Uint8Array | null, specSha: string | null, undo: Step[], redo: Step[], closet: any, savedCloset: any, addedHere: Set<string>, statesDoc: Record<string, any>, savedStates: Record<string, any>, specJson: any, shownLift: number, fitParsed: any, specCtx: any, specModel: any, fitCache: Map<any, any> | null }} */
+  const raw = { bundle: null, doc: null, savedDoc: null, spec: null, specSha: null, undo: [], redo: [], skippedEdits: null, eyesDoc: null, savedEyesDoc: null, eyesPictures: new Map(), base: null, closet: null, savedCloset: null, addedHere: new Set(), statesDoc: {}, savedStates: {}, specJson: null, shownLift: 0, fitParsed: null, specCtx: null, specModel: null, fitCache: null };
   /** the presets loaded so far (readEyes reads each layer's own strength from them) */
   let loadedPresets = [];
 
@@ -1314,8 +1315,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   function shownLift() { return raw.shownLift || 0; }
   /**
    * Spec-fit for what the stage shows (vrmx-core fitWorn, as a save fits): each Spec-fitted garment fitted to the
-   * edited body, in Spec's bind space, for the stage's specFit. null when nothing worn is Spec-fitted or the edits
-   * leave the body as Spec's (Spec-fit then moves nothing). bytes: shownModel's. → { accessors, items, ms } | null
+   * edited body, in Spec's bind space, for the stage's specFit; a garment that keeps its outfit recipe is built again
+   * from it on the body instead (an adaptive recipe, FITTING.md §5.8). null when nothing worn is Spec-fitted or the
+   * edits leave the body as Spec's (Spec-fit then moves nothing). bytes: shownModel's. → { accessors, items, ms } | null
    */
   async function fitShown(bytes) {
     const b = raw.bundle;
@@ -1325,15 +1327,17 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     for (const id of closet.worn.items) {
       const e = closet.items.find((x) => x.id === id);
       const item = await closetOps.itemOf(b, id);
-      items.push({ id, manifest: item.manifest, fitting: e?.fitting || null });
+      const spec = closetOps.methodFor(item.manifest, e?.fitting || null) === 'spec-fit';
+      items.push({ id, manifest: item.manifest, fitting: e?.fitting || null, recipe: spec ? await recipeOfItem(item) : null });
     }
     if (!items.some((it) => closetOps.methodFor(it.manifest, it.fitting) === 'spec-fit')) return null;
     if (raw.fitParsed?.bytes !== bytes) raw.fitParsed = markRaw({ bytes, ...parseGlb(bytes) });
-    if (!raw.specCtx) raw.specCtx = markRaw(specContext(parseGlb(await specBytes())));
+    if (!raw.specModel) raw.specModel = markRaw(parseGlb(await specBytes()));
+    if (!raw.specCtx) raw.specCtx = markRaw(specContext(raw.specModel));
     raw.fitCache ||= new Map();
     const e = state.edits;
     const t0 = performance.now();
-    const r = fitWorn(raw.fitParsed.json, raw.fitParsed.bin, items, { body: e.body, bones: e.face?.bones, lift: shownLift() }, { spec: raw.specCtx, cache: raw.fitCache });
+    const r = fitWorn(raw.fitParsed.json, raw.fitParsed.bin, items, { body: e.body, bones: e.face?.bones, lift: shownLift() }, { spec: raw.specCtx, specModel: raw.specModel, cache: raw.fitCache });
     return markRaw({ accessors: r.accessors, items: r.items, ms: Math.round(performance.now() - t0) });
   }
 

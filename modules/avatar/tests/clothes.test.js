@@ -151,4 +151,21 @@ describe('the live fit on an edited body', () => {
     expect(r).not.toBeNull();
     expect(r.accessors.size).toBeGreaterThan(0);
   }, 30000);
+
+  it('builds the outfit\'s garments again from their recipes on the edited body (adaptive recipes), as the save does', async () => {
+    const store = newStore();
+    await store.newCharacter({ name: 'Adaptive' });
+    await store.wearItems(first.map((r) => r.bytes));
+    store.setEdits([['body.slender', 1], ['body.waistSize', -1]], 'Thin');
+    const r = await store.fitShown(await store.shownModel());
+    const names = Object.fromEntries(closet(store).items.map((e) => [e.id, e.name]));
+    const methods = Object.fromEntries(r.items.map((x) => [names[x.id], x.method]));
+    // the T-shirt and the skirt are rebuilt; the shoes follow the bones, as before
+    expect(methods).toMatchObject({ 'T-shirt': 'recipe', Skirt: 'recipe', Shoes: 'bones' });
+    // each rebuilt garment carries the body's weights under it, as Spec-fit's do
+    for (const e of r.accessors.values()) expect(e.skin).toBeTruthy();
+    // the save fits the same way
+    const saved = await store.exportVrm({ download: false });
+    expect(saved.bytes.length).toBeGreaterThan(0);
+  }, 60000);
 });
