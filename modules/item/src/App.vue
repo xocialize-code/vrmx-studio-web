@@ -428,7 +428,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app hs av it" :style="{ '--dock': `${dock}px` }">
-    <main class="hs-main">
+    <main :class="['hs-main', { 'left-out-top': menusHosted }]">
       <header v-if="!menusHosted" class="hs-top">
         <MenuBar :menus="menus" />
         <div v-if="shell" class="hs-modules"><component :is="shell.switcher" /></div>
