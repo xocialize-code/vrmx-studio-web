@@ -65,7 +65,9 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   `garment.remove`, `garment.style`, a row for each value its style takes (`garment.length`, `garment.fit` …, from 0 to
   1, or the field's choices), `garment.colour.base` (and `pattern`, `trim`, `lining`, kept for the texture bake),
   `garment.shading`.
-- `view`, `panel`, `edit.undo`, `edit.redo`, and the menus' other items as `menu.<id>` (Save, Export …).
+- `export.author` and `export.licence`, the Export panel's form: Export stays off until the author is set.
+- `view`, `panel`, `edit.undo`, `edit.redo`, and the menus' other items as `menu.<id>` (Save, Export …). A menu item
+  that is off says why in `disabledReason` when the page knows (Export without an author).
 
 `do('runCommand', id, params)` runs one through the outfit's commands, as the panels do, and answers `{ ran: true }`
 or `{ ran: false, why }`.

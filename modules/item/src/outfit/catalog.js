@@ -11,6 +11,7 @@
 //   catalogRows(ctx) → [row]
 //   runCatalog(id, params, ctx) → { ran: true, value? } or { ran: false, why }
 //   ctx: { outfit (createOutfit's), menus (the menu bar as data), view, views, viewNames, panel, panels,
+//          exportForm ({ author, licence }, the Export panel's), licences (their URLs),
 //          act: { setView(v), showPanel(id), runMenu(id), newOutfit({ name, presets }) } }
 import { FAMILIES, FIELDS, PRESET_IDS } from '@vrmxa-core/outfit/index.js';
 import { rowsFor, stylesOf, STYLE_NAMES, TAILOR_GROUPS } from './tailor.js';
@@ -90,13 +91,20 @@ export function catalogRows(ctx) {
   add({ id: 'edit.undo', label: s.undoLabel ? `Undo ${s.undoLabel}` : 'Undo', menu: ['Edit'], kind: 'instant', ...TYPE.none(), disabledReason: s.undoLabel ? null : 'nothing to undo' });
   add({ id: 'edit.redo', label: s.redoLabel ? `Redo ${s.redoLabel}` : 'Redo', menu: ['Edit'], kind: 'instant', ...TYPE.none(), disabledReason: s.redoLabel ? null : 'nothing to redo' });
 
+  // what an exported item says of itself: who made it, and its licence (the Export panel's form)
+  if (ctx.exportForm) {
+    add({ id: 'export.author', label: 'Author', menu: ['Export'], ...TYPE.text(80), value: ctx.exportForm.author,
+      help: 'written into every item exported; Export needs it' });
+    if (ctx.licences?.length) add({ id: 'export.licence', label: 'Licence', menu: ['Export'], ...TYPE.choice(ctx.licences), value: ctx.exportForm.licence });
+  }
+
   // the menus' other items (files, export), as a click on them
   const named = new Set(['it-undo', 'it-redo', 'it-remove']);
   for (const m of ctx.menus || []) {
     for (const it of m.items) {
       if (it.sep || !it.id || named.has(it.id) || it.id.startsWith('it-view-')) continue;
       add({ id: `menu.${it.id}`, label: it.label, menu: [m.label], kind: /…$/.test(it.label) ? 'dialog' : 'instant', ...TYPE.none(),
-        shortcut: it.key || undefined, disabledReason: it.disabled ? 'not now' : busy });
+        shortcut: it.key || undefined, disabledReason: it.disabled ? (it.why || 'not now') : busy });
     }
   }
   for (const r of rows) if (r.shortcut === undefined) delete r.shortcut;
@@ -128,6 +136,8 @@ export function runCatalog(id, params, ctx) {
     else if (id === 'garment.shading') c.setShading(g, v);
     else if (id.startsWith('garment.colour.')) c.setColour(g, id.slice('garment.colour.'.length), v);
     else if (id.startsWith('garment.') && FIELDS[id.slice('garment.'.length)]) c.setValue(g, id.slice('garment.'.length), v);
+    else if (id === 'export.author') ctx.exportForm.author = String(v);
+    else if (id === 'export.licence') ctx.exportForm.licence = v;
     else if (id === 'view') act.setView(v);
     else if (id === 'panel') act.showPanel(v);
     else if (id === 'edit.undo') c.undo();

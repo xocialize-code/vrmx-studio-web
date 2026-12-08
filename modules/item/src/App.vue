@@ -217,6 +217,7 @@ function openProjectFiles(files: Record<string, string>, { copy = false } = {}) 
 }
 
 // ---- export --------------------------------------------------------------------------------------------------------
+const noAuthor = 'an item needs its author: set it in the Export panel (export.author)';
 const exportForm = reactive({ author: (typeof localStorage !== 'undefined' && localStorage.getItem(AUTHOR_KEY)) || '', licence: LICENCES[0].url });
 watch(() => exportForm.author, (v) => { try { localStorage.setItem(AUTHOR_KEY, v.trim()); } catch { /* private mode */ } });
 const exportState = reactive({ busy: '', error: '', results: [] as any[] });
@@ -280,8 +281,10 @@ const menus = computed(() => [
       { id: 'it-save', label: 'Save Outfit', key: '⌘S', action: () => saveFile() },
     ]),
     { sep: true },
-    { id: 'it-export-sel', label: 'Export Selected Item…', action: exportAct.exportSelected, disabled: !selected.value || !exportForm.author.trim() },
-    { id: 'it-export-all', label: 'Export All Items…', key: '⇧⌘E', action: exportAct.exportAll, disabled: !os.garments.length || !exportForm.author.trim() },
+    { id: 'it-export-sel', label: 'Export Selected Item…', action: exportAct.exportSelected, disabled: !selected.value || !exportForm.author.trim(),
+      why: !exportForm.author.trim() ? noAuthor : !selected.value ? 'no garment is selected' : null },
+    { id: 'it-export-all', label: 'Export All Items…', key: '⇧⌘E', action: exportAct.exportAll, disabled: !os.garments.length || !exportForm.author.trim(),
+      why: !exportForm.author.trim() ? noAuthor : !os.garments.length ? 'the outfit has no garments' : null },
   ] },
   { id: 'itEdit', label: 'Edit', items: [
     { id: 'it-undo', label: os.undoLabel ? `Undo ${os.undoLabel}` : 'Undo', key: '⌘Z', action: act.undo, disabled: !os.undoLabel },
@@ -338,11 +341,11 @@ const hostState = computed(() => ({
 }));
 const menuData = computed(() => menus.value.map((m: any) => ({
   id: m.id, label: m.label,
-  items: m.items.map((it: any) => (it.sep ? { sep: true } : { id: it.id, label: it.label, key: it.key || null, disabled: !!it.disabled, checked: it.checked ?? null })),
+  items: m.items.map((it: any) => (it.sep ? { sep: true } : { id: it.id, label: it.label, key: it.key || null, disabled: !!it.disabled, checked: it.checked ?? null, ...(it.disabled && it.why ? { why: it.why } : {}) })),
 })));
 const catalogCtx = () => ({
   outfit, menus: menuData.value, view: ui.view, views: [...VIEWS], viewNames: VIEW_NAMES, panel: ui.panel, panels: PANELS.map((p) => p.id),
-  busy: exportState.busy,
+  busy: exportState.busy, exportForm, licences: LICENCES.map((l: any) => l.url),
   act: { setView, showPanel, runMenu: (id: string) => runMenu(id), newOutfit: startOutfit },
 });
 const catalog = computed(() => catalogRows(catalogCtx()));

@@ -94,4 +94,19 @@ describe('the catalog', () => {
     expect(o.state.garments.map((g) => g.recipe.preset)).toEqual(['socks']);
     expect(runCatalog('garment.setThing', {}, ctx(o)).ran).toBe(false);
   });
+
+  it('sets the export author and licence, and says why Export is off', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['socks'] });
+    const exportForm = { author: '', licence: 'https://a.example/1' };
+    const why = 'an item needs its author';
+    const menus = [{ id: 'itFile', label: 'File', items: [{ id: 'it-export-all', label: 'Export All Items…', disabled: true, why }] }];
+    const c = ctx(o, { exportForm, licences: ['https://a.example/1', 'https://a.example/2'], menus });
+    const rows = Object.fromEntries(catalogRows(c).map((r) => [r.id, r]));
+    expect(rows['menu.it-export-all']).toMatchObject({ enabled: false, disabledReason: why });
+    expect(rows['export.licence'].schema.properties.value.enum).toHaveLength(2);
+    expect(runCatalog('export.author', { value: 'Test' }, c)).toEqual({ ran: true });
+    expect(runCatalog('export.licence', { value: 'https://a.example/2' }, c)).toEqual({ ran: true });
+    expect(exportForm).toEqual({ author: 'Test', licence: 'https://a.example/2' });
+  });
 });
