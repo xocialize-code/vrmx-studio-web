@@ -28,18 +28,23 @@ const inFront = () => !shell?.active || shell.active.value === MODULE_ID;
 // ---- the outfit ----------------------------------------------------------------------------------------------------
 const outfit = createOutfit();
 const os = outfit.state;
-const KEEP_KEY = 'vrmx-item-designer:outfit';
+const KEEP_KEY = 'vrmx-item-designer:kept';
 const AUTHOR_KEY = 'vrmxa-hair-editor:author'; // the name the hair designer's export remembers: one author on this computer
+// the outfit is kept on this computer as it changes, with whether it was saved to a file since, and comes back so on the
+// next visit (a kept outfit with unsaved changes still asks before New or Open replaces it)
 function restoreKept() {
   try {
-    const kept = localStorage.getItem(KEEP_KEY);
-    if (kept) { outfit.commands.open(kept); os.dirty = false; return true; }
+    const kept = JSON.parse(localStorage.getItem(KEEP_KEY) || 'null');
+    if (!kept?.outfit) return false;
+    outfit.commands.restore(kept);
+    return true;
   } catch (e) { console.info('[item] the kept outfit could not be opened:', (e as Error)?.message || e); }
   return false;
 }
 if (!restoreKept()) outfit.commands.newOutfit();
-// the outfit is kept on this computer as it changes, and comes back on the next visit
-watch(() => [os.name, os.garments], () => { try { localStorage.setItem(KEEP_KEY, JSON.stringify(outfit.commands.toFile())); } catch { /* private mode */ } }, { deep: true });
+watch(() => [os.name, os.garments, os.dirty], () => {
+  try { localStorage.setItem(KEEP_KEY, JSON.stringify(outfit.commands.kept())); } catch { /* private mode */ }
+}, { deep: true });
 const selected = computed(() => os.garments.find((g: any) => g.id === os.selected) || null);
 const findings = (id: string) => { try { return outfit.findings(id); } catch { return []; } };
 // the garments as plain objects (not Vue's proxies) for vrmx-core, which copies and keeps them
@@ -248,7 +253,7 @@ onMounted(() => {
     stage: () => stage.value,
     preview: () => preview.value,
     commands: {
-      ...Object.fromEntries(Object.entries(outfit.commands).filter(([k]) => !['open', 'toFile', 'markSaved'].includes(k)).map(([k, fn]) => [k, wait(fn as any)])),
+      ...Object.fromEntries(Object.entries(outfit.commands).filter(([k]) => !['open', 'toFile', 'markSaved', 'kept', 'restore'].includes(k)).map(([k, fn]) => [k, wait(fn as any)])),
       open: wait((file: any) => { const text = typeof file === 'string' ? file : JSON.stringify(file); outfit.commands.open(text); return outfit.commands.toFile(); }),
       save: wait((o: { download?: boolean } = {}) => saveFile({ download: o.download ?? false })),
       exportItems: (o: { ids?: string[]; download?: boolean; meta?: any } = {}) => runExport({ ids: o.ids ?? null, download: o.download ?? false, meta: o.meta ?? null }),

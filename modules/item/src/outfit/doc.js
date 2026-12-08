@@ -7,7 +7,7 @@
 //     commands   newOutfit({ name, presets }), add(presetOrFamily) → id, remove(id), select(id), move(id, by),
 //                setValue(id, field, value, { coalesce }), setStyle(id, style), setColour(id, key, '#rrggbb', { coalesce }),
 //                setShading(id, 'toon' | 'soft'), rename(id, name), setName(name), undo(), redo(),
-//                toFile() → the outfit file's object, open(object | text), markSaved()
+//                toFile() → the outfit file's object, open(object | text), markSaved(), kept(), restore(kept)
 //     recipes()  the garments' recipes in order;  unders()  how far each one's under-garment flares (vrmx-core underOf)
 //     findings(id)  vrmx-core checkRecipe's findings for one garment
 //   }
@@ -205,6 +205,15 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       return state.garments.map((g) => g.id);
     },
     markSaved() { state.dirty = false; },
+    /** What is kept on this computer between visits: the outfit file and whether it has changed since it was saved. */
+    kept() { return { outfit: commands.toFile(), dirty: state.dirty }; },
+    /** Opens what kept() gave, unsaved changes still marked as unsaved. */
+    restore(kept) {
+      if (!kept?.outfit) throw new Error('nothing kept');
+      const ids = commands.open(kept.outfit);
+      state.dirty = kept.dirty !== false;
+      return ids;
+    },
   };
 
   return {

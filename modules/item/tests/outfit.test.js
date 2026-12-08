@@ -104,6 +104,22 @@ describe('the outfit', () => {
     expect(() => p.commands.open(bad)).toThrow(/garment 1/);
     expect(p.commands.toFile()).toEqual(file); // left as it was
   });
+
+  it('keeps an outfit between visits with its unsaved changes still marked', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt'] });
+    o.commands.add('jacket');
+    const kept = JSON.parse(JSON.stringify(o.commands.kept()));
+    expect(kept.dirty).toBe(true);
+    const p = createOutfit();
+    p.commands.restore(kept);
+    expect(p.state.dirty).toBe(true);
+    expect(p.commands.toFile()).toEqual(o.commands.toFile());
+    o.commands.markSaved();
+    const q = createOutfit();
+    q.commands.restore(o.commands.kept());
+    expect(q.state.dirty).toBe(false);
+  });
 });
 
 describe('the tailor table', () => {

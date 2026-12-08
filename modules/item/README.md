@@ -21,7 +21,7 @@ module is its step 3 slice 4.
 | Tailor | **The selected garment's values as sliders, from one table** (`src/outfit/tailor.js`: the rows its style takes, in groups), its style and its name. Changed and Reset are against the garment's preset. A witch hat's brim and crown read in metres |
 | Look | **The base colour and the shading** (toon or soft), drawn as the item's flat MToon (vrmx-core `lookColours`) |
 | Export | **Each garment, or all, as a `.vrmxw`** with its recipe kept in it, named for the author and a licence (VRMX-W §11; the author is the one the hair designer's export remembers), each checked with vrmx-core's `checkItem` and its findings listed |
-| The outfit file | **Save and Open** a `.vrmxoutfit.json` (`{ format: 'vrmx-outfit', version: 1, name, garments: [recipe …] }`), the designer's own working file. The outfit is also kept on this computer as it changes and comes back on the next visit |
+| The outfit file | **Save and Open** a `.vrmxoutfit.json` (`{ format: 'vrmx-outfit', version: 1, name, garments: [recipe …] }`), the designer's own working file. The outfit is also kept on this computer as it changes and comes back on the next visit, still marked unsaved if it was |
 | Undo and Redo | **Every change is one step** (⌘Z, ⇧⌘Z, the Edit menu and the options row), named in the status bar; a slider's drag is one step |
 | The handle | **`window.__itemDesigner`** for sessions (`src/handle.js`), the stand-in for the Mac app's MCP until the host step: everything a panel does goes through its commands |
 
@@ -39,11 +39,18 @@ The tests run in Node:
 
 - the outfit: add, remove, move, each one named undo step; a slider's drag joined into one step; values kept in range
   and refused where a style doesn't take them; restyle, recolour, rename; the outfit file saved, opened, and refused
-  when it isn't one or a recipe has errors;
+  when it isn't one or a recipe has errors; kept between visits with its unsaved changes still marked;
 - the tailor table: every style shows exactly the values it takes, every field has a row, headwear's names;
 - Export: every garment of an outfit checks clean with an apron clearing the dress, only the garments asked for, file
   names kept apart, refused without an author;
 - skin hiding: covered triangles left out, copied from a renumbered index as the stage's is.
 
-The drawing is checked in a browser: the garments on both backends, and posed (legs, spine, chest, head, a foot and an
-arm turned) each shell garment keeps its distance to the skin within a few millimetres.
+The drawing is checked in a browser:
+
+- the garments on both backends;
+- posed (legs, spine, chest, head, a foot, both arms and a hand turned), the shell parts of all 21 presets keep their
+  distance to the nearest skin within 6.5 mm. The largest gaps are trousers at the crotch, where the leg weights blend.
+  The swept parts (skirts, the apron's panel) carry their own weights by design;
+- switching modules: a hidden stage stops drawing and the keys stay with the module in front;
+- the Export buttons offer each item and the outfit file. Whether a browser lets several downloads through in a row
+  is not checked yet.
