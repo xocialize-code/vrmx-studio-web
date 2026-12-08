@@ -72,7 +72,7 @@ const ready = new Promise<void>((res) => { markReady = res; });
 function show() {
   if (!preview.value) return;
   try {
-    const r = preview.value.update(plainGarments(), outfit.unders());
+    const r = preview.value.update(plainGarments());
     if (r.rebuilt.length) ui.buildMs = r.ms;
     ui.hidden = preview.value.hidden;
     ui.failed = '';

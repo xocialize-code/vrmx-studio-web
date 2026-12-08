@@ -17,7 +17,7 @@ module is its step 3 slice 4.
 | Feature | What |
 |---|---|
 | The stage | **Spec wearing the outfit, live**, on the Avatar Editor's stage (Front, Side and Face: 1, 2, 3). Each garment is built by vrmx-core's `makeGarment` and drawn on Spec's own skeleton, so it moves with the body as the exported item does. The skin a garment covers is hidden while it is worn. A rebuild takes about 30–100 ms, so a slider redraws as it moves. WebGPU, or WebGL with `?renderer=webgl` |
-| Outfit | **The garments in order**: select one to tailor it, move it up or down, take it off; Add from our 21 presets, by family. An apron or a robe is built to clear the widest skirt or dress under it, on the stage and in the item |
+| Outfit | **The garments in order**: select one to tailor it, move it up or down, take it off; Add from our 21 presets, by family. **Layers**: socks, legs and tops, then skirts and dresses, then aprons, then coats and robes (shoes, gloves and hats stand apart); in one layer a garment lower in the list is worn over those above it. Each outer garment is built to clear the cloth under it (vrmx-core `buildOutfit`), on the stage and in the item, and an apron or a robe also clears the widest skirt or dress under it. Changing a garment rebuilds it and everything worn over it |
 | Tailor | **The selected garment's values as sliders, from one table** (`src/outfit/tailor.js`: the rows its style takes, in groups), its style and its name. Changed and Reset are against the garment's preset. A witch hat's brim and crown read in metres |
 | Look | **The base colour and the shading** (toon or soft), drawn as the item's flat MToon (vrmx-core `lookColours`) |
 | Export | **Each garment, or all, as a `.vrmxw`** with its recipe kept in it, named for the author and a licence (VRMX-W §11; the author is the one the hair designer's export remembers), each checked with vrmx-core's `checkItem` and its findings listed |
@@ -42,7 +42,8 @@ The tests run in Node:
   when it isn't one or a recipe has errors; kept between visits with its unsaved changes still marked;
 - the tailor table: every style shows exactly the values it takes, every field has a row, headwear's names;
 - Export: every garment of an outfit checks clean with an apron clearing the dress, only the garments asked for, file
-  names kept apart, refused without an author;
+  names kept apart, refused without an author; a jacket built over the T-shirt under it, keeping its recipe, and built
+  again the same from what it keeps;
 - skin hiding: covered triangles left out, copied from a renumbered index as the stage's is.
 
 The drawing is checked in a browser:

@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { outfitBody, recipeOfItem, makeGarment } from '@vrmxa-core/outfit/index.js';
+import { outfitBody, recipeOfItem, makeGarment, rebuildFromDocument, buildOutfit } from '@vrmxa-core/outfit/index.js';
 import { createOutfit } from '../src/outfit/doc.js';
 import { exportItems, itemFileName } from '../src/outfit/export.js';
 import { shownTriangles } from '../src/outfit/preview.js';
@@ -36,6 +36,20 @@ describe('export', () => {
     expect((await recipeOfItem(out[0].item)).build.under).toBe(0.8);
     const both = await exportItems(specVrm, o.state.garments, { meta: META, body, ids: [o.state.garments[0].id, o.state.garments[2].id] });
     expect(both.map((r) => r.fileName)).toEqual(['skirt.vrmxw', 'skirt-2.vrmxw']);
+  });
+
+  it('builds each garment over the ones it is worn over and keeps their recipes', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['jacket', 'tshirt', 'boots'] });
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    for (const r of out) expect(r.findings, r.fileName).toEqual([]);
+    const docs = await Promise.all(out.map((r) => recipeOfItem(r.item)));
+    expect(docs.map((d) => d.build.over.map((x) => x.preset))).toEqual([['tshirt'], [], []]);
+    // the jacket as written is the jacket rebuilt from what it keeps
+    const again = rebuildFromDocument(body, docs[0]);
+    const whole = buildOutfit(body, o.state.garments.map((g) => g.recipe))[0];
+    expect(again.parts[0].position).toEqual(whole.parts[0].position);
+    expect(whole.cleared.moved).toBeGreaterThan(0);
   });
 
   it('refuses without an author and a licence', async () => {

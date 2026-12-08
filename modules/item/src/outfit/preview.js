@@ -1,9 +1,11 @@
 // The outfit on the stage: each garment built by vrmx-core's makeGarment and drawn as skinned meshes on Spec's own
 // skeleton, so it moves with the body exactly as the exported item will (the item is the same parts on the same joints,
-// vrmx-core outfit/item.js). The skin each garment covers is hidden while it is worn. Live: a rebuild takes about 30 ms,
-// so a slider redraws as it moves.
+// vrmx-core outfit/item.js). The skin each garment covers is hidden while it is worn. Garments are built in their
+// layers' order (vrmx-core outfit/layers.js), each outer one clearing the cloth it is worn over, so a garment is built
+// again when it changes or when anything under it does. Live: a rebuild takes 30–160 ms, so a slider redraws as it
+// moves.
 //
-//   createOutfitPreview({ model, body, material }) → { update(garments, unders) → { built, ms }, built(id), hidden,
+//   createOutfitPreview({ model, body, material }) → { update(garments) → { rebuilt, ms }, built(id), hidden,
 //     dispose() }
 //   model:    the stage's model (a three-vrm VRM or its scene), loaded from Spec
 //   body:     vrmx-core outfitBody(spec), from the same file
@@ -15,7 +17,7 @@
 // (VRMUtils.removeUnnecessaryVertices), which renumbers them but keeps the triangles in order, so covered skin is
 // hidden by triangle: one the file's index makes of three covered vertices is left out.
 import * as THREE from 'three';
-import { makeGarment, lookColours } from '@vrmxa-core/outfit/index.js';
+import { makeGarment, lookColours, underOf, wornOver, buildOrder } from '@vrmxa-core/outfit/index.js';
 
 /** The three mesh drawing the body's primitive, or null. */
 export function bodyMeshOf(model, body) {
@@ -55,7 +57,8 @@ function geometryOf(part) {
 }
 
 const lookSig = (r) => JSON.stringify([r.look?.colors?.base, r.look?.shading]);
-const shapeSig = (r, under) => JSON.stringify([r.family, r.style, r.values, under]);
+// a garment's shape: its own values, the flare it clears and what is built under it (each inner garment's build count)
+const shapeSig = (r, under, inner) => JSON.stringify([r.family, r.style, r.values, under, inner]);
 
 export function createOutfitPreview({ model, body, material }) {
   const bodyMesh = bodyMeshOf(model, body);
@@ -64,7 +67,8 @@ export function createOutfitPreview({ model, body, material }) {
   const threeIndex = bodyMesh.geometry.index.array.slice();
   if (threeIndex.length !== body.index.length) throw new Error(`the body on the stage has ${threeIndex.length / 3} triangles, the file ${body.index.length / 3}`);
   const parent = bodyMesh.parent;
-  const shown = new Map(); // id → { shape, look, built, meshes, material }
+  const shown = new Map(); // id → { shape, look, built, meshes, material, build }
+  let builds = 0; // counts every build: an inner garment's count in an outer one's shape rebuilds it when the inner one changes
   let hidden = 0;
 
   function drop(entry) {
@@ -112,33 +116,37 @@ export function createOutfitPreview({ model, body, material }) {
     /** The meshes drawing a garment. */
     meshes(id) { return shown.get(id)?.meshes ?? []; },
     /**
-     * Shows these garments ([{ id, recipe }], with `unders` as vrmx-core underOf gives them): builds what changed shape,
-     * recolours what changed colour, drops what is gone. → { rebuilt: [ids], ms }
+     * Shows these garments ([{ id, recipe }], in the outfit's order): builds, in layer order, what changed shape or has
+     * changed cloth under it, recolours what changed colour, drops what is gone. → { rebuilt: [ids], ms }
      */
-    update(garments, unders = garments.map(() => 0)) {
+    update(garments) {
       const t0 = performance.now();
       const rebuilt = [];
       const ids = new Set(garments.map((g) => g.id));
       let dropped = false;
       for (const [id, e] of shown) if (!ids.has(id)) { drop(e); shown.delete(id); dropped = true; }
-      garments.forEach((g, i) => {
-        const shape = shapeSig(g.recipe, unders[i] || 0), look = lookSig(g.recipe);
+      const recipes = garments.map((g) => g.recipe);
+      const unders = underOf(recipes), over = wornOver(recipes);
+      for (const i of buildOrder(recipes)) {
+        const g = garments[i];
+        const inner = over[i].map((j) => `${garments[j].id}:${shown.get(garments[j].id).build}`);
+        const shape = shapeSig(g.recipe, unders[i], inner), look = lookSig(g.recipe);
         let e = shown.get(g.id);
-        if (e && e.shape === shape && e.look === look) return;
+        if (e && e.shape === shape && e.look === look) continue;
         if (e && e.shape === shape) { // only the colour changed: a new material on the same meshes
           const mat = material(lookColours(g.recipe));
           for (const m of e.meshes) m.material = mat;
           e.material?.dispose();
           e.material = mat; e.look = look;
-          return;
+          continue;
         }
         if (e) drop(e);
-        const built = makeGarment(body, g.recipe, { under: unders[i] || 0 });
+        const built = makeGarment(body, g.recipe, { under: unders[i], inner: over[i].map((j) => shown.get(garments[j].id).built) });
         const mat = material(lookColours(g.recipe));
-        e = { shape, look, built, material: mat, meshes: meshesOf(built, mat, g.id) };
+        e = { shape, look, built, material: mat, meshes: meshesOf(built, mat, g.id), build: ++builds };
         shown.set(g.id, e);
         rebuilt.push(g.id);
-      });
+      }
       if (rebuilt.length || dropped) hide();
       return { rebuilt, ms: +(performance.now() - t0).toFixed(1) };
     },
