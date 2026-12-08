@@ -16,13 +16,15 @@ import { toonMaterial } from './outfit/material.js';
 import { exportItems } from './outfit/export.js';
 import * as tailor from './outfit/tailor.js';
 import { installHandle } from './handle.js';
+import { newProjectId, projectFiles, readProjectFiles, toBase64, outfitText } from './outfit/project.js';
+import { catalogRows, runCatalog } from './outfit/catalog.js';
 import OutfitPanel from './panels/OutfitPanel.vue';
 import TailorPanel from './panels/TailorPanel.vue';
 import LookPanel from './panels/LookPanel.vue';
 import ExportPanel from './panels/ExportPanel.vue';
 
 const MODULE_ID = 'item';
-const shell = inject<{ switcher: Component; active?: { value: string } } | null>('vrmx-studio-shell', null);
+const shell = inject<{ switcher: Component; active?: { value: string }; hosted?: { value: string[] } } | null>('vrmx-studio-shell', null);
 const inFront = () => !shell?.active || shell.active.value === MODULE_ID;
 
 // ---- the outfit ----------------------------------------------------------------------------------------------------
@@ -32,18 +34,22 @@ const KEEP_KEY = 'vrmx-item-designer:kept';
 const AUTHOR_KEY = 'vrmxa-hair-editor:author'; // the name the hair designer's export remembers: one author on this computer
 // the outfit is kept on this computer as it changes, with whether it was saved to a file since, and comes back so on the
 // next visit (a kept outfit with unsaved changes still asks before New or Open replaces it)
+// the project a host keeps it as (src/outfit/project.js): its id, and when it was first kept
+const project = reactive({ id: newProjectId(), created: null as string | null });
+function freshProject() { project.id = newProjectId(); project.created = null; }
 function restoreKept() {
   try {
     const kept = JSON.parse(localStorage.getItem(KEEP_KEY) || 'null');
     if (!kept?.outfit) return false;
     outfit.commands.restore(kept);
+    if (typeof kept.project?.id === 'string') { project.id = kept.project.id; project.created = kept.project.created || null; }
     return true;
   } catch (e) { console.info('[item] the kept outfit could not be opened:', (e as Error)?.message || e); }
   return false;
 }
 if (!restoreKept()) outfit.commands.newOutfit();
-watch(() => [os.name, os.garments, os.dirty], () => {
-  try { localStorage.setItem(KEEP_KEY, JSON.stringify(outfit.commands.kept())); } catch { /* private mode */ }
+watch(() => [os.name, os.garments, os.dirty, project.id], () => {
+  try { localStorage.setItem(KEEP_KEY, JSON.stringify({ ...outfit.commands.kept(), project: { ...project } })); } catch { /* private mode */ }
 }, { deep: true });
 const selected = computed(() => os.garments.find((g: any) => g.id === os.selected) || null);
 const findings = (id: string) => { try { return outfit.findings(id); } catch { return []; } };
@@ -127,24 +133,87 @@ async function onFile(e: Event) {
   (e.target as HTMLInputElement).value = '';
   if (f) await openText(await f.text(), f.name);
 }
+// where unsaved work is: on the web, only in this browser; with a host that keeps projects, not yet in its Library
+const unsavedWhere = () => (host.save ? 'not saved in the Library' : 'only kept on this computer, not in a file');
 async function openText(text: string, name = 'outfit') {
-  if (os.dirty && os.garments.length && !confirm('Open another outfit? This one has changes that are only kept on this computer, not in a file.')) return false;
-  try { outfit.commands.open(text); error.value = ''; notice.value = `Opened ${name}.`; return true; }
+  if (os.dirty && os.garments.length && !(await askHost(`Open another outfit? This one has changes ${unsavedWhere()}.`))) return false;
+  try { outfit.commands.open(text); freshProject(); error.value = ''; notice.value = `Opened ${name}.`; return true; }
   catch (e: any) { error.value = e?.message || String(e); return false; }
 }
 function saveFile({ download = true } = {}) {
   const file = outfit.commands.toFile();
   if (download) {
     const slug = os.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'outfit';
-    offerDownload(new TextEncoder().encode(`${JSON.stringify(file, null, 1)}\n`), `${slug}${OUTFIT_FILE_SUFFIX}`, 'application/json');
+    offerDownload(new TextEncoder().encode(outfitText(file)), `${slug}${OUTFIT_FILE_SUFFIX}`, 'application/json');
   }
-  outfit.commands.markSaved();
+  // a file is where the web keeps an outfit; a host that keeps projects keeps them in its Library, not in a download
+  if (!host.save) outfit.commands.markSaved();
   notice.value = download ? 'Saved the outfit file.' : '';
   return file;
 }
-function newOutfit() {
-  if (os.dirty && os.garments.length && !confirm('Start a new outfit? This one is only kept on this computer, not in a file.')) return;
-  outfit.commands.newOutfit();
+async function newOutfit() {
+  if (os.dirty && os.garments.length && !(await askHost(`Start a new outfit? This one has changes ${unsavedWhere()}.`))) return;
+  startOutfit();
+}
+function startOutfit(o: { name?: string; presets?: string[] } = {}) {
+  const ids = outfit.commands.newOutfit({ ...(o.name ? { name: o.name } : {}), ...(o.presets ? { presets: o.presets } : {}) });
+  freshProject();
+  return ids;
+}
+
+// ---- the host (VRMX Studio on the Mac; docs/item/HOST.md) ---------------------------------------------------------------
+// What the page can't do itself: keep projects (Save, Save As…), write several items at once, ask. Each part may be
+// async; the page awaits it. With none, the page works as on the web.
+const host = reactive<{ save: null | ((o: { asNew: boolean }) => any); exportItems: null | ((items: { name: string; base64: string }[]) => any); confirm: null | ((text: string) => any) }>({ save: null, exportItems: null, confirm: null });
+function setHost(parts: Partial<typeof host>) {
+  const before = { ...host };
+  for (const k of Object.keys(parts) as (keyof typeof host)[]) if (k in host) (host as any)[k] = parts[k] ?? null;
+  return () => Object.assign(host, before);
+}
+const hostedParts = computed(() => shell?.hosted?.value || []);
+const menusHosted = computed(() => hostedParts.value.includes('item-top'));
+async function askHost(text: string) {
+  if (host.confirm) { try { return !!(await host.confirm(text)); } catch { return false; } }
+  return confirm(text);
+}
+/** Save (and Save As…): into the host's Library through its `save`; on the web, the outfit file. */
+async function saveProject(asNew = false) {
+  if (!host.save) { saveFile(); return { saved: true, file: true }; }
+  let answer: any;
+  try { answer = await host.save({ asNew }); } catch (e: any) { answer = { failed: e?.message || String(e) }; }
+  if (answer?.saved) { notice.value = `Saved “${answer.name || os.name}” in the Library.`; error.value = ''; }
+  else if (!answer?.cancelled) error.value = `The outfit wasn't saved: ${answer?.failed || 'the Library gave no answer'}.`;
+  return answer || { failed: 'no answer' };
+}
+// the snapshot a save writes, and what the open project becomes once the host says it is kept
+let pendingSave: { mark: number; id: string; name: string; created: string } | null = null;
+function projectSnapshot({ name = null as string | null, asNew = false } = {}) {
+  const id = asNew ? newProjectId() : project.id;
+  const file = { ...outfit.commands.toFile(), name: (name && String(name).trim()) || os.name };
+  const { files, record } = projectFiles({ project: { id, created: asNew ? null : project.created }, file });
+  pendingSave = { mark: os.changes, id, name: file.name, created: record.created };
+  return { id, name: file.name, mark: os.changes, files };
+}
+function markProjectSaved(mark: number) {
+  if (pendingSave && pendingSave.mark === mark) {
+    project.id = pendingSave.id;
+    project.created = pendingSave.created;
+    if (os.name !== pendingSave.name) os.name = pendingSave.name;
+    pendingSave = null;
+  }
+  outfit.commands.markSaved(mark);
+}
+/** Opens a project the host kept ({ path: base64 }) in place of the open outfit, without asking (the host asks). */
+function openProjectFiles(files: Record<string, string>, { copy = false } = {}) {
+  try {
+    const { record, file } = readProjectFiles(files);
+    outfit.commands.open(file);
+    if (copy) { freshProject(); os.dirty = true; } else { project.id = record.id; project.created = record.created || null; }
+    error.value = ''; notice.value = '';
+    return { ok: true, id: project.id, name: os.name };
+  } catch (e: any) {
+    return { ok: false, message: e?.message || String(e) };
+  }
 }
 
 // ---- export --------------------------------------------------------------------------------------------------------
@@ -159,7 +228,12 @@ async function runExport({ ids = null as string[] | null, download = true, meta 
   try {
     const out = await exportItems(specBytes, plainGarments(), { meta: m, body, ids });
     exportState.results = out;
-    if (download) for (const r of out) offerDownload(r.bytes, r.fileName, 'application/zip');
+    if (download && host.exportItems) {
+      // the host writes them all at once (one folder chosen, not a panel for each)
+      const kept = await host.exportItems(out.map((r) => ({ name: r.fileName, base64: toBase64(r.bytes) })));
+      notice.value = kept?.saved ? `Wrote ${kept.saved} item${kept.saved === 1 ? '' : 's'}${kept.folder ? ` to ${kept.folder}` : ''}.` : '';
+      if (kept?.failed) exportState.error = kept.failed;
+    } else if (download) for (const r of out) offerDownload(r.bytes, r.fileName, 'application/zip');
     return out.map(({ id, name, fileName, bytes, findings: f }) => ({ id, name, fileName, bytes, findings: f }));
   } catch (e: any) {
     exportState.error = e?.message || String(e);
@@ -195,8 +269,16 @@ const act = outfit.commands;
 const menus = computed(() => [
   { id: 'itFile', label: 'File', items: [
     { id: 'it-new', label: 'New Outfit', action: newOutfit },
-    { id: 'it-open', label: 'Open Outfit…', key: '⌘O', action: chooseFile },
-    { id: 'it-save', label: 'Save Outfit', key: '⌘S', action: () => saveFile() },
+    ...(host.save ? [
+      { id: 'it-open', label: 'Open Outfit File…', action: chooseFile },
+      { sep: true },
+      { id: 'it-save', label: 'Save', key: '⌘S', action: () => saveProject(false) },
+      { id: 'it-save-as', label: 'Save As…', key: '⇧⌘S', action: () => saveProject(true) },
+      { id: 'it-save-file', label: 'Save Outfit File…', action: () => saveFile() },
+    ] : [
+      { id: 'it-open', label: 'Open Outfit…', key: '⌘O', action: chooseFile },
+      { id: 'it-save', label: 'Save Outfit', key: '⌘S', action: () => saveFile() },
+    ]),
     { sep: true },
     { id: 'it-export-sel', label: 'Export Selected Item…', action: exportAct.exportSelected, disabled: !selected.value || !exportForm.author.trim() },
     { id: 'it-export-all', label: 'Export All Items…', key: '⇧⌘E', action: exportAct.exportAll, disabled: !os.garments.length || !exportForm.author.trim() },
@@ -218,8 +300,9 @@ function onKey(e: KeyboardEvent) {
   if (!inFront() || e.defaultPrevented) return;
   const mod = e.metaKey || e.ctrlKey;
   const k = e.key.toLowerCase();
-  if (mod && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); saveFile(); return; }
-  if (mod && !e.shiftKey && !e.altKey && k === 'o') { e.preventDefault(); chooseFile(); return; }
+  if (mod && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); saveProject(false); return; }
+  if (mod && e.shiftKey && !e.altKey && k === 's' && host.save) { e.preventDefault(); saveProject(true); return; }
+  if (mod && !e.shiftKey && !e.altKey && k === 'o' && !host.save) { e.preventDefault(); chooseFile(); return; }
   if (mod && e.shiftKey && !e.altKey && k === 'e') { e.preventDefault(); exportAct.exportAll(); return; }
   const typing = (e.target as HTMLElement)?.closest?.('textarea, select, input:not([type=range]):not([type=color]):not([type=checkbox]):not([type=radio])');
   if (mod && !e.altKey && k === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) act.redo(); else act.undo(); return; }
@@ -241,7 +324,61 @@ function dragEdge(e: PointerEvent) {
   el.addEventListener('pointerup', up);
 }
 const backendName = computed(() => ({ webgpu: 'WebGPU', webgl: 'WebGL', 'webgl-fallback': 'WebGL (fallback)' } as Record<string, string>)[ui.backend] || ui.backend);
-const savedState = computed(() => (os.dirty ? 'Kept on this computer; not saved to a file' : 'Saved'));
+const savedState = computed(() => (host.save
+  ? (os.dirty ? 'Not saved in the Library' : 'Saved in the Library')
+  : (os.dirty ? 'Kept on this computer; not saved to a file' : 'Saved')));
+
+// ---- what a host reads: the state, the menus and the commands, as data (docs/item/HOST.md) -----------------------------
+const hostState = computed(() => ({
+  module: MODULE_ID, name: os.name, project: { id: project.id, name: os.name }, unsaved: os.dirty,
+  garments: os.garments.length,
+  selected: selected.value ? { id: selected.value.id, name: outfit.labelOf(selected.value), family: selected.value.recipe.family } : null,
+  undo: os.undoLabel || null, redo: os.redoLabel || null, panel: ui.panel, view: ui.view,
+  busy: exportState.busy || null, ready: !ui.loading, hosted: [...hostedParts.value],
+}));
+const menuData = computed(() => menus.value.map((m: any) => ({
+  id: m.id, label: m.label,
+  items: m.items.map((it: any) => (it.sep ? { sep: true } : { id: it.id, label: it.label, key: it.key || null, disabled: !!it.disabled, checked: it.checked ?? null })),
+})));
+const catalogCtx = () => ({
+  outfit, menus: menuData.value, view: ui.view, views: [...VIEWS], viewNames: VIEW_NAMES, panel: ui.panel, panels: PANELS.map((p) => p.id),
+  busy: exportState.busy,
+  act: { setView, showPanel, runMenu: (id: string) => runMenu(id), newOutfit: startOutfit },
+});
+const catalog = computed(() => catalogRows(catalogCtx()));
+function runMenu(id: string) {
+  for (const m of menus.value) for (const it of m.items as any[]) {
+    if (it.id !== id) continue;
+    if (it.disabled) return { ran: false, why: 'disabled' };
+    it.action();
+    return { ran: true };
+  }
+  return { ran: false, why: `no menu item "${id}"` };
+}
+// fn(value) whenever the value's JSON changes, at most once a frame; → a function that stops it
+function listen(source: () => unknown, fn: (v: any) => void) {
+  let last = JSON.stringify(source()), queued = false;
+  return watch(() => JSON.stringify(source()), (now) => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      const text = JSON.stringify(source());
+      if (text === last) return;
+      last = text;
+      fn(JSON.parse(text));
+    });
+  });
+}
+const hostActions: Record<string, (...a: any[]) => any> = {
+  runMenu,
+  runCommand: (id: string, params: any) => runCatalog(id, params, catalogCtx()),
+  saveProject: (asNew = false) => saveProject(!!asNew),
+  projectSnapshot,
+  markSaved: markProjectSaved,
+  openProjectFiles,
+  newOutfit: (o: any = {}) => startOutfit(o),
+};
 
 onMounted(() => {
   const wait = <T extends (...a: any[]) => any>(fn: T) => async (...a: Parameters<T>) => { await ready; return fn(...a); };
@@ -262,6 +399,22 @@ onMounted(() => {
       presets: () => [...PRESET_IDS],
       families: () => [...FAMILY_NAMES],
     },
+    host: {
+      state: () => hostState.value,
+      onState: (fn: (s: any) => void) => listen(() => hostState.value, fn),
+      menus: () => menuData.value,
+      onMenus: (fn: (m: any) => void) => listen(() => menuData.value, fn),
+      catalog: () => catalog.value,
+      onCatalog: (fn: (c: any) => void) => listen(() => catalog.value, fn),
+      actions: Object.keys(hostActions),
+      do: async (name: string, ...args: any[]) => {
+        const fn = hostActions[name];
+        if (!fn) throw new Error(`no action "${name}"; the actions: ${Object.keys(hostActions).join(', ')}`);
+        return fn(...args);
+      },
+      setHost,
+      host: () => ({ parts: Object.keys(host).filter((k) => (host as any)[k]) }),
+    },
   });
   window.addEventListener('keydown', onKey);
   startStage();
@@ -276,7 +429,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="app hs av it" :style="{ '--dock': `${dock}px` }">
     <main class="hs-main">
-      <header class="hs-top">
+      <header v-if="!menusHosted" class="hs-top">
         <MenuBar :menus="menus" />
         <div v-if="shell" class="hs-modules"><component :is="shell.switcher" /></div>
         <div v-else class="hs-title"><span>Item Designer</span></div>

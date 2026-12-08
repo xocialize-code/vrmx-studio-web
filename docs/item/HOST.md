@@ -1,0 +1,71 @@
+# The Item Designer's host
+
+The Item Designer runs on its own in a browser and inside VRMX Studio on the Mac, which keeps outfits in its Library
+(`Library/Clothing/<Name>/`), puts the designer's menus in the Mac's menu bar and lets an agent run its controls
+(`vrmx-studio/Docs/plans/OUTFIT-PLAN.md` step 3, the host step). This is what the page offers that host. With no host
+the page works as on the web.
+
+## The handle
+
+`window.__itemDesigner` (`modules/item/src/handle.js`) adds these to its `commands`, `state` and the rest:
+
+| Member | What |
+|---|---|
+| `state()` | A JSON-safe snapshot: `module`, `name`, `project` (`id`, `name`), `unsaved`, `garments` (a count), `selected` (`id`, `name`, `family`, or null), `undo`, `redo` (labels or null), `panel`, `view`, `busy`, `ready` (Spec is on the stage), `hosted` |
+| `onState(fn)` | Calls `fn(state)` when the snapshot changes, at most once a frame; returns a function that stops it |
+| `menus()` / `onMenus(fn)` | The menu bar as data: `[{ id, label, items }]`, an item `{ sep: true }` or `{ id, label, key, disabled, checked }`, the hair designer's shape (`docs/hair/HOST.md`) |
+| `catalog()` / `onCatalog(fn)` | Every control as a command (below) |
+| `do(name, ...args)` | Runs an action: `runMenu(id)`, `runCommand(id, params)`, `saveProject(asNew)`, `projectSnapshot({ name, asNew })`, `markSaved(mark)`, `openProjectFiles(files, { copy })`, `newOutfit({ name, presets })` |
+| `actions` | The actions' names |
+| `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there |
+| `host()` | `{ parts }`: the parts a host has replaced |
+
+## The host
+
+| Part | Without a host | What it's for |
+|---|---|---|
+| `save({ asNew })` → `{ saved, name }`, `{ cancelled }` or `{ failed }` | none: Save writes the outfit file | Save (⌘S) and Save As… (⇧⌘S) into a Library. With it the File menu offers Save, Save As… and Save Outfit File…, and unsaved means "not in the Library": a downloaded outfit file no longer marks it saved |
+| `exportItems(items)` → `{ saved, folder }`, `{ cancelled }` or `{ failed }` | one download for each item | Export: every item at once (`items`: `{ name, base64 }`), so a host asks for one folder, not one place for each |
+| `confirm(text)` → boolean | `window.confirm` | Before New Outfit or Open Outfit File over unsaved changes |
+
+## Projects
+
+An outfit project is a folder (`modules/item/src/outfit/project.js`):
+
+    outfit.json                       format vrmx-studio-outfit-design, version, id, name, created, modified, files
+    Design/outfit.vrmxoutfit.json     the outfit file, byte for byte what Save Outfit File writes
+
+A project is known by the id in `outfit.json`. A host moves the files as `{ path: base64 }`:
+
+- `projectSnapshot({ name, asNew })` → `{ id, name, mark, files }`. `name` names the outfit, and `asNew` gives it a new
+  id. The open outfit takes the name and id only at `markSaved(mark)`, so a save that fails or is cancelled leaves it
+  as it was. `mark` is the change count the snapshot was taken at: a change made while the host writes stays unsaved.
+- `openProjectFiles(files, { copy })` → `{ ok, id, name }` or `{ ok: false, message }` opens a project in place of the
+  open outfit without asking (the host asks). `copy` makes it a new project, with a new id, unsaved.
+
+The outfit kept in this browser between visits keeps its project id, so a reload carries on with the same project.
+Opening an outfit file or starting a new outfit starts a new project.
+
+## Leaving parts out
+
+`item-top` in the shell's hosted list (`?hosted=` or `window.__studio.setHosted`) leaves the page's menu row out, for a
+host that shows the menus itself. The shell's list applies to every module, so the Item Designer's parts are named
+`item-…`, apart from the hair designer's.
+
+## Commands for an agent
+
+`catalog()` gives a row for each control in the pixel engine's command shape, as the Mac app's hair catalog lists the
+hair designer's: `id`, `label`, `menu`, `kind` (`setting`, `instant`, `dialog`), `params` (a short notation), `schema`
+(JSON Schema of the params object), `enabled`, `available`, `value`, `display`, `step`, `help`, and `disabledReason`
+when it is off. Params are always an object of named fields: a setting takes `{ "value": … }`, an action `{}`.
+
+- The outfit: `outfit.name`, `outfit.add` (a preset or a family), `outfit.new` (`presets`, `name`, and `discard`, which
+  it needs over unsaved changes), `garment.select`.
+- The selected garment (select first, then list again): `garment.name`, `garment.moveUp`, `garment.moveDown`,
+  `garment.remove`, `garment.style`, a row for each value its style takes (`garment.length`, `garment.fit` …, from 0 to
+  1, or the field's choices), `garment.colour.base` (and `pattern`, `trim`, `lining`, kept for the texture bake),
+  `garment.shading`.
+- `view`, `panel`, `edit.undo`, `edit.redo`, and the menus' other items as `menu.<id>` (Save, Export …).
+
+`do('runCommand', id, params)` runs one through the outfit's commands, as the panels do, and answers `{ ran: true }`
+or `{ ran: false, why }`.

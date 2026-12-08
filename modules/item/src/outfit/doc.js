@@ -3,11 +3,12 @@
 // for the tests; the stage, the panels and the handle all change it through these commands and nothing else.
 //
 //   createOutfit({ now }) → {
-//     state      { name, garments: [{ id, recipe }], selected, dirty, undoLabel, redoLabel }
+//     state      { name, garments: [{ id, recipe }], selected, dirty, changes, undoLabel, redoLabel }
+//                (changes counts every change, undo and redo: a save marks the count it saved, markSaved(mark))
 //     commands   newOutfit({ name, presets }), add(presetOrFamily) → id, remove(id), select(id), move(id, by),
 //                setValue(id, field, value, { coalesce }), setStyle(id, style), setColour(id, key, '#rrggbb', { coalesce }),
 //                setShading(id, 'toon' | 'soft'), rename(id, name), setName(name), undo(), redo(),
-//                toFile() → the outfit file's object, open(object | text), markSaved(), kept(), restore(kept)
+//                toFile() → the outfit file's object, open(object | text), markSaved(mark?), kept(), restore(kept)
 //     recipes()  the garments' recipes in order;  unders()  how far each one's under-garment flares (vrmx-core underOf)
 //     findings(id)  vrmx-core checkRecipe's findings for one garment
 //   }
@@ -46,8 +47,8 @@ export function fieldValue(field, value) {
 export function createOutfit({ now = () => Date.now() } = {}) {
   let serial = 0;
   const nextId = () => `g${++serial}`;
-  /** @type {{ name: string, garments: { id: string, recipe: any }[], selected: string | null, dirty: boolean, undoLabel: string, redoLabel: string }} */
-  const state = reactive({ name: 'Untitled outfit', garments: [], selected: null, dirty: false, undoLabel: '', redoLabel: '' });
+  /** @type {{ name: string, garments: { id: string, recipe: any }[], selected: string | null, dirty: boolean, changes: number, undoLabel: string, redoLabel: string }} */
+  const state = reactive({ name: 'Untitled outfit', garments: [], selected: null, dirty: false, changes: 0, undoLabel: '', redoLabel: '' });
   const undoList = [];
   const redoList = [];
   let last = null; // { key, at }: a change of the same thing within a second joins the step before
@@ -71,7 +72,7 @@ export function createOutfit({ now = () => Date.now() } = {}) {
     if (!joins) undoList.push({ label, before });
     redoList.length = 0;
     last = key ? { key, at: t } : null;
-    state.dirty = true;
+    state.dirty = true; state.changes++;
     labels();
     return out;
   }
@@ -172,7 +173,7 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       if (!step) return false;
       redoList.push({ label: step.label, before: snapshot() });
       restore(step.before);
-      last = null; state.dirty = true;
+      last = null; state.dirty = true; state.changes++;
       labels();
       return true;
     },
@@ -181,7 +182,7 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       if (!step) return false;
       undoList.push({ label: step.label, before: snapshot() });
       restore(step.before);
-      last = null; state.dirty = true;
+      last = null; state.dirty = true; state.changes++;
       labels();
       return true;
     },
@@ -204,7 +205,12 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       labels();
       return state.garments.map((g) => g.id);
     },
-    markSaved() { state.dirty = false; },
+    /**
+     * The outfit is kept where the person keeps it. With `mark` (state.changes when what was kept was taken), only if
+     * nothing changed since: a change made while a save was writing stays unsaved.
+     * @param {number | null} [mark]
+     */
+    markSaved(mark = null) { if (mark == null || mark === state.changes) state.dirty = false; },
     /** What is kept on this computer between visits: the outfit file and whether it has changed since it was saved. */
     kept() { return { outfit: commands.toFile(), dirty: state.dirty }; },
     /** Opens what kept() gave, unsaved changes still marked as unsaved. */

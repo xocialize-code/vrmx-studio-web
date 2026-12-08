@@ -9,7 +9,6 @@ module is its step 3 slice 4.
 
 - trim, pattern, print and lining: they are kept in each recipe, but only the base colour is drawn until the texture
   bake (a later slice);
-- the Mac app's host step: Library/Clothing, `item.commands` / `item.execute`, and moving the studio-web pin;
 - loose cloth (strips with chains), the Gaea Item Creator's Outfit kind (Open in Item Designer), Ask Claude.
 
 ## What it does
@@ -23,7 +22,8 @@ module is its step 3 slice 4.
 | Export | **Each garment, or all, as a `.vrmxw`** with its recipe kept in it, named for the author and a licence (VRMX-W §11; the author is the one the hair designer's export remembers), each checked with vrmx-core's `checkItem` and its findings listed |
 | The outfit file | **Save and Open** a `.vrmxoutfit.json` (`{ format: 'vrmx-outfit', version: 1, name, garments: [recipe …] }`), the designer's own working file. The outfit is also kept on this computer as it changes and comes back on the next visit, still marked unsaved if it was |
 | Undo and Redo | **Every change is one step** (⌘Z, ⇧⌘Z, the Edit menu and the options row), named in the status bar; a slider's drag is one step |
-| The handle | **`window.__itemDesigner`** for sessions (`src/handle.js`), the stand-in for the Mac app's MCP until the host step: everything a panel does goes through its commands |
+| The handle | **`window.__itemDesigner`** for sessions (`src/handle.js`): everything a panel does goes through its commands |
+| The host | **VRMX Studio on the Mac** hosts the designer (`docs/item/HOST.md`): Save and Save As keep the outfit in its Library (`Library/Clothing/<Name>/`: `outfit.json` and the outfit file, `src/outfit/project.js`), Export writes every item into one folder, the menus go to the Mac's menu bar (`item-top`), and every control is a command for an agent (`src/outfit/catalog.js`, the Mac's `item.commands` / `item.execute`) |
 
 ## Build and test
 
@@ -44,7 +44,10 @@ The tests run in Node:
 - Export: every garment of an outfit checks clean with an apron clearing the dress, only the garments asked for, file
   names kept apart, refused without an author; a jacket built over the T-shirt under it, keeping its recipe, and built
   again the same from what it keeps;
-- skin hiding: covered triangles left out, copied from a renumbered index as the stage's is.
+- skin hiding: covered triangles left out, copied from a renumbered index as the stage's is;
+- the host: an outfit as a project's files and back (the outfit file byte for byte), files outside it refused, a save
+  marking only what it wrote; the catalog's rows (the selected garment's fields with their ranges, the menus) and its
+  commands run as the panels would, refused when off or unknown.
 
 The drawing is checked in a browser:
 

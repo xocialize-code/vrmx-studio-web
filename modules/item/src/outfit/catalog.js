@@ -1,0 +1,141 @@
+// The Item Designer's controls as commands, for an agent (vrmx-studio Docs/plans/OUTFIT-PLAN.md §3.5, the Mac app's
+// item.commands / item.execute): the rows in the pixel engine's command shape, as the hair designer's catalog lists
+// its own (vrmx-studio App/VRMXStudio/Stage/HairCatalog.swift: id, label, menu, kind, params, schema, enabled,
+// available, value, display, step, disabledReason), built here because the page knows the fields, their ranges and
+// their names. Running one goes through the outfit's commands, which the panels run too.
+//
+// Params are always an object of named fields: a setting takes { value }, an action { }. The garment rows are those
+// of the selected garment: select first (garment.select), then list again. Values are the recipe's: lengths, fits and
+// the rest from 0 to 1, as the Tailor panel's sliders keep them; `display` is the panel's reading of it.
+//
+//   catalogRows(ctx) → [row]
+//   runCatalog(id, params, ctx) → { ran: true, value? } or { ran: false, why }
+//   ctx: { outfit (createOutfit's), menus (the menu bar as data), view, views, viewNames, panel, panels,
+//          act: { setView(v), showPanel(id), runMenu(id), newOutfit({ name, presets }) } }
+import { FAMILIES, FIELDS, PRESET_IDS } from '@vrmxa-core/outfit/index.js';
+import { rowsFor, stylesOf, STYLE_NAMES, TAILOR_GROUPS } from './tailor.js';
+
+const COLOURS = ['base', 'pattern', 'trim', 'lining'];
+const SHADINGS = ['toon', 'soft'];
+const ADDABLE = [...PRESET_IDS, ...Object.keys(FAMILIES)];
+
+const object = (properties, required) => ({ type: 'object', properties, required, additionalProperties: false });
+const valued = (s) => object({ value: s }, ['value']);
+const n = (d) => String(d);
+const TYPE = {
+  none: () => ({ params: '{}', schema: object({}, []) }),
+  number: (lo, hi) => ({ params: `{"value":${n(lo)}..${n(hi)}}`, schema: valued({ type: 'number', minimum: lo, maximum: hi }) }),
+  integer: (lo, hi) => ({ params: `{"value":${n(lo)}..${n(hi)}}`, schema: valued({ type: 'integer', minimum: lo, maximum: hi }) }),
+  choice: (list) => ({ params: `{"value":${list.map((v) => JSON.stringify(v)).join('|')}}`, schema: valued({ type: 'string', enum: list }) }),
+  colour: () => ({ params: '{"value":"#rrggbb"}', schema: valued({ type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }) }),
+  text: (max) => ({ params: '{"value":string}', schema: valued({ type: 'string', maxLength: max }) }),
+};
+
+/** Every command an agent can run now, with its value. */
+export function catalogRows(ctx) {
+  const { outfit } = ctx;
+  const s = outfit.state;
+  const rows = [];
+  const add = (r) => {
+    const row = { menu: [], kind: 'setting', available: true, ...r, enabled: !r.disabledReason };
+    if (row.disabledReason == null) delete row.disabledReason;
+    if (row.value === undefined) delete row.value;
+    rows.push(row);
+  };
+  const busy = ctx.busy ? `the designer is busy: ${ctx.busy}` : null;
+
+  // the outfit
+  add({ id: 'outfit.name', label: 'Outfit name', menu: ['Outfit'], ...TYPE.text(80), value: s.name });
+  add({ id: 'outfit.add', label: 'Add a garment', menu: ['Outfit'], kind: 'instant', ...TYPE.choice(ADDABLE),
+    help: 'a preset (tshirt, robe …) or a family (top, dress …); the new garment is selected' });
+  add({ id: 'outfit.new', label: 'New outfit', menu: ['File'], kind: 'instant',
+    params: '{"presets":[preset|family,…]?,"name":string?,"discard":bool?}',
+    schema: object({ presets: { type: 'array', items: { type: 'string', enum: ADDABLE } }, name: { type: 'string', maxLength: 80 }, discard: { type: 'boolean' } }, []),
+    help: 'replaces the outfit; refused while it has unsaved changes, unless discard is true' });
+  const ids = s.garments.map((g) => g.id);
+  add({ id: 'garment.select', label: 'Select a garment', menu: ['Outfit'], ...TYPE.choice(ids), value: s.selected ?? undefined,
+    display: s.garments.map((g) => `${g.id}: ${outfit.labelOf(g)}`).join(', ') || 'none',
+    disabledReason: ids.length ? null : 'the outfit has no garments' });
+
+  // the selected garment
+  const g = s.garments.find((x) => x.id === s.selected);
+  if (g) {
+    const r = g.recipe;
+    const at = ids.indexOf(g.id);
+    const who = outfit.labelOf(g);
+    add({ id: 'garment.name', label: `Name (${who})`, menu: ['Outfit'], ...TYPE.text(80), value: r.name || who });
+    add({ id: 'garment.moveUp', label: `Move ${who} up`, menu: ['Outfit'], kind: 'instant', ...TYPE.none(), disabledReason: at > 0 ? null : 'it is first' });
+    add({ id: 'garment.moveDown', label: `Move ${who} down`, menu: ['Outfit'], kind: 'instant', ...TYPE.none(), disabledReason: at < ids.length - 1 ? null : 'it is last' });
+    add({ id: 'garment.remove', label: `Take off ${who}`, menu: ['Outfit'], kind: 'instant', ...TYPE.none() });
+    add({ id: 'garment.style', label: 'Style', menu: ['Tailor'], ...TYPE.choice(stylesOf(r.family).map((x) => x.id)), value: r.style, display: STYLE_NAMES[r.style] || r.style });
+    for (const row of rowsFor(r)) {
+      const d = row.def;
+      const value = r.values?.[row.field] ?? d.default;
+      const type = d.type === 'enum' ? TYPE.choice(d.values) : d.type === 'integer' ? TYPE.integer(d.min, d.max) : TYPE.number(d.min, d.max);
+      const group = TAILOR_GROUPS.find((x) => x.id === row.group)?.name || row.group;
+      const entry = { id: `garment.${row.field}`, label: row.name, menu: ['Tailor', group], ...type, value, display: String(row.show(value)), help: row.means };
+      if (d.step) entry.step = d.step;
+      add(entry);
+    }
+    for (const key of COLOURS) {
+      add({ id: `garment.colour.${key}`, label: `${key[0].toUpperCase()}${key.slice(1)} colour`, menu: ['Look'], ...TYPE.colour(),
+        value: r.look?.colors?.[key] ?? undefined, help: key === 'base' ? 'the colour drawn on the stage and in the item' : 'kept in the recipe; drawn once the texture bake lands' });
+    }
+    add({ id: 'garment.shading', label: 'Shading', menu: ['Look'], ...TYPE.choice(SHADINGS), value: r.look?.shading || 'toon' });
+  }
+
+  // the view, the panels, undo
+  add({ id: 'view', label: 'View', menu: ['View'], ...TYPE.choice(ctx.views), value: ctx.view, display: ctx.viewNames?.[ctx.view] });
+  add({ id: 'panel', label: 'Panel', menu: ['View'], ...TYPE.choice(ctx.panels), value: ctx.panel });
+  add({ id: 'edit.undo', label: s.undoLabel ? `Undo ${s.undoLabel}` : 'Undo', menu: ['Edit'], kind: 'instant', ...TYPE.none(), disabledReason: s.undoLabel ? null : 'nothing to undo' });
+  add({ id: 'edit.redo', label: s.redoLabel ? `Redo ${s.redoLabel}` : 'Redo', menu: ['Edit'], kind: 'instant', ...TYPE.none(), disabledReason: s.redoLabel ? null : 'nothing to redo' });
+
+  // the menus' other items (files, export), as a click on them
+  const named = new Set(['it-undo', 'it-redo', 'it-remove']);
+  for (const m of ctx.menus || []) {
+    for (const it of m.items) {
+      if (it.sep || !it.id || named.has(it.id) || it.id.startsWith('it-view-')) continue;
+      add({ id: `menu.${it.id}`, label: it.label, menu: [m.label], kind: /…$/.test(it.label) ? 'dialog' : 'instant', ...TYPE.none(),
+        shortcut: it.key || undefined, disabledReason: it.disabled ? 'not now' : busy });
+    }
+  }
+  for (const r of rows) if (r.shortcut === undefined) delete r.shortcut;
+  return rows;
+}
+
+/** Runs one: checks it is there and enabled, then changes the outfit as the panel would. */
+export function runCatalog(id, params, ctx) {
+  const row = catalogRows(ctx).find((r) => r.id === id);
+  if (!row) return { ran: false, why: `no command "${id}" now (garment rows are those of the selected garment)` };
+  if (!row.enabled) return { ran: false, why: row.disabledReason };
+  const p = params && typeof params === 'object' ? params : {};
+  const v = p.value;
+  const { outfit, act } = ctx;
+  const c = outfit.commands;
+  const g = outfit.state.selected;
+  try {
+    if (id === 'outfit.name') c.setName(String(v));
+    else if (id === 'outfit.add') return { ran: true, value: c.add(v) };
+    else if (id === 'outfit.new') {
+      if (outfit.state.dirty && outfit.state.garments.length && !p.discard) return { ran: false, why: 'the outfit has unsaved changes: save it, or pass discard: true' };
+      return { ran: true, value: act.newOutfit({ name: p.name, presets: p.presets }) };
+    } else if (id === 'garment.select') c.select(v);
+    else if (id === 'garment.name') c.rename(g, String(v));
+    else if (id === 'garment.moveUp') c.move(g, -1);
+    else if (id === 'garment.moveDown') c.move(g, 1);
+    else if (id === 'garment.remove') c.remove(g);
+    else if (id === 'garment.style') c.setStyle(g, v);
+    else if (id === 'garment.shading') c.setShading(g, v);
+    else if (id.startsWith('garment.colour.')) c.setColour(g, id.slice('garment.colour.'.length), v);
+    else if (id.startsWith('garment.') && FIELDS[id.slice('garment.'.length)]) c.setValue(g, id.slice('garment.'.length), v);
+    else if (id === 'view') act.setView(v);
+    else if (id === 'panel') act.showPanel(v);
+    else if (id === 'edit.undo') c.undo();
+    else if (id === 'edit.redo') c.redo();
+    else if (id.startsWith('menu.')) act.runMenu(id.slice('menu.'.length));
+    else return { ran: false, why: `"${id}" has no way to run` };
+  } catch (e) {
+    return { ran: false, why: e?.message || String(e) };
+  }
+  return { ran: true };
+}
