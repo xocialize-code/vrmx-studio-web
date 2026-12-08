@@ -9,13 +9,17 @@
 //                setValue(id, field, value, { coalesce }), setStyle(id, style), setColour(id, key, '#rrggbb', { coalesce }),
 //                setShading(id, 'toon' | 'soft'), setTrimWidth(id, metres, { coalesce }),
 //                setPattern(id, { type?, scale? }, { coalesce }), setLining(id, on), rename(id, name), setName(name),
-//                undo(), redo(),
+//                undo(), redo(), setItems(refs, worn) (not an undo step: which items the garments were made into, and
+//                which were last worn on the Avatar Editor's character),
 //                toFile() → the outfit file's object, open(object | text), markSaved(mark?), kept(), restore(kept)
 //     recipes()  the garments' recipes in order;  unders()  how far each one's under-garment flares (vrmx-core underOf)
 //     findings(id)  vrmx-core checkRecipe's findings for one garment
 //   }
 //
-// The outfit file (.vrmxoutfit.json): { format: 'vrmx-outfit', version: 1, name, garments: [recipe …] }. It is the
+// The outfit file (.vrmxoutfit.json): { format: 'vrmx-outfit', version: 1, name, garments: [recipe …], items?, worn? }.
+// `items` (beside garments, one each, or null) names the item each garment was last made into for the Avatar Editor
+// ({ id, revision, created }), so wearing again updates the same items; `worn` the ids last worn there, so a garment
+// since taken out is taken off. It is the
 // designer's own working file; what it makes for people is the .vrmxw items (Export), each keeping its own recipe.
 import { reactive } from 'vue';
 import { FIELDS, FAMILIES, PRESETS, BAKED_PATTERNS, newRecipe, restyle, checkRecipe, underOf } from '@vrmxa-core/outfit/index.js';
@@ -55,8 +59,8 @@ export function fieldValue(field, value) {
 export function createOutfit({ now = () => Date.now() } = {}) {
   let serial = 0;
   const nextId = () => `g${++serial}`;
-  /** @type {{ name: string, garments: { id: string, recipe: any }[], selected: string | null, dirty: boolean, changes: number, undoLabel: string, redoLabel: string }} */
-  const state = reactive({ name: 'Untitled outfit', garments: [], selected: null, dirty: false, changes: 0, undoLabel: '', redoLabel: '' });
+  /** @type {{ name: string, garments: { id: string, recipe: any }[], selected: string | null, dirty: boolean, changes: number, undoLabel: string, redoLabel: string, items: Record<string, { id: string, revision: number, created: string } | null>, worn: string[] }} */
+  const state = reactive({ name: 'Untitled outfit', garments: [], selected: null, dirty: false, changes: 0, undoLabel: '', redoLabel: '', items: {}, worn: [] });
   const undoList = [];
   const redoList = [];
   let last = null; // { key, at }: a change of the same thing within a second joins the step before
@@ -98,6 +102,7 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       state.name = name;
       state.garments = presets.map((p) => ({ id: nextId(), recipe: newRecipe(p) }));
       state.selected = state.garments[0]?.id ?? null;
+      state.items = {}; state.worn = [];
       undoList.length = 0; redoList.length = 0; last = null;
       state.dirty = false;
       labels();
@@ -225,7 +230,20 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       return true;
     },
     toFile() {
-      return { format: OUTFIT_FORMAT, version: OUTFIT_VERSION, name: state.name, garments: state.garments.map((g) => copy(g.recipe)) };
+      const file = { format: OUTFIT_FORMAT, version: OUTFIT_VERSION, name: state.name, garments: state.garments.map((g) => copy(g.recipe)) };
+      if (state.garments.some((g) => state.items[g.id])) file.items = state.garments.map((g) => (state.items[g.id] ? { ...state.items[g.id] } : null));
+      if (state.worn.length) file.worn = [...state.worn];
+      return file;
+    },
+    /** Which item each garment was made into ({ garmentId: { id, revision, created } }) and the ids worn on the
+     * Avatar Editor's character. Not an undo step (undo never gives an item an older revision); marks the outfit
+     * changed, as it is kept in the file. */
+    setItems(refs, worn) {
+      // a null ref forgets that garment's item (a garment since taken out)
+      const items = Object.fromEntries(Object.entries({ ...state.items, ...refs }).filter(([, r]) => r));
+      if (JSON.stringify(items) === JSON.stringify(state.items) && JSON.stringify(worn) === JSON.stringify(state.worn)) return;
+      state.items = items; state.worn = [...worn];
+      state.dirty = true; state.changes++;
     },
     /** Opens an outfit file (its object or its text). Recipes with errors are refused, with every finding named. */
     open(file) {
@@ -238,6 +256,9 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       state.name = String(o.name || 'Untitled outfit');
       state.garments = o.garments.map((r) => ({ id: nextId(), recipe: copy(r) }));
       state.selected = state.garments[0]?.id ?? null;
+      const ref = (x) => (x && typeof x.id === 'string' && Number.isInteger(x.revision) ? { id: x.id, revision: x.revision, created: String(x.created || '') } : null);
+      state.items = Object.fromEntries(state.garments.map((g, i) => [g.id, ref(Array.isArray(o.items) ? o.items[i] : null)]).filter(([, r]) => r));
+      state.worn = Array.isArray(o.worn) ? o.worn.filter((x) => typeof x === 'string') : [];
       undoList.length = 0; redoList.length = 0; last = null;
       state.dirty = false;
       labels();

@@ -10,7 +10,7 @@
 // TSL path.
 //
 //   createStage(host, { onFrame, renderer, onLost, look }) →
-//     { load(bytes, { reveal }), applyEdits(edits), setView(view), view, setExpression(name), expressions, blink(),
+//     { load(bytes, { reveal, lift }), applyEdits(edits), setLift(m), specFit(accessors), setView(view), view, setExpression(name), expressions, blink(),
 //       showState({ binds, parts, weight, pictures, hide, blush } | null) (an expression state, VRMX-A §6.4),
 //       appear(o), reveal(obj, o), compile(), backend, frames, model, mtoonMaterial, renderer, scene, camera, controls,
 //       dispose() }
@@ -180,6 +180,8 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
   // document's, and its two expressions; the edits as last given, so the blush can be laid over them
   const mood = { on: false, binds: [], parts: [], weight: 0, pictures: {}, hide: [], blush: null };
   let lastEdits = null;
+  // how far worn shoes raise the figure (vrmx-core wornPieces' lift), metres: the live edits put it on the hips
+  let lift = 0;
   function withBlush(edits, blush = mood.blush) {
     if (blush == null || !edits) return edits;
     const face = { ...(edits.face || {}) };
@@ -513,7 +515,8 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
      * swaps in place without a gap.
      * → { ready: Promise<{ compileMs, revealCompileMs } | null>, finished: Promise, isVrm, title, height, backend }
      */
-    async load(bytes, { reveal: revealOpts = true, keepShown = false, edits = null, adjusts = null } = {}) {
+    async load(bytes, { reveal: revealOpts = true, keepShown = false, edits = null, adjusts = null, lift: liftNow = lift } = {}) {
+      lift = liftNow || 0;
       const seq = ++loadSeq;
       const loader = new GLTFLoader();
       // MToon as the engine loads it: the render host's material class (MToonNodeMaterial on WebGPU), else three-vrm's
@@ -560,7 +563,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         state.restHead = restHeadOf(parsedFile.json);
       }
       if (edits) lastEdits = edits;
-      if (edits && state.live) state.live.apply(withBlush(edits), { lift: 0 });
+      if (edits && state.live) state.live.apply(withBlush(edits), { lift });
       if (adjusts && state.live) state.live.fit(adjusts);
       if (state.live && (Object.keys(shownTextures).length || Object.keys(mood.pictures).length || mood.hide.length)) liveTextures();
       setExpression(state.expression);
@@ -721,7 +724,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         if (mood.on) {
           em?.setValue(STATE_FACE, 0); em?.setValue(STATE_PARTS, 0);
           liveTextures(false);
-          if (mood.blush != null && lastEdits) state.live?.apply(lastEdits, { lift: 0 });
+          if (mood.blush != null && lastEdits) state.live?.apply(lastEdits, { lift });
         }
         state.vrm?.update(0);
         const c = cameraFor({ box: state.box, head: state.head }, 'bust', 'front', camera.fov);
@@ -751,7 +754,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         if (mood.on) {
           em?.setValue(STATE_FACE, mood.weight); em?.setValue(STATE_PARTS, 1);
           liveTextures();
-          if (mood.blush != null && lastEdits) state.live?.apply(withBlush(lastEdits), { lift: 0 });
+          if (mood.blush != null && lastEdits) state.live?.apply(withBlush(lastEdits), { lift });
         }
         camera.position.copy(was.pos);
         controls.target.copy(was.target);
@@ -771,11 +774,29 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       return true;
     },
 
+    /** How far worn shoes raise the figure, metres. */
+    get lift() { return lift; },
+    /** Raise the figure by worn shoes (metres), with the edits applied again. Never reloads it. */
+    setLift(v) {
+      lift = Number.isFinite(v) && v > 0 ? v : 0;
+      if (state.live && lastEdits) { state.live.apply(withBlush(lastEdits), { lift }); refreshSkins(); }
+    },
+    /**
+     * Spec-fit's result for the model shown (vrmx-core fitWorn's `accessors`): each Spec-fitted garment takes the
+     * shape fitted to this body. null puts the merged shape back. Never reloads it.
+     */
+    specFit(accessors = null) {
+      if (!state.live) return false;
+      state.live.specFit(accessors || null);
+      refreshSkins();
+      return true;
+    },
+
     /** Apply a character's edits (readEdits(doc).edits) to the model mood. Never reloads it. */
     applyEdits(edits) {
       if (edits) lastEdits = edits;
       if (!state.live || !edits) return false;
-      state.live.apply(withBlush(edits), { lift: 0 });
+      state.live.apply(withBlush(edits), { lift });
       refreshSkins();
       remeasureSoon(edits);
       return true;
@@ -806,7 +827,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       else Object.assign(mood, { on: true, binds: s.binds || [], parts: s.parts || [], weight: Math.max(0, Math.min(1, s.weight ?? 0)), pictures: s.pictures || {}, hide: s.hide || [], blush: Number.isFinite(s.blush) ? s.blush : null });
       applyStateFace();
       liveTextures();
-      if (mood.blush !== blushWas && state.live && lastEdits) state.live.apply(withBlush(lastEdits), { lift: 0 });
+      if (mood.blush !== blushWas && state.live && lastEdits) state.live.apply(withBlush(lastEdits), { lift });
       state.vrm?.update(0);
       refreshSkins();
       return mood.on;

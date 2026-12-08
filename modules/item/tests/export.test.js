@@ -97,3 +97,18 @@ describe('skin hiding', () => {
     expect(shownTriangles(body.index, null, drawn)).toEqual(drawn);
   });
 });
+
+describe('export keeps an item\'s identity (slice 8)', () => {
+  it('gives a garment the id it was made into before, at the revision asked for', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt', 'skirt'] });
+    const [a] = await exportItems(specVrm, o.state.garments, { meta: META, body, ids: [o.state.garments[0].id] });
+    const m = a.item.manifest;
+    const refs = { [o.state.garments[0].id]: { id: m.id, revision: (m.revision ?? 1) + 1, created: m.created } };
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body, refs });
+    expect(out[0].item.manifest).toMatchObject({ id: m.id, revision: (m.revision ?? 1) + 1, created: m.created });
+    expect(out[0].findings).toEqual([]);
+    expect(out[1].item.manifest.id).not.toBe(m.id);
+  });
+});
+

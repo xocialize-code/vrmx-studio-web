@@ -46,6 +46,16 @@ A project is known by the id in `outfit.json`. A host moves the files as `{ path
 The outfit kept in this browser between visits keeps its project id, so a reload carries on with the same project.
 Opening an outfit file or starting a new outfit starts a new project.
 
+## The Avatar Editor
+
+Inside the shell the Item Designer offers the Avatar Editor its outfit (`shell.provide('item', …)`), as the hair
+designer offers its hair: `itemsForAvatar()` → `{ ok, items, ids, drop }` (each garment made into a `.vrmxw` as Export
+would; `drop`, the items last worn there whose garments have since been taken out), or `{ needsAuthor }` without an
+author; `askAuthor()` shows the Export panel; `worn(ids)` records what the character wore. File › Use on Avatar
+(`it-use-avatar`, so `menu.it-use-avatar` in the catalog) runs it from this side and brings the Avatar Editor to the
+front; the Avatar Editor's Clothes panel runs it from that side. Each garment keeps the identity of the item it was made
+into (`items` and `worn` in the outfit file), so wearing again after a change updates the same items.
+
 ## Leaving parts out
 
 `item-top` in the shell's hosted list (`?hosted=` or `window.__studio.setHosted`) leaves the page's menu row out, for a
@@ -67,7 +77,7 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   `garment.trimWidth` (metres, 0 to 0.06), `garment.pattern` (none, stripes, plaid, dots, knit, denim, camo),
   `garment.patternScale` (0.25 to 4, off without a pattern), `garment.lining` (true or false), `garment.shading`.
 - `export.author` and `export.licence`, the Export panel's form: Export stays off until the author is set.
-- `view`, `panel`, `edit.undo`, `edit.redo`, and the menus' other items as `menu.<id>` (Save, Export …). A menu item
+- `view`, `panel`, `edit.undo`, `edit.redo`, and the menus' other items as `menu.<id>` (Save, Export, Use on Avatar …). A menu item
   that is off says why in `disabledReason` when the page knows (Export without an author).
 
 `do('runCommand', id, params)` runs one through the outfit's commands, as the panels do, and answers `{ ran: true }`

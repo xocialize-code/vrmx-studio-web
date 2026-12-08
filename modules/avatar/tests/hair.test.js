@@ -145,15 +145,13 @@ describe('wearing hair', () => {
     expect(store.state.history.undo).toEqual([]);
   });
 
-  it('shows the hair and what is pinned to the head, not clothes or a held item', async () => {
+  it('shows the hair and everything else worn, as a save draws them (slice 8)', async () => {
     const b = await readBundle(full);
     const shown = shownEntries(b.docs.closet);
-    expect(shown.map((e) => e.id)).toEqual([fileHairId]); // the fixture's other worn items: clothes and a sword in the hand
+    expect(shown.map((e) => e.id).sort()).toEqual([...new Set([fileHairId, ...b.docs.closet.worn.items])].sort());
     const closet = structuredClone(b.docs.closet);
-    const sword = closet.items.find((e) => e.kind === 'pin');
-    sword.bone = 'head';
-    closet.worn.items = [...new Set([...closet.worn.items, sword.id])];
-    expect(shownEntries(closet).map((e) => e.id).sort()).toEqual([fileHairId, sword.id].sort());
+    closet.worn.items = [];
+    expect(shownEntries(closet).map((e) => e.id)).toEqual([fileHairId]);
   });
 
   // vrmx-core skips a newer closet document, and its checker then refuses the file: the hair items are listed by no

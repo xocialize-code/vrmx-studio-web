@@ -24,7 +24,7 @@ import LookPanel from './panels/LookPanel.vue';
 import ExportPanel from './panels/ExportPanel.vue';
 
 const MODULE_ID = 'item';
-const shell = inject<{ switcher: Component; active?: { value: string }; hosted?: { value: string[] } } | null>('vrmx-studio-shell', null);
+const shell = inject<{ switcher: Component; active?: { value: string }; hosted?: { value: string[] }; open?: (id: string) => void; provide?: (id: string, h: object) => () => void; handle?: (id: string) => Promise<any> } | null>('vrmx-studio-shell', null);
 const inFront = () => !shell?.active || shell.active.value === MODULE_ID;
 
 // ---- the outfit ----------------------------------------------------------------------------------------------------
@@ -241,6 +241,55 @@ async function runExport({ ids = null as string[] | null, download = true, meta 
     throw e;
   } finally { exportState.busy = ''; }
 }
+// ---- the Avatar Editor ---------------------------------------------------------------------------------------------
+// Its Clothes panel and File › Use on Avatar wear the outfit's garments as items. Each garment keeps the identity of the
+// item it was made into (os.items: id, revision, created), so wearing again after a change gives the same items a newer
+// revision; `drop` names the items last worn there (os.worn) whose garments have since been taken out.
+let forAvatar: { key: string; result: any } | null = null;
+async function itemsForAvatar() {
+  await ready;
+  const spec = specBytes;
+  if (!spec) return { ok: false, message: 'Spec is not loaded' };
+  if (!os.garments.length) return { ok: false, message: 'The outfit has no garments' };
+  const author = exportForm.author.trim();
+  if (!author) return { ok: false, needsAuthor: true, message: 'Who made this outfit? An item names its authors: set it in the Item Designer\'s Export panel.' };
+  const garments = plainGarments();
+  const key = JSON.stringify([garments.map((g: any) => g.recipe), author, exportForm.licence]);
+  const ids = () => garments.map((g: any) => os.items[g.id]?.id).filter(Boolean);
+  if (forAvatar?.key === key && garments.every((g: any) => os.items[g.id])) return { ...forAvatar.result, drop: os.worn.filter((id: string) => !ids().includes(id)) };
+  const refs = Object.fromEntries(garments.filter((g: any) => os.items[g.id]).map((g: any) => [g.id, { ...os.items[g.id], revision: (os.items[g.id]?.revision ?? 0) + 1 }]));
+  const out = await exportItems(spec, garments, { meta: { authors: [author], licenseUrl: exportForm.licence }, body, refs });
+  const made = Object.fromEntries(out.map((r) => [r.id, { id: r.item.manifest.id, revision: r.item.manifest.revision ?? 1, created: String(r.item.manifest.created || '') }]));
+  // garments taken out of the outfit lose their entries; their items are dropped from the character below
+  const live = new Set(garments.map((g: any) => g.id));
+  for (const gid of Object.keys(os.items)) if (!live.has(gid)) made[gid] = null as any;
+  outfit.commands.setItems(made, os.worn);
+  const itemIds = out.map((r) => r.item.manifest.id);
+  const result = { ok: true, items: out.map((r) => r.bytes), ids: itemIds, names: out.map((r) => r.name) };
+  forAvatar = { key, result };
+  return { ...result, drop: os.worn.filter((id: string) => !itemIds.includes(id)) };
+}
+/** What the Avatar Editor wore last (its ids), kept in the outfit file so a later wear takes off what is gone. */
+function wornOnAvatar(ids: string[]) { outfit.commands.setItems({}, ids); }
+const avatarBusy = ref(false);
+async function useOnAvatar() {
+  if (!shell?.handle) return;
+  avatarBusy.value = true; error.value = '';
+  try {
+    const r: any = await itemsForAvatar();
+    if (r.needsAuthor) { showPanel('export'); error.value = r.message; return; }
+    if (!r.ok) { error.value = r.message; return; }
+    const avatar = await shell.handle('avatar');
+    if (!avatar?.wearOutfitItems) { error.value = 'The Avatar Editor isn\'t ready'; return; }
+    const w = await avatar.wearOutfitItems({ items: r.items, drop: r.drop, source: 'the Item Designer' });
+    if (!w?.ok) { error.value = w?.message || 'The Avatar Editor couldn\'t wear it'; return; }
+    wornOnAvatar(w.ids);
+    shell.open?.('avatar');
+    return { ok: true, ids: w.ids, removed: w.removed };
+  } catch (e: any) { error.value = e?.message || String(e); } finally { avatarBusy.value = false; }
+}
+let takeBack: (() => void) | null = null;
+
 const exportAct = {
   exportSelected: () => selected.value && runExport({ ids: [selected.value.id] }).catch(() => {}),
   exportAll: () => runExport().catch(() => {}),
@@ -285,6 +334,11 @@ const menus = computed(() => [
       why: !exportForm.author.trim() ? noAuthor : !selected.value ? 'no garment is selected' : null },
     { id: 'it-export-all', label: 'Export All Items…', key: '⇧⌘E', action: exportAct.exportAll, disabled: !os.garments.length || !exportForm.author.trim(),
       why: !exportForm.author.trim() ? noAuthor : !os.garments.length ? 'the outfit has no garments' : null },
+    ...(shell?.handle ? [
+      { sep: true },
+      { id: 'it-use-avatar', label: 'Use on Avatar', action: () => useOnAvatar(), disabled: !os.garments.length || !exportForm.author.trim() || avatarBusy.value,
+        why: !exportForm.author.trim() ? noAuthor : !os.garments.length ? 'the outfit has no garments' : avatarBusy.value ? 'already wearing it' : null },
+    ] : []),
   ] },
   { id: 'itEdit', label: 'Edit', items: [
     { id: 'it-undo', label: os.undoLabel ? `Undo ${os.undoLabel}` : 'Undo', key: '⌘Z', action: act.undo, disabled: !os.undoLabel },
@@ -397,6 +451,8 @@ onMounted(() => {
       open: wait((file: any) => { const text = typeof file === 'string' ? file : JSON.stringify(file); outfit.commands.open(text); return outfit.commands.toFile(); }),
       save: wait((o: { download?: boolean } = {}) => saveFile({ download: o.download ?? false })),
       exportItems: (o: { ids?: string[]; download?: boolean; meta?: any } = {}) => runExport({ ids: o.ids ?? null, download: o.download ?? false, meta: o.meta ?? null }),
+      itemsForAvatar: () => itemsForAvatar(),
+      useOnAvatar: () => useOnAvatar(),
       setView: wait(setView),
       showPanel,
       presets: () => [...PRESET_IDS],
@@ -421,8 +477,10 @@ onMounted(() => {
   });
   window.addEventListener('keydown', onKey);
   startStage();
+  takeBack = shell?.provide?.(MODULE_ID, { itemsForAvatar, askAuthor: () => { showPanel('export'); error.value = noAuthor; }, worn: wornOnAvatar }) || null;
 });
 onBeforeUnmount(() => {
+  takeBack?.();
   window.removeEventListener('keydown', onKey);
   preview.value?.dispose();
   stage.value?.dispose();

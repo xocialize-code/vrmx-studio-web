@@ -30,6 +30,7 @@ import { refreshBakedEyes } from '@vrmxa-core/layers/index.js';
 import { baseEyes, presetState, withPresetState, readEyes, withSideSettings, presetDefaults, presetProblem, picturesNamed, SIDES, stateEyesFile, stateEyesStart, intoStateFolder } from '../eyes/eyes.js';
 import { newEdits, readEdits, editsForSave, editsHash, editsChangeLook, changedPaths, bakeAvatar, setEdit as setDocEdit, setEdits as setDocEdits, editLabel, faceInfo } from '@vrmxa-core/edit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
+import { fitWorn, specContext } from '@vrmxa-core/fit/index.js';
 import * as closetOps from '@vrmxa-core/closet/index.js';
 import { newCharacterMeta, writeShownPermissions, exportVrm as exportVrmOf, copyBundle, vrmLeavesOut } from '@vrmxa-core/character/index.js';
 import { drawThumbnail } from '@vrmxa-core/character/thumbnail.js';
@@ -133,14 +134,19 @@ function hasDesignerDocument(e) {
 }
 
 /**
- * What the stage shows of a closet: the hair piece, and the worn items pinned to the head (the hair designer's
- * accessories, VRMX-W §5.4). Clothes and other accessories are carried in the file, not shown: they wait for the Item
- * Designer, and an item held in the hand looks lost without them.
+ * What the stage shows of a closet: the hair piece and every worn item (clothes, shoes, hats, accessories), merged as a
+ * save merges them (vrmx-core mergeWorn); Spec-fitted garments are fitted to the edited body by fitShown.
  */
 export function shownEntries(closet) {
   const items = Array.isArray(closet?.items) ? closet.items : [];
   const worn = new Set(Array.isArray(closet?.worn?.items) ? closet.worn.items : []);
-  return items.filter((e) => e.id === closet?.hair || (worn.has(e.id) && e.kind === 'pin' && e.bone === 'head'));
+  return items.filter((e) => e.id === closet?.hair || worn.has(e.id));
+}
+
+/** Whether edits change the body the clothes are fitted to (its shape or its bones): with none, Spec-fit moves nothing. */
+export function editsReshape(edits) {
+  const some = (o) => !!o && Object.values(o).some((v) => (v && typeof v === 'object' ? some(v) : Number(v) !== 0 && v != null));
+  return some(edits?.body) || some(edits?.face?.bones);
 }
 
 /** A file name for a character: its own when it has one, else from its name. */
@@ -163,6 +169,10 @@ const blank = () => ({
   /** the hair worn, as the Hair panel shows it, and the closet's hair pieces (the one worn among them) */
   hair: /** @type {null | { id: string, name: string, thumbnail: string | null, designer: boolean, source: string | null, adjust: any, model?: string, accessories?: string[], recolourOf?: string | null }} */ (null),
   hairs: /** @type {{ id: string, name: string, worn: boolean }[]} */ ([]),
+  /** the closet's other items (not hair, nor a hair's accessories), worn or spare, as the Clothes panel lists them */
+  clothes: /** @type {{ id: string, name: string, type: string, slot: string, worn: boolean, thumbnail: string | null, source: string | null }[]} */ ([]),
+  /** how far worn shoes raise the figure, metres (vrmx-core wornPieces' lift) */
+  lift: 0,
   /** what the stage shows of the closet, as a key: when it changes the stage loads the model again */
   shownKey: '',
   /** why the closet can't be changed here, if it can't */
@@ -224,8 +234,8 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   // The closet is changed in the bundle itself by vrmx-core's operations (each all or nothing), so an entry keeps the
   // closet's snapshot (closetSnapshot: its documents and files, shared bytes) and undo puts it back (restoreCloset).
   /** @typedef {{ label: string, key: string | null, at: number, doc: any, eyes: any, closet: any, states: any }} Step */
-  /** @type {{ bundle: any, doc: any, savedDoc: any, skippedEdits: string | null, eyesDoc: any, savedEyesDoc: any, eyesPictures: Map<string, Uint8Array>, base: any, spec: Uint8Array | null, specSha: string | null, undo: Step[], redo: Step[], closet: any, savedCloset: any, addedHere: Set<string>, statesDoc: Record<string, any>, savedStates: Record<string, any>, specJson: any }} */
-  const raw = { bundle: null, doc: null, savedDoc: null, spec: null, specSha: null, undo: [], redo: [], skippedEdits: null, eyesDoc: null, savedEyesDoc: null, eyesPictures: new Map(), base: null, closet: null, savedCloset: null, addedHere: new Set(), statesDoc: {}, savedStates: {}, specJson: null };
+  /** @type {{ bundle: any, doc: any, savedDoc: any, skippedEdits: string | null, eyesDoc: any, savedEyesDoc: any, eyesPictures: Map<string, Uint8Array>, base: any, spec: Uint8Array | null, specSha: string | null, undo: Step[], redo: Step[], closet: any, savedCloset: any, addedHere: Set<string>, statesDoc: Record<string, any>, savedStates: Record<string, any>, specJson: any, shownLift: number, fitParsed: any, specCtx: any, fitCache: Map<any, any> | null }} */
+  const raw = { bundle: null, doc: null, savedDoc: null, spec: null, specSha: null, undo: [], redo: [], skippedEdits: null, eyesDoc: null, savedEyesDoc: null, eyesPictures: new Map(), base: null, closet: null, savedCloset: null, addedHere: new Set(), statesDoc: {}, savedStates: {}, specJson: null, shownLift: 0, fitParsed: null, specCtx: null, fitCache: null };
   /** the presets loaded so far (readEyes reads each layer's own strength from them) */
   let loadedPresets = [];
 
@@ -297,6 +307,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     const withIt = e ? items.filter((x) => (x.origin?.withHair === root || x.origin?.withHair === e.id) && wornIds.has(x.id)).map((x) => x.name) : [];
     state.hair = e ? { id: e.id, model: e.model, name: e.name, thumbnail: e.thumbnail || null, designer: hasDesignerDocument(e), source: e.source ?? null, adjust: e.fitting?.adjust || null, accessories: withIt, recolourOf: e.origin?.recolourOf ?? null } : null;
     state.hairs = items.filter((x) => x.slot === 'hair').map((x) => ({ id: x.id, name: x.name, worn: x.id === closet?.hair }));
+    state.clothes = items.filter((x) => x.slot !== 'hair' && !x.origin?.withHair).map((x) => ({ id: x.id, name: x.name, type: x.type, slot: x.slot, worn: wornIds.has(x.id), thumbnail: x.thumbnail || null, source: x.source ?? null }));
     state.shownKey = JSON.stringify(shownEntries(closet).map((x) => [x.id, x.model]));
     state.sections = Object.entries(b.docs).filter(([, v]) => v != null).map(([k]) => k).sort();
     state.database = !!b.manifest.database;
@@ -1291,10 +1302,87 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     const s = await specBytes();
     if (!raw.bundle) return s;
     const closet = closetOps.closetOf(raw.bundle);
+    raw.shownLift = 0;
+    state.lift = 0;
     if (!shownEntries(closet).length) return s;
     const w = await closetOps.wornPieces(raw.bundle, { closet: { ...closet, worn: { ...closet.worn, items: closet.worn.items.filter((id) => shownEntries(closet).some((e) => e.id === id)) } }, adjust: false });
+    raw.shownLift = w.lift || 0;
+    state.lift = raw.shownLift;
     return closetOps.mergeWorn(s, w);
   }
+  /** How far worn shoes raise the figure, metres, for what shownModel last gave. */
+  function shownLift() { return raw.shownLift || 0; }
+  /**
+   * Spec-fit for what the stage shows (vrmx-core fitWorn, as a save fits): each Spec-fitted garment fitted to the
+   * edited body, in Spec's bind space, for the stage's specFit. null when nothing worn is Spec-fitted or the edits
+   * leave the body as Spec's (Spec-fit then moves nothing). bytes: shownModel's. → { accessors, items, ms } | null
+   */
+  async function fitShown(bytes) {
+    const b = raw.bundle;
+    if (!b || !bytes || !editsReshape(state.edits)) return null;
+    const closet = closetOps.closetOf(b);
+    const items = [];
+    for (const id of closet.worn.items) {
+      const e = closet.items.find((x) => x.id === id);
+      const item = await closetOps.itemOf(b, id);
+      items.push({ id, manifest: item.manifest, fitting: e?.fitting || null });
+    }
+    if (!items.some((it) => closetOps.methodFor(it.manifest, it.fitting) === 'spec-fit')) return null;
+    if (raw.fitParsed?.bytes !== bytes) raw.fitParsed = markRaw({ bytes, ...parseGlb(bytes) });
+    if (!raw.specCtx) raw.specCtx = markRaw(specContext(parseGlb(await specBytes())));
+    raw.fitCache ||= new Map();
+    const e = state.edits;
+    const t0 = performance.now();
+    const r = fitWorn(raw.fitParsed.json, raw.fitParsed.bin, items, { body: e.body, bones: e.face?.bones, lift: shownLift() }, { spec: raw.specCtx, cache: raw.fitCache });
+    return markRaw({ accessors: r.accessors, items: r.items, ms: Math.round(performance.now() - t0) });
+  }
+
+  /**
+   * Wear items (.vrmxw bytes, from the Item Designer or a file), as one undo step: each added to the closet (or, there
+   * already, updated by a newer revision) and put on, displacing what shares its slot. `drop`: items this source made
+   * before that it no longer wears (a garment since taken out of its outfit): taken off, and gone when this session
+   * brought them. → { ids, removed (taken off to make room) }
+   * @param {Uint8Array[]} list
+   * @param {{ source?: string | null, drop?: string[], label?: string | null }} [o]
+   */
+  async function wearItems(list, { source = null, drop = [], label = null } = {}) {
+    canChangeCloset();
+    const s = await specBytes();
+    const items = [];
+    for (const bytes of list) items.push(await readWearable(bytes, s, source));
+    for (const it of items) if (it.manifest.slot === 'hair') throw new Error(`"${it.manifest.name}" is a hair piece: wear it in the Hair panel`);
+    const ids = items.map((it) => it.manifest.id);
+    const removed = new Set();
+    const { changed } = await closetStep(label || (items.length === 1 ? `Wear ${items[0].manifest.name}` : `Wear ${items.length} items`), async (b) => {
+      for (const id of drop) {
+        if (ids.includes(id)) continue;
+        if (closetOps.closetOf(b).worn.items.includes(id)) await closetOps.takeOff(b, id);
+        await dropIfOurs(b, id);
+      }
+      for (const it of items) {
+        const id = it.manifest.id;
+        await addOrUpdate(b, it, source, async () => { if (closetOps.closetOf(b).worn.items.includes(id)) await closetOps.takeOff(b, id); });
+        if (!closetOps.closetOf(b).worn.items.includes(id)) for (const r of (await closetOps.putOn(b, id)).removed || []) removed.add(r);
+      }
+      for (const id of ids) removed.delete(id);
+    });
+    return { ids, removed: [...removed], changed };
+  }
+  /** Take a worn item off (it stays in the closet as a spare). */
+  async function takeOffItem(id) {
+    const e = closetOps.closetOf(raw.bundle).items.find((x) => x.id === id);
+    if (!e) throw new Error('that item is not in the closet');
+    return (await closetStep(`Take off ${e.name}`, (b) => closetOps.takeOff(b, id))).changed;
+  }
+  /** Put a spare from the closet on, displacing what shares its slot. → { removed } */
+  async function putOnItem(id) {
+    const e = closetOps.closetOf(raw.bundle).items.find((x) => x.id === id);
+    if (!e) throw new Error('that item is not in the closet');
+    let removed = [];
+    await closetStep(`Wear ${e.name}`, async (b) => { removed = (await closetOps.putOn(b, id)).removed || []; });
+    return { removed };
+  }
+
   /** The fine-tuning of what is shown, for the stage's live fit: { itemId: adjust }. */
   function shownAdjusts() {
     const closet = raw.bundle?.docs?.closet;
@@ -1313,7 +1401,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     mouthDoc: () => raw.bundle?.docs?.mouth || null,
     /** The base's eye targets ({ [target]: { material } }), for a state's own eye art when the eyes are Spec's own. */
     baseEyeTargets: async () => (await base()).targets,
-    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts,
+    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, wearItems, takeOffItem, putOnItem,
     /** A closet entry's thumbnail (PNG bytes), by its path in the bundle. */
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),
     /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */

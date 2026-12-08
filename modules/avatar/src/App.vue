@@ -14,13 +14,13 @@ import SkinPanel from './panels/SkinPanel.vue';
 import MouthPanel from './panels/MouthPanel.vue';
 import EyesPanel from './panels/EyesPanel.vue';
 import HairPanel from './panels/HairPanel.vue';
+import ClothesPanel from './panels/ClothesPanel.vue';
 import StatesPanel from './panels/StatesPanel.vue';
 import { stateShow, restBlush, createStateEyes, stateKeyOf, DEFAULT_INTENSITY, STATES, STATE_NAMES, bandOf } from './states/show.js';
 import { stateKind } from '@vrmxa-core/layers/documents.js';
 import { browserPresets, thumbOf } from './eyes/presets-browser.js';
 import { createEyeShow } from './eyes/show.js';
-import { createCharacterStore, editsSummary, shownEntries } from './character/store.js';
-import { closetOf } from '@vrmxa-core/closet/index.js';
+import { createCharacterStore, editsSummary } from './character/store.js';
 import * as lookTable from './character/look.js';
 import { LOOK_PANELS, panelPaths } from './character/look.js';
 import { createStage } from './stage/stage.js';
@@ -53,14 +53,11 @@ function offerDownload(bytes: Uint8Array, name: string, type = 'application/zip'
 // the saved character's picture: the stage's, when the stage shows the character as its avatar.vrm is (Spec with its
 // edits, the eyes, and everything it wears: the hair and what is pinned to the head); else vrmx-core draws it from
 // avatar.vrm (the store's fallback). Not the stage's for a character on another base (shown on Spec), a locked edit
-// document (not applied), skin layers (not on the stage yet) or worn items the stage doesn't show (clothes).
+// document (not applied) or skin layers (not on the stage yet).
 async function stageThumbnail() {
   const s = stage.value, b = store.bundle();
   if (!s || !b) return null;
   if (ch.refusal || ch.base?.known === false || (b.docs.skin as any)?.layers?.length) return null;
-  const closet = closetOf(b);
-  const shown = new Set(shownEntries(closet).map((e: any) => e.id));
-  if ((closet.worn?.items || []).some((id: string) => !shown.has(id))) return null;
   return s.thumbnail({ size: 512 });
 }
 const store = createCharacterStore({ spec: fetchSpec, download: offerDownload, presets: browserPresets(), thumbnail: stageThumbnail });
@@ -71,12 +68,15 @@ const stageHost = ref<HTMLElement | null>(null);
 const stage = shallowRef<any>(null);
 const ui = reactive({ view: 'front', expression: stateValue('default'), expressions: [] as string[], loading: 'Loading Spec…', failed: '', backend: '',
   /** the expression state the States panel shows and edits, its intensity, and what the controls edit (the state or a band) */
-  statePick: 'happy', intensity: DEFAULT_INTENSITY, stateBand: 'state', editFor: '' });
+  statePick: 'happy', intensity: DEFAULT_INTENSITY, stateBand: 'state', editFor: '',
+  /** how long the last Spec-fit of the worn clothes took, ms (null: nothing to fit) */
+  fitMs: null as number | null });
 const darkLook = () => document.documentElement.classList.contains('dark');
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const look = () => revealLook({ dark: darkLook(), wire: cssVar('--c-reveal-wire'), band: cssVar('--c-reveal-band') });
 
-// the character on the stage: Spec with its hair (and pinned items) merged and its edits live, built up from the floor.
+// the character on the stage: Spec with its hair and worn items merged and its edits live, built up from the floor; worn
+// shoes lift it, and Spec-fitted garments are fitted to the edited body (refit).
 // The model is loaded again only when what it shows of the closet changed (store.state.shownKey); otherwise the edits
 // are applied to it and it builds up again.
 let loadedKey: string | null = null;
@@ -87,9 +87,32 @@ async function showCharacter({ appear = true } = {}) {
   if (ch.shownKey !== loadedKey) return loadShown();
   s.applyEdits(ch.edits);
   s.applyFitting(store.shownAdjusts());
+  refitSoon(0);
   showEyes();
   showMood();
   if (appear) await s.appear();
+}
+// Spec-fit on the stage (store.fitShown, as a save fits): again when the edits change, after a pause, since a fit takes
+// a few hundred ms; a fit for a model or edits since replaced is dropped
+let loadedBytes: Uint8Array | null = null;
+let refitTimer: any = null, refitRun = 0;
+function refitSoon(wait = 350) {
+  clearTimeout(refitTimer);
+  refitTimer = setTimeout(refit, wait);
+}
+async function refit() {
+  const s = stage.value, bytes = loadedBytes;
+  if (!s?.model || !bytes) return;
+  const run = ++refitRun;
+  try {
+    const r = await store.fitShown(bytes);
+    if (run !== refitRun || bytes !== loadedBytes) return;
+    s.specFit(r?.accessors || null);
+    ui.fitMs = r ? r.ms : null;
+  } catch (e: any) {
+    console.error('[avatar] fit', e);
+    ch.notice = `The clothes couldn't be fitted to this body: ${e?.message || e}`;
+  }
 }
 // the model for what the closet shows, loaded with its build-up; an older load that finishes after a newer one is dropped
 async function loadShown() {
@@ -105,7 +128,9 @@ async function loadShown() {
     const bytes = await store.shownModel();
     if (token !== loadToken) return;
     loadedKey = key;
-    const shown = await s.load(bytes, { reveal: !quiet, keepShown: quiet, edits: ch.edits, adjusts: store.shownAdjusts() });
+    loadedBytes = bytes;
+    const shown = await s.load(bytes, { reveal: !quiet, keepShown: quiet, edits: ch.edits, adjusts: store.shownAdjusts(), lift: store.shownLift() });
+    refitSoon(0);
     if (!shown || token !== loadToken) return;
     shownHairId = hairId;
     showEyes();
@@ -159,6 +184,7 @@ watch(() => ch.edits, () => {
   if (applyQueued || !stage.value?.model) return;
   applyQueued = true;
   requestAnimationFrame(() => { applyQueued = false; stage.value?.applyEdits(ch.edits); });
+  refitSoon();
 });
 
 // the eyes' default state on the stage: each eye texture flattened again only when its layers or fills change
@@ -428,6 +454,40 @@ async function wearHairItems({ hair, accessories = null, source = 'the hair desi
     return { ok: true };
   } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
 }
+// what the Item Designer's Use on Avatar calls: its garments as items, worn by the open character as one undo step;
+// `drop` the items it made before from garments since taken out of the outfit → { ok, message, removed }
+async function wearOutfitItems({ items, drop = [], source = 'the Item Designer' }: { items: Uint8Array[]; drop?: string[]; source?: string }) {
+  await ready;
+  try {
+    if (!ch.open) { await store.newCharacter(); await showCharacter(); }
+    const r = await store.wearItems(items, { source, drop, label: 'Wear the Item Designer\'s outfit' });
+    showPanel('clothes');
+    return { ok: true, ids: r.ids, removed: r.removed };
+  } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
+}
+// the Clothes panel's Wear the Item Designer's Outfit: asks the Item Designer for its items (it may ask for the author)
+async function outfitFromDesigner() {
+  const h = await shell?.handle?.('item');
+  if (!h?.itemsForAvatar) throw new Error('the Item Designer isn\'t ready');
+  const r = await h.itemsForAvatar();
+  if (r.needsAuthor) { shell?.open?.('item'); h.askAuthor?.(); return false; }
+  if (!r.ok) throw new Error(r.message);
+  const w = await store.wearItems(r.items, { source: 'the Item Designer', drop: r.drop || [], label: 'Wear the Item Designer\'s outfit' });
+  h.worn?.(w.ids);
+  return w;
+}
+const clothesBusy = ref('');
+async function clothesStep(busy: string, run: () => Promise<any>) {
+  ch.error = '';
+  clothesBusy.value = busy;
+  try { return await run(); } catch (e) { return failed(e); } finally { clothesBusy.value = ''; }
+}
+const clothesAct = {
+  fromDesigner: () => clothesStep('Bringing the Item Designer\'s outfit…', outfitFromDesigner),
+  wearFile: (bytes: Uint8Array, name: string) => clothesStep(`Putting on ${name}…`, () => store.wearItems([bytes], { source: name })),
+  takeOff: (id: string) => clothesStep('Taking it off…', () => store.takeOffItem(id)),
+  putOn: (id: string) => clothesStep('Putting it on…', () => store.putOnItem(id)),
+};
 async function wearPreset(id: string) {
   const p = HAIR_PRESETS.find((x) => x.id === id);
   if (!p) throw new Error(`no hair preset "${id}"`);
@@ -615,6 +675,7 @@ const panelEdited = (id: string) => {
 
 // ---- the rail's panels ---------------------------------------------------------------------------------------------
 const PANELS = [...LOOK_PANELS,
+  { id: 'clothes', name: 'Clothes', icon: 'shirt', view: 'front', title: 'Clothes: what is worn besides the hair, from the closet, a file or the Item Designer' },
   { id: 'states', name: 'States', icon: 'smile', view: 'face', title: 'States: the seven expression states, each shown on the stage and set for this character' },
   { id: 'character', name: 'Character', icon: 'id-card', view: null, title: 'Character: the file, its name and what it holds' }];
 const panel = ref('body');
@@ -682,16 +743,6 @@ const savedState = computed(() => {
   if (ch.dirty) return ch.revision === 0 ? 'Not saved yet' : 'Changed since saved';
   return `Saved · revision ${ch.revision}`;
 });
-// the worn items the stage doesn't show (clothes and other accessories wait for the Item Designer); the hair and what is
-// pinned to the head are shown (shownEntries)
-const hiddenWorn = computed(() => {
-  void ch.shownKey; void ch.worn.items; void ch.revision;
-  const b = store.bundle();
-  if (!b) return 0;
-  const closet = closetOf(b);
-  const shown = new Set(shownEntries(closet).map((e: any) => e.id));
-  return (closet.worn?.items || []).filter((id: string) => !shown.has(id)).length;
-});
 const findings = computed(() => ch.lastSave?.problems || []);
 const editsText = computed(() => {
   const e = editsSummary(ch.edits);
@@ -756,6 +807,11 @@ onMounted(() => {
       hairFromDesigner: async () => { await ready; return fromDesigner(); },
       editHairInDesigner: async () => { await ready; return editInDesigner(); },
       takeOffHair: async () => { await ready; return store.takeOffHair(); },
+      wearItems: async (items: Uint8Array[], o: { source?: string | null; drop?: string[] } = {}) => { await ready; return store.wearItems(items.map((b) => (b instanceof Uint8Array ? b : new Uint8Array(b))), o); },
+      takeOffItem: async (id: string) => { await ready; return store.takeOffItem(id); },
+      putOnItem: async (id: string) => { await ready; return store.putOnItem(id); },
+      outfitFromDesigner: async () => { await ready; return outfitFromDesigner(); },
+      refit: async () => { await ready; clearTimeout(refitTimer); await refit(); return ui.fitMs; },
       hairColour: async () => { await ready; return store.hairColour(); },
       recolourHair: async (hex: string) => { await ready; return recolourNow(hex); },
       setHairFit: async (adjust: Record<string, number> | null) => { await ready; return store.setHairFit(adjust); },
@@ -785,7 +841,7 @@ onMounted(() => {
     },
   });
   window.addEventListener('keydown', onKey);
-  takeBack = shell?.provide?.(MODULE_ID, { wearHairItems }) || null;
+  takeBack = shell?.provide?.(MODULE_ID, { wearHairItems, wearOutfitItems }) || null;
   startStage();
 });
 let takeBack: (() => void) | null = null;
@@ -840,7 +896,7 @@ onBeforeUnmount(() => {
         <div class="hs-panel hs-right">
           <div class="hs-tabs av-dock-head">
             <button type="button" class="on">{{ panelName }}</button>
-            <button v-if="panel !== 'character' && panel !== 'states' && !(ui.editFor && ['eyes', 'face', 'skin', 'mouth'].includes(panel))" id="av-reset-panel" type="button" class="av-reset" :disabled="!canEdit || !panelEdited(panel)" :title="`Put the ${panelName.toLowerCase()} back to Spec's (one undo step)`" @click="resetPanel(panel)"><Icon name="rotate-ccw" />Reset</button>
+            <button v-if="panel !== 'character' && panel !== 'states' && panel !== 'clothes' && !(ui.editFor && ['eyes', 'face', 'skin', 'mouth'].includes(panel))" id="av-reset-panel" type="button" class="av-reset" :disabled="!canEdit || !panelEdited(panel)" :title="`Put the ${panelName.toLowerCase()} back to Spec's (one undo step)`" @click="resetPanel(panel)"><Icon name="rotate-ccw" />Reset</button>
           </div>
           <div class="hs-panel-body">
             <p v-if="ch.refusal && panel !== 'character'" class="hs-note av-refused" role="alert">This character's edits can't be changed here: {{ ch.refusal }}</p>
@@ -850,6 +906,7 @@ onBeforeUnmount(() => {
             <MouthPanel v-else-if="panel === 'mouth'" :edits="ch.edits" :morphs="ch.morphs" :mouth-shapes="ch.mouthShapes" :context="mouthContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="mouthAct" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :context="skinContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="skinAct" />
             <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :designer-icon="designerIcon" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
+            <ClothesPanel v-else-if="panel === 'clothes'" :clothes="ch.clothes" :lock="ch.closetLock" :picture="store.closetPicture" :busy="clothesBusy" :disabled="!ch.open || !!ch.busy || !!clothesBusy" :designer="designer" :lift="ch.lift" :fit-ms="ui.fitMs" :act="clothesAct" />
             <StatesPanel v-else-if="panel === 'states'" :states="ch.states" :pick="shownStateName || ui.statePick" :intensity="ui.intensity" :band="ui.stateBand" :expressions="ui.expressions" :morphs="ch.morphs" :eye-states="eyeStates" :mouth-states="mouthStates" :shown="moodShown" :lock="ch.statesLock" :disabled="!ch.open || !!ch.busy" :act="statesAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ui.editFor ? (stateEyesView || ch.eyes) : ch.eyes" :lock="ch.eyesLock || (ui.editFor ? ch.statesLock : null)" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :context="eyesContext" :act="ui.editFor ? stateEyeAct : eyeAct" />
             <template v-else>
@@ -863,7 +920,6 @@ onBeforeUnmount(() => {
                 <dt>Sections</dt><dd>{{ ch.sections.length ? ch.sections.join(', ') : 'none' }}</dd>
                 <dt>Database</dt><dd>{{ ch.database ? 'character.sqlite' : 'none' }}</dd>
               </dl>
-              <p v-if="hiddenWorn" class="hs-note info av-worn">It wears {{ hiddenWorn }} item{{ hiddenWorn === 1 ? '' : 's' }} the stage doesn't show yet: clothes and other accessories wait for the Item Designer. They stay in the file as they are.</p>
               <div class="hs-row">
                 <button id="av-new-btn" type="button" class="hs-btn grow" :disabled="!!ch.busy" @click="newCharacter"><Icon name="plus" />New</button>
                 <button id="av-open-btn" type="button" class="hs-btn grow" :disabled="!!ch.busy" @click="chooseFile"><Icon name="folder-open" />Open…</button>

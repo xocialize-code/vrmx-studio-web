@@ -174,3 +174,37 @@ describe('the tailor table', () => {
     for (const id of PRESET_IDS) expect(rowsFor(PRESETS[id]).length, id).toBeGreaterThan(0);
   });
 });
+
+describe('the items the garments were made into (slice 8)', () => {
+  const ref = (n) => ({ id: `item-${n}`, revision: n, created: '2026-12-08T00:00:00.000Z' });
+  it('keeps them in the outfit file beside the garments, with what was last worn, and reads them back', () => {
+    const o = createOutfit();
+    const ids = o.commands.newOutfit({ presets: ['tshirt', 'skirt', 'shoes'] });
+    expect(o.commands.toFile().items).toBeUndefined();
+    o.commands.setItems({ [ids[0]]: ref(1), [ids[2]]: ref(3) }, ['item-1', 'item-3']);
+    const file = o.commands.toFile();
+    expect(file.items).toEqual([ref(1), null, ref(3)]);
+    expect(file.worn).toEqual(['item-1', 'item-3']);
+    const back = createOutfit();
+    back.commands.open(JSON.stringify(file));
+    const g = back.state.garments.map((x) => x.id);
+    expect(back.state.items).toEqual({ [g[0]]: ref(1), [g[2]]: ref(3) });
+    expect(back.state.worn).toEqual(['item-1', 'item-3']);
+  });
+
+  it('is no undo step, marks the outfit changed, and a null forgets a garment\'s item', () => {
+    const o = createOutfit();
+    const ids = o.commands.newOutfit({ presets: ['tshirt', 'skirt'] });
+    o.commands.setItems({ [ids[0]]: ref(1), [ids[1]]: ref(2) }, []);
+    expect(o.state.undoLabel).toBe('');
+    expect(o.state.dirty).toBe(true);
+    const changes = o.state.changes;
+    o.commands.setItems({ [ids[0]]: ref(1) }, []);
+    expect(o.state.changes).toBe(changes); // the same again changes nothing
+    o.commands.setItems({ [ids[1]]: null }, ['item-1']);
+    expect(o.state.items).toEqual({ [ids[0]]: ref(1) });
+    o.commands.newOutfit();
+    expect(o.state.items).toEqual({});
+    expect(o.state.worn).toEqual([]);
+  });
+});
