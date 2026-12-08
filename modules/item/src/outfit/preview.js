@@ -5,9 +5,11 @@
 // again when it changes or when anything under it does. Live: a rebuild takes 30–160 ms, so a slider redraws as it
 // moves. A look with a pattern, or trim of another colour, is baked into a texture per part (vrmx-core outfit/bake.js,
 // the same pixels the item gets): on a change of look or of the garment's own shape, never when only the cloth under it
-// moved it (its rest shape and uvs don't change then), 2–46 ms a garment.
+// moved it (its rest shape and uvs don't change then), 2–46 ms a garment. A lined look draws the cloth one-sided and
+// its inside as a second mesh a part in the lining colour (vrmx-core liningOf), as the item's lining primitive.
 //
-//   createOutfitPreview({ model, body, material }) → { update(garments) → { rebuilt, baked, ms }, built(id), baked(id), hidden,
+//   createOutfitPreview({ model, body, material }) → { update(garments) → { rebuilt, baked, ms }, built(id), baked(id),
+//     linings(id), hidden,
 //     dispose() }
 //   model:    the stage's model (a three-vrm VRM or its scene), loaded from Spec
 //   body:     vrmx-core outfitBody(spec), from the same file
@@ -20,7 +22,7 @@
 // (VRMUtils.removeUnnecessaryVertices), which renumbers them but keeps the triangles in order, so covered skin is
 // hidden by triangle: one the file's index makes of three covered vertices is left out.
 import * as THREE from 'three';
-import { makeGarment, lookColours, underOf, wornOver, buildOrder, needsBake, bakePart, BAKED_SHADE } from '@vrmxa-core/outfit/index.js';
+import { makeGarment, lookColours, underOf, wornOver, buildOrder, needsBake, bakePart, BAKED_SHADE, hasLining, liningOf, liningColours } from '@vrmxa-core/outfit/index.js';
 
 /** The three mesh drawing the body's primitive, or null. */
 export function bodyMeshOf(model, body) {
@@ -71,7 +73,7 @@ function geometryOf(part, uv = part.uv) {
   return g;
 }
 
-const lookSig = (r) => (needsBake(r.look) ? JSON.stringify([r.look]) : JSON.stringify([r.look?.colors?.base, r.look?.shading]));
+const lookSig = (r) => (needsBake(r.look) ? JSON.stringify([r.look]) : JSON.stringify([r.look?.colors?.base, r.look?.colors?.lining, r.look?.shading]));
 // the shape the bake depends on: the garment's own, not the cloth under it
 const ownSig = (r, under) => JSON.stringify([r.family, r.style, r.values, under]);
 // a garment's shape: its own values, the flare it clears and what is built under it (each inner garment's build count)
@@ -90,43 +92,62 @@ export function createOutfitPreview({ model, body, material }) {
 
   function unpaint(paint) {
     for (const m of new Set(paint.materials)) m.dispose();
+    paint.lining?.dispose();
     for (const t of paint.textures) t.dispose();
+  }
+  function unline(entry) {
+    for (const m of entry.linings || []) { m.removeFromParent(); m.geometry.dispose(); }
+    entry.linings = [];
   }
   function drop(entry) {
     for (const m of entry.meshes) { m.removeFromParent(); m.geometry.dispose(); }
+    unline(entry);
     unpaint(entry.paint);
+  }
+  // the lining: a mesh a part behind its cloth, the same vertices facing in (vrmx-core liningOf), or none
+  function line(entry) {
+    unline(entry);
+    if (!entry.paint.lining) return;
+    entry.linings = entry.built.parts.map((part, k) => {
+      const l = liningOf(part);
+      return place(new THREE.SkinnedMesh(geometryOf({ ...part, normal: l.normal, index: l.index }, entry.paint.uvs[k]), entry.paint.lining), `outfit:${entry.id}:${part.name}:lining`, part.name);
+    });
+  }
+  function place(m, name, partName) {
+    m.name = name;
+    m.position.copy(bodyMesh.position);
+    m.quaternion.copy(bodyMesh.quaternion);
+    m.scale.copy(bodyMesh.scale);
+    m.frustumCulled = false; // skinned bounds lag the pose, as the stage's own meshes
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData.outfitPart = partName;
+    parent.add(m);
+    m.updateMatrixWorld(true);
+    m.bind(bodyMesh.skeleton, bodyMesh.bindMatrix);
+    return m;
   }
   // a garment's materials, one a part: flat (one shared), or each part's baked texture with the uvs it was baked for.
   // `key` says what they were made from; a rebuild that only moved the garment out over new cloth keeps them
   function paintOf(recipe, built, key) {
     const look = recipe.look;
+    const lined = hasLining(look);
+    // a lined cloth is drawn one-sided, its lining facing in behind it
+    const sided = (m) => { if (lined) { m.side = THREE.FrontSide; m.needsUpdate = true; } return m; };
+    const lining = lined ? sided(material(liningColours(recipe))) : null;
     if (!needsBake(look)) {
-      const mat = material(lookColours(recipe));
-      return { key, baked: false, materials: built.parts.map(() => mat), textures: [], uvs: built.parts.map((p) => p.uv) };
+      const mat = sided(material(lookColours(recipe)));
+      return { key, baked: false, materials: built.parts.map(() => mat), lining, textures: [], uvs: built.parts.map((p) => p.uv) };
     }
     const { toony } = lookColours(recipe);
     const colours = { base: [1, 1, 1], shade: [...BAKED_SHADE], toony };
     const bakes = built.parts.map((p) => bakePart(p, look));
     const textures = bakes.map(bakedTexture);
-    return { key, baked: true, materials: textures.map((t) => material(colours, t)), textures, uvs: bakes.map((b) => b.uv), ms: bakes.reduce((a, b) => a + b.ms, 0) };
+    return { key, baked: true, materials: textures.map((t) => sided(material(colours, t))), lining, textures, uvs: bakes.map((b) => b.uv), ms: bakes.reduce((a, b) => a + b.ms, 0) };
   }
 
   function meshesOf(built, paint, name) {
-    return built.parts.map((part, k) => {
-      const m = new THREE.SkinnedMesh(geometryOf(part, paint.uvs[k]), paint.materials[k]);
-      m.name = `outfit:${name}:${part.name}`;
-      m.position.copy(bodyMesh.position);
-      m.quaternion.copy(bodyMesh.quaternion);
-      m.scale.copy(bodyMesh.scale);
-      m.frustumCulled = false; // skinned bounds lag the pose, as the stage's own meshes
-      m.castShadow = true;
-      m.receiveShadow = true;
-      m.userData.outfitPart = part.name;
-      parent.add(m);
-      m.updateMatrixWorld(true);
-      m.bind(bodyMesh.skeleton, bodyMesh.bindMatrix);
-      return m;
-    });
+    return built.parts.map((part, k) => place(new THREE.SkinnedMesh(geometryOf(part, paint.uvs[k]), paint.materials[k]), `outfit:${name}:${part.name}`, part.name));
   }
 
   function hide() {
@@ -150,6 +171,8 @@ export function createOutfitPreview({ model, body, material }) {
     built(id) { return shown.get(id)?.built ?? null; },
     /** Whether a garment is drawn from baked textures. */
     baked(id) { return !!shown.get(id)?.paint.baked; },
+    /** The meshes drawing a garment's lining (none when it has none). */
+    linings(id) { return shown.get(id)?.linings ?? []; },
     /** The meshes drawing a garment. */
     meshes(id) { return shown.get(id)?.meshes ?? []; },
     /**
@@ -181,6 +204,7 @@ export function createOutfitPreview({ model, body, material }) {
           });
           unpaint(e.paint);
           e.paint = paint; e.look = look;
+          line(e);
           baked += paint.baked ? 1 : 0;
           continue;
         }
@@ -188,9 +212,10 @@ export function createOutfitPreview({ model, body, material }) {
         // moved over new cloth only: the same rest shape and uvs, so the same paint
         const keep = e && e.paint.key === paintKey && e.paint.uvs.length === built.parts.length;
         const paint = keep ? e.paint : paintOf(g.recipe, built, paintKey);
-        if (e) { for (const m of e.meshes) { m.removeFromParent(); m.geometry.dispose(); } if (!keep) unpaint(e.paint); }
+        if (e) { for (const m of e.meshes) { m.removeFromParent(); m.geometry.dispose(); } unline(e); if (!keep) unpaint(e.paint); }
         if (!keep && paint.baked) baked++;
-        e = { shape, look, built, paint, meshes: meshesOf(built, paint, g.id), build: ++builds };
+        e = { id: g.id, shape, look, built, paint, meshes: meshesOf(built, paint, g.id), linings: [], build: ++builds };
+        line(e);
         shown.set(g.id, e);
         rebuilt.push(g.id);
       }
