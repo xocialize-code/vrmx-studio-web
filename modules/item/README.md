@@ -1,0 +1,49 @@
+# Item Designer
+
+VRMX Studio's designer for worn items (VRMX-W, `.vrmxw`), a module of VRMX Studio for the web. Its first offering is
+clothing: an outfit of garments on Spec, each one a recipe from vrmx-core's outfit builders (`@xocialize/vrmxa-core/outfit`),
+exported as `.vrmxw` items that keep their recipe inside. The plan is `vrmx-studio/Docs/plans/OUTFIT-PLAN.md`; this
+module is its step 3 slice 4.
+
+**How far it is:** the shell (slice 4, 2026-12-08). Our own presets only. Not yet:
+
+- trim, pattern, print and lining: they are kept in each recipe, but only the base colour is drawn until the texture
+  bake (a later slice);
+- the Mac app's host step: Library/Clothing, `item.commands` / `item.execute`, and moving the studio-web pin;
+- loose cloth (strips with chains), the Gaea Item Creator's Outfit kind (Open in Item Designer), Ask Claude.
+
+## What it does
+
+| Feature | What |
+|---|---|
+| The stage | **Spec wearing the outfit, live**, on the Avatar Editor's stage (Front, Side and Face: 1, 2, 3). Each garment is built by vrmx-core's `makeGarment` and drawn on Spec's own skeleton, so it moves with the body as the exported item does. The skin a garment covers is hidden while it is worn. A rebuild takes about 30–100 ms, so a slider redraws as it moves. WebGPU, or WebGL with `?renderer=webgl` |
+| Outfit | **The garments in order**: select one to tailor it, move it up or down, take it off; Add from our 21 presets, by family. An apron or a robe is built to clear the widest skirt or dress under it, on the stage and in the item |
+| Tailor | **The selected garment's values as sliders, from one table** (`src/outfit/tailor.js`: the rows its style takes, in groups), its style and its name. Changed and Reset are against the garment's preset. A witch hat's brim and crown read in metres |
+| Look | **The base colour and the shading** (toon or soft), drawn as the item's flat MToon (vrmx-core `lookColours`) |
+| Export | **Each garment, or all, as a `.vrmxw`** with its recipe kept in it, named for the author and a licence (VRMX-W §11; the author is the one the hair designer's export remembers), each checked with vrmx-core's `checkItem` and its findings listed |
+| The outfit file | **Save and Open** a `.vrmxoutfit.json` (`{ format: 'vrmx-outfit', version: 1, name, garments: [recipe …] }`), the designer's own working file. The outfit is also kept on this computer as it changes and comes back on the next visit |
+| Undo and Redo | **Every change is one step** (⌘Z, ⇧⌘Z, the Edit menu and the options row), named in the status bar; a slider's drag is one step |
+| The handle | **`window.__itemDesigner`** for sessions (`src/handle.js`), the stand-in for the Mac app's MCP until the host step: everything a panel does goes through its commands |
+
+## Build and test
+
+It is built only as part of the shell, from the repository's root:
+
+```bash
+npm install
+npm run build        # dist/, served by any static server; ?module=item opens it in front
+npm test -w modules/item
+```
+
+The tests run in Node:
+
+- the outfit: add, remove, move, each one named undo step; a slider's drag joined into one step; values kept in range
+  and refused where a style doesn't take them; restyle, recolour, rename; the outfit file saved, opened, and refused
+  when it isn't one or a recipe has errors;
+- the tailor table: every style shows exactly the values it takes, every field has a row, headwear's names;
+- Export: every garment of an outfit checks clean with an apron clearing the dress, only the garments asked for, file
+  names kept apart, refused without an author;
+- skin hiding: covered triangles left out, copied from a renumbered index as the stage's is.
+
+The drawing is checked in a browser: the garments on both backends, and posed (legs, spine, chest, head, a foot and an
+arm turned) each shell garment keeps its distance to the skin within a few millimetres.

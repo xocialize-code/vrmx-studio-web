@@ -1,0 +1,19 @@
+// A garment's material on the stage, apart from the preview (./preview.js) so that the preview's plain parts load in
+// Node for the tests: the engine's three-vrm resolves only in the app's build.
+import * as THREE from 'three';
+import { MToonMaterial } from '@vrmxg/three-vrm';
+/**
+ * A garment's material: MToon in the colours the item gets (vrmx-core lookColours), made with the class the stage loads
+ * models with (`Cls`: MToonNodeMaterial on WebGPU), else three-vrm's own.
+ * @param {{ base: number[], shade: number[], toony: number }} c
+ * @param {any} [Cls]
+ */
+export function toonMaterial(c, Cls = null) {
+  const M = Cls || MToonMaterial;
+  return new M({
+    color: new THREE.Color().setRGB(c.base[0], c.base[1], c.base[2]),
+    shadeColorFactor: new THREE.Color().setRGB(c.shade[0], c.shade[1], c.shade[2]),
+    shadingToonyFactor: c.toony, shadingShiftFactor: 0, side: THREE.DoubleSide,
+  });
+}
+

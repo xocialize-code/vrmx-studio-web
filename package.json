@@ -2,7 +2,7 @@
   "name": "vrmx-studio-web",
   "private": true,
   "version": "0.1.0",
-  "description": "VRMX Studio for the web: one app, the shell, holding the modules (the hair designer; the Avatar Editor next).",
+  "description": "VRMX Studio for the web: one app, the shell, holding the modules (the hair designer, the Avatar Editor and the Item Designer).",
   "license": "Apache-2.0",
   "type": "module",
   "workspaces": [
@@ -13,7 +13,7 @@
     "prebuild": "node modules/hair/scripts/ensure-engine.mjs",
     "build": "vite build",
     "typecheck": "vue-tsc --noEmit -p .",
-    "test": "npm test -w packages/stage-effects && npm test -w modules/avatar && npm test -w modules/hair",
+    "test": "npm test -w packages/stage-effects && npm test -w modules/avatar && npm test -w modules/item && npm test -w modules/hair",
     "check": "npm run check -w modules/hair"
   },
   "dependencies": {

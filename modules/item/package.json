@@ -1,0 +1,18 @@
+{
+  "name": "vrmx-item-designer",
+  "private": true,
+  "version": "0.1.0",
+  "description": "VRMX Studio's Item Designer for the web: an outfit of garments on Spec, each a vrmx-core outfit recipe, exported as .vrmxw items.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "three": "0.187.0",
+    "vue": "3.5.46"
+  },
+  "devDependencies": {
+    "vitest": "5.1.0"
+  }
+}

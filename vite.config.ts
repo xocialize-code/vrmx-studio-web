@@ -2,7 +2,7 @@
 // vrmx-studio Docs/plans/AVATAR-EDITOR-PHASE-1-PLAN.md §2). One origin, so the modules share the browser's storage.
 // - The engine, the one-copy check and Spec are the hair module's (modules/hair/vite.config.ts says how each works);
 //   the engine's pin is still modules/hair/vrmxg.json.
-// - Aliases: @shell is the shell; @avatar the Avatar Editor (modules/avatar); @hair the hair module, with the aliases its own code uses (@editor, @hair-locks,
+// - Aliases: @shell is the shell; @avatar the Avatar Editor (modules/avatar); @item the Item Designer (modules/item); @hair the hair module, with the aliases its own code uses (@editor, @hair-locks,
 //   @vrmxa-core (vrmx-core, read by path from VRMX/vrmx-core, or from $VRMX_CORE: the Mac app's build, where this
 //   repository is a submodule, sets it)); @ is the studio kit every module shares (src/studio: its
 //   components, icons, styles and stage helpers).
@@ -73,6 +73,7 @@ export default defineConfig({
       '@editor': hair('src'),
       '@hair-locks': hair('src/hair-locks/index.js'),
       '@avatar': here('./modules/avatar/src'),
+      '@item': here('./modules/item/src'),
       '@vrmxa-core': `${core}src`,
       '@': here('./src/studio'),
     },

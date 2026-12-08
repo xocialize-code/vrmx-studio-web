@@ -1,0 +1,134 @@
+// The Item Designer's outfit document (src/outfit/doc.js) and the Tailor panel's table (src/outfit/tailor.js): every
+// change one named undo step, quick changes of one value joined, the outfit file round trip, and a table that shows
+// each style exactly the values it takes.
+import { describe, it, expect } from 'vitest';
+import { FAMILIES, PRESETS, PRESET_IDS, FIELDS } from '@vrmxa-core/outfit/index.js';
+import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT } from '../src/outfit/doc.js';
+import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS } from '../src/outfit/tailor.js';
+
+const clock = () => { let t = 0; const now = () => t; now.add = (ms) => { t += ms; }; return now; };
+
+describe('the outfit', () => {
+  it('starts with the starting outfit, nothing to undo, the first garment selected', () => {
+    const o = createOutfit();
+    const ids = o.commands.newOutfit();
+    expect(o.recipes().map((r) => r.preset)).toEqual([...STARTING_OUTFIT]);
+    expect(o.state.selected).toBe(ids[0]);
+    expect(o.state.undoLabel).toBe('');
+    expect(o.state.dirty).toBe(false);
+  });
+
+  it('adds, removes and moves garments, each one undo step', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt'] });
+    const robe = o.commands.add('robe');
+    expect(o.state.selected).toBe(robe);
+    expect(o.state.undoLabel).toBe('Add Robe');
+    o.commands.move(robe, -1);
+    expect(o.recipes().map((r) => r.preset)).toEqual(['robe', 'tshirt']);
+    o.commands.remove(robe);
+    expect(o.recipes().map((r) => r.preset)).toEqual(['tshirt']);
+    expect(o.state.undoLabel).toBe('Remove Robe');
+    o.commands.undo(); o.commands.undo();
+    expect(o.recipes().map((r) => r.preset)).toEqual(['tshirt', 'robe']);
+    o.commands.undo();
+    expect(o.recipes().map((r) => r.preset)).toEqual(['tshirt']);
+    o.commands.redo();
+    expect(o.recipes().map((r) => r.preset)).toEqual(['tshirt', 'robe']);
+    expect(o.state.redoLabel).toBe('Move Robe');
+  });
+
+  it('a family adds its default style', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: [] });
+    o.commands.add('legs');
+    expect(o.recipes()[0]).toMatchObject({ family: 'legs', style: FAMILIES.legs.style });
+  });
+
+  it('joins a slider drag into one step, and separates changes more than a second apart', () => {
+    const now = clock();
+    const o = createOutfit({ now });
+    const [id] = o.commands.newOutfit({ presets: ['skirt'] });
+    for (const v of [0.4, 0.5, 0.6]) { o.commands.setValue(id, 'length', v); now.add(100); }
+    expect(o.recipes()[0].values.length).toBe(0.6);
+    now.add(2000);
+    o.commands.setValue(id, 'length', 0.7);
+    o.commands.undo();
+    expect(o.recipes()[0].values.length).toBe(0.6);
+    o.commands.undo();
+    expect(o.recipes()[0].values.length).toBe(PRESETS.skirt.values.length ?? FIELDS.length.default);
+    expect(o.state.undoLabel).toBe('');
+  });
+
+  it('keeps values in range and refuses what a style does not take', () => {
+    const o = createOutfit();
+    const [id] = o.commands.newOutfit({ presets: ['skirt'] });
+    expect(o.commands.setValue(id, 'flare', 3)).toBe(1);
+    expect(o.commands.setValue(id, 'pleats', 7)).toBe(8);
+    expect(() => o.commands.setValue(id, 'sleeve', 0.5)).toThrow(/has no sleeve/);
+    expect(() => fieldValue('neckline', 'square')).toThrow(/crew/);
+    expect(fieldValue('neckline', 'v')).toBe('v');
+  });
+
+  it('restyles, recolours and renames', () => {
+    const o = createOutfit();
+    const [id] = o.commands.newOutfit({ presets: ['jacket'] });
+    o.commands.setStyle(id, 'robe');
+    expect(o.recipes()[0].style).toBe('robe');
+    expect(Object.keys(o.recipes()[0].values).sort()).toEqual([...FAMILIES.outer.styles.robe.fields].sort());
+    expect(() => o.commands.setStyle(id, 'cape')).toThrow(/no style/);
+    o.commands.setColour(id, 'base', '#AABBCC');
+    expect(o.recipes()[0].look.colors.base).toBe('#aabbcc');
+    expect(() => o.commands.setColour(id, 'base', 'red')).toThrow(/#rrggbb/);
+    o.commands.setShading(id, 'soft');
+    o.commands.rename(id, 'Long coat');
+    expect(o.labelOf(o.state.garments[0])).toBe('Long coat');
+    expect(o.findings(id).filter((f) => f.severity === 'error')).toEqual([]);
+  });
+
+  it('saves and opens the outfit file; refuses one that is not', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ name: 'Day out', presets: ['dress', 'apron', 'boots'] });
+    o.commands.setValue(o.state.garments[0].id, 'flare', 0.7);
+    const file = o.commands.toFile();
+    expect(file).toMatchObject({ format: OUTFIT_FORMAT, version: 1, name: 'Day out' });
+    expect(o.unders()).toEqual([0, 0.7, 0]);
+    const p = createOutfit();
+    p.commands.open(JSON.stringify(file));
+    expect(p.commands.toFile()).toEqual(file);
+    expect(p.state.dirty).toBe(false);
+    expect(() => p.commands.open({ format: 'other' })).toThrow(/not an outfit file/);
+    expect(() => p.commands.open({ format: OUTFIT_FORMAT, version: 9, garments: [] })).toThrow(/newer/);
+    const bad = structuredClone(file);
+    bad.garments[0].values.flare = 'lots';
+    expect(() => p.commands.open(bad)).toThrow(/garment 1/);
+    expect(p.commands.toFile()).toEqual(file); // left as it was
+  });
+});
+
+describe('the tailor table', () => {
+  it('shows every style exactly the values it takes, each with a row', () => {
+    expect(Object.keys(TAILOR_ROWS).sort()).toEqual(Object.keys(FIELDS).sort());
+    for (const [family, f] of Object.entries(FAMILIES)) {
+      for (const [style, s] of Object.entries(f.styles)) {
+        const recipe = { family, style, values: {} };
+        expect(rowsFor(recipe).map((r) => r.field).sort(), `${family}/${style}`).toEqual([...s.fields].sort());
+        expect(groupsFor(recipe).flatMap((g) => g.rows).length).toBe(s.fields.length);
+      }
+      expect(stylesOf(family).map((x) => x.id)).toEqual(Object.keys(f.styles));
+    }
+  });
+
+  it('names headwear\'s values for what they mean, with the witch hat in metres', () => {
+    const hat = PRESETS.witchhat;
+    const rows = rowsFor({ family: hat.family, style: hat.style, values: hat.values });
+    const brim = rows.find((r) => r.field === 'length'), crown = rows.find((r) => r.field === 'fit');
+    expect([brim.name, crown.name]).toEqual(['Brim', 'Crown']);
+    expect(brim.show(0.25)).toBe('0.25 m wide');
+    expect(crown.show(0.85)).toBe('0.44 m tall');
+  });
+
+  it('every preset gives rows (so no garment shows an empty panel)', () => {
+    for (const id of PRESET_IDS) expect(rowsFor(PRESETS[id]).length, id).toBeGreaterThan(0);
+  });
+});

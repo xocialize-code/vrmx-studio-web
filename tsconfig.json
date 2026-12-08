@@ -21,9 +21,10 @@
       "@editor/*": ["modules/hair/src/*"],
       "@hair-locks": ["modules/hair/src/hair-locks/index.js"],
       "@avatar/*": ["modules/avatar/src/*"],
+      "@item/*": ["modules/item/src/*"],
       "@vrmxa-core/*": ["../vrmx-core/src/*"],
       "@/*": ["src/studio/*"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.vue", "modules/hair/src/env.d.ts", "modules/avatar/src/**/*.ts", "modules/avatar/src/**/*.vue"]
+  "include": ["src/**/*.ts", "src/**/*.vue", "modules/hair/src/env.d.ts", "modules/avatar/src/**/*.ts", "modules/avatar/src/**/*.vue", "modules/item/src/**/*.ts", "modules/item/src/**/*.vue"]
 }

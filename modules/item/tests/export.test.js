@@ -1,0 +1,63 @@
+// Export (src/outfit/export.js) and the preview's skin hiding (src/outfit/preview.js shownTriangles), in Node: an
+// outfit's garments written as .vrmxw items that vrmx-core checks clean, an apron built to clear the dress under it,
+// and covered skin left out triangle by triangle, whatever numbering the drawn index uses.
+import { describe, it, expect, beforeAll } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { outfitBody, recipeOfItem, makeGarment } from '@vrmxa-core/outfit/index.js';
+import { createOutfit } from '../src/outfit/doc.js';
+import { exportItems, itemFileName } from '../src/outfit/export.js';
+import { shownTriangles } from '../src/outfit/preview.js';
+
+const spec = fileURLToPath(new URL('../../../../vrmx-specification/', import.meta.url));
+const specVrm = new Uint8Array(readFileSync(`${spec}assets/spec/spec.vrm`));
+const META = { authors: ['Test'], licenseUrl: 'https://vrm.dev/licenses/1.0/' };
+let body;
+beforeAll(() => { body = outfitBody(specVrm); });
+
+describe('export', () => {
+  it('writes every garment as an item that checks clean, the apron clearing the dress', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['dress', 'apron', 'witchhat', 'boots'] });
+    o.commands.setValue(o.state.garments[0].id, 'flare', 0.6);
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    expect(out.map((r) => r.fileName)).toEqual(['dress.vrmxw', 'apron.vrmxw', 'witch-hat.vrmxw', 'boots.vrmxw']);
+    for (const r of out) expect(r.findings, r.fileName).toEqual([]);
+    expect(out.map((r) => r.item.manifest.type)).toEqual(['dress', 'bodyAccessory', 'hat', 'shoes']);
+    expect((await recipeOfItem(out[1].item)).build.under).toBe(0.6);
+  });
+
+  it('writes only the garments asked for, still clearing what is under them; names files apart', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['skirt', 'robe', 'skirt'] });
+    o.commands.setValue(o.state.garments[2].id, 'flare', 0.8);
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body, ids: [o.state.garments[1].id] });
+    expect(out.length).toBe(1);
+    expect((await recipeOfItem(out[0].item)).build.under).toBe(0.8);
+    const both = await exportItems(specVrm, o.state.garments, { meta: META, body, ids: [o.state.garments[0].id, o.state.garments[2].id] });
+    expect(both.map((r) => r.fileName)).toEqual(['skirt.vrmxw', 'skirt-2.vrmxw']);
+  });
+
+  it('refuses without an author and a licence', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['socks'] });
+    await expect(exportItems(specVrm, o.state.garments, { meta: { authors: [' '], licenseUrl: 'x' }, body })).rejects.toThrow(/authors/);
+    expect(itemFileName('Élan Coat!')).toBe('elan-coat.vrmxw');
+  });
+});
+
+describe('skin hiding', () => {
+  it('leaves out the triangles whose three vertices are covered, copied from the drawn index', () => {
+    const built = makeGarment(body, { version: 1, family: 'top', style: 'regular', values: {}, look: {} });
+    const keep = shownTriangles(body.index, built.covered);
+    const all = body.index.length / 3;
+    let gone = 0;
+    for (let t = 0; t < body.index.length; t += 3) if (built.covered[body.index[t]] && built.covered[body.index[t + 1]] && built.covered[body.index[t + 2]]) gone++;
+    expect(gone).toBeGreaterThan(all * 0.05);
+    expect(keep.length / 3).toBe(all - gone);
+    // a renumbered drawn index (as three-vrm's removeUnnecessaryVertices leaves it): the same triangles come out renumbered
+    const drawn = body.index.map((v) => v + 7);
+    expect([...shownTriangles(body.index, built.covered, drawn)]).toEqual([...keep].map((v) => v + 7));
+    expect(shownTriangles(body.index, null, drawn)).toEqual(drawn);
+  });
+});

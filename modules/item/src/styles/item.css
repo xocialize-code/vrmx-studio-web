@@ -1,0 +1,38 @@
+/* The Item Designer's own few rules, inside the hair designer's frame and the Avatar Editor's dock rules; prefixed it-. */
+.it-dock .it-label { display: block; font-size: 11px; font-weight: 600; color: var(--hs-label); margin: 10px 0 4px; }
+.it-dock .it-label:first-child { margin-top: 0; }
+.it-dock .hs-field { width: 100%; }
+.it-dock .hs-select { display: block; position: relative; }
+.it-dock .hs-section h3 { margin-top: 14px; }
+.it-garments { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.it-garments li { display: flex; align-items: center; gap: 2px; border-radius: 5px; }
+.it-garments li.on { background: var(--hs-tool-on); }
+.it-garment { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 5px; text-align: left; color: var(--hs-heading); }
+.it-garment:hover { background: #ffffff0d; }
+.it-garments li.on .it-garment { color: var(--hs-tool-on-text); }
+.it-garment .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.it-garment .name { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.it-garment .sub { font-size: 10px; color: var(--hs-para); }
+.it-swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #ffffff30; flex: none; }
+.it-warn { color: var(--c-warn-text); display: inline-flex; }
+.it-warn .ico { width: 13px; height: 13px; }
+.it-garment-tools { display: inline-flex; gap: 0; opacity: .55; }
+.it-garments li:hover .it-garment-tools, .it-garments li.on .it-garment-tools { opacity: 1; }
+.it-garment-tools button { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; color: var(--hs-tab); }
+.it-garment-tools button:hover:not(:disabled) { background: #ffffff14; color: var(--hs-tab-on); }
+.it-garment-tools button:disabled { opacity: .3; cursor: default; }
+.it-garment-tools .ico { width: 13px; height: 13px; }
+.it-garment-tools .up { transform: rotate(90deg); }
+.it-garment-tools .down { transform: rotate(90deg); }
+.it-dock .it-later { margin-top: 14px; }
+.it-enum { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.it-enum .hs-select { width: 120px; }
+.it-row { margin-top: 10px; gap: 6px; }
+.it-results { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 11px; }
+.it-results > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: var(--hs-heading); }
+.it-results .name { font-weight: 600; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.it-check { font-weight: 600; color: var(--c-warn-text); }
+.it-check.clean { color: var(--c-ok-text, #7bd88f); }
+.it-results .av-findings { flex-basis: 100%; margin-top: 2px; }
+.it-findings { margin-top: 12px; }
+.it-notice { margin: 8px 12px; }

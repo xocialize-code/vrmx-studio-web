@@ -1,0 +1,218 @@
+// The Item Designer's outfit: the garments being designed, each one recipe (vrmx-core's outfit recipe, vrmx-studio
+// Docs/plans/OUTFIT-PLAN.md §3.2), with undo and redo. Plain JavaScript over a Vue reactive state, so it runs in Node
+// for the tests; the stage, the panels and the handle all change it through these commands and nothing else.
+//
+//   createOutfit({ now }) → {
+//     state      { name, garments: [{ id, recipe }], selected, dirty, undoLabel, redoLabel }
+//     commands   newOutfit({ name, presets }), add(presetOrFamily) → id, remove(id), select(id), move(id, by),
+//                setValue(id, field, value, { coalesce }), setStyle(id, style), setColour(id, key, '#rrggbb', { coalesce }),
+//                setShading(id, 'toon' | 'soft'), rename(id, name), setName(name), undo(), redo(),
+//                toFile() → the outfit file's object, open(object | text), markSaved()
+//     recipes()  the garments' recipes in order;  unders()  how far each one's under-garment flares (vrmx-core underOf)
+//     findings(id)  vrmx-core checkRecipe's findings for one garment
+//   }
+//
+// The outfit file (.vrmxoutfit.json): { format: 'vrmx-outfit', version: 1, name, garments: [recipe …] }. It is the
+// designer's own working file; what it makes for people is the .vrmxw items (Export), each keeping its own recipe.
+import { reactive } from 'vue';
+import { FIELDS, FAMILIES, PRESETS, newRecipe, restyle, checkRecipe, underOf } from '@vrmxa-core/outfit/index.js';
+
+export const OUTFIT_FORMAT = 'vrmx-outfit';
+export const OUTFIT_VERSION = 1;
+export const OUTFIT_FILE_SUFFIX = '.vrmxoutfit.json';
+/** The outfit a new designer starts with: one of each layer, so the stage shows what the builders do at once. */
+export const STARTING_OUTFIT = Object.freeze(['tshirt', 'skirt', 'socks', 'shoes']);
+const COALESCE_MS = 1000;
+const HEX = /^#[0-9a-f]{6}$/i;
+const COLOUR_KEYS = ['base', 'pattern', 'trim', 'lining'];
+
+const copy = (x) => JSON.parse(JSON.stringify(x));
+
+/** A value as the field takes it: numbers clamped to the range (integers to their step), enums only from their list. */
+export function fieldValue(field, value) {
+  const f = FIELDS[field];
+  if (!f) throw new Error(`no field "${field}"`);
+  if (f.type === 'enum') {
+    if (!f.values.includes(value)) throw new Error(`${field} takes ${f.values.join(', ')}`);
+    return value;
+  }
+  const n = Number(value);
+  if (!Number.isFinite(n)) throw new Error(`${field} takes a number`);
+  const v = Math.min(f.max, Math.max(f.min, n));
+  if (f.type === 'integer') { const step = f.step ?? 1; return Math.min(f.max, Math.max(f.min, Math.round(v / step) * step)); }
+  return Math.round(v * 1e4) / 1e4;
+}
+
+export function createOutfit({ now = () => Date.now() } = {}) {
+  let serial = 0;
+  const nextId = () => `g${++serial}`;
+  /** @type {{ name: string, garments: { id: string, recipe: any }[], selected: string | null, dirty: boolean, undoLabel: string, redoLabel: string }} */
+  const state = reactive({ name: 'Untitled outfit', garments: [], selected: null, dirty: false, undoLabel: '', redoLabel: '' });
+  const undoList = [];
+  const redoList = [];
+  let last = null; // { key, at }: a change of the same thing within a second joins the step before
+
+  const snapshot = () => ({ name: state.name, garments: copy(state.garments), selected: state.selected });
+  function restore(s) {
+    state.name = s.name;
+    state.garments = copy(s.garments);
+    state.selected = s.garments.some((g) => g.id === s.selected) ? s.selected : s.garments[0]?.id ?? null;
+  }
+  function labels() {
+    state.undoLabel = undoList.at(-1)?.label || '';
+    state.redoLabel = redoList.at(-1)?.label || '';
+  }
+  // every change is one undo step, named; `key` joins quick changes of one thing (a slider's drag) into one
+  function change(label, fn, key = null) {
+    const t = now();
+    const joins = key && last && last.key === key && t - last.at < COALESCE_MS && undoList.length;
+    const before = snapshot();
+    const out = fn();
+    if (!joins) undoList.push({ label, before });
+    redoList.length = 0;
+    last = key ? { key, at: t } : null;
+    state.dirty = true;
+    labels();
+    return out;
+  }
+  const garment = (id) => {
+    const g = state.garments.find((x) => x.id === id);
+    if (!g) throw new Error(`no garment "${id}" in the outfit`);
+    return g;
+  };
+  const labelOf = (g) => g.recipe.name || PRESETS[g.recipe.preset]?.label || FAMILIES[g.recipe.family]?.label || g.recipe.family;
+  const nameOf = (field) => field.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
+
+  const commands = {
+    /** A new outfit (presets: the garments it starts with, by preset or family). Not an undo step: it clears the list. */
+    newOutfit({ name = 'Untitled outfit', presets = STARTING_OUTFIT } = {}) {
+      state.name = name;
+      state.garments = presets.map((p) => ({ id: nextId(), recipe: newRecipe(p) }));
+      state.selected = state.garments[0]?.id ?? null;
+      undoList.length = 0; redoList.length = 0; last = null;
+      state.dirty = false;
+      labels();
+      return state.garments.map((g) => g.id);
+    },
+    /** A garment from a preset (tshirt, robe …) or a family (top, dress …), selected. → its id */
+    add(presetOrFamily) {
+      const recipe = newRecipe(presetOrFamily);
+      const id = nextId();
+      return change(`Add ${recipe.name || FAMILIES[recipe.family].label}`, () => {
+        state.garments.push({ id, recipe });
+        state.selected = id;
+        return id;
+      });
+    },
+    remove(id) {
+      const g = garment(id);
+      change(`Remove ${labelOf(g)}`, () => {
+        const i = state.garments.indexOf(g);
+        state.garments.splice(i, 1);
+        if (state.selected === id) state.selected = state.garments[Math.min(i, state.garments.length - 1)]?.id ?? null;
+      });
+    },
+    /** Selecting is not an edit: no undo step, the outfit isn't changed. */
+    select(id) {
+      if (id !== null) garment(id);
+      state.selected = id;
+    },
+    /** Moves a garment up (-1) or down (+1) the list. */
+    move(id, by) {
+      const g = garment(id);
+      const i = state.garments.indexOf(g), j = Math.min(state.garments.length - 1, Math.max(0, i + by));
+      if (i === j) return;
+      change(`Move ${labelOf(g)}`, () => { state.garments.splice(i, 1); state.garments.splice(j, 0, g); });
+    },
+    setValue(id, field, value, { coalesce = true } = {}) {
+      const g = garment(id);
+      const fields = FAMILIES[g.recipe.family].styles[g.recipe.style].fields;
+      if (!fields.includes(field)) throw new Error(`${labelOf(g)} (${g.recipe.style}) has no ${field}`);
+      const v = fieldValue(field, value);
+      if (g.recipe.values[field] === v) return v;
+      change(`${labelOf(g)} ${nameOf(field)}`, () => { g.recipe.values[field] = v; }, coalesce ? `${id}:${field}` : null);
+      return v;
+    },
+    setStyle(id, style) {
+      const g = garment(id);
+      if (g.recipe.style === style) return;
+      const next = restyle(g.recipe, style); // throws for a style the family hasn't
+      change(`${labelOf(g)} style`, () => { g.recipe = next; });
+    },
+    setColour(id, key, hex, { coalesce = true } = {}) {
+      const g = garment(id);
+      if (!COLOUR_KEYS.includes(key)) throw new Error(`colours are ${COLOUR_KEYS.join(', ')}`);
+      if (!HEX.test(hex)) throw new Error('a colour is #rrggbb');
+      const v = hex.toLowerCase();
+      if (g.recipe.look?.colors?.[key] === v) return;
+      change(`${labelOf(g)} ${key} colour`, () => {
+        g.recipe.look = g.recipe.look || {};
+        g.recipe.look.colors = { ...(g.recipe.look.colors || {}), [key]: v };
+      }, coalesce ? `${id}:colour:${key}` : null);
+    },
+    setShading(id, shading) {
+      const g = garment(id);
+      if (shading !== 'toon' && shading !== 'soft') throw new Error('shading is toon or soft');
+      if ((g.recipe.look?.shading || 'toon') === shading) return;
+      change(`${labelOf(g)} shading`, () => { g.recipe.look = { ...(g.recipe.look || {}), shading }; });
+    },
+    rename(id, name) {
+      const g = garment(id);
+      const v = String(name).trim();
+      if (!v || v === g.recipe.name) return;
+      change(`Rename ${labelOf(g)}`, () => { g.recipe.name = v; });
+    },
+    setName(name) {
+      const v = String(name).trim();
+      if (!v || v === state.name) return;
+      change('Rename the outfit', () => { state.name = v; });
+    },
+    undo() {
+      const step = undoList.pop();
+      if (!step) return false;
+      redoList.push({ label: step.label, before: snapshot() });
+      restore(step.before);
+      last = null; state.dirty = true;
+      labels();
+      return true;
+    },
+    redo() {
+      const step = redoList.pop();
+      if (!step) return false;
+      undoList.push({ label: step.label, before: snapshot() });
+      restore(step.before);
+      last = null; state.dirty = true;
+      labels();
+      return true;
+    },
+    toFile() {
+      return { format: OUTFIT_FORMAT, version: OUTFIT_VERSION, name: state.name, garments: state.garments.map((g) => copy(g.recipe)) };
+    },
+    /** Opens an outfit file (its object or its text). Recipes with errors are refused, with every finding named. */
+    open(file) {
+      const o = typeof file === 'string' ? JSON.parse(file) : file;
+      if (o?.format !== OUTFIT_FORMAT) throw new Error('not an outfit file (its format is not vrmx-outfit)');
+      if (o.version > OUTFIT_VERSION) throw new Error(`this outfit file is version ${o.version}, newer than this designer reads (${OUTFIT_VERSION})`);
+      if (!Array.isArray(o.garments)) throw new Error('an outfit file lists its garments');
+      const bad = o.garments.flatMap((r, i) => checkRecipe(r).filter((f) => f.severity === 'error').map((f) => `garment ${i + 1}, ${f.where}: ${f.message}`));
+      if (bad.length) throw new Error(`the outfit has problems: ${bad.join('; ')}`);
+      state.name = String(o.name || 'Untitled outfit');
+      state.garments = o.garments.map((r) => ({ id: nextId(), recipe: copy(r) }));
+      state.selected = state.garments[0]?.id ?? null;
+      undoList.length = 0; redoList.length = 0; last = null;
+      state.dirty = false;
+      labels();
+      return state.garments.map((g) => g.id);
+    },
+    markSaved() { state.dirty = false; },
+  };
+
+  return {
+    state,
+    commands,
+    recipes: () => state.garments.map((g) => g.recipe),
+    unders: () => underOf(state.garments.map((g) => g.recipe)),
+    findings: (id) => checkRecipe(garment(id).recipe),
+    labelOf,
+  };
+}

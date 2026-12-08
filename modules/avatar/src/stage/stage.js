@@ -12,7 +12,8 @@
 //   createStage(host, { onFrame, renderer, onLost, look }) →
 //     { load(bytes, { reveal }), applyEdits(edits), setView(view), view, setExpression(name), expressions, blink(),
 //       showState({ binds, parts, weight, pictures, hide, blush } | null) (an expression state, VRMX-A §6.4),
-//       appear(o), reveal(obj, o), compile(), backend, frames, model, renderer, scene, camera, controls, dispose() }
+//       appear(o), reveal(obj, o), compile(), backend, frames, model, mtoonMaterial, renderer, scene, camera, controls,
+//       dispose() }
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
@@ -489,6 +490,9 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     get lost() { return state.lost; },
     get frames() { return frames; },
     get model() { return state.vrm || state.root; },
+    /** The MToon class models load with here (MToonNodeMaterial on WebGPU), null where it is three-vrm's own: what a
+     *  caller drawing its own meshes in MToon (the Item Designer's garments) makes them with. */
+    get mtoonMaterial() { return rh.mtoonMaterial || null; },
     get view() { return state.view; },
     get expression() { return state.expression; },
     /** The expressions the character has (VRM 1.0 names), in the file's order. */

@@ -18,4 +18,5 @@ export interface StudioModule {
 export const MODULES: StudioModule[] = [
   { id: 'hair', name: 'Hair', title: 'Hair Designer', icon: 'spline', load: () => import('@hair/module') },
   { id: 'avatar', name: 'Avatar', title: 'Avatar Editor', icon: 'user-round', load: () => import('@avatar/module') },
+  { id: 'item', name: 'Item', title: 'Item Designer', icon: 'shirt', load: () => import('@item/module') },
 ];
