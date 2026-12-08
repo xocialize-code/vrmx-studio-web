@@ -75,6 +75,14 @@ describe('export', () => {
     expect(json.images).toBeUndefined();
     expect('bake' in docs[0]).toBe(false);
     expect(rebuildFromDocument(body, docs[0]).parts.map((p) => p.name)).toEqual(['shell', 'skirt', 'collar', 'cuff']);
+    // a bow at the collar is painted on the collar too, so it lies on it: the cloth and the collar are textures,
+    // the cuffs stay flat
+    o.commands.setBow(dress.id, '#b23a48');
+    const bowed = await exportItems(specVrm, [o.state.garments[0]], { meta: META, body });
+    expect(bowed[0].findings).toEqual([]);
+    const bj = parseGlb(bowed[0].item.entries.get('model.glb')).json;
+    expect(bj.meshes[0].primitives.map((p) => !!bj.materials[p.material].pbrMetallicRoughness.baseColorTexture)).toEqual([true, true, true, false]);
+    expect((await recipeOfItem(bowed[0].item)).bake).toBeGreaterThan(0);
   });
 
   it('a patterned, trimmed garment exports clean with a texture per part, the same the stage draws', async () => {
