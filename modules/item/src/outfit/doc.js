@@ -41,7 +41,22 @@ export const PATTERN_SCALE = Object.freeze({ min: 0.25, max: 4 });
 /** The patterns the designer draws (vrmx-core bakes them); print and an image pattern wait for pictures. */
 export const PATTERNS = BAKED_PATTERNS;
 /** The colours a detail starts in when nothing nearer suggests one: a pale button, a brown belt, a brass buckle, a red bow. */
-export const DETAIL_COLOURS = Object.freeze({ closure: '#f4f1ea', belt: '#3b2a20', buckle: '#d9b44a', bow: '#b23a48' });
+export const DETAIL_COLOURS = Object.freeze({ closure: '#f4f1ea', belt: '#3b2a20', buckle: '#d9b44a', bow: '#b23a48', dark: '#4f4037', light: '#f4f1ea' });
+const lightness = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+const same = (a, b) => (a || '').toLowerCase() === (b || '').toLowerCase();
+/**
+ * The colour a painted detail ('closure', 'belt', 'buckle', 'bow') starts in on a garment: a closure the preset's;
+ * a closure or a belt the trim's where that differs from the cloth; else the detail's usual colour, or, where that
+ * is too close to the cloth's lightness to show, a dark or a light one.
+ */
+export function detailColour(recipe, detail) {
+  const look = recipe.look, base = look.colors.base, usual = DETAIL_COLOURS[detail];
+  if (detail === 'buckle') return usual;
+  if (detail === 'closure' && PRESETS[recipe.preset]?.look?.closure?.color) return PRESETS[recipe.preset].look.closure.color;
+  if (detail !== 'bow' && look.colors.trim && !same(look.colors.trim, base)) return look.colors.trim.toLowerCase();
+  if (Math.abs(lightness(usual) - lightness(base)) >= 0.12) return usual;
+  return lightness(base) > 0.5 ? DETAIL_COLOURS.dark : DETAIL_COLOURS.light;
+}
 /** The edges a garment has (vrmx-core edgesOf), for its trim and its stripes. */
 export const edgesFor = (recipe) => edgesOf(recipe.family, recipe.style, recipe.values);
 /** Whether a garment's family takes a painted detail ('closure', 'belt', 'bow'). */
@@ -103,7 +118,6 @@ export function createOutfit({ now = () => Date.now() } = {}) {
     return g;
   };
   const labelOf = (g) => g.recipe.name || PRESETS[g.recipe.preset]?.label || FAMILIES[g.recipe.family]?.label || g.recipe.family;
-  const differs = (a, b) => !!a && (a || '').toLowerCase() !== (b || '').toLowerCase();
   const nameOf = (field) => field.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
 
   const commands = {
@@ -212,8 +226,7 @@ export function createOutfit({ now = () => Date.now() } = {}) {
     },
     /**
      * How the front closes, painted: `type` one of vrmx-core's CLOSURES (buttons, double, zip, lacing) or null for
-     * none; `colour` its colour. Turned on, it takes the preset's closure colour, else the trim's where that differs
-     * from the cloth, else a pale button's.
+     * none; `colour` its colour. Turned on, it takes the colour detailColour gives.
      */
     setClosure(id, { type, colour } = {}, { coalesce = true } = {}) {
       const g = garment(id), look = g.recipe.look;
@@ -227,8 +240,7 @@ export function createOutfit({ now = () => Date.now() } = {}) {
         change(`${labelOf(g)} closure off`, () => { look.closure = null; delete look.placket; });
         return;
       }
-      const start = PRESETS[g.recipe.preset]?.look?.closure?.color || (differs(look.colors.trim, look.colors.base) ? look.colors.trim : DETAIL_COLOURS.closure);
-      const next = { type: kind, color: (colour ?? was?.color ?? start).toLowerCase() };
+      const next = { type: kind, color: (colour ?? was?.color ?? detailColour(g.recipe, 'closure')).toLowerCase() };
       if (was && was.type === next.type && was.color === next.color && look.closure) return;
       const what = !was ? 'closure on' : was.type !== next.type ? 'closure' : 'closure colour';
       change(`${labelOf(g)} ${what}`, () => { look.closure = next; delete look.placket; }, coalesce && was?.type === next.type ? `${id}:closure` : null);
@@ -248,7 +260,7 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       }
       for (const c of [colour, typeof buckle === 'string' ? buckle : null]) if (c != null && !HEX.test(c)) throw new Error('a colour is #rrggbb');
       const next = {
-        color: (colour ?? was?.color ?? (differs(look.colors.trim, look.colors.base) ? look.colors.trim : DETAIL_COLOURS.belt)).toLowerCase(),
+        color: (colour ?? was?.color ?? detailColour(g.recipe, 'belt')).toLowerCase(),
         width: Math.round(clamp(Number(width ?? was?.width ?? BELT_WIDTH.default) || BELT_WIDTH.default, BELT_WIDTH.min, BELT_WIDTH.max) * 1000) / 1000,
         buckle: buckle === undefined ? (was ? was.buckle ?? null : DETAIL_COLOURS.buckle) : buckle === true ? was?.buckle || DETAIL_COLOURS.buckle : buckle ? buckle.toLowerCase() : null,
       };
@@ -266,7 +278,7 @@ export function createOutfit({ now = () => Date.now() } = {}) {
         change(`${labelOf(g)} bow off`, () => { look.bow = null; });
         return;
       }
-      const v = colour === true ? was || DETAIL_COLOURS.bow : colour;
+      const v = colour === true ? was || detailColour(g.recipe, 'bow') : colour;
       if (!HEX.test(v)) throw new Error('a colour is #rrggbb');
       if (was === v.toLowerCase()) return;
       change(`${labelOf(g)} bow${was ? ' colour' : ' on'}`, () => { look.bow = v.toLowerCase(); }, coalesce && was ? `${id}:bow` : null);

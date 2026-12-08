@@ -3,7 +3,7 @@
 // each style exactly the values it takes.
 import { describe, it, expect } from 'vitest';
 import { FAMILIES, PRESETS, PRESET_IDS, FIELDS } from '@vrmxa-core/outfit/index.js';
-import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, edgesFor, takes } from '../src/outfit/doc.js';
+import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, detailColour, edgesFor, takes } from '../src/outfit/doc.js';
 import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS } from '../src/outfit/tailor.js';
 
 const clock = () => { let t = 0; const now = () => t; now.add = (ms) => { t += ms; }; return now; };
@@ -135,10 +135,17 @@ describe('the outfit', () => {
     o.commands.undo();
     [shirt, tee, trousers, socks] = o.state.garments; // undo puts back copies: read the garments again
     expect(shirt.recipe.look.closure.type).toBe('zip');
-    // turned on where there was none, a closure takes the trim colour when that differs from the cloth, else a pale one
+    // turned on where there was none, a detail starts in a colour that shows on its cloth: the trim's where that
+    // differs (a closure, a belt), else its usual colour, or a dark or light one where the usual would not show
+    expect(detailColour(tee.recipe, 'closure')).toBe(DETAIL_COLOURS.dark); // a pale T-shirt, its trim the cloth's colour
+    expect(detailColour(tee.recipe, 'bow')).toBe(DETAIL_COLOURS.bow);
+    expect(detailColour({ ...tee.recipe, look: { colors: { base: '#101010', trim: '#101010' } } }, 'closure')).toBe(DETAIL_COLOURS.closure);
+    expect(detailColour({ ...tee.recipe, look: { colors: { base: '#2a1c14', trim: '#2a1c14' } } }, 'belt')).toBe(DETAIL_COLOURS.light);
+    expect(detailColour({ ...tee.recipe, look: { colors: { base: '#a83442', trim: '#ffffff' } } }, 'bow')).toBe(DETAIL_COLOURS.light);
+    expect(detailColour({ ...tee.recipe, look: { colors: { base: '#a83442', trim: '#FFFFFF' } } }, 'belt')).toBe('#ffffff');
+    expect(detailColour(shirt.recipe, 'closure')).toBe(PRESETS.shirt.look.closure.color);
     o.commands.setClosure(tee.id, { type: 'buttons' });
-    const t = tee.recipe.look;
-    expect(t.closure.color).toBe(t.colors.trim.toLowerCase() !== t.colors.base.toLowerCase() ? t.colors.trim.toLowerCase() : DETAIL_COLOURS.closure);
+    expect(tee.recipe.look.closure.color).toBe(detailColour(tee.recipe, 'closure'));
     o.commands.setClosure(tee.id, { colour: '#AA0000' });
     expect(tee.recipe.look.closure).toEqual({ type: 'buttons', color: '#aa0000' });
     // a belt: on with a buckle, its width kept in range, the buckle off and on again

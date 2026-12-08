@@ -11,7 +11,7 @@ import Slider from '@/components/Slider.vue';
 import Toggle from '@/components/Toggle.vue';
 import Icon from '@/components/Icon.vue';
 import { PRESETS, CLOSURES, BELT_WIDTH, closureOf } from '@vrmxa-core/outfit/index.js';
-import { PATTERNS, PATTERN_SCALE, TRIM_MAX, DETAIL_COLOURS, edgesFor, takes } from '../outfit/doc.js';
+import { PATTERNS, PATTERN_SCALE, TRIM_MAX, detailColour, edgesFor, takes } from '../outfit/doc.js';
 
 const props = defineProps<{ garment: any; disabled?: boolean; act: Record<string, any> }>();
 const look = computed(() => props.garment?.recipe.look || {});
@@ -34,6 +34,8 @@ const stripeCount = computed({ get: () => String(stripes.value?.count ?? 0), set
 
 // the painted details the garment's family takes
 const can = (detail: string) => !!props.garment && takes(props.garment.recipe, detail);
+// the colour a detail starts in on this garment: what Reset goes back to
+const startDetail = (detail: string) => detailColour(props.garment.recipe, detail);
 const closure = computed(() => closureOf(look.value));
 const CLOSURE_NAMES: Record<string, string> = { none: 'None', buttons: 'Buttons', double: 'Two rows', zip: 'Zip', lacing: 'Lacing' };
 const belt = computed(() => look.value.belt || null);
@@ -64,7 +66,7 @@ const bowOn = computed({ get: () => !!look.value.bow, set: (v: boolean) => props
     <h3>Stripes</h3>
     <Segmented id="it-stripes" v-model="stripeCount" label="Stripes" :options="[{ value: '0', label: 'None' }, { value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }]" block />
     <template v-if="stripes">
-      <ColourRow id="it-colour-stripes" name="Stripe colour" :value="stripes.color" caption="Lines along the edges below"
+      <ColourRow id="it-colour-stripes" name="Stripe colour" :value="stripes.color" :changed="stripes.color !== (colors.pattern || '').toLowerCase()" caption="Lines along the edges below"
         @update:value="(v: string) => act.setStripes(garment.id, { colour: v })" @reset="act.setStripes(garment.id, { colour: colors.pattern }, { coalesce: false })" />
       <div id="it-stripes-at" class="seg block it-edges" role="group" aria-label="The edges the stripes follow">
         <button v-for="e in edges" :id="`it-stripes-at-${e}`" :key="e" type="button" role="checkbox" :aria-checked="stripes.at.includes(e)" :class="{ on: stripes.at.includes(e) }" @click="act.setStripes(garment.id, { at: toggled(stripes.at, e) })">{{ EDGE_NAMES[e] || e }}</button>
@@ -95,26 +97,26 @@ const bowOn = computed({ get: () => !!look.value.bow, set: (v: boolean) => props
             <option v-for="c in ['none', ...CLOSURES]" :key="c" :value="c">{{ CLOSURE_NAMES[c] || c }}</option>
           </select><Icon name="chevron-down" class="chev" /></span>
         </div>
-        <ColourRow v-if="closure" id="it-colour-closure" :name="closure.type === 'zip' ? 'Zip colour' : closure.type === 'lacing' ? 'Lace colour' : 'Button colour'" :value="closure.color || DETAIL_COLOURS.closure" caption="Down the front, or along an open front's edge"
-          @update:value="(v: string) => act.setClosure(garment.id, { colour: v })" @reset="act.setClosure(garment.id, { colour: DETAIL_COLOURS.closure }, { coalesce: false })" />
+        <ColourRow v-if="closure" id="it-colour-closure" :name="closure.type === 'zip' ? 'Zip colour' : closure.type === 'lacing' ? 'Lace colour' : 'Button colour'" :value="closure.color || startDetail('closure')" :changed="!!closure.color && closure.color !== startDetail('closure')" caption="Down the front, or along an open front's edge"
+          @update:value="(v: string) => act.setClosure(garment.id, { colour: v })" @reset="act.setClosure(garment.id, { colour: startDetail('closure') }, { coalesce: false })" />
       </template>
       <template v-if="can('belt')">
         <div class="it-toggle-row"><span class="small">Belt</span><Toggle id="it-belt" v-model="beltOn" label="Belt" /></div>
         <template v-if="belt">
-          <ColourRow id="it-colour-belt" name="Belt colour" :value="belt.color" caption="A band at the waist"
-            @update:value="(v: string) => act.setBelt(garment.id, { colour: v })" @reset="act.setBelt(garment.id, { colour: DETAIL_COLOURS.belt }, { coalesce: false })" />
+          <ColourRow id="it-colour-belt" name="Belt colour" :value="belt.color" :changed="belt.color !== startDetail('belt')" caption="A band at the waist"
+            @update:value="(v: string) => act.setBelt(garment.id, { colour: v })" @reset="act.setBelt(garment.id, { colour: startDetail('belt') }, { coalesce: false })" />
           <Slider id="it-belt-width" name="Belt width" :value="belt.width" :min="BELT_WIDTH.min" :max="BELT_WIDTH.max" :step="0.001" :reset-to="BELT_WIDTH.default" :changed="belt.width !== BELT_WIDTH.default"
             :display="`${Math.round(belt.width * 1000)} mm`" title="How wide the belt is"
             @update:value="(v: number) => act.setBelt(garment.id, { width: v })" />
           <div class="it-toggle-row"><span class="small">Buckle</span><Toggle id="it-buckle" v-model="buckleOn" label="Buckle" /></div>
-          <ColourRow v-if="belt.buckle" id="it-colour-buckle" name="Buckle colour" :value="belt.buckle" caption="At a closed front"
-            @update:value="(v: string) => act.setBelt(garment.id, { buckle: v })" @reset="act.setBelt(garment.id, { buckle: DETAIL_COLOURS.buckle }, { coalesce: false })" />
+          <ColourRow v-if="belt.buckle" id="it-colour-buckle" name="Buckle colour" :value="belt.buckle" :changed="belt.buckle !== startDetail('buckle')" caption="At a closed front"
+            @update:value="(v: string) => act.setBelt(garment.id, { buckle: v })" @reset="act.setBelt(garment.id, { buckle: startDetail('buckle') }, { coalesce: false })" />
         </template>
       </template>
       <template v-if="can('bow')">
         <div class="it-toggle-row"><span class="small">Bow</span><Toggle id="it-bow" v-model="bowOn" label="Bow" /></div>
-        <ColourRow v-if="look.bow" id="it-colour-bow" name="Bow colour" :value="look.bow" caption="A ribbon at the collar"
-          @update:value="(v: string) => act.setBow(garment.id, v)" @reset="act.setBow(garment.id, DETAIL_COLOURS.bow, { coalesce: false })" />
+        <ColourRow v-if="look.bow" id="it-colour-bow" name="Bow colour" :value="look.bow" :changed="look.bow !== startDetail('bow')" caption="A ribbon at the collar"
+          @update:value="(v: string) => act.setBow(garment.id, v)" @reset="act.setBow(garment.id, startDetail('bow'), { coalesce: false })" />
       </template>
     </template>
 
