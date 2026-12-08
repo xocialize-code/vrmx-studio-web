@@ -3,7 +3,7 @@
 // each style exactly the values it takes.
 import { describe, it, expect } from 'vitest';
 import { FAMILIES, PRESETS, PRESET_IDS, FIELDS } from '@vrmxa-core/outfit/index.js';
-import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, detailColour, bandColour, bandsOn, edgesFor, takes } from '../src/outfit/doc.js';
+import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, BANDS, detailColour, bandColour, bandsOn, edgesFor, takes } from '../src/outfit/doc.js';
 import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS } from '../src/outfit/tailor.js';
 
 const clock = () => { let t = 0; const now = () => t; now.add = (ms) => { t += ms; }; return now; };
@@ -388,5 +388,92 @@ describe('collars and cuffs', () => {
     expect([collar.group, collar.name, collar.show('flat'), collar.names.round]).toEqual(['neck', 'Collar', 'Flat', 'Round']);
     expect([cuff.group, cuff.name, cuff.show('turned'), cuff.names.none]).toEqual(['sleeve', 'Cuffs', 'Turned back', 'None']);
     expect(rowsFor(g.recipe).find((r) => r.field === 'neckline').names.v).toBe('V');
+  });
+});
+
+describe('a frill and a petticoat', () => {
+  it('are values a garment holds once set; a petticoat starts pale where that shows, a frill as the cloth', () => {
+    const now = clock();
+    const o = createOutfit({ now });
+    o.commands.newOutfit({ presets: ['dress', 'skirt', 'apron', 'tshirt'] });
+    let [dress, skirt, apron, tee] = o.state.garments;
+    const again = () => { [dress, skirt, apron, tee] = o.state.garments; };
+    expect(BANDS).toEqual(['collar', 'cuff', 'frill', 'petticoat']);
+    // a new garment has neither, and its recipe neither value
+    for (const g of o.state.garments) {
+      expect(bandsOn(g.recipe)).toEqual([]);
+      expect(['frill', 'petticoat'].filter((k) => k in g.recipe.values)).toEqual([]);
+    }
+    // a frill is the cloth it is sewn to; a petticoat is pale under a dark dress, and the cloth's under a pale one
+    expect(bandColour(dress.recipe, 'frill')).toBe(null);
+    expect(bandColour(dress.recipe, 'petticoat')).toBe(DETAIL_COLOURS.light);
+    expect(bandColour({ look: { colors: { base: '#f0f0f0' } } }, 'petticoat')).toBe(null);
+    o.commands.setValue(dress.id, 'frill', 0.5);
+    expect(dress.recipe.values.frill).toBe(0.5);
+    expect('frill' in (dress.recipe.look.colors || {})).toBe(false);
+    expect(o.state.undoLabel).toMatch(/frill$/);
+    expect(bandsOn(dress.recipe)).toEqual(['frill']);
+    // dragged, a petticoat's first value brings its colour and the next joins it: one undo takes both off
+    now.add(5000);
+    o.commands.setValue(dress.id, 'petticoat', 0.2);
+    now.add(100);
+    o.commands.setValue(dress.id, 'petticoat', 0.6);
+    expect([dress.recipe.values.petticoat, dress.recipe.look.colors.petticoat]).toEqual([0.6, DETAIL_COLOURS.light]);
+    expect(bandsOn(dress.recipe)).toEqual(['frill', 'petticoat']);
+    o.commands.undo();
+    again();
+    expect('petticoat' in dress.recipe.values).toBe(false);
+    expect(dress.recipe.look.colors.petticoat).toBe(undefined);
+    expect(dress.recipe.values.frill).toBe(0.5);
+    o.commands.redo();
+    again();
+    expect([dress.recipe.values.petticoat, dress.recipe.look.colors.petticoat]).toEqual([0.6, DETAIL_COLOURS.light]);
+    // a frill in a colour of its own, the cloth's again, and its own again (a pale one, as the Look panel's switch gives)
+    o.commands.setBandColour(dress.id, 'frill', '#C9D6E8');
+    expect(dress.recipe.look.colors.frill).toBe('#c9d6e8');
+    o.commands.setBandColour(dress.id, 'frill', null);
+    expect('frill' in dress.recipe.look.colors).toBe(false);
+    expect(o.state.undoLabel).toMatch(/frill in the cloth's colour$/);
+    o.commands.setBandColour(dress.id, 'frill', true);
+    expect(dress.recipe.look.colors.frill).toBe(DETAIL_COLOURS.light);
+    // 0 takes it off; the garment keeps the colour for when it is put back, and no new one is given then
+    o.commands.setBandColour(dress.id, 'petticoat', '#FFEEDD');
+    o.commands.setValue(dress.id, 'petticoat', 0, { coalesce: false });
+    expect(bandsOn(dress.recipe)).toEqual(['frill']);
+    expect(dress.recipe.look.colors.petticoat).toBe('#ffeedd');
+    expect(() => o.commands.setBandColour(dress.id, 'petticoat', '#ffffff')).toThrow(/no petticoat/);
+    o.commands.setValue(dress.id, 'petticoat', 1, { coalesce: false });
+    expect(dress.recipe.look.colors.petticoat).toBe('#ffeedd');
+    // only the garments that take them: an apron has a frill and no petticoat, a T-shirt neither; numbers are kept in range
+    o.commands.setValue(apron.id, 'frill', 0.7);
+    expect(bandsOn(apron.recipe)).toEqual(['frill']);
+    expect(() => o.commands.setValue(apron.id, 'petticoat', 0.5)).toThrow(/no petticoat/);
+    expect(() => o.commands.setValue(tee.id, 'frill', 0.5)).toThrow(/no frill/);
+    expect(() => o.commands.setBandColour(tee.id, 'frill', '#ffffff')).toThrow(/no frill/);
+    expect(() => o.commands.setBandColour(skirt.id, 'frill', '#ffffff')).toThrow(/no frill/);
+    expect(o.commands.setValue(skirt.id, 'frill', 2)).toBe(1);
+    expect(o.commands.setValue(skirt.id, 'petticoat', -1)).toBe(0);
+    expect(bandsOn(skirt.recipe)).toEqual(['frill']);
+    // everything set checks clean, and the outfit file brings it back
+    for (const g of o.state.garments) expect(o.findings(g.id).filter((f) => f.severity === 'error')).toEqual([]);
+    const q = createOutfit();
+    q.commands.open(JSON.stringify(o.commands.toFile()));
+    expect(q.recipes()).toEqual(o.recipes());
+  });
+
+  it('have rows in the Tailor table under Hem, reading in centimetres', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['dress', 'apron', 'tshirt', 'legs'] });
+    const [dress, apron, tee, trousers] = o.state.garments;
+    const hem = (g) => groupsFor(g.recipe).find((x) => x.id === 'hem');
+    expect(hem(dress)).toMatchObject({ name: 'Hem', open: false });
+    expect(hem(dress).rows.map((r) => r.field)).toEqual(['frill', 'petticoat']);
+    expect(hem(apron).rows.map((r) => r.field)).toEqual(['frill']);
+    expect(hem(tee)).toBe(undefined);
+    expect(hem(trousers)).toBe(undefined);
+    const [frill, petticoat] = hem(dress).rows;
+    expect([frill.name, frill.show(0), frill.show(0.5), frill.show(1)]).toEqual(['Frill', 'none', '5.0 cm', '8.0 cm']);
+    expect([petticoat.name, petticoat.show(0), petticoat.show(0.2), petticoat.show(1)]).toEqual(['Petticoat', 'none', '2.4 cm', '6.0 cm']);
+    expect([frill.def.min, frill.def.max, frill.def.default, frill.def.optional]).toEqual([0, 1, 0, true]);
   });
 });

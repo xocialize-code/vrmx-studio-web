@@ -15,14 +15,18 @@
 //          act: { setView(v), showPanel(id), runMenu(id), newOutfit({ name, presets }) } }
 import { FAMILIES, FIELDS, PRESET_IDS, CLOSURES, BELT_WIDTH, STRIPES_MAX, closureOf } from '@vrmxa-core/outfit/index.js';
 import { rowsFor, stylesOf, STYLE_NAMES, TAILOR_GROUPS } from './tailor.js';
-import { PATTERNS, PATTERN_SCALE, TRIM_MAX, edgesFor, takes, bandsOn } from './doc.js';
+import { PATTERNS, PATTERN_SCALE, TRIM_MAX, BANDS, edgesFor, takes, bandsOn } from './doc.js';
 
 const COLOURS = ['base', 'pattern', 'trim', 'lining'];
 const SHADINGS = ['toon', 'soft'];
 const BAND_ROWS = {
   collar: { own: 'Collar in its own colour', colour: 'Collar colour', off: 'the collar is in the cloth\'s colour', help: 'off, the collar is the garment\'s cloth, pattern and all' },
   cuff: { own: 'Cuffs in their own colour', colour: 'Cuff colour', off: 'the cuffs are in the cloth\'s colour', help: 'off, the cuffs are the garment\'s cloth, pattern and all' },
+  frill: { own: 'Frill in its own colour', colour: 'Frill colour', off: 'the frill is in the cloth\'s colour', help: 'off, the frill is the garment\'s cloth, pattern and all' },
+  petticoat: { own: 'Petticoat in its own colour', colour: 'Petticoat colour', off: 'the petticoat is in the cloth\'s colour', help: 'off, the petticoat is the garment\'s cloth, pattern and all' },
 };
+// 'garment.collarOwn' → ['collar', 'Own']
+const bandRow = (id) => { const m = /^garment\.([a-z]+)(Own|Colour)$/.exec(id); return m && BANDS.includes(m[1]) ? m : null; };
 const ADDABLE = [...PRESET_IDS, ...Object.keys(FAMILIES)];
 
 const object = (properties, required) => ({ type: 'object', properties, required, additionalProperties: false });
@@ -97,7 +101,7 @@ export function catalogRows(ctx) {
       add({ id: `garment.colour.${key}`, label: `${key[0].toUpperCase()}${key.slice(1)} colour`, menu: ['Look'], ...TYPE.colour(),
         value: look.colors?.[key] ?? undefined, help: COLOUR_HELP[key] });
     }
-    // a collar's and the cuffs' own colour, while the garment has them
+    // a collar's, the cuffs', a frill's and a petticoat's own colour, while the garment has them
     for (const band of bandsOn(r)) {
       const t = BAND_ROWS[band], own = look.colors?.[band] ?? null;
       add({ id: `garment.${band}Own`, label: t.own, menu: ['Look'], ...TYPE.bool(), value: !!own, help: t.help });
@@ -207,8 +211,8 @@ export function runCatalog(id, params, ctx) {
     else if (id === 'garment.buckleColour') c.setBelt(g, { buckle: v }, { coalesce: false });
     else if (id === 'garment.bow') { if (typeof v !== 'boolean') return { ran: false, why: 'bow is true or false' }; c.setBow(g, v ? true : null); }
     else if (id === 'garment.bowColour') c.setBow(g, v, { coalesce: false });
-    else if (id === 'garment.collarOwn' || id === 'garment.cuffOwn') { if (typeof v !== 'boolean') return { ran: false, why: 'true or false' }; c.setBandColour(g, id.slice('garment.'.length, -3), v ? true : null); }
-    else if (id === 'garment.collarColour' || id === 'garment.cuffColour') c.setBandColour(g, id.slice('garment.'.length, -6), v, { coalesce: false });
+    else if (bandRow(id)?.[2] === 'Own') { if (typeof v !== 'boolean') return { ran: false, why: 'true or false' }; c.setBandColour(g, bandRow(id)[1], v ? true : null); }
+    else if (bandRow(id)) c.setBandColour(g, bandRow(id)[1], v, { coalesce: false });
     else if (id.startsWith('garment.colour.')) c.setColour(g, id.slice('garment.colour.'.length), v);
     else if (id.startsWith('garment.') && FIELDS[id.slice('garment.'.length)]) c.setValue(g, id.slice('garment.'.length), v);
     else if (id === 'export.author') ctx.exportForm.author = String(v);

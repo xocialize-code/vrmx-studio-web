@@ -22,7 +22,7 @@
 // (VRMUtils.removeUnnecessaryVertices), which renumbers them but keeps the triangles in order, so covered skin is
 // hidden by triangle: one the file's index makes of three covered vertices is left out.
 import * as THREE from 'three';
-import { makeGarment, lookColours, underOf, wornOver, buildOrder, needsBake, bakesAny, partLooks, bakePart, BAKED_SHADE, hasLining, liningOf, liningColours } from '@vrmxa-core/outfit/index.js';
+import { makeGarment, lookColours, underOf, wornOver, buildOrder, needsBake, bakesAny, partLooks, bakePart, BAKED_SHADE, hasLining, liningOf, liningColours, BAND_NAMES, HANG_NAMES } from '@vrmxa-core/outfit/index.js';
 
 /** The three mesh drawing the body's primitive, or null. */
 export function bodyMeshOf(model, body) {
@@ -73,9 +73,10 @@ function geometryOf(part, uv = part.uv) {
   return g;
 }
 
-// what a garment's paint depends on: the whole look when any of its parts is painted (its cloth, or a collar or cuffs
-// with a look of their own), else its flat colours
-const lookSig = (r) => (bakesAny(r) ? JSON.stringify([r.look]) : JSON.stringify([r.look?.colors?.base, r.look?.colors?.collar, r.look?.colors?.cuff, r.look?.colors?.lining, r.look?.shading]));
+// what a garment's paint depends on: the whole look when any of its parts is painted (its cloth, or a collar, cuffs,
+// a frill or a petticoat with a look of its own), else its flat colours
+const FLAT_COLOURS = ['base', ...BAND_NAMES, ...HANG_NAMES, 'lining'];
+const lookSig = (r) => (bakesAny(r) ? JSON.stringify([r.look]) : JSON.stringify([...FLAT_COLOURS.map((k) => r.look?.colors?.[k]), r.look?.shading]));
 // the shape the bake depends on: the garment's own, not the cloth under it
 const ownSig = (r, under) => JSON.stringify([r.family, r.style, r.values, under]);
 // a garment's shape: its own values, the flare it clears and what is built under it (each inner garment's build count)

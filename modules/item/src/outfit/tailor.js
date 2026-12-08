@@ -2,15 +2,17 @@
 // with its name in the panel and how its number reads. A garment shows the rows its style uses (FAMILIES … fields), so
 // no garment has a panel of its own. Where a value means something else for one family (headwear's length and fit),
 // the row says so with `as`. A row with `when` is shown only while it has something to change (a collar's size, once
-// the garment has a collar).
+// the garment has a collar). What hangs from a hem (a frill, a petticoat) reads in centimetres, as vrmx-core builds it.
 import { FIELDS, FAMILIES } from '@vrmxa-core/outfit/index.js';
 
 const pct = (v) => `${Math.round(v * 100)} %`;
+const cm = (x) => `${x.toFixed(1)} cm`;
 
 export const TAILOR_GROUPS = Object.freeze([
   { id: 'shape', name: 'Shape', open: true },
   { id: 'neck', name: 'Neckline', open: true },
   { id: 'cloth', name: 'Cloth', open: true },
+  { id: 'hem', name: 'Hem', open: false },
   { id: 'sleeve', name: 'Sleeve', open: false },
 ]);
 
@@ -37,6 +39,8 @@ export const TAILOR_ROWS = Object.freeze({
   } },
   thickness: { group: 'cloth', name: 'Thickness', show: pct },
   ruffle: { group: 'cloth', name: 'Ruffle', show: pct },
+  frill: { group: 'hem', name: 'Frill', show: (v) => (v > 0 ? cm(2 + v * 6) : 'none') },
+  petticoat: { group: 'hem', name: 'Petticoat', show: (v) => (v > 0 ? cm(1.5 + v * 4.5) : 'none') },
   puff: { group: 'sleeve', name: 'Puff', show: pct },
   bell: { group: 'sleeve', name: 'Bell', show: pct },
   cuff: { group: 'sleeve', name: 'Cuffs' },

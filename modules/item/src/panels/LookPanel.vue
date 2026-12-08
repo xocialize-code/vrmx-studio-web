@@ -1,4 +1,4 @@
-<!-- The Look panel: the selected garment's colours (the cloth's, and a collar's and the cuffs' own while it has them),
+<!-- The Look panel: the selected garment's colours (the cloth's, and a collar's, the cuffs', a frill's and a petticoat's own while it has them),
      trim, stripes, pattern, painted details, lining and shading. A
      pattern, trim of another colour than the cloth, stripes and details (a closure, a belt, a bow) are baked into a
      texture per part (vrmx-core outfit/bake.js): the stage draws the same pixels the item gets. A garment is offered
@@ -25,13 +25,15 @@ const shading = computed({ get: () => look.value.shading || 'toon', set: (v: str
 const lining = computed({ get: () => !!colors.value.lining, set: (v: boolean) => props.act.setLining(props.garment.id, v) });
 const startTrim = computed(() => preset.value?.trimWidth ?? 0.012);
 
-// a collar and cuffs, while the garment has them: each in the cloth's colour or one of its own
+// a collar, cuffs, a frill and a petticoat, while the garment has them: each in the cloth's colour or one of its own
 const BAND_NAMES: Record<string, { name: string; toggle: string; caption: string }> = {
   collar: { name: 'Collar', toggle: 'Collar colour', caption: 'The collar, apart from the cloth' },
   cuff: { name: 'Cuffs', toggle: 'Cuff colour', caption: 'The cuffs, apart from the cloth' },
+  frill: { name: 'Frill', toggle: 'Frill colour', caption: 'The frill along the hem, apart from the cloth' },
+  petticoat: { name: 'Petticoat', toggle: 'Petticoat colour', caption: 'The petticoat under the hem, apart from the cloth' },
 };
 const bands = computed(() => (props.garment ? bandsOn(props.garment.recipe) : []));
-const startBand = () => bandColour(props.garment.recipe) || DETAIL_COLOURS.light;
+const startBand = (b: string) => bandColour(props.garment.recipe, b) || DETAIL_COLOURS.light;
 
 // the edges the garment has, for its trim and its stripes
 const EDGE_NAMES: Record<string, string> = { neck: 'Neck', cuff: 'Cuffs', front: 'Front', waist: 'Waist', side: 'Sides', hem: 'Hem', sole: 'Sole' };
@@ -61,8 +63,8 @@ const bowOn = computed({ get: () => !!look.value.bow, set: (v: boolean) => props
 
     <template v-for="b in bands" :key="b">
       <div class="it-toggle-row"><span class="small">{{ BAND_NAMES[b].toggle }}</span><Toggle :id="`it-${b}-own`" :model-value="!!colors[b]" :label="BAND_NAMES[b].toggle" @update:model-value="(v: boolean) => act.setBandColour(garment.id, b, v ? true : null)" /></div>
-      <ColourRow v-if="colors[b]" :id="`it-colour-${b}`" :name="BAND_NAMES[b].name" :value="colors[b]" :changed="colors[b] !== startBand()" :caption="BAND_NAMES[b].caption"
-        @update:value="(v: string) => act.setBandColour(garment.id, b, v)" @reset="act.setBandColour(garment.id, b, startBand(), { coalesce: false })" />
+      <ColourRow v-if="colors[b]" :id="`it-colour-${b}`" :name="BAND_NAMES[b].name" :value="colors[b]" :changed="colors[b] !== startBand(b)" :caption="BAND_NAMES[b].caption"
+        @update:value="(v: string) => act.setBandColour(garment.id, b, v)" @reset="act.setBandColour(garment.id, b, startBand(b), { coalesce: false })" />
     </template>
 
     <h3>Trim</h3>

@@ -12,7 +12,7 @@
 //                setClosure(id, { type?, colour? }) (type null for none), setBelt(id, { on?, colour?, width?, buckle? }),
 //                setBow(id, '#rrggbb' | null), setStripes(id, { count?, colour?, at? }) (count 0 for none),
 //                setTrimAt(id, [edges] | null) (null: every edge),
-//                setBandColour(id, 'collar' | 'cuff', '#rrggbb' | true | null) (a collar's or the cuffs' own colour;
+//                setBandColour(id, 'collar' | 'cuff' | 'frill' | 'petticoat', '#rrggbb' | true | null) (that part's own colour;
 //                null for the cloth's), rename(id, name), setName(name),
 //                undo(), redo(), setItems(refs, worn) (not an undo step: which items the garments were made into, and
 //                which were last worn on the Avatar Editor's character),
@@ -27,7 +27,7 @@
 // since taken out is taken off. It is the
 // designer's own working file; what it makes for people is the .vrmxw items (Export), each keeping its own recipe.
 import { reactive } from 'vue';
-import { FIELDS, FAMILIES, PRESETS, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, STRIPES_MAX, BAND_NAMES, detailsOf, edgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf } from '@vrmxa-core/outfit/index.js';
+import { FIELDS, FAMILIES, PRESETS, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, STRIPES_MAX, BAND_NAMES, HANG_NAMES, detailsOf, edgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf } from '@vrmxa-core/outfit/index.js';
 
 export const OUTFIT_FORMAT = 'vrmx-outfit';
 export const OUTFIT_VERSION = 1;
@@ -59,18 +59,27 @@ export function detailColour(recipe, detail) {
   if (Math.abs(lightness(usual) - lightness(base)) >= 0.12) return usual;
   return lightness(base) > 0.5 ? DETAIL_COLOURS.dark : DETAIL_COLOURS.light;
 }
-/** The bands a garment can have on its edges (vrmx-core BAND_NAMES), each a value of the recipe and a colour of the look. */
-export const BANDS = BAND_NAMES;
-/** The bands a garment has now: a collar, cuffs. */
+/**
+ * The parts a garment can have beside its cloth, each a value of the recipe and a colour of the look: the bands on
+ * its edges (vrmx-core BAND_NAMES: a collar, cuffs) and what hangs from its hem (HANG_NAMES: a frill, a petticoat).
+ */
+export const BANDS = Object.freeze([...BAND_NAMES, ...HANG_NAMES]);
+// a value that leaves such a part off: no value, 'none', or 0
+const isOff = (v) => v == null || v === 'none' || v === 0;
+/** Those a garment has now: a collar, cuffs, a frill, a petticoat. */
 export function bandsOn(recipe) {
   const fields = FAMILIES[recipe.family]?.styles[recipe.style]?.fields || [];
-  return BANDS.filter((b) => fields.includes(b) && recipe.values?.[b] && recipe.values[b] !== 'none');
+  return BANDS.filter((b) => fields.includes(b) && !isOff(recipe.values?.[b]));
 }
 /**
- * The colour a collar or cuffs start in on a garment: a pale one where it shows on the cloth, else none (the
- * cloth's own colour: a pale shirt's collar is the shirt's).
+ * The colour a collar, cuffs or a petticoat start in on a garment: a pale one where it shows on the cloth, else none
+ * (the cloth's own colour: a pale shirt's collar is the shirt's). A frill (`band` 'frill') starts as the cloth it is
+ * sewn to.
+ * @param {{ look?: { colors?: Record<string, string> } }} recipe
+ * @param {string | null} [band]
  */
-export function bandColour(recipe) {
+export function bandColour(recipe, band = null) {
+  if (band === 'frill') return null;
   const base = recipe.look?.colors?.base;
   return base && Math.abs(lightness(DETAIL_COLOURS.light) - lightness(base)) >= 0.12 ? DETAIL_COLOURS.light : null;
 }
@@ -185,8 +194,8 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       if (!fields.includes(field)) throw new Error(`${labelOf(g)} (${g.recipe.style}) has no ${field}`);
       const v = fieldValue(field, value);
       if (g.recipe.values[field] === v) return v;
-      // a collar or cuffs put on take a colour that shows on the cloth, unless they have one already
-      const band = BANDS.includes(field) && v !== 'none' && (g.recipe.values[field] ?? 'none') === 'none' && !g.recipe.look?.colors?.[field] ? bandColour(g.recipe) : null;
+      // a collar, cuffs or a petticoat put on take a colour that shows on the cloth, unless they have one already
+      const band = BANDS.includes(field) && !isOff(v) && isOff(g.recipe.values[field]) && !g.recipe.look?.colors?.[field] ? bandColour(g.recipe, field) : null;
       change(`${labelOf(g)} ${nameOf(field)}`, () => {
         g.recipe.values[field] = v;
         if (band) g.recipe.look.colors = { ...g.recipe.look.colors, [field]: band };
@@ -247,8 +256,8 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       });
     },
     /**
-     * A collar's or the cuffs' own colour (`band`: 'collar' or 'cuff'): a colour, true for the one it starts in, or
-     * null for the cloth's own.
+     * A collar's, the cuffs', a frill's or a petticoat's own colour (`band`: one of BANDS): a colour, true for the one
+     * it starts in (a pale one), or null for the cloth's own.
      */
     setBandColour(id, band, colour, { coalesce = true } = {}) {
       const g = garment(id), look = g.recipe.look;

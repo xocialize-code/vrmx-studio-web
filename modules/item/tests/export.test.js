@@ -85,6 +85,38 @@ describe('export', () => {
     expect((await recipeOfItem(bowed[0].item)).bake).toBeGreaterThan(0);
   });
 
+  it('a dress with a frill and a petticoat exports clean: each a part of its own, with the shade of its folds painted', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['dress', 'apron'] });
+    const [dress, apron] = o.state.garments;
+    o.commands.setValue(dress.id, 'frill', 0.5);
+    o.commands.setValue(dress.id, 'petticoat', 0.5);
+    o.commands.setTrimAt(dress.id, []);
+    o.commands.setValue(apron.id, 'frill', 0.6);
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    for (const r of out) expect(r.findings, r.fileName).toEqual([]);
+    const docs = await Promise.all(out.map((r) => recipeOfItem(r.item)));
+    expect(docs.map((d) => [d.recipe.values.frill, d.recipe.values.petticoat])).toEqual([[0.5, 0.5], [0.6, undefined]]);
+    // the dress: flat cloth, and with no trim asked the frill and the petticoat are still textures (their folds' shade)
+    const built = makeGarment(body, dress.recipe);
+    expect(built.parts.map((p) => p.name)).toEqual(['shell', 'skirt', 'frill', 'petticoat']);
+    expect(partLooks(dress.recipe.look, built.parts).map(needsBake)).toEqual([false, false, true, true]);
+    const { json, bin } = parseGlb(out[0].item.entries.get('model.glb'));
+    expect(json.meshes[0].primitives.map((p) => !!json.materials[p.material].pbrMetallicRoughness.baseColorTexture)).toEqual([false, false, true, true]);
+    expect(json.images.length).toBe(2);
+    expect(docs[0].bake).toBe(3);
+    expect(rebuildFromDocument(body, docs[0]).parts.map((p) => p.name)).toEqual(['shell', 'skirt', 'frill', 'petticoat']);
+    // the frill's picture in the item is the bake the stage draws (src/outfit/preview.js bakes each part by its own look)
+    const baked = bakePart(built.parts[2], partLooks(dress.recipe.look, built.parts)[2]);
+    const png = encodePng(baked.width, baked.height, baked.rgb), view = json.bufferViews[json.images[0].bufferView];
+    expect(Buffer.compare(Buffer.from(bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength)), Buffer.from(png))).toBe(0);
+    // the apron's frill is a part of the apron, and the apron still clears the dress
+    const aj = parseGlb(out[1].item.entries.get('model.glb')).json;
+    expect(aj.meshes[0].primitives.length).toBe(makeGarment(body, apron.recipe).parts.length);
+    expect(makeGarment(body, apron.recipe).parts.map((p) => p.name)).toContain('frill');
+    expect(docs[1].bake).toBe(3);
+  });
+
   it('a patterned, trimmed garment exports clean with a texture per part, the same the stage draws', async () => {
     const o = createOutfit();
     o.commands.newOutfit({ presets: ['tshirt', 'jacket'] });

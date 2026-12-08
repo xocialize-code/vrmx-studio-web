@@ -210,3 +210,51 @@ describe('collars and cuffs as commands', () => {
     expect(rows()['garment.cuffColour'].enabled).toBe(true);
   });
 });
+
+describe('a frill and a petticoat as commands', () => {
+  const ctxOf = (outfit) => ({ outfit, menus: [], view: 'front', views: ['front'], viewNames: {}, panel: 'tailor', panels: ['tailor'], act: {} });
+  it('lists them under Tailor, Hem with the garment\'s values, and their colours while it has them', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['dress', 'apron', 'tshirt'] });
+    const rows = () => Object.fromEntries(catalogRows(ctxOf(o)).map((r) => [r.id, r]));
+    let by = rows();
+    expect(by['garment.frill']).toMatchObject({ value: 0, display: 'none', menu: ['Tailor', 'Hem'] });
+    expect(by['garment.petticoat']).toMatchObject({ value: 0, display: 'none', menu: ['Tailor', 'Hem'] });
+    expect(by['garment.frill'].schema.properties.value).toMatchObject({ type: 'number', minimum: 0, maximum: 1 });
+    const own = ['garment.frillOwn', 'garment.frillColour', 'garment.petticoatOwn', 'garment.petticoatColour'];
+    for (const id of own) expect(by[id], id).toBeUndefined();
+    expect(JSON.stringify(catalogRows(ctxOf(o)))).not.toMatch(/exclusiveM|"type":\[/); // the host's validator reads neither
+    // a frill is the cloth until it is given a colour; a petticoat comes with one
+    expect(runCatalog('garment.frill', { value: 0.5 }, ctxOf(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.petticoat', { value: 1 }, ctxOf(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.frill', { value: 'deep' }, ctxOf(o)).ran).toBe(false);
+    by = rows();
+    expect(by['garment.frill']).toMatchObject({ value: 0.5, display: '5.0 cm' });
+    expect(by['garment.petticoat']).toMatchObject({ value: 1, display: '6.0 cm' });
+    expect(by['garment.frillOwn']).toMatchObject({ value: false, menu: ['Look'] });
+    expect(by['garment.frillColour']).toMatchObject({ enabled: false, disabledReason: 'the frill is in the cloth\'s colour' });
+    expect(by['garment.petticoatOwn'].value).toBe(true);
+    expect(by['garment.petticoatColour'].value).toMatch(/^#[0-9a-f]{6}$/);
+    expect(runCatalog('garment.frillColour', { value: '#112233' }, ctxOf(o)).ran).toBe(false);
+    expect(runCatalog('garment.frillOwn', { value: 1 }, ctxOf(o)).ran).toBe(false);
+    expect(runCatalog('garment.frillOwn', { value: true }, ctxOf(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.frillColour', { value: '#C9D6E8' }, ctxOf(o))).toEqual({ ran: true });
+    expect(o.state.garments[0].recipe.look.colors.frill).toBe('#c9d6e8');
+    expect(runCatalog('garment.petticoatOwn', { value: false }, ctxOf(o))).toEqual({ ran: true });
+    expect('petticoat' in o.state.garments[0].recipe.look.colors).toBe(false);
+    // 0 takes the part off, and its colour rows with it
+    expect(runCatalog('garment.frill', { value: 0 }, ctxOf(o))).toEqual({ ran: true });
+    by = rows();
+    expect(by['garment.frillOwn']).toBeUndefined();
+    expect(by['garment.frillColour']).toBeUndefined();
+    expect(by['garment.petticoatOwn'].value).toBe(false);
+    // an apron has a frill and no petticoat; a T-shirt neither
+    o.commands.select(o.state.garments[1].id);
+    by = rows();
+    expect(by['garment.frill']).toMatchObject({ value: 0, menu: ['Tailor', 'Hem'] });
+    expect(by['garment.petticoat']).toBeUndefined();
+    expect(runCatalog('garment.petticoat', { value: 0.5 }, ctxOf(o)).ran).toBe(false);
+    o.commands.select(o.state.garments[2].id);
+    expect(rows()['garment.frill']).toBeUndefined();
+  });
+});
