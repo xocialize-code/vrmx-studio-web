@@ -22,7 +22,7 @@
 // (VRMUtils.removeUnnecessaryVertices), which renumbers them but keeps the triangles in order, so covered skin is
 // hidden by triangle: one the file's index makes of three covered vertices is left out.
 import * as THREE from 'three';
-import { makeGarment, lookColours, underOf, wornOver, buildOrder, needsBake, bakePart, BAKED_SHADE, hasLining, liningOf, liningColours } from '@vrmxa-core/outfit/index.js';
+import { makeGarment, lookColours, underOf, wornOver, buildOrder, needsBake, bakesAny, partLooks, bakePart, BAKED_SHADE, hasLining, liningOf, liningColours } from '@vrmxa-core/outfit/index.js';
 
 /** The three mesh drawing the body's primitive, or null. */
 export function bodyMeshOf(model, body) {
@@ -73,7 +73,9 @@ function geometryOf(part, uv = part.uv) {
   return g;
 }
 
-const lookSig = (r) => (needsBake(r.look) ? JSON.stringify([r.look]) : JSON.stringify([r.look?.colors?.base, r.look?.colors?.lining, r.look?.shading]));
+// what a garment's paint depends on: the whole look when any of its parts is painted (its cloth, or a collar or cuffs
+// with a look of their own), else its flat colours
+const lookSig = (r) => (bakesAny(r) ? JSON.stringify([r.look]) : JSON.stringify([r.look?.colors?.base, r.look?.colors?.collar, r.look?.colors?.cuff, r.look?.colors?.lining, r.look?.shading]));
 // the shape the bake depends on: the garment's own, not the cloth under it
 const ownSig = (r, under) => JSON.stringify([r.family, r.style, r.values, under]);
 // a garment's shape: its own values, the flare it clears and what is built under it (each inner garment's build count)
@@ -127,23 +129,32 @@ export function createOutfitPreview({ model, body, material }) {
     m.bind(bodyMesh.skeleton, bodyMesh.bindMatrix);
     return m;
   }
-  // a garment's materials, one a part: flat (one shared), or each part's baked texture with the uvs it was baked for.
-  // `key` says what they were made from; a rebuild that only moved the garment out over new cloth keeps them
+  // a garment's materials, one a part, each from the part's own look (vrmx-core partLooks: a collar or cuffs may have
+  // a colour of their own): a flat one shared by the parts of its colour, or the part's baked texture with the uvs it
+  // was baked for. `key` says what they were made from; a rebuild that only moved the garment out over new cloth
+  // keeps them
   function paintOf(recipe, built, key) {
     const look = recipe.look;
     const lined = hasLining(look);
     // a lined cloth is drawn one-sided, its lining facing in behind it
     const sided = (m) => { if (lined) { m.side = THREE.FrontSide; m.needsUpdate = true; } return m; };
     const lining = lined ? sided(material(liningColours(recipe))) : null;
-    if (!needsBake(look)) {
-      const mat = sided(material(lookColours(recipe)));
-      return { key, baked: false, materials: built.parts.map(() => mat), lining, textures: [], uvs: built.parts.map((p) => p.uv) };
-    }
     const { toony } = lookColours(recipe);
-    const colours = { base: [1, 1, 1], shade: [...BAKED_SHADE], toony };
-    const bakes = built.parts.map((p) => bakePart(p, look));
-    const textures = bakes.map(bakedTexture);
-    return { key, baked: true, materials: textures.map((t) => sided(material(colours, t))), lining, textures, uvs: bakes.map((b) => b.uv), ms: bakes.reduce((a, b) => a + b.ms, 0) };
+    const painted = { base: [1, 1, 1], shade: [...BAKED_SHADE], toony };
+    const flats = new Map(), textures = [], materials = [], uvs = [];
+    let ms = 0;
+    partLooks(look, built.parts).forEach((own, k) => {
+      const part = built.parts[k];
+      if (!needsBake(own)) {
+        const colour = (own?.colors?.base || '').toLowerCase();
+        if (!flats.has(colour)) flats.set(colour, sided(material(lookColours({ ...recipe, look: own }))));
+        materials.push(flats.get(colour)); uvs.push(part.uv);
+        return;
+      }
+      const b = bakePart(part, own), t = bakedTexture(b);
+      textures.push(t); materials.push(sided(material(painted, t))); uvs.push(b.uv); ms += b.ms;
+    });
+    return { key, baked: textures.length > 0, materials, lining, textures, uvs, ...(textures.length ? { ms } : {}) };
   }
 
   function meshesOf(built, paint, name) {

@@ -1,7 +1,8 @@
 // The Tailor panel's one form table: every value a recipe can hold (vrmx-core FIELDS), in the groups the panel shows,
 // with its name in the panel and how its number reads. A garment shows the rows its style uses (FAMILIES … fields), so
 // no garment has a panel of its own. Where a value means something else for one family (headwear's length and fit),
-// the row says so with `as`.
+// the row says so with `as`. A row with `when` is shown only while it has something to change (a collar's size, once
+// the garment has a collar).
 import { FIELDS, FAMILIES } from '@vrmxa-core/outfit/index.js';
 
 const pct = (v) => `${Math.round(v * 100)} %`;
@@ -29,6 +30,8 @@ export const TAILOR_ROWS = Object.freeze({
   open: { group: 'shape', name: 'Opening', show: pct },
   neckline: { group: 'neck', name: 'Neckline' },
   neckDepth: { group: 'neck', name: 'Depth', show: pct },
+  collar: { group: 'neck', name: 'Collar' },
+  collarSize: { group: 'neck', name: 'Collar size', show: pct, when: (v) => !!v.collar && v.collar !== 'none' },
   fit: { group: 'cloth', name: 'Fit', show: pct, as: {
     'headwear/witchHat': { name: 'Crown', show: (v) => `${(0.3 + v * 0.16).toFixed(2)} m tall` },
   } },
@@ -36,17 +39,27 @@ export const TAILOR_ROWS = Object.freeze({
   ruffle: { group: 'cloth', name: 'Ruffle', show: pct },
   puff: { group: 'sleeve', name: 'Puff', show: pct },
   bell: { group: 'sleeve', name: 'Bell', show: pct },
+  cuff: { group: 'sleeve', name: 'Cuffs' },
+  cuffSize: { group: 'sleeve', name: 'Cuff size', show: pct, when: (v) => !!v.cuff && v.cuff !== 'none' },
 });
 
 export const NECKLINE_NAMES = Object.freeze({ crew: 'Crew', v: 'V', scoop: 'Scoop', boat: 'Boat', turtle: 'Turtle' });
+/** A choice's name in the panel, by field: a neckline, a collar, cuffs. */
+export const CHOICE_NAMES = Object.freeze({
+  neckline: NECKLINE_NAMES,
+  collar: Object.freeze({ none: 'None', stand: 'Stand', flat: 'Flat', round: 'Round' }),
+  cuff: Object.freeze({ none: 'None', band: 'Band', turned: 'Turned back' }),
+});
 
 /** The rows a recipe shows, in the table's order, each with its field, its FIELDS entry and its name for this garment. */
 export function rowsFor(recipe) {
   const fields = FAMILIES[recipe.family]?.styles[recipe.style]?.fields || [];
-  return Object.keys(TAILOR_ROWS).filter((f) => fields.includes(f)).map((field) => {
+  const values = recipe.values || {};
+  return Object.keys(TAILOR_ROWS).filter((f) => fields.includes(f) && (!TAILOR_ROWS[f].when || TAILOR_ROWS[f].when(values))).map((field) => {
     const row = TAILOR_ROWS[field];
     const as = row.as?.[`${recipe.family}/${recipe.style}`] || row.as?.[recipe.family] || null;
-    return { field, def: FIELDS[field], group: row.group, name: as?.name || row.name, show: as?.show || row.show || String, means: FIELDS[field].means };
+    const names = CHOICE_NAMES[field];
+    return { field, def: FIELDS[field], group: row.group, name: as?.name || row.name, show: as?.show || row.show || (names ? (v) => names[v] || String(v) : String), means: FIELDS[field].means, names: names || null };
   });
 }
 

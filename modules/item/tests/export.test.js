@@ -4,7 +4,8 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { outfitBody, recipeOfItem, makeGarment, rebuildFromDocument, buildOutfit, bakePart, encodePng } from '@vrmxa-core/outfit/index.js';
+import { outfitBody, recipeOfItem, makeGarment, rebuildFromDocument, buildOutfit, bakePart, encodePng, partLooks, needsBake } from '@vrmxa-core/outfit/index.js';
+import { parseGlb } from '@vrmxa-core/glb.js';
 import { createOutfit } from '../src/outfit/doc.js';
 import { exportItems, itemFileName } from '../src/outfit/export.js';
 import { shownTriangles, bakedTexture } from '../src/outfit/preview.js';
@@ -50,6 +51,30 @@ describe('export', () => {
     const whole = buildOutfit(body, o.state.garments.map((g) => g.recipe))[0];
     expect(again.parts[0].position).toEqual(whole.parts[0].position);
     expect(whole.cleared.moved).toBeGreaterThan(0);
+  });
+
+  it('a dress with a collar and cuffs exports clean: the bands parts of their own, in their own colour', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['dress', 'shirt'] });
+    const [dress, shirt] = o.state.garments;
+    o.commands.setValue(dress.id, 'collar', 'round');
+    o.commands.setValue(dress.id, 'cuff', 'band');
+    o.commands.setTrimAt(dress.id, []);
+    o.commands.setValue(shirt.id, 'collar', 'flat');
+    o.commands.setValue(shirt.id, 'cuff', 'turned');
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    for (const r of out) expect(r.findings, r.fileName).toEqual([]);
+    const docs = await Promise.all(out.map((r) => recipeOfItem(r.item)));
+    expect(docs.map((d) => [d.recipe.values.collar, d.recipe.values.cuff])).toEqual([['round', 'band'], ['flat', 'turned']]);
+    // the dress: nothing painted, the cloth's flat colour and the bands' own
+    const built = makeGarment(body, dress.recipe);
+    expect(built.parts.map((p) => p.name)).toEqual(['shell', 'skirt', 'collar', 'cuff']);
+    expect(partLooks(dress.recipe.look, built.parts).map(needsBake)).toEqual([false, false, false, false]);
+    const { json } = parseGlb(out[0].item.entries.get('model.glb'));
+    expect(json.meshes[0].primitives.map((p) => p.material)).toEqual([0, 0, 1, 1]);
+    expect(json.images).toBeUndefined();
+    expect('bake' in docs[0]).toBe(false);
+    expect(rebuildFromDocument(body, docs[0]).parts.map((p) => p.name)).toEqual(['shell', 'skirt', 'collar', 'cuff']);
   });
 
   it('a patterned, trimmed garment exports clean with a texture per part, the same the stage draws', async () => {

@@ -8,21 +8,22 @@
 //   state      the outfit (reactive: name, garments [{ id, recipe }], selected, dirty, undoLabel, redoLabel)
 //   stage      the stage (the Avatar Editor's: setView, model …);  preview  the garments on it (built(id), meshes(id),
 //              baked(id), hidden)
-//   bakePng(id, part)  the PNG a garment's part is baked to, as the item writes it (vrmx-core bakePart, encodePng), or
-//              null for a flat look: to check the page's engine paints the same bytes as Node
+//   bakePng(id, part)  the PNG a garment's part is baked to, as the item writes it (vrmx-core partLooks, bakePart,
+//              encodePng), or null for a part whose look is flat: to check the page's engine paints the same bytes as Node
 //   tailor     the Tailor panel's table (rowsFor(recipe), groupsFor(recipe), stylesOf(family))
 //   commands   newOutfit({ name, presets }), add(presetOrFamily) → id, remove(id), select(id), move(id, by),
 //              setValue(id, field, value), setStyle(id, style), setColour(id, key, '#rrggbb'), setShading(id, shading),
 //              setTrimWidth(id, metres), setPattern(id, { type, scale }), setLining(id, on),
 //              setTrimAt(id, [edges] | null), setStripes(id, { count, colour, at }), setClosure(id, { type, colour }),
 //              setBelt(id, { on, colour, width, buckle }), setBow(id, '#rrggbb' | null),
+//              setBandColour(id, 'collar' | 'cuff', '#rrggbb' | true | null),
 //              rename(id, name), setName(name), undo(), redo(), open(fileOrText), save({ download }) → the outfit file,
 //              exportItems({ ids, download, meta }) → [{ id, name, fileName, bytes, findings }], setView(view), showPanel(id),
 //              itemsForAvatar() → { ok, items, ids, drop } or { needsAuthor }, useOnAvatar() (File › Use on Avatar),
 //              pictures({ ids, size }) → { garmentId: PNG }: each garment's picture, as an item keeps it
 //   and for a host (VRMX Studio on the Mac; docs/item/HOST.md): state(), onState(fn), menus(), onMenus(fn), catalog(),
 //              onCatalog(fn), actions, do(name, …args), setHost(parts), host()
-import { needsBake, bakePart, encodePng } from '@vrmxa-core/outfit/index.js';
+import { needsBake, partLooks, bakePart, encodePng } from '@vrmxa-core/outfit/index.js';
 
 /**
  * @param {{ outfit: any, stage: () => any, preview: () => any, tailor: any, commands: Record<string, Function>, panel?: () => string | null, ready?: Promise<void>, host?: Record<string, any> }} o
@@ -39,6 +40,7 @@ export function installHandle({ outfit, stage, preview, tailor, commands, panel 
       garments: 'commands.add(\'robe\') adds a garment from a preset (the list: PRESET_IDS in vrmx-core outfit) or a family (top, outer, dress, apron, skirt, legs, socks, footwear, gloves, headwear) and selects it; commands.setValue(id, \'length\', 0.8) changes one value (the fields its style takes: tailor.rowsFor(recipe)); commands.setStyle(id, \'robe\') changes its style. Each change is one undo step; one value changed again within a second joins the step. state.garments reads them back.',
       look: 'commands.setColour(id, key, \'#rrggbb\') for base, pattern, trim and lining; setTrimWidth(id, metres) (0 to 0.06); setPattern(id, { type, scale }) (type one of none, stripes, plaid, dots, knit, denim, camo; scale 0.25 to 4); setLining(id, true | false); setShading(id, \'toon\' | \'soft\'). A pattern, or trim of another colour than the base, is baked into a texture per part, the same on the stage and in the item; a flat look stays one colour. Print and an image pattern wait for pictures.',
       details: 'Painted details, baked with the look: commands.setClosure(id, { type, colour }) (type buttons, double, zip or lacing, or null for none; tops, outer layers and dresses; along the edge of an open front); setBelt(id, { on, colour, width, buckle }) (width in metres, 0.01 to 0.08; buckle a colour, true or false; tops, outer layers, dresses, skirts and legs); setBow(id, \'#rrggbb\' | null) (tops and dresses); setStripes(id, { count, colour, at }) (count 0 to 3, at the edges they follow); setTrimAt(id, [edges] | null) (the edges that take the trim band; null for every edge). A garment\'s edges are some of neck, cuff, front, waist, side, hem and sole (the catalog\'s garment.trimAt row lists them).',
+      bands: 'A collar and cuffs are values like any other: commands.setValue(id, \'collar\', \'flat\') (none, stand, flat, round; tops and dresses with sleeves) and setValue(id, \'cuff\', \'band\') (none, band, turned; those and jackets and robes), each with a size (collarSize, cuffSize, 0 to 1). Each is a part of its own (preview.built(id).parts, after the garment\'s). Put on, it takes a pale colour of its own where that shows on the cloth; commands.setBandColour(id, \'collar\' | \'cuff\', \'#rrggbb\' | true | null) sets it, or gives it back the cloth\'s colour (null). A band takes the trim and the stripes of its own edge (neck for a collar, cuff for cuffs).',
       avatar: 'commands.useOnAvatar() (File › Use on Avatar) makes every garment into an item, as Export would, and the Avatar Editor\'s character wears them as one undo step; it comes to the front. Each garment keeps the identity of the item it was made into (state.items, in the outfit file), so wearing again after a change gives the same items a newer revision, and an item whose garment was taken out since is taken off (state.worn). commands.itemsForAvatar() gives the items without wearing them ({ ok, items, ids, drop }, or { needsAuthor } without export.author). Each item carries the stage\'s picture of its garment as its thumbnail (commands.pictures({ ids, size }) gives them: the garment alone, from the front, hats and shoes from a little above).',
       files: 'commands.save({ download: false }) returns the outfit file\'s object ({ format: \'vrmx-outfit\', version, name, garments: [recipe], items?, worn? }); commands.open(objectOrText) opens one. commands.exportItems({ ids, download: false, meta: { authors: [\'…\'], licenseUrl } }) writes each garment (all, or those ids) as a .vrmxw with its recipe kept inside and returns vrmx-core checkItem\'s findings for each (an empty list is clean).',
     },
@@ -49,8 +51,11 @@ export function installHandle({ outfit, stage, preview, tailor, commands, panel 
     bakePng(id, part = 0) {
       const g = outfit.state.garments.find((x) => x.id === id);
       const built = preview()?.built(id);
-      if (!g || !built?.parts[part] || !needsBake(g.recipe.look)) return null;
-      const b = bakePart(built.parts[part], JSON.parse(JSON.stringify(g.recipe.look)));
+      if (!g || !built?.parts[part]) return null;
+      // the part's own look: a collar or cuffs may be painted where the cloth is flat, or flat where it is painted
+      const look = partLooks(JSON.parse(JSON.stringify(g.recipe.look)), built.parts)[part];
+      if (!needsBake(look)) return null;
+      const b = bakePart(built.parts[part], look);
       return encodePng(b.width, b.height, b.rgb);
     },
     tailor,

@@ -83,6 +83,11 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   (true or false), `garment.beltColour`, `garment.beltWidth` (metres, 0.01 to 0.08), `garment.buckle` (true or false)
   and `garment.buckleColour`; `garment.bow` (true or false) and `garment.bowColour`. A row a garment doesn't take is
   not listed for it.
+- The selected garment's collar and cuffs, where its style takes them: `garment.collar` (none, stand, flat, round) and
+  `garment.cuff` (none, band, turned) are among its values, with `garment.collarSize` and `garment.cuffSize` (0 to 1).
+  While it has one: `garment.collarOwn` and `garment.cuffOwn` (true or false: a colour of its own, or the cloth's) and
+  `garment.collarColour` and `garment.cuffColour`. Putting a collar or cuffs on gives them a pale colour of their own
+  where that shows on the cloth, in the same undo step.
 - `export.author` and `export.licence`, the Export panel's form: Export stays off until the author is set.
 - `view`, `panel`, `edit.undo`, `edit.redo`, and the menus' other items as `menu.<id>` (Save, Export, Use on Avatar …). A menu item
   that is off says why in `disabledReason` when the page knows (Export without an author).

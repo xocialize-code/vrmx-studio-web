@@ -7,7 +7,7 @@ import Slider from '@/components/Slider.vue';
 import Icon from '@/components/Icon.vue';
 import Group from '@avatar/panels/Group.vue';
 import { FIELDS, PRESETS } from '@vrmxa-core/outfit/index.js';
-import { groupsFor, stylesOf, NECKLINE_NAMES } from '../outfit/tailor.js';
+import { groupsFor, stylesOf } from '../outfit/tailor.js';
 
 const props = defineProps<{ garment: any; label: string; findings: any[]; disabled?: boolean; act: Record<string, any> }>();
 const recipe = computed(() => props.garment?.recipe);
@@ -32,7 +32,7 @@ const changedIn = (g: any) => g.rows.filter((r: any) => changed(r.field)).length
       <template v-for="r in g.rows" :key="r.field">
         <div v-if="r.def.type === 'enum'" class="it-enum">
           <label class="small" :for="`it-${r.field}`">{{ r.name }}</label>
-          <span class="hs-select"><select :id="`it-${r.field}`" :value="value(r.field)" :title="r.means" :disabled="disabled" @change="act.setValue(garment.id, r.field, ($event.target as HTMLSelectElement).value)"><option v-for="v in r.def.values" :key="v" :value="v">{{ (NECKLINE_NAMES as any)[v] || v }}</option></select><Icon name="chevron-down" class="chev" /></span>
+          <span class="hs-select"><select :id="`it-${r.field}`" :value="value(r.field)" :title="r.means" :disabled="disabled" @change="act.setValue(garment.id, r.field, ($event.target as HTMLSelectElement).value)"><option v-for="v in r.def.values" :key="v" :value="v">{{ r.names?.[v] || v }}</option></select><Icon name="chevron-down" class="chev" /></span>
         </div>
         <Slider v-else :id="`it-${r.field}`" :name="r.name" :value="value(r.field)" :min="r.def.min" :max="r.def.max" :step="r.def.type === 'integer' ? (r.def.step || 1) : 0.01"
           :reset-to="start(r.field)" :changed="changed(r.field)" :display="r.show(value(r.field))" :title="r.means"

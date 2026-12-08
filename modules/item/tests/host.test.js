@@ -175,3 +175,38 @@ describe('the catalog', () => {
     expect(exportForm).toEqual({ author: 'Test', licence: 'https://a.example/2' });
   });
 });
+
+describe('collars and cuffs as commands', () => {
+  const ctxOf = (outfit) => ({ outfit, menus: [], view: 'front', views: ['front'], viewNames: {}, panel: 'tailor', panels: ['tailor'], act: {} });
+  it('lists a collar and cuffs with the garment\'s values, and their colours while it has them', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['dress'] });
+    const rows = () => Object.fromEntries(catalogRows(ctxOf(o)).map((r) => [r.id, r]));
+    let by = rows();
+    expect(by['garment.collar']).toMatchObject({ value: 'none', display: 'None', menu: ['Tailor', 'Neckline'] });
+    expect(by['garment.collar'].schema.properties.value.enum).toEqual(['none', 'stand', 'flat', 'round']);
+    expect(by['garment.cuff'].schema.properties.value.enum).toEqual(['none', 'band', 'turned']);
+    for (const id of ['garment.collarSize', 'garment.cuffSize', 'garment.collarOwn', 'garment.collarColour', 'garment.cuffOwn', 'garment.cuffColour']) expect(by[id], id).toBeUndefined();
+    expect(JSON.stringify(catalogRows(ctxOf(o)))).not.toMatch(/exclusiveM|"type":\[/); // the host's validator reads neither
+    expect(runCatalog('garment.collar', { value: 'round' }, ctxOf(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.cuff', { value: 'ruffle' }, ctxOf(o)).ran).toBe(false);
+    by = rows();
+    expect(by['garment.collar']).toMatchObject({ value: 'round', display: 'Round' });
+    expect(by['garment.collarSize']).toMatchObject({ value: 0.5, display: '50 %' });
+    expect(by['garment.collarOwn']).toMatchObject({ value: true, params: '{"value":true|false}' });
+    expect(by['garment.collarColour'].value).toMatch(/^#[0-9a-f]{6}$/);
+    expect(by['garment.cuffOwn']).toBeUndefined();
+    expect(runCatalog('garment.collarSize', { value: 0.8 }, ctxOf(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.collarColour', { value: '#AABBCC' }, ctxOf(o))).toEqual({ ran: true });
+    expect(o.state.garments[0].recipe.look.colors.collar).toBe('#aabbcc');
+    expect(runCatalog('garment.collarOwn', { value: 0 }, ctxOf(o)).ran).toBe(false);
+    expect(runCatalog('garment.collarOwn', { value: false }, ctxOf(o))).toEqual({ ran: true });
+    by = rows();
+    expect(by['garment.collarOwn'].value).toBe(false);
+    expect(by['garment.collarColour']).toMatchObject({ enabled: false, disabledReason: 'the collar is in the cloth\'s colour' });
+    expect(runCatalog('garment.collarColour', { value: '#112233' }, ctxOf(o)).ran).toBe(false);
+    expect(runCatalog('garment.collarOwn', { value: true }, ctxOf(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.cuff', { value: 'band' }, ctxOf(o))).toEqual({ ran: true });
+    expect(rows()['garment.cuffColour'].enabled).toBe(true);
+  });
+});

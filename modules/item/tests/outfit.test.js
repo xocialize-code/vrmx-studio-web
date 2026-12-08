@@ -3,7 +3,7 @@
 // each style exactly the values it takes.
 import { describe, it, expect } from 'vitest';
 import { FAMILIES, PRESETS, PRESET_IDS, FIELDS } from '@vrmxa-core/outfit/index.js';
-import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, detailColour, edgesFor, takes } from '../src/outfit/doc.js';
+import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, detailColour, bandColour, bandsOn, edgesFor, takes } from '../src/outfit/doc.js';
 import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS } from '../src/outfit/tailor.js';
 
 const clock = () => { let t = 0; const now = () => t; now.add = (ms) => { t += ms; }; return now; };
@@ -75,7 +75,8 @@ describe('the outfit', () => {
     const [id] = o.commands.newOutfit({ presets: ['jacket'] });
     o.commands.setStyle(id, 'robe');
     expect(o.recipes()[0].style).toBe('robe');
-    expect(Object.keys(o.recipes()[0].values).sort()).toEqual([...FAMILIES.outer.styles.robe.fields].sort());
+    // every value the robe takes, but the optional ones (cuffs), held once they are set
+    expect(Object.keys(o.recipes()[0].values).sort()).toEqual(FAMILIES.outer.styles.robe.fields.filter((k) => !FIELDS[k].optional).sort());
     expect(() => o.commands.setStyle(id, 'cape')).toThrow(/no style/);
     o.commands.setColour(id, 'base', '#AABBCC');
     expect(o.recipes()[0].look.colors.base).toBe('#aabbcc');
@@ -251,9 +252,13 @@ describe('the tailor table', () => {
     expect(Object.keys(TAILOR_ROWS).sort()).toEqual(Object.keys(FIELDS).sort());
     for (const [family, f] of Object.entries(FAMILIES)) {
       for (const [style, s] of Object.entries(f.styles)) {
-        const recipe = { family, style, values: {} };
+        // with a collar and cuffs on, so their sizes have rows too
+        const recipe = { family, style, values: { collar: 'flat', cuff: 'band' } };
         expect(rowsFor(recipe).map((r) => r.field).sort(), `${family}/${style}`).toEqual([...s.fields].sort());
         expect(groupsFor(recipe).flatMap((g) => g.rows).length).toBe(s.fields.length);
+        // without them a size has nothing to change, and no row
+        const sizes = ['collarSize', 'cuffSize'].filter((k) => s.fields.includes(k));
+        expect(rowsFor({ family, style, values: {} }).map((r) => r.field).sort(), `${family}/${style}`).toEqual(s.fields.filter((k) => !sizes.includes(k)).sort());
       }
       expect(stylesOf(family).map((x) => x.id)).toEqual(Object.keys(f.styles));
     }
@@ -304,5 +309,84 @@ describe('the items the garments were made into (slice 8)', () => {
     o.commands.newOutfit();
     expect(o.state.items).toEqual({});
     expect(o.state.worn).toEqual([]);
+  });
+});
+
+describe('collars and cuffs', () => {
+  it('are values a garment holds once set; put on, each takes a colour that shows on the cloth', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['dress', 'tshirt', 'jacket', 'tank', 'skirt'] });
+    let [dress, tee, jacket, tank, skirt] = o.state.garments;
+    // a new garment has neither, and its recipe none of the four values
+    for (const g of o.state.garments) {
+      expect(bandsOn(g.recipe)).toEqual([]);
+      expect(['collar', 'collarSize', 'cuff', 'cuffSize'].filter((k) => k in g.recipe.values)).toEqual([]);
+    }
+    // the dress is dark enough for a pale collar to show; a pale T-shirt's collar stays the shirt's colour
+    expect(bandColour(dress.recipe)).toBe(DETAIL_COLOURS.light);
+    expect(bandColour({ look: { colors: { base: '#f0f0f0' } } })).toBe(null);
+    o.commands.setValue(dress.id, 'collar', 'round');
+    expect(dress.recipe.values.collar).toBe('round');
+    expect(dress.recipe.look.colors.collar).toBe(DETAIL_COLOURS.light);
+    expect(o.state.undoLabel).toMatch(/collar$/);
+    expect(bandsOn(dress.recipe)).toEqual(['collar']);
+    o.commands.setValue(dress.id, 'cuff', 'band');
+    o.commands.setValue(dress.id, 'cuffSize', 0.3);
+    expect(dress.recipe.look.colors.cuff).toBe(DETAIL_COLOURS.light);
+    expect(bandsOn(dress.recipe)).toEqual(['collar', 'cuff']);
+    // another kind of collar keeps the colour it has; one undo takes the collar and its colour off together
+    o.commands.setBandColour(dress.id, 'collar', '#FFEEDD');
+    o.commands.setValue(dress.id, 'collar', 'flat', { coalesce: false });
+    expect(dress.recipe.look.colors.collar).toBe('#ffeedd');
+    o.commands.setValue(tee.id, 'collar', 'stand');
+    expect(tee.recipe.look.colors.collar).toBe(bandColour(tee.recipe) ?? undefined);
+    const had = tee.recipe.look.colors.collar;
+    o.commands.undo();
+    [dress, tee, jacket, tank, skirt] = o.state.garments;
+    expect('collar' in tee.recipe.values).toBe(false);
+    expect(tee.recipe.look.colors.collar).toBe(undefined);
+    o.commands.redo();
+    [dress, tee, jacket, tank, skirt] = o.state.garments;
+    expect([tee.recipe.values.collar, tee.recipe.look.colors.collar]).toEqual(['stand', had]);
+    // the cloth's colour again, and its own again
+    o.commands.setBandColour(dress.id, 'cuff', null);
+    expect('cuff' in dress.recipe.look.colors).toBe(false);
+    expect(o.state.undoLabel).toMatch(/cuff in the cloth's colour$/);
+    o.commands.setBandColour(dress.id, 'cuff', true);
+    expect(dress.recipe.look.colors.cuff).toBe(DETAIL_COLOURS.light);
+    // only the garments that take them, and only while they have them
+    expect(() => o.commands.setValue(jacket.id, 'collar', 'flat')).toThrow(/no collar/);
+    expect(() => o.commands.setValue(tank.id, 'cuff', 'band')).toThrow(/no cuff/);
+    expect(() => o.commands.setValue(dress.id, 'collar', 'ruff')).toThrow(/none, stand, flat, round/);
+    expect(() => o.commands.setBandColour(jacket.id, 'cuff', '#ffffff')).toThrow(/no cuffs/);
+    expect(() => o.commands.setBandColour(skirt.id, 'collar', '#ffffff')).toThrow(/no collar/);
+    expect(() => o.commands.setBandColour(dress.id, 'collar', 'white')).toThrow(/#rrggbb/);
+    o.commands.setValue(jacket.id, 'cuff', 'turned');
+    expect(bandsOn(jacket.recipe)).toEqual(['cuff']);
+    // taken off, the garment keeps the colour for when it is put back on, and builds as it did
+    o.commands.setValue(dress.id, 'collar', 'none', { coalesce: false });
+    expect(bandsOn(dress.recipe)).toEqual(['cuff']);
+    expect(dress.recipe.look.colors.collar).toBe('#ffeedd');
+    // everything set checks clean, and the outfit file brings it back
+    for (const g of o.state.garments) expect(o.findings(g.id).filter((f) => f.severity === 'error')).toEqual([]);
+    const q = createOutfit();
+    q.commands.open(JSON.stringify(o.commands.toFile()));
+    expect(q.recipes()).toEqual(o.recipes());
+  });
+
+  it('have rows in the Tailor table, named, with a size only while the garment has one', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['shirt'] });
+    const g = o.state.garments[0];
+    const fields = () => rowsFor(g.recipe).map((r) => r.field);
+    expect(fields()).toEqual(expect.arrayContaining(['collar', 'cuff']));
+    expect(fields()).not.toEqual(expect.arrayContaining(['collarSize']));
+    expect(fields()).not.toEqual(expect.arrayContaining(['cuffSize']));
+    o.commands.setValue(g.id, 'collar', 'flat');
+    expect(fields()).toEqual(expect.arrayContaining(['collar', 'collarSize']));
+    const collar = rowsFor(g.recipe).find((r) => r.field === 'collar'), cuff = rowsFor(g.recipe).find((r) => r.field === 'cuff');
+    expect([collar.group, collar.name, collar.show('flat'), collar.names.round]).toEqual(['neck', 'Collar', 'Flat', 'Round']);
+    expect([cuff.group, cuff.name, cuff.show('turned'), cuff.names.none]).toEqual(['sleeve', 'Cuffs', 'Turned back', 'None']);
+    expect(rowsFor(g.recipe).find((r) => r.field === 'neckline').names.v).toBe('V');
   });
 });
