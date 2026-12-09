@@ -30,7 +30,7 @@ import { refreshBakedEyes } from '@vrmxa-core/layers/index.js';
 import { baseEyes, presetState, withPresetState, readEyes, withSideSettings, presetDefaults, presetProblem, picturesNamed, SIDES, stateEyesFile, stateEyesStart, intoStateFolder } from '../eyes/eyes.js';
 import { newEdits, readEdits, editsForSave, editsHash, editsChangeLook, changedPaths, bakeAvatar, setEdit as setDocEdit, setEdits as setDocEdits, editLabel, faceInfo } from '@vrmxa-core/edit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
-import { fitWorn, specContext } from '@vrmxa-core/fit/index.js';
+import { fitWorn, wornApart, specContext } from '@vrmxa-core/fit/index.js';
 import { recipeOfItem } from '@vrmxa-core/outfit/index.js';
 import * as closetOps from '@vrmxa-core/closet/index.js';
 import { newCharacterMeta, writeShownPermissions, exportVrm as exportVrmOf, copyBundle, vrmLeavesOut } from '@vrmxa-core/character/index.js';
@@ -1316,22 +1316,26 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   /**
    * Spec-fit for what the stage shows (vrmx-core fitWorn, as a save fits): each Spec-fitted garment fitted to the
    * edited body, in Spec's bind space, for the stage's specFit; a garment that keeps its outfit recipe is built again
-   * from it on the body instead (an adaptive recipe, FITTING.md §5.8). null when nothing worn is Spec-fitted or the
-   * edits leave the body as Spec's (Spec-fit then moves nothing). bytes: shownModel's. → { accessors, items, ms } | null
+   * from it on the body instead (an adaptive recipe, FITTING.md §5.8). What lies over other clothes (an apron, a tie,
+   * a belt, a tail) is built over the worn items under it where they are not the ones it was made over (rule 7), on
+   * a body left as Spec's too: there only those are fitted, the rest shown as written. null when nothing is to be
+   * fitted: nothing worn is Spec-fitted or keeps a recipe, or the edits leave the body as Spec's (Spec-fit then
+   * moves nothing) and everything is worn over what it was made over. bytes: shownModel's. → { accessors, items, ms } | null
    */
   async function fitShown(bytes) {
     const b = raw.bundle;
-    if (!b || !bytes || !editsReshape(state.edits)) return null;
+    if (!b || !bytes) return null;
     const closet = closetOps.closetOf(b);
+    if (!closet.worn.items.length) return null;
     const items = [];
     for (const id of closet.worn.items) {
       const e = closet.items.find((x) => x.id === id);
       const item = await closetOps.itemOf(b, id);
-      // (and an accessory worn over other clothes, which is built again from its recipe as they are: vrmx-core
-      // `rebuilds`, FITTING.md §5.8 rule 6)
-      const spec = closetOps.methodFor(item.manifest, e?.fitting || null) === 'spec-fit' || closetOps.rebuilds(item.manifest, e?.fitting || null);
-      items.push({ id, manifest: item.manifest, fitting: e?.fitting || null, recipe: spec ? await recipeOfItem(item) : null });
+      // (every worn item's recipe is read: it says what is worn under what, vrmx-core wornPlan)
+      items.push({ id, manifest: item.manifest, fitting: e?.fitting || null, recipe: await recipeOfItem(item) });
     }
+    const reshaped = editsReshape(state.edits);
+    if (!reshaped && !wornApart(items).length) return null;
     if (!items.some((it) => closetOps.methodFor(it.manifest, it.fitting) === 'spec-fit' || it.recipe)) return null;
     if (raw.fitParsed?.bytes !== bytes) raw.fitParsed = markRaw({ bytes, ...parseGlb(bytes) });
     if (!raw.specModel) raw.specModel = markRaw(parseGlb(await specBytes()));
@@ -1339,7 +1343,8 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     raw.fitCache ||= new Map();
     const e = state.edits;
     const t0 = performance.now();
-    const r = fitWorn(raw.fitParsed.json, raw.fitParsed.bin, items, { body: e.body, bones: e.face?.bones, lift: shownLift() }, { spec: raw.specCtx, specModel: raw.specModel, cache: raw.fitCache });
+    // (on a body left as Spec's the fitted shapes are in Spec's space as they are: no lift to take out again)
+    const r = fitWorn(raw.fitParsed.json, raw.fitParsed.bin, items, { body: e.body, bones: e.face?.bones, lift: reshaped ? shownLift() : 0 }, { spec: raw.specCtx, specModel: raw.specModel, cache: raw.fitCache, moved: !reshaped });
     return markRaw({ accessors: r.accessors, items: r.items, ms: Math.round(performance.now() - t0) });
   }
 
