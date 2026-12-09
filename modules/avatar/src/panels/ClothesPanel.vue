@@ -31,7 +31,7 @@ const props = defineProps<{
 const off = computed(() => props.disabled || !!props.lock);
 const worn = computed(() => props.clothes.filter((c) => c.worn));
 const spares = computed(() => props.clothes.filter((c) => !c.worn));
-const TYPE_NAMES: Record<string, string> = { top: 'Top', coat: 'Coat', dress: 'Dress', skirt: 'Skirt', pants: 'Trousers', shorts: 'Shorts', socks: 'Socks', shoes: 'Shoes', gloves: 'Gloves', hat: 'Hat', bodyAccessory: 'Accessory' };
+const TYPE_NAMES: Record<string, string> = { top: 'Top', coat: 'Coat', dress: 'Dress', skirt: 'Skirt', pants: 'Trousers', shorts: 'Shorts', socks: 'Socks', shoes: 'Shoes', gloves: 'Gloves', hat: 'Hat', bodyAccessory: 'Accessory', tail: 'Tail', glasses: 'Glasses' };
 const sub = (c: Piece) => [TYPE_NAMES[c.type] || c.type, c.source ? `from ${c.source}` : ''].filter(Boolean).join(' · ');
 
 // thumbnails, as URLs made from the closet's pictures

@@ -838,3 +838,54 @@ describe('a tie and a bow', () => {
     }
   });
 });
+
+describe('ears and a tail', () => {
+  it('are added from their presets: ears are headwear, a tail a family of its own with three styles', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['catears', 'rabbitears', 'cattail', 'foxtail', 'rabbittail'] });
+    expect(o.recipes().map((r) => `${r.family}/${r.style}`)).toEqual(['headwear/catEars', 'headwear/rabbitEars', 'tail/cat', 'tail/fox', 'tail/puff']);
+    expect(stylesOf('tail').map((x) => x.name ?? x.label ?? x)).toEqual(['Cat', 'Fox', 'Puff']);
+    expect(stylesOf('headwear').map((x) => x.name ?? x.label ?? x)).toEqual(['Beanie', 'Witch hat', 'Headband', 'Cat ears', 'Rabbit ears']);
+    const [ears, , cat, , puff] = o.state.garments;
+    // a hat made ears keeps what both take; a cat's tail made a puff loses its sway, and has none to set
+    expect(() => o.commands.setValue(ears.id, 'sway', 0.2)).toThrow(/has no sway/);
+    o.commands.setStyle(cat.id, 'fox');
+    expect(cat.recipe).toMatchObject({ family: 'tail', style: 'fox', values: { length: 0.7, rise: 0.08, sway: 0.45 } });
+    o.commands.setStyle(cat.id, 'puff');
+    expect(cat.recipe.values.sway).toBeUndefined();
+    expect(() => o.commands.setValue(puff.id, 'sway', 0.2)).toThrow(/has no sway/);
+  });
+
+  it('have rows in the Tailor table named for them; a tail sways to the wearer\'s left or right', () => {
+    const rows = (id) => rowsFor(PRESETS[id]);
+    const row = (id, field) => rows(id).find((r) => r.field === field);
+    expect(rows('catears').map((r) => r.field).sort()).toEqual(['flare', 'length', 'thickness']);
+    expect(rows('cattail').map((r) => r.field).sort()).toEqual(['flare', 'length', 'rise', 'sway']);
+    expect(rows('rabbittail').map((r) => r.field).sort()).toEqual(['flare', 'length', 'rise']);
+    expect(['length', 'flare', 'thickness'].map((f) => row('catears', f).name)).toEqual(['Height', 'Apart', 'Depth']);
+    expect(['length', 'rise', 'flare', 'sway'].map((f) => row('foxtail', f).name)).toEqual(['Length', 'Lift', 'Thickness', 'Sway']);
+    expect(row('rabbittail', 'length').name).toBe('Size');
+    expect([row('catears', 'length').show(0), row('catears', 'length').show(1), row('rabbitears', 'length').show(0), row('rabbitears', 'length').show(1)]).toEqual(['5.5 cm', '10.0 cm', '10 cm', '20 cm']);
+    expect([row('cattail', 'length').show(0), row('cattail', 'length').show(1), row('foxtail', 'length').show(0), row('foxtail', 'length').show(1)]).toEqual(['30 cm', '70 cm', '25 cm', '50 cm']);
+    // the one value that runs below 0
+    expect([FIELDS.sway.min, FIELDS.sway.max, FIELDS.sway.default]).toEqual([-1, 1, 0]);
+    expect([row('cattail', 'sway').show(0), row('cattail', 'sway').show(0.45), row('cattail', 'sway').show(-1)]).toEqual(['none', '45 % left', '100 % right']);
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['cattail'] });
+    const [tail] = o.state.garments;
+    expect(o.commands.setValue(tail.id, 'sway', -0.6)).toBe(-0.6);
+    expect(o.commands.setValue(tail.id, 'sway', -3)).toBe(-1);
+    expect(tail.recipe.values.sway).toBe(-1);
+  });
+
+  it('take a trim colour (an ear\'s inside, a fox tail\'s tip) and no lace, border or closure', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['catears', 'foxtail'] });
+    for (const g of o.state.garments) {
+      expect(edgesFor(g.recipe)).toEqual(['hem']);
+      expect(laceEdgesFor(g.recipe)).toEqual([]);
+      expect(borderEdgesFor(g.recipe)).toEqual([]);
+      expect(closuresFor(g.recipe)).toEqual([]);
+    }
+  });
+});

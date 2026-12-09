@@ -218,7 +218,7 @@ function openProjectFiles(files: Record<string, string>, { copy = false } = {}) 
 
 // ---- pictures ------------------------------------------------------------------------------------------------------
 // Each garment's picture for closet lists: its meshes (and its lining) as the stage draws them on Spec, the body and the
-// other garments left out, from the front (hats and shoes from a little above), on a clear background (the stage's pictureOf). The item keeps it as its
+// other garments left out, from the front (hats and shoes from a little above, a tail from its side), on a clear background (the stage's pictureOf). The item keeps it as its
 // thumbnail (VRMX-W §8). { garmentId: PNG bytes }; a garment the stage can't picture now is left out.
 async function garmentPictures(ids: string[] | null = null, size = 256) {
   show(); // the stage as the outfit stands, so each picture is of what is exported
@@ -226,9 +226,9 @@ async function garmentPictures(ids: string[] | null = null, size = 256) {
   if (!s?.pictureOf || !p) return out;
   for (const g of os.garments) {
     if (ids && !ids.includes(g.id)) continue;
-    // a hat's brim and shoes read from a little above
-    const pitch = ['headwear', 'footwear'].includes(g.recipe.family) ? 25 : 0;
-    const png = await s.pictureOf([...p.meshes(g.id), ...p.linings(g.id)], { size, pitch });
+    // a hat's brim and shoes read from a little above; a tail from its side (from the front the body is in its way)
+    const family = g.recipe.family, pitch = ['headwear', 'footwear'].includes(family) ? 25 : 0;
+    const png = await s.pictureOf([...p.meshes(g.id), ...p.linings(g.id)], { size, pitch, ...(family === 'tail' ? { from: 'left' as const } : {}) });
     if (png) out[g.id] = png;
   }
   return out;

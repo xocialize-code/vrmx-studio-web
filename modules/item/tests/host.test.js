@@ -69,6 +69,14 @@ describe('the catalog', () => {
     expect(by['menu.it-export-all']).toMatchObject({ kind: 'dialog', shortcut: '⇧⌘E', menu: ['File'] });
     expect(by['menu.it-undo']).toBeUndefined(); // edit.undo stands for it
     expect(by['edit.undo']).toMatchObject({ enabled: false, disabledReason: 'nothing to undo' });
+    // a tail's sway runs below 0: its row says so, and a command sets it there
+    const t = createOutfit();
+    t.commands.newOutfit({ presets: ['cattail'] });
+    const sway = () => Object.fromEntries(catalogRows(ctx(t)).map((r) => [r.id, r]))['garment.sway'];
+    expect(sway()).toMatchObject({ label: 'Sway', params: '{"value":-1..1}', value: 0.45, display: '45 % left', menu: ['Tailor', 'Shape'] });
+    expect(sway().schema.properties.value).toMatchObject({ type: 'number', minimum: -1, maximum: 1 });
+    expect(runCatalog('garment.sway', { value: -0.6 }, ctx(t))).toMatchObject({ ran: true });
+    expect(sway()).toMatchObject({ value: -0.6, display: '60 % right' });
     // the hat's length reads as its brim
     runCatalog('garment.select', { value: o.state.garments[1].id }, ctx(o));
     const hat = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));

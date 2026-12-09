@@ -40,19 +40,30 @@ export const TAILOR_ROWS = Object.freeze({
     'neckwear/bow': { name: 'Size', show: (v) => `${Math.round(7 + v * 13)} cm wide` },
     'wrap/waist': { name: 'Width', show: (v) => `${Math.round(15 + v * 75)} mm` },
     wrap: { name: 'Width', show: pct },
+    // ears' height and a tail's length (vrmx-core outfit/pins.js)
+    'headwear/catEars': { name: 'Height', show: (v) => `${(5.5 + v * 4.5).toFixed(1)} cm` },
+    'headwear/rabbitEars': { name: 'Height', show: (v) => `${Math.round(10 + v * 10)} cm` },
+    'tail/cat': { name: 'Length', show: (v) => `${Math.round(30 + v * 40)} cm` },
+    'tail/fox': { name: 'Length', show: (v) => `${Math.round(25 + v * 25)} cm` },
+    'tail/puff': { name: 'Size', show: pct },
   } },
   sleeve: { group: 'shape', name: 'Sleeve', show: (v) => (v <= 0.02 ? 'none' : pct(v)) },
   rise: { group: 'shape', name: 'Rise', show: pct, as: {
     'neckwear/choker': { name: 'Height', show: pct },
     'wrap/arm': { name: 'Place', show: pct },
     'wrap/leg': { name: 'Place', show: pct },
+    tail: { name: 'Lift', show: pct },
   } },
   side: { group: 'shape', name: 'Side' },
   flare: { group: 'shape', name: 'Flare', show: pct, as: {
+    'headwear/catEars': { name: 'Apart', show: (v) => `${Math.round(22 + v * 20)}°` },
+    'headwear/rabbitEars': { name: 'Apart', show: (v) => `${Math.round(8 + v * 16)}°` },
+    tail: { name: 'Thickness', show: pct },
     'neckwear/tie': { name: 'Width', show: (v) => `${Math.round(40 + v * 50)} mm` },
     'neckwear/bow': { name: 'Loops', show: pct },
   } },
   tails: { group: 'shape', name: 'Tails', show: (v) => (v > 0 ? `${Math.round(3 + v * 11)} cm` : 'none') },
+  sway: { group: 'shape', name: 'Sway', show: (v) => (Math.abs(v) < 0.005 ? 'none' : `${Math.round(Math.abs(v) * 100)} % ${v > 0 ? 'left' : 'right'}`) },
   pleats: { group: 'shape', name: 'Pleats', show: (v) => (v ? String(v) : 'none') },
   open: { group: 'shape', name: 'Opening', show: pct },
   neckline: { group: 'neck', name: 'Neckline' },
@@ -64,7 +75,10 @@ export const TAILOR_ROWS = Object.freeze({
   fit: { group: 'cloth', name: 'Fit', show: pct, as: {
     'headwear/witchHat': { name: 'Crown', show: (v) => `${(0.3 + v * 0.16).toFixed(2)} m tall` },
   } },
-  thickness: { group: 'cloth', name: 'Thickness', show: pct },
+  thickness: { group: 'cloth', name: 'Thickness', show: pct, as: {
+    'headwear/catEars': { name: 'Depth', show: pct },
+    'headwear/rabbitEars': { name: 'Depth', show: pct },
+  } },
   ruffle: { group: 'cloth', name: 'Ruffle', show: pct },
   frill: { group: 'hem', name: 'Frill', show: (v) => (v > 0 ? cm(2 + v * 6) : 'none') },
   petticoat: { group: 'hem', name: 'Petticoat', show: (v) => (v > 0 ? cm(1.5 + v * 4.5) : 'none') },
@@ -105,6 +119,7 @@ export function groupsFor(recipe) {
 export const STYLE_NAMES = Object.freeze({
   regular: 'Regular', straps: 'Straps', loose: 'Loose', jacket: 'Jacket', robe: 'Robe', basic: 'Basic', trousers: 'Trousers',
   leggings: 'Leggings', shoe: 'Shoe', boot: 'Boot', beanie: 'Beanie', witchHat: 'Witch hat', headband: 'Headband',
+  catEars: 'Cat ears', rabbitEars: 'Rabbit ears', cat: 'Cat', fox: 'Fox', puff: 'Puff',
   choker: 'Choker', tie: 'Tie', bow: 'Bow', arm: 'Arm', leg: 'Leg', waist: 'Waist',
 });
 
