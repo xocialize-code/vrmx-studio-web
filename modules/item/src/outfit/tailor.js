@@ -46,6 +46,8 @@ export const TAILOR_ROWS = Object.freeze({
     'tail/cat': { name: 'Length', show: (v) => `${Math.round(30 + v * 40)} cm` },
     'tail/fox': { name: 'Length', show: (v) => `${Math.round(25 + v * 25)} cm` },
     'tail/puff': { name: 'Size', show: pct },
+    // a lens's width (vrmx-core outfit/pins.js glassesOf, on Spec)
+    eyewear: { name: 'Lens', show: (v) => `${Math.round(48 + v * 17)} mm wide` },
   } },
   sleeve: { group: 'shape', name: 'Sleeve', show: (v) => (v <= 0.02 ? 'none' : pct(v)) },
   rise: { group: 'shape', name: 'Rise', show: pct, as: {
@@ -53,16 +55,19 @@ export const TAILOR_ROWS = Object.freeze({
     'wrap/arm': { name: 'Place', show: pct },
     'wrap/leg': { name: 'Place', show: pct },
     tail: { name: 'Lift', show: pct },
+    eyewear: { name: 'Sits', show: (v) => (Math.abs(v - 0.5) < 0.005 ? 'at the eyes' : `${Math.round(Math.abs(v - 0.5) * 16)} mm ${v > 0.5 ? 'higher' : 'lower'}`) },
   } },
   side: { group: 'shape', name: 'Side' },
   flare: { group: 'shape', name: 'Flare', show: pct, as: {
     'headwear/catEars': { name: 'Apart', show: (v) => `${Math.round(22 + v * 20)}°` },
     'headwear/rabbitEars': { name: 'Apart', show: (v) => `${Math.round(8 + v * 16)}°` },
     tail: { name: 'Thickness', show: pct },
+    eyewear: { name: 'Height', show: (v) => `${Math.round(60 + v * 40)} % of its width` },
     'neckwear/tie': { name: 'Width', show: (v) => `${Math.round(40 + v * 50)} mm` },
     'neckwear/bow': { name: 'Loops', show: pct },
   } },
   tails: { group: 'shape', name: 'Tails', show: (v) => (v > 0 ? `${Math.round(3 + v * 11)} cm` : 'none') },
+  lens: { group: 'shape', name: 'Lenses' },
   sway: { group: 'shape', name: 'Sway', show: (v) => (Math.abs(v) < 0.005 ? 'none' : `${Math.round(Math.abs(v) * 100)} % ${v > 0 ? 'left' : 'right'}`) },
   pleats: { group: 'shape', name: 'Pleats', show: (v) => (v ? String(v) : 'none') },
   open: { group: 'shape', name: 'Opening', show: pct },
@@ -74,10 +79,14 @@ export const TAILOR_ROWS = Object.freeze({
   hoodSize: { group: 'neck', name: 'Hood size', show: pct, when: hooded },
   fit: { group: 'cloth', name: 'Fit', show: pct, as: {
     'headwear/witchHat': { name: 'Crown', show: (v) => `${(0.3 + v * 0.16).toFixed(2)} m tall` },
+    // how far glasses stand off the face they are made on (vrmx-core outfit/pins.js glassesOf)
+    eyewear: { name: 'Off the face', group: 'shape', show: (v) => `${Math.round(3 + v * 12)} mm` },
   } },
   thickness: { group: 'cloth', name: 'Thickness', show: pct, as: {
-    'headwear/catEars': { name: 'Depth', show: pct },
-    'headwear/rabbitEars': { name: 'Depth', show: pct },
+    // (a pinned piece is not cloth: its rows are all its shape)
+    'headwear/catEars': { name: 'Depth', group: 'shape', show: pct },
+    'headwear/rabbitEars': { name: 'Depth', group: 'shape', show: pct },
+    eyewear: { name: 'Rim', group: 'shape', show: (v) => `${(2 + v * 2.8).toFixed(1)} mm` },
   } },
   ruffle: { group: 'cloth', name: 'Ruffle', show: pct },
   frill: { group: 'hem', name: 'Frill', show: (v) => (v > 0 ? cm(2 + v * 6) : 'none') },
@@ -96,6 +105,7 @@ export const CHOICE_NAMES = Object.freeze({
   hood: Object.freeze({ none: 'None', down: 'Down' }),
   cuff: Object.freeze({ none: 'None', band: 'Band', turned: 'Turned back' }),
   side: Object.freeze({ both: 'Both', left: 'Left', right: 'Right' }),
+  lens: Object.freeze({ none: 'None', solid: 'Solid' }),
 });
 
 /** The rows a recipe shows, in the table's order, each with its field, its FIELDS entry and its name for this garment. */
@@ -106,7 +116,7 @@ export function rowsFor(recipe) {
     const row = TAILOR_ROWS[field];
     const as = row.as?.[`${recipe.family}/${recipe.style}`] || row.as?.[recipe.family] || null;
     const names = row.names?.(recipe) || CHOICE_NAMES[field];
-    return { field, def: FIELDS[field], group: row.group, name: as?.name || row.name, show: as?.show || row.show || (names ? (v) => names[v] || String(v) : String), means: FIELDS[field].means, names: names || null };
+    return { field, def: FIELDS[field], group: as?.group || row.group, name: as?.name || row.name, show: as?.show || row.show || (names ? (v) => names[v] || String(v) : String), means: FIELDS[field].means, names: names || null };
   });
 }
 
@@ -119,7 +129,7 @@ export function groupsFor(recipe) {
 export const STYLE_NAMES = Object.freeze({
   regular: 'Regular', straps: 'Straps', loose: 'Loose', jacket: 'Jacket', robe: 'Robe', basic: 'Basic', trousers: 'Trousers',
   leggings: 'Leggings', shoe: 'Shoe', boot: 'Boot', beanie: 'Beanie', witchHat: 'Witch hat', headband: 'Headband',
-  catEars: 'Cat ears', rabbitEars: 'Rabbit ears', cat: 'Cat', fox: 'Fox', puff: 'Puff',
+  catEars: 'Cat ears', rabbitEars: 'Rabbit ears', cat: 'Cat', fox: 'Fox', puff: 'Puff', round: 'Round', square: 'Square',
   choker: 'Choker', tie: 'Tie', bow: 'Bow', arm: 'Arm', leg: 'Leg', waist: 'Waist',
 });
 

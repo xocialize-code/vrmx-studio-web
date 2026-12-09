@@ -25,6 +25,14 @@ const PATTERN_NAMES: Record<string, string> = { none: 'None', stripes: 'Stripes'
 const shading = computed({ get: () => look.value.shading || 'toon', set: (v: string) => props.act.setShading(props.garment.id, v) });
 const lining = computed({ get: () => !!colors.value.lining, set: (v: boolean) => props.act.setLining(props.garment.id, v) });
 const startTrim = computed(() => preset.value?.trimWidth ?? 0.012);
+// what the trim colour paints: a pinned piece has one place for it and no hems
+const trimCaption = computed(() => {
+  const { family, style } = props.garment?.recipe || ({} as any);
+  if (family === 'eyewear') return 'The lenses, when Tailor’s Lenses is Solid';
+  if (family === 'tail') return style === 'fox' ? 'The tip, when the trim has a width' : 'The band along the hems, cuffs and openings';
+  if (family === 'headwear' && (style === 'catEars' || style === 'rabbitEars')) return 'The ears’ insides, when the trim has a width';
+  return 'The band along the hems, cuffs and openings';
+});
 
 // a collar, cuffs, a hood, a frill and a petticoat, while the garment has them: each in the cloth's colour or one of its own
 const BAND_NAMES: Record<string, { name: string; toggle: string; caption: string }> = {
@@ -91,7 +99,7 @@ const bowOn = computed({ get: () => !!look.value.bow, set: (v: boolean) => props
     </template>
 
     <h3>Trim</h3>
-    <ColourRow id="it-colour-trim" name="Trim" :value="colors.trim || '#808080'" :changed="(colors.trim || '#808080') !== startColour('trim')" caption="The band along the hems, cuffs and openings"
+    <ColourRow id="it-colour-trim" name="Trim" :value="colors.trim || '#808080'" :changed="(colors.trim || '#808080') !== startColour('trim')" :caption="trimCaption"
       @update:value="(v: string) => act.setColour(garment.id, 'trim', v)" @reset="act.setColour(garment.id, 'trim', startColour('trim'), { coalesce: false })" />
     <Slider id="it-trim-width" name="Trim width" :value="look.trimWidth ?? 0" :min="0" :max="TRIM_MAX" :step="0.001" :reset-to="startTrim" :changed="(look.trimWidth ?? 0) !== startTrim"
       :display="`${Math.round((look.trimWidth ?? 0) * 1000)} mm`" title="How far the trim reaches in from each hem; 0 for none"

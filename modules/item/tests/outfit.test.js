@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { FAMILIES, PRESETS, PRESET_IDS, FIELDS } from '@vrmxa-core/outfit/index.js';
 import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, BANDS, detailColour, bandColour, bandsOn, edgesFor, laceEdgesFor, borderEdgesFor, closuresFor, takes } from '../src/outfit/doc.js';
-import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS } from '../src/outfit/tailor.js';
+import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS, CHOICE_NAMES } from '../src/outfit/tailor.js';
 
 const clock = () => { let t = 0; const now = () => t; now.add = (ms) => { t += ms; }; return now; };
 
@@ -887,5 +887,53 @@ describe('ears and a tail', () => {
       expect(borderEdgesFor(g.recipe)).toEqual([]);
       expect(closuresFor(g.recipe)).toEqual([]);
     }
+  });
+});
+
+describe('glasses', () => {
+  it('are a family of their own with two styles, and stand apart from the layers', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['longsleeve', 'glasses', 'squareglasses', 'sunglasses'] });
+    expect(o.recipes().slice(1).map((r) => `${r.family}/${r.style}/${r.values.lens ?? 'none'}`)).toEqual(['eyewear/round/none', 'eyewear/square/none', 'eyewear/square/solid']);
+    expect(stylesOf('eyewear').map((x) => x.name ?? x.label ?? x)).toEqual(['Round', 'Square']);
+    const [top, round] = o.state.garments;
+    // a round pair made square keeps every value
+    o.commands.setStyle(round.id, 'square');
+    expect(round.recipe).toMatchObject({ family: 'eyewear', style: 'square', values: { length: 0.5, flare: 0.85, fit: 0.17 } });
+    // nothing is built over anything else for them
+    expect(o.state.garments.filter((g) => g.recipe.family === 'eyewear').length).toBe(3);
+    expect(() => o.commands.setValue(top.id, 'lens', 'solid')).toThrow(/has no lens/);
+  });
+
+  it('have rows in the Tailor table named for them, and a Lenses choice', () => {
+    const rows = rowsFor(PRESETS.glasses), row = (field) => rows.find((r) => r.field === field);
+    expect(rows.map((r) => r.field).sort()).toEqual(['fit', 'flare', 'length', 'lens', 'rise', 'thickness']);
+    expect(['length', 'flare', 'thickness', 'rise', 'fit', 'lens'].map((f) => row(f).name)).toEqual(['Lens', 'Height', 'Rim', 'Sits', 'Off the face', 'Lenses']);
+    expect([row('length').show(0), row('length').show(1)]).toEqual(['48 mm wide', '65 mm wide']);
+    expect([row('flare').show(0), row('flare').show(1)]).toEqual(['60 % of its width', '100 % of its width']);
+    expect([row('thickness').show(0), row('thickness').show(1)]).toEqual(['2.0 mm', '4.8 mm']);
+    expect([row('rise').show(0), row('rise').show(0.5), row('rise').show(1)]).toEqual(['8 mm lower', 'at the eyes', '8 mm higher']);
+    expect([row('fit').show(0), row('fit').show(0.17), row('fit').show(1)]).toEqual(['3 mm', '5 mm', '15 mm']);
+    // a pinned piece is not cloth: every row is in Shape
+    expect(groupsFor(PRESETS.glasses).map((g) => [g.id, g.rows.length])).toEqual([['shape', 6]]);
+    expect(groupsFor(PRESETS.catears).map((g) => [g.id, g.rows.length])).toEqual([['shape', 3]]);
+    expect(FIELDS.lens.values).toEqual(['none', 'solid']);
+    expect(CHOICE_NAMES.lens).toEqual({ none: 'None', solid: 'Solid' });
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['glasses'] });
+    const [g] = o.state.garments;
+    expect(g.recipe.values.lens).toBeUndefined();
+    expect(o.commands.setValue(g.id, 'lens', 'solid')).toBe('solid');
+    expect(() => o.commands.setValue(g.id, 'lens', 'clear')).toThrow();
+  });
+
+  it('take a trim colour (their lenses) and no lace, border or closure', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['sunglasses'] });
+    const [g] = o.state.garments;
+    expect(edgesFor(g.recipe)).toEqual(['hem']);
+    expect(laceEdgesFor(g.recipe)).toEqual([]);
+    expect(borderEdgesFor(g.recipe)).toEqual([]);
+    expect(closuresFor(g.recipe)).toEqual([]);
   });
 });

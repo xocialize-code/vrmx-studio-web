@@ -77,6 +77,15 @@ describe('the catalog', () => {
     expect(sway().schema.properties.value).toMatchObject({ type: 'number', minimum: -1, maximum: 1 });
     expect(runCatalog('garment.sway', { value: -0.6 }, ctx(t))).toMatchObject({ ran: true });
     expect(sway()).toMatchObject({ value: -0.6, display: '60 % right' });
+    // glasses: their lenses are a choice, their stand-off reads in millimetres
+    const e = createOutfit();
+    e.commands.newOutfit({ presets: ['glasses'] });
+    const eye = () => Object.fromEntries(catalogRows(ctx(e)).map((r) => [r.id, r]));
+    expect(eye()['garment.lens']).toMatchObject({ label: 'Lenses', value: 'none', display: 'None', menu: ['Tailor', 'Shape'] });
+    expect(eye()['garment.lens'].schema.properties.value.enum).toEqual(['none', 'solid']);
+    expect(eye()['garment.fit']).toMatchObject({ label: 'Off the face', display: '5 mm' });
+    expect(runCatalog('garment.lens', { value: 'solid' }, ctx(e))).toMatchObject({ ran: true });
+    expect(eye()['garment.lens']).toMatchObject({ value: 'solid', display: 'Solid' });
     // the hat's length reads as its brim
     runCatalog('garment.select', { value: o.state.garments[1].id }, ctx(o));
     const hat = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
