@@ -358,7 +358,7 @@ describe('collars and cuffs', () => {
     o.commands.setBandColour(dress.id, 'cuff', true);
     expect(dress.recipe.look.colors.cuff).toBe(DETAIL_COLOURS.light);
     // only the garments that take them, and only while they have them
-    expect(() => o.commands.setValue(jacket.id, 'collar', 'flat')).toThrow(/no collar/);
+    expect(() => o.commands.setValue(skirt.id, 'collar', 'flat')).toThrow(/no collar/);
     expect(() => o.commands.setValue(tank.id, 'cuff', 'band')).toThrow(/no cuff/);
     expect(() => o.commands.setValue(dress.id, 'collar', 'ruff')).toThrow(/none, stand, flat, round/);
     expect(() => o.commands.setBandColour(jacket.id, 'cuff', '#ffffff')).toThrow(/no cuffs/);
@@ -391,6 +391,44 @@ describe('collars and cuffs', () => {
     expect([collar.group, collar.name, collar.show('flat'), collar.names.round]).toEqual(['neck', 'Collar', 'Flat', 'Round']);
     expect([cuff.group, cuff.name, cuff.show('turned'), cuff.names.none]).toEqual(['sleeve', 'Cuffs', 'Turned back', 'None']);
     expect(rowsFor(g.recipe).find((r) => r.field === 'neckline').names.v).toBe('V');
+  });
+
+  it('on a jacket or a robe with an open front a flat collar is lapels and a round one a shawl collar, starting as the cloth', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['jacket', 'robe', 'shirt'] });
+    let [jacket, robe, shirt] = o.state.garments;
+    const row = (g, field = 'collar') => rowsFor(g.recipe).find((r) => r.field === field);
+    // the choices are named for what they give: both are open as they come, a shirt has no front to open
+    expect([jacket.recipe.values.open > 0.02, robe.recipe.values.open > 0.02]).toEqual([true, true]);
+    expect([row(jacket).names.none, row(jacket).names.stand, row(jacket).names.flat, row(jacket).names.round]).toEqual(['None', 'Stand', 'Lapels', 'Shawl']);
+    expect([row(robe).show('flat'), row(robe).show('round'), row(shirt).show('flat'), row(shirt).show('round')]).toEqual(['Lapels', 'Shawl', 'Flat', 'Round']);
+    expect(row(jacket).means).toMatch(/lapels/);
+    // put on, a coat's collar is its own cloth turned back: no colour of its own, where a dark shirt's is pale
+    expect(bandColour(jacket.recipe)).toBe(DETAIL_COLOURS.light);
+    expect(bandColour(jacket.recipe, 'collar')).toBe(null);
+    expect(bandColour({ family: 'top', look: jacket.recipe.look }, 'collar')).toBe(DETAIL_COLOURS.light);
+    o.commands.setValue(jacket.id, 'collar', 'flat');
+    expect([jacket.recipe.values.collar, 'collar' in jacket.recipe.look.colors]).toEqual(['flat', false]);
+    expect(bandsOn(jacket.recipe)).toEqual(['collar']);
+    expect(row(jacket, 'collarSize').name).toBe('Collar size');
+    // its own colour is the pale one it would take on any cloth it shows on; the cuffs still start pale
+    o.commands.setBandColour(jacket.id, 'collar', true);
+    expect(jacket.recipe.look.colors.collar).toBe(DETAIL_COLOURS.light);
+    o.commands.setBandColour(jacket.id, 'collar', null);
+    o.commands.setValue(jacket.id, 'cuff', 'turned');
+    expect(jacket.recipe.look.colors.cuff).toBe(DETAIL_COLOURS.light);
+    // shut, the front has no edge to turn back, and the collar is a top's
+    o.commands.setValue(jacket.id, 'open', 0, { coalesce: false });
+    expect([row(jacket).show('flat'), row(jacket).names.round]).toEqual(['Flat', 'Round']);
+    o.commands.undo();
+    [jacket, robe, shirt] = o.state.garments;
+    expect(row(jacket).show('flat')).toBe('Lapels');
+    o.commands.setValue(robe.id, 'collar', 'round');
+    expect('collar' in robe.recipe.look.colors).toBe(false);
+    for (const g of o.state.garments) expect(o.findings(g.id).filter((f) => f.severity === 'error')).toEqual([]);
+    const q = createOutfit();
+    q.commands.open(JSON.stringify(o.commands.toFile()));
+    expect(q.recipes()).toEqual(o.recipes());
   });
 });
 
@@ -555,7 +593,8 @@ describe('a hood', () => {
     const neck = (g) => groupsFor(g.recipe).find((x) => x.id === 'neck')?.rows.map((r) => r.field);
     expect(neck(top)).toEqual(['neckline', 'neckDepth', 'collar', 'hood']);
     expect(neck(dress)).toEqual(['neckline', 'neckDepth', 'collar']);
-    expect(neck(jacket)).toBe(undefined);
+    // a jacket takes a collar and no hood
+    expect(neck(jacket)).toEqual(['collar']);
     o.commands.setValue(top.id, 'collar', 'stand');
     expect(neck(top)).toEqual(['neckline', 'neckDepth', 'collar', 'collarSize', 'hood']);
     o.commands.setValue(top.id, 'hood', 'down');

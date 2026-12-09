@@ -76,12 +76,13 @@ export function bandsOn(recipe) {
 /**
  * The colour a collar, cuffs or a petticoat start in on a garment: a pale one where it shows on the cloth, else none
  * (the cloth's own colour: a pale shirt's collar is the shirt's). A frill and a hood (`band` 'frill', 'hood') start as
- * the cloth they are sewn to.
+ * the cloth they are sewn to, and so does a jacket's or a robe's collar: its lapels are the coat's own cloth turned
+ * back.
  * @param {{ look?: { colors?: Record<string, string> } }} recipe
  * @param {string | null} [band]
  */
 export function bandColour(recipe, band = null) {
-  if (band === 'frill' || band === 'hood') return null;
+  if (band === 'frill' || band === 'hood' || (band === 'collar' && recipe.family === 'outer')) return null;
   const base = recipe.look?.colors?.base;
   return base && Math.abs(lightness(DETAIL_COLOURS.light) - lightness(base)) >= 0.12 ? DETAIL_COLOURS.light : null;
 }

@@ -192,6 +192,16 @@ describe('collars and cuffs as commands', () => {
     expect(runCatalog('garment.cuff', { value: 'ruffle' }, ctxOf(o)).ran).toBe(false);
     by = rows();
     expect(by['garment.collar']).toMatchObject({ value: 'round', display: 'Round' });
+    // on a jacket's open front the same values read as what they give there
+    const j = createOutfit();
+    j.commands.newOutfit({ presets: ['jacket'] });
+    expect(runCatalog('garment.collar', { value: 'flat' }, ctxOf(j))).toEqual({ ran: true });
+    const jby = Object.fromEntries(catalogRows(ctxOf(j)).map((r) => [r.id, r]));
+    expect(jby['garment.collar']).toMatchObject({ value: 'flat', display: 'Lapels', menu: ['Tailor', 'Neckline'] });
+    expect(jby['garment.collar'].schema.properties.value.enum).toEqual(['none', 'stand', 'flat', 'round']);
+    expect(jby['garment.collar'].help).toMatch(/lapels/);
+    expect(jby['garment.collarOwn']).toMatchObject({ value: false });
+    expect(jby['garment.collarColour'].disabledReason).toMatch(/cloth's colour/);
     expect(by['garment.collarSize']).toMatchObject({ value: 0.5, display: '50 %' });
     expect(by['garment.collarOwn']).toMatchObject({ value: true, params: '{"value":true|false}' });
     expect(by['garment.collarColour'].value).toMatch(/^#[0-9a-f]{6}$/);

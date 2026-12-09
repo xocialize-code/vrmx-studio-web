@@ -85,6 +85,25 @@ describe('export', () => {
     expect((await recipeOfItem(bowed[0].item)).bake).toBeGreaterThan(0);
   });
 
+  it('a jacket with lapels and a robe with a shawl collar export clean, the collar a part of its own', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['jacket', 'robe'] });
+    const [jacket, robe] = o.state.garments;
+    o.commands.setValue(jacket.id, 'collar', 'flat');
+    o.commands.setBandColour(jacket.id, 'collar', '#f4f1ea');
+    o.commands.setValue(robe.id, 'collar', 'round');
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    for (const r of out) expect(r.findings, r.fileName).toEqual([]);
+    const docs = await Promise.all(out.map((r) => recipeOfItem(r.item)));
+    expect(docs.map((d) => d.recipe.values.collar)).toEqual(['flat', 'round']);
+    const built = docs.map((d) => rebuildFromDocument(body, d));
+    expect(built[0].parts.map((p) => p.name)).toEqual(['shell', 'collar']);
+    expect(built[1].parts.map((p) => p.name)).toEqual(['shell', 'skirt', 'collar']);
+    // the lapels come down the front to the break, under the bust: lower than a top's collar would
+    const low = (part) => { let y = Infinity; for (let i = 1; i < part.position.length; i += 3) y = Math.min(y, part.position[i]); return y; };
+    for (const g of built) expect(low(g.parts.at(-1))).toBeLessThan(g.landmarks.underbustY + 0.02);
+  });
+
   it('a dress with a frill and a petticoat exports clean: each a part of its own, with the shade of its folds painted', async () => {
     const o = createOutfit();
     o.commands.newOutfit({ presets: ['dress', 'apron'] });

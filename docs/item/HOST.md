@@ -87,7 +87,9 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   `garment.cuff` (none, band, turned) are among its values, with `garment.collarSize` and `garment.cuffSize` (0 to 1).
   While it has one: `garment.collarOwn` and `garment.cuffOwn` (true or false: a colour of its own, or the cloth's) and
   `garment.collarColour` and `garment.cuffColour`. Putting a collar or cuffs on gives them a pale colour of their own
-  where that shows on the cloth, in the same undo step.
+  where that shows on the cloth, in the same undo step. A jacket and a robe take a collar too: on an open front
+  (`garment.open` over 0.02) `flat` is a collar with lapels and `round` a shawl collar, and the row's `display` reads
+  Lapels or Shawl; such a collar starts as the cloth (`garment.collarOwn` false).
 - The selected garment's frill and petticoat, where its style takes them (Tailor › Hem): `garment.frill` (dresses,
   skirts and aprons) and `garment.petticoat` (dresses and skirts), each a number from 0 to 1 with 0 for none; the row's
   `display` reads in centimetres (a frill 2 to 8 cm deep, a petticoat showing 1.5 to 6 cm). While it has one:

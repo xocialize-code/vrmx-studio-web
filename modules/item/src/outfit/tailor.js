@@ -3,8 +3,10 @@
 // no garment has a panel of its own. Where a value means something else for one family (headwear's length and fit),
 // the row says so with `as`. A row with `when` is shown only while it has something to change (a collar's size, once
 // the garment has a collar; a collar at all, while it has no hood: a hood has the neckline to itself). What hangs from
-// a hem (a frill, a petticoat) reads in centimetres, as vrmx-core builds it.
-import { FIELDS, FAMILIES } from '@vrmxa-core/outfit/index.js';
+// a hem (a frill, a petticoat) reads in centimetres, as vrmx-core builds it. A row's choices can be named for this
+// garment (`names`): on a jacket or a robe with an open front a flat collar has lapels and a round one is a shawl
+// collar.
+import { FIELDS, FAMILIES, opensFront } from '@vrmxa-core/outfit/index.js';
 
 const pct = (v) => `${Math.round(v * 100)} %`;
 const cm = (x) => `${x.toFixed(1)} cm`;
@@ -19,7 +21,10 @@ export const TAILOR_GROUPS = Object.freeze([
   { id: 'sleeve', name: 'Sleeve', open: false },
 ]);
 
-/** field → { group, name, show(value, recipe) → text, when(values, fields) → shown, as: { family or family/style: { name, show } } } */
+// a collar's choices on an open front, where it runs on down the front's edge (vrmx-core lapelsOf)
+const LAPEL_NAMES = Object.freeze({ none: 'None', stand: 'Stand', flat: 'Lapels', round: 'Shawl' });
+
+/** field → { group, name, show(value, recipe) → text, when(values, fields) → shown, names(recipe) → a choice's names here, as: { family or family/style: { name, show } } } */
 export const TAILOR_ROWS = Object.freeze({
   length: { group: 'shape', name: 'Length', show: pct, as: {
     'headwear/beanie': { name: 'Depth', show: pct },
@@ -35,7 +40,7 @@ export const TAILOR_ROWS = Object.freeze({
   open: { group: 'shape', name: 'Opening', show: pct },
   neckline: { group: 'neck', name: 'Neckline' },
   neckDepth: { group: 'neck', name: 'Depth', show: pct },
-  collar: { group: 'neck', name: 'Collar', when: (v, fields) => !hooded(v, fields) },
+  collar: { group: 'neck', name: 'Collar', when: (v, fields) => !hooded(v, fields), names: (recipe) => (opensFront(recipe.family, recipe.values) ? LAPEL_NAMES : null) },
   collarSize: { group: 'neck', name: 'Collar size', show: pct, when: (v, fields) => !hooded(v, fields) && !!v.collar && v.collar !== 'none' },
   hood: { group: 'neck', name: 'Hood' },
   hoodSize: { group: 'neck', name: 'Hood size', show: pct, when: hooded },
@@ -68,7 +73,7 @@ export function rowsFor(recipe) {
   return Object.keys(TAILOR_ROWS).filter((f) => fields.includes(f) && (!TAILOR_ROWS[f].when || TAILOR_ROWS[f].when(values, fields))).map((field) => {
     const row = TAILOR_ROWS[field];
     const as = row.as?.[`${recipe.family}/${recipe.style}`] || row.as?.[recipe.family] || null;
-    const names = CHOICE_NAMES[field];
+    const names = row.names?.(recipe) || CHOICE_NAMES[field];
     return { field, def: FIELDS[field], group: row.group, name: as?.name || row.name, show: as?.show || row.show || (names ? (v) => names[v] || String(v) : String), means: FIELDS[field].means, names: names || null };
   });
 }
