@@ -7,6 +7,8 @@
 // the same pixels the item gets): on a change of look or of the garment's own shape, never when only the cloth under it
 // moved it (its rest shape and uvs don't change then), 2–46 ms a garment. A lined look draws the cloth one-sided and
 // its inside as a second mesh a part in the lining colour (vrmx-core liningOf), as the item's lining primitive.
+// A lace edge is painted with its holes cut out (the bake's alpha): the skin under it is shown again (vrmx-core
+// coveredWith), and a lined part's lining has the same holes (liningLook), as the item's.
 //
 //   createOutfitPreview({ model, body, material }) → { update(garments) → { rebuilt, baked, ms }, built(id), baked(id),
 //     linings(id), hidden,
@@ -22,7 +24,7 @@
 // (VRMUtils.removeUnnecessaryVertices), which renumbers them but keeps the triangles in order, so covered skin is
 // hidden by triangle: one the file's index makes of three covered vertices is left out.
 import * as THREE from 'three';
-import { makeGarment, lookColours, underOf, wornOver, buildOrder, needsBake, bakesAny, partLooks, bakePart, BAKED_SHADE, hasLining, liningOf, liningColours, BAND_NAMES, HANG_NAMES } from '@vrmxa-core/outfit/index.js';
+import { makeGarment, lookColours, underOf, wornOver, buildOrder, needsBake, bakesAny, partLooks, bakePart, coveredWith, liningLook, BAKED_SHADE, hasLining, liningOf, liningColours, BAND_NAMES, HANG_NAMES } from '@vrmxa-core/outfit/index.js';
 
 /** The three mesh drawing the body's primitive, or null. */
 export function bodyMeshOf(model, body) {
@@ -49,11 +51,15 @@ export function shownTriangles(fileIndex, covered, drawn = fileIndex) {
   return out.slice(0, n);
 }
 
-/** A baked part as a three texture: RGB widened to RGBA, sRGB, rows as the item's PNG (uv v down, no flip). */
+/**
+ * A baked part as a three texture: RGB widened to RGBA, sRGB, rows as the item's PNG (uv v down, no flip). A part
+ * with holes painted in it (a lace edge) keeps its alpha, and says so (`userData.cutOut`): its material cuts them out.
+ */
 export function bakedTexture(b) {
-  const n = b.width * b.height, rgba = new Uint8Array(n * 4);
-  for (let i = 0; i < n; i++) { rgba[4 * i] = b.rgb[3 * i]; rgba[4 * i + 1] = b.rgb[3 * i + 1]; rgba[4 * i + 2] = b.rgb[3 * i + 2]; rgba[4 * i + 3] = 255; }
+  const n = b.width * b.height, rgba = new Uint8Array(n * 4), al = b.alpha || null;
+  for (let i = 0; i < n; i++) { rgba[4 * i] = b.rgb[3 * i]; rgba[4 * i + 1] = b.rgb[3 * i + 1]; rgba[4 * i + 2] = b.rgb[3 * i + 2]; rgba[4 * i + 3] = al ? al[i] : 255; }
   const t = new THREE.DataTexture(rgba, b.width, b.height, THREE.RGBAFormat);
+  if (al) t.userData.cutOut = true;
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
@@ -77,6 +83,8 @@ function geometryOf(part, uv = part.uv) {
 // a hood, a frill or a petticoat with a look of its own), else its flat colours
 const FLAT_COLOURS = ['base', ...BAND_NAMES, 'hood', ...HANG_NAMES, 'lining'];
 const lookSig = (r) => (bakesAny(r) ? JSON.stringify([r.look]) : JSON.stringify([...FLAT_COLOURS.map((k) => r.look?.colors?.[k]), r.look?.shading]));
+// a garment's lace edge, which says what skin shows through it (null: none)
+const laceSig = (r) => JSON.stringify(r.look?.lace?.at?.length ? r.look.lace : null);
 // the shape the bake depends on: the garment's own, not the cloth under it
 const ownSig = (r, under) => JSON.stringify([r.family, r.style, r.values, under]);
 // a garment's shape: its own values, the flare it clears and what is built under it (each inner garment's build count)
@@ -96,6 +104,7 @@ export function createOutfitPreview({ model, body, material }) {
   function unpaint(paint) {
     for (const m of new Set(paint.materials)) m.dispose();
     paint.lining?.dispose();
+    for (const m of paint.linings) m?.dispose();
     for (const t of paint.textures) t.dispose();
   }
   function unline(entry) {
@@ -113,7 +122,7 @@ export function createOutfitPreview({ model, body, material }) {
     if (!entry.paint.lining) return;
     entry.linings = entry.built.parts.map((part, k) => {
       const l = liningOf(part);
-      return place(new THREE.SkinnedMesh(geometryOf({ ...part, normal: l.normal, index: l.index }, entry.paint.uvs[k]), entry.paint.lining), `outfit:${entry.id}:${part.name}:lining`, part.name);
+      return place(new THREE.SkinnedMesh(geometryOf({ ...part, normal: l.normal, index: l.index }, entry.paint.uvs[k]), entry.paint.linings[k] || entry.paint.lining), `outfit:${entry.id}:${part.name}:lining`, part.name);
     });
   }
   function place(m, name, partName) {
@@ -142,10 +151,12 @@ export function createOutfitPreview({ model, body, material }) {
     const lining = lined ? sided(material(liningColours(recipe))) : null;
     const { toony } = lookColours(recipe);
     const painted = { base: [1, 1, 1], shade: [...BAKED_SHADE], toony };
-    const flats = new Map(), textures = [], materials = [], uvs = [];
+    // linings: a part's own lining where its cloth is cut out (a lace edge), with the same holes; else the one above
+    const flats = new Map(), textures = [], materials = [], uvs = [], linings = [];
     let ms = 0;
     partLooks(look, built.parts).forEach((own, k) => {
       const part = built.parts[k];
+      linings.push(null);
       if (!needsBake(own)) {
         const colour = (own?.colors?.base || '').toLowerCase();
         if (!flats.has(colour)) flats.set(colour, sided(material(lookColours({ ...recipe, look: own }))));
@@ -154,8 +165,13 @@ export function createOutfitPreview({ model, body, material }) {
       }
       const b = bakePart(part, own), t = bakedTexture(b);
       textures.push(t); materials.push(sided(material(painted, t))); uvs.push(b.uv); ms += b.ms;
+      const inside = lined && b.alpha ? liningLook(own) : null;
+      if (inside) {
+        const lb = bakePart(part, inside), lt = bakedTexture(lb);
+        textures.push(lt); linings[k] = sided(material(painted, lt)); ms += lb.ms;
+      }
     });
-    return { key, baked: textures.length > 0, materials, lining, textures, uvs, ...(textures.length ? { ms } : {}) };
+    return { key, baked: textures.length > 0, materials, lining, linings, textures, uvs, ...(textures.length ? { ms } : {}) };
   }
 
   function meshesOf(built, paint, name) {
@@ -167,7 +183,8 @@ export function createOutfitPreview({ model, body, material }) {
     for (const e of shown.values()) {
       if (!e.built.covered) continue;
       covered = covered || new Uint8Array(body.count);
-      const c = e.built.covered;
+      // (less the skin that shows through a lace edge)
+      const c = coveredWith(e.built, { lace: e.lace });
       for (let i = 0; i < c.length; i++) if (c[i]) covered[i] = 1;
     }
     const out = shownTriangles(body.index, covered, threeIndex);
@@ -197,7 +214,7 @@ export function createOutfitPreview({ model, body, material }) {
       const rebuilt = [];
       let baked = 0;
       const ids = new Set(garments.map((g) => g.id));
-      let dropped = false;
+      let dropped = false, relaced = false;
       for (const [id, e] of shown) if (!ids.has(id)) { drop(e); shown.delete(id); dropped = true; }
       const recipes = garments.map((g) => g.recipe);
       const unders = underOf(recipes), over = wornOver(recipes);
@@ -216,6 +233,9 @@ export function createOutfitPreview({ model, body, material }) {
           });
           unpaint(e.paint);
           e.paint = paint; e.look = look;
+          // a lace edge shows the skin under it: hidden again when the lace changes
+          const lace = laceSig(g.recipe);
+          if (lace !== JSON.stringify(e.lace)) { e.lace = JSON.parse(lace); relaced = true; }
           line(e);
           baked += paint.baked ? 1 : 0;
           continue;
@@ -226,12 +246,12 @@ export function createOutfitPreview({ model, body, material }) {
         const paint = keep ? e.paint : paintOf(g.recipe, built, paintKey);
         if (e) { for (const m of e.meshes) { m.removeFromParent(); m.geometry.dispose(); } unline(e); if (!keep) unpaint(e.paint); }
         if (!keep && paint.baked) baked++;
-        e = { id: g.id, shape, look, built, paint, meshes: meshesOf(built, paint, g.id), linings: [], build: ++builds };
+        e = { id: g.id, shape, look, lace: JSON.parse(laceSig(g.recipe)), built, paint, meshes: meshesOf(built, paint, g.id), linings: [], build: ++builds };
         line(e);
         shown.set(g.id, e);
         rebuilt.push(g.id);
       }
-      if (rebuilt.length || dropped) hide();
+      if (rebuilt.length || dropped || relaced) hide();
       return { rebuilt, baked, ms: +(performance.now() - t0).toFixed(1) };
     },
     dispose() {

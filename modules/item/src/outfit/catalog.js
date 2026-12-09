@@ -13,9 +13,9 @@
 //   ctx: { outfit (createOutfit's), menus (the menu bar as data), view, views, viewNames, panel, panels,
 //          exportForm ({ author, licence }, the Export panel's), licences (their URLs),
 //          act: { setView(v), showPanel(id), runMenu(id), newOutfit({ name, presets }) } }
-import { FAMILIES, FIELDS, PRESET_IDS, CLOSURES, BELT_WIDTH, STRIPES_MAX, closureOf } from '@vrmxa-core/outfit/index.js';
+import { FAMILIES, FIELDS, PRESET_IDS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, closureOf } from '@vrmxa-core/outfit/index.js';
 import { rowsFor, stylesOf, STYLE_NAMES, TAILOR_GROUPS } from './tailor.js';
-import { PATTERNS, PATTERN_SCALE, TRIM_MAX, BANDS, edgesFor, takes, bandsOn } from './doc.js';
+import { PATTERNS, PATTERN_SCALE, TRIM_MAX, BANDS, edgesFor, laceEdgesFor, takes, bandsOn } from './doc.js';
 
 const COLOURS = ['base', 'pattern', 'trim', 'lining'];
 const SHADINGS = ['toon', 'soft'];
@@ -123,6 +123,17 @@ export function catalogRows(ctx) {
     add({ id: 'garment.stripes', label: 'Stripes', menu: ['Look'], ...TYPE.integer(0, STRIPES_MAX), value: stripes?.count ?? 0, help: 'lines along the edges Stripe edges names; 0 for none' });
     add({ id: 'garment.stripesColour', label: 'Stripe colour', menu: ['Look'], ...TYPE.colour(), value: stripes?.color ?? undefined, disabledReason: stripes ? null : 'the garment has no stripes' });
     add({ id: 'garment.stripesAt', label: 'Stripe edges', menu: ['Look'], ...TYPE.list(edges), value: stripes ? [...stripes.at] : undefined, disabledReason: stripes ? null : 'the garment has no stripes' });
+    // a lace edge, on the garments with an edge that takes one
+    const laceEdges = laceEdgesFor(r);
+    if (laceEdges.length) {
+      const lace = look.lace || null, off = lace ? null : 'the garment has no lace';
+      add({ id: 'garment.lace', label: 'Lace', menu: ['Look'], ...TYPE.bool(), value: !!lace, help: 'a lace edge, painted with its holes cut out, along the edges Lace edges names' });
+      add({ id: 'garment.laceColour', label: 'Lace colour', menu: ['Look'], ...TYPE.colour(), value: lace?.color ?? undefined, disabledReason: off });
+      add({ id: 'garment.laceWidth', label: 'Lace width', menu: ['Look'], ...TYPE.number(LACE_WIDTH.min, LACE_WIDTH.max), step: 0.001, value: lace?.width ?? undefined,
+        display: lace ? `${Math.round(lace.width * 1000)} mm` : undefined, help: 'metres', disabledReason: off });
+      add({ id: 'garment.laceAt', label: 'Lace edges', menu: ['Look'], ...TYPE.list(laceEdges), value: lace ? laceEdges.filter((e) => lace.at.includes(e)) : undefined,
+        help: 'the edges the lace follows; at a hem with a petticoat it is on the petticoat', disabledReason: off });
+    }
     if (takes(r, 'closure')) {
       const closure = closureOf(look);
       add({ id: 'garment.closure', label: 'Closure', menu: ['Look', 'Details'], ...TYPE.choice(['none', ...CLOSURES]), value: closure?.type ?? 'none',
@@ -203,6 +214,10 @@ export function runCatalog(id, params, ctx) {
     else if (id === 'garment.stripes') return { ran: true, value: c.setStripes(g, { count: v }, { coalesce: false }) };
     else if (id === 'garment.stripesColour') c.setStripes(g, { colour: v }, { coalesce: false });
     else if (id === 'garment.stripesAt') c.setStripes(g, { at: v });
+    else if (id === 'garment.lace') { if (typeof v !== 'boolean') return { ran: false, why: 'lace is true or false' }; c.setLace(g, { on: v }); }
+    else if (id === 'garment.laceColour') c.setLace(g, { colour: v }, { coalesce: false });
+    else if (id === 'garment.laceWidth') return { ran: true, value: c.setLace(g, { width: v }, { coalesce: false }) };
+    else if (id === 'garment.laceAt') c.setLace(g, { at: v });
     else if (id === 'garment.closure') c.setClosure(g, { type: v === 'none' ? null : v }, { coalesce: false });
     else if (id === 'garment.closureColour') c.setClosure(g, { colour: v }, { coalesce: false });
     else if (id === 'garment.belt') { if (typeof v !== 'boolean') return { ran: false, why: 'belt is true or false' }; c.setBelt(g, { on: v }); }

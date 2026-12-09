@@ -160,6 +160,33 @@ describe('the catalog', () => {
     expect(runCatalog('garment.closure', { value: 'zip' }, ctx(o)).ran).toBe(false);
   });
 
+  it('lists a lace edge as commands, only where the garment has edges that take one', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['dress', 'witchhat'] });
+    let by = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
+    expect(by['garment.lace']).toMatchObject({ value: false, params: '{"value":true|false}' });
+    expect(by['garment.laceColour'].disabledReason).toMatch(/no lace/);
+    expect(by['garment.laceWidth'].schema.properties.value).toMatchObject({ type: 'number', minimum: 0.012, maximum: 0.03 });
+    expect(by['garment.laceAt'].schema.properties.value).toMatchObject({ type: 'array', items: { enum: ['neck', 'cuff', 'hem'] } });
+    expect(runCatalog('garment.laceWidth', { value: 0.02 }, ctx(o)).ran).toBe(false); // no lace yet
+    expect(runCatalog('garment.lace', { value: 'yes' }, ctx(o)).ran).toBe(false);
+    expect(runCatalog('garment.lace', { value: true }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.laceColour', { value: '#ffffff' }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.laceWidth', { value: 0.015 }, ctx(o))).toEqual({ ran: true, value: 0.015 });
+    expect(runCatalog('garment.laceAt', { value: ['neck', 'cuff'] }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.laceAt', { value: ['waist'] }, ctx(o)).ran).toBe(false);
+    expect(o.state.garments[0].recipe.look.lace).toEqual({ color: '#ffffff', width: 0.015, at: ['neck', 'cuff'] });
+    by = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
+    expect(by['garment.lace'].value).toBe(true);
+    expect(by['garment.laceWidth']).toMatchObject({ value: 0.015, display: '15 mm' });
+    expect(by['garment.laceAt'].value).toEqual(['neck', 'cuff']);
+    // a hat takes none
+    runCatalog('garment.select', { value: o.state.garments[1].id }, ctx(o));
+    by = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
+    for (const id of ['garment.lace', 'garment.laceColour', 'garment.laceWidth', 'garment.laceAt']) expect(by[id]).toBeUndefined();
+    expect(runCatalog('garment.lace', { value: true }, ctx(o)).ran).toBe(false);
+  });
+
   it('sets the export author and licence, and says why Export is off', () => {
     const o = createOutfit();
     o.commands.newOutfit({ presets: ['socks'] });

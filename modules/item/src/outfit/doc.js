@@ -11,6 +11,7 @@
 //                setPattern(id, { type?, scale? }, { coalesce }), setLining(id, on),
 //                setClosure(id, { type?, colour? }) (type null for none), setBelt(id, { on?, colour?, width?, buckle? }),
 //                setBow(id, '#rrggbb' | null), setStripes(id, { count?, colour?, at? }) (count 0 for none),
+//                setLace(id, { on?, colour?, width?, at? }) (a lace edge, its holes cut out),
 //                setTrimAt(id, [edges] | null) (null: every edge),
 //                setBandColour(id, 'collar' | 'cuff' | 'hood' | 'frill' | 'petticoat', '#rrggbb' | true | null) (that part's own colour;
 //                null for the cloth's), rename(id, name), setName(name),
@@ -27,7 +28,7 @@
 // since taken out is taken off. It is the
 // designer's own working file; what it makes for people is the .vrmxw items (Export), each keeping its own recipe.
 import { reactive } from 'vue';
-import { FIELDS, FAMILIES, PRESETS, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, STRIPES_MAX, BAND_NAMES, HANG_NAMES, detailsOf, edgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf } from '@vrmxa-core/outfit/index.js';
+import { FIELDS, FAMILIES, PRESETS, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, BAND_NAMES, HANG_NAMES, detailsOf, edgesOf, laceEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf } from '@vrmxa-core/outfit/index.js';
 
 export const OUTFIT_FORMAT = 'vrmx-outfit';
 export const OUTFIT_VERSION = 1;
@@ -88,6 +89,8 @@ export function bandColour(recipe, band = null) {
 }
 /** The edges a garment has (vrmx-core edgesOf), for its trim and its stripes. */
 export const edgesFor = (recipe) => edgesOf(recipe.family, recipe.style, recipe.values);
+/** The edges of a garment a lace edge can follow (vrmx-core laceEdgesOf): none for a hat. */
+export const laceEdgesFor = (recipe) => laceEdgesOf(recipe.family, recipe.style, recipe.values);
 /** Whether a garment's family takes a painted detail ('closure', 'belt', 'bow'). */
 export const takes = (recipe, detail) => detailsOf(recipe.family).includes(detail);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -356,6 +359,33 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       if (was && was.color === next.color && was.count === next.count && was.at.join() === next.at.join()) return n;
       change(`${labelOf(g)} stripes${was ? '' : ' on'}`, () => { look.stripes = next; }, coalesce && was && at == null ? `${id}:stripes` : null);
       return n;
+    },
+    /**
+     * A lace edge, painted with its holes cut out: `on` false takes it off; `colour`, `width` (metres) and `at` (the
+     * edges it follows, of those that take lace) change it, and put one on if there is none. Turned on, it is light
+     * lace along the hem, or the garment's first edge that takes it. → its width
+     */
+    setLace(id, { on, colour, width, at } = {}, { coalesce = true } = {}) {
+      const g = garment(id), look = g.recipe.look;
+      const has = laceEdgesFor(g.recipe);
+      if (!has.length) throw new Error(`${labelOf(g)} takes no lace`);
+      const was = look.lace || null;
+      if (on === false) {
+        if (!was) return;
+        change(`${labelOf(g)} lace off`, () => { look.lace = null; });
+        return;
+      }
+      if (colour != null && !HEX.test(colour)) throw new Error('a colour is #rrggbb');
+      if (at != null && (!Array.isArray(at) || at.some((e) => !has.includes(e)))) throw new Error(`${labelOf(g)}'s lace edges are ${has.join(', ')}`);
+      const first = ['hem', 'cuff', 'neck'].find((e) => has.includes(e)) || has[0];
+      const next = {
+        color: (colour ?? was?.color ?? DETAIL_COLOURS.light).toLowerCase(),
+        width: Math.round(clamp(Number(width ?? was?.width ?? LACE_WIDTH.default) || LACE_WIDTH.default, LACE_WIDTH.min, LACE_WIDTH.max) * 1000) / 1000,
+        at: has.filter((e) => (at ?? was?.at ?? [first]).includes(e)),
+      };
+      if (was && was.color === next.color && was.width === next.width && was.at.join() === next.at.join()) return next.width;
+      change(`${labelOf(g)} lace${was ? '' : ' on'}`, () => { look.lace = next; }, coalesce && was && at == null ? `${id}:lace` : null);
+      return next.width;
     },
     /** The edges that take the trim band, of those the garment has; null, or all of them, for every edge. */
     setTrimAt(id, edges) {

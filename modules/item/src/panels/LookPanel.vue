@@ -1,5 +1,5 @@
 <!-- The Look panel: the selected garment's colours (the cloth's, and a collar's, the cuffs', a hood's, a frill's and a petticoat's own while it has them),
-     trim, stripes, pattern, painted details, lining and shading. A
+     trim, stripes, a lace edge, pattern, painted details, lining and shading. A
      pattern, trim of another colour than the cloth, stripes and details (a closure, a belt, a bow) are baked into a
      texture per part (vrmx-core outfit/bake.js): the stage draws the same pixels the item gets. A garment is offered
      only the details its family takes and the edges it has. Print and an image pattern wait for pictures, so they are
@@ -11,8 +11,8 @@ import Segmented from '@/components/Segmented.vue';
 import Slider from '@/components/Slider.vue';
 import Toggle from '@/components/Toggle.vue';
 import Icon from '@/components/Icon.vue';
-import { PRESETS, CLOSURES, BELT_WIDTH, closureOf } from '@vrmxa-core/outfit/index.js';
-import { PATTERNS, PATTERN_SCALE, TRIM_MAX, DETAIL_COLOURS, detailColour, bandColour, bandsOn, edgesFor, takes } from '../outfit/doc.js';
+import { PRESETS, CLOSURES, BELT_WIDTH, LACE_WIDTH, closureOf } from '@vrmxa-core/outfit/index.js';
+import { PATTERNS, PATTERN_SCALE, TRIM_MAX, DETAIL_COLOURS, detailColour, bandColour, bandsOn, edgesFor, laceEdgesFor, takes } from '../outfit/doc.js';
 
 const props = defineProps<{ garment: any; disabled?: boolean; act: Record<string, any> }>();
 const look = computed(() => props.garment?.recipe.look || {});
@@ -43,6 +43,13 @@ const trimAt = computed(() => (Array.isArray(look.value.trimAt) ? edges.value.fi
 const toggled = (list: string[], e: string) => (list.includes(e) ? list.filter((x) => x !== e) : [...list, e]);
 const stripes = computed(() => look.value.stripes || null);
 const stripeCount = computed({ get: () => String(stripes.value?.count ?? 0), set: (v: string) => props.act.setStripes(props.garment.id, { count: Number(v) }, { coalesce: false }) });
+// a lace edge, on the edges that take one (a hat has none)
+const laceEdges = computed(() => (props.garment ? laceEdgesFor(props.garment.recipe) : []));
+const lace = computed(() => look.value.lace || null);
+// (of the edges it names, those the garment still has for lace: an edge named before a front was opened or a hood put
+// on is kept in the recipe and not painted)
+const laceAt = computed(() => (lace.value ? laceEdges.value.filter((e) => lace.value.at.includes(e)) : []));
+const laceOn = computed({ get: () => !!lace.value, set: (v: boolean) => props.act.setLace(props.garment.id, { on: v }) });
 
 // the painted details the garment's family takes
 const can = (detail: string) => !!props.garment && takes(props.garment.recipe, detail);
@@ -89,6 +96,21 @@ const bowOn = computed({ get: () => !!look.value.bow, set: (v: boolean) => props
       <div id="it-stripes-at" class="seg block it-edges" role="group" aria-label="The edges the stripes follow">
         <button v-for="e in edges" :id="`it-stripes-at-${e}`" :key="e" type="button" role="checkbox" :aria-checked="stripes.at.includes(e)" :class="{ on: stripes.at.includes(e) }" @click="act.setStripes(garment.id, { at: toggled(stripes.at, e) })">{{ EDGE_NAMES[e] || e }}</button>
       </div>
+    </template>
+
+    <template v-if="laceEdges.length">
+      <h3>Lace</h3>
+      <div class="it-toggle-row"><span class="small">Lace edge</span><Toggle id="it-lace" v-model="laceOn" label="Lace edge" /></div>
+      <template v-if="lace">
+        <ColourRow id="it-colour-lace" name="Lace colour" :value="lace.color" :changed="lace.color !== DETAIL_COLOURS.light" caption="Its holes are cut out, along the edges below"
+          @update:value="(v: string) => act.setLace(garment.id, { colour: v })" @reset="act.setLace(garment.id, { colour: DETAIL_COLOURS.light }, { coalesce: false })" />
+        <Slider id="it-lace-width" name="Lace width" :value="lace.width" :min="LACE_WIDTH.min" :max="LACE_WIDTH.max" :step="0.001" :reset-to="LACE_WIDTH.default" :changed="lace.width !== LACE_WIDTH.default"
+          :display="`${Math.round(lace.width * 1000)} mm`" title="How wide the lace is"
+          @update:value="(v: number) => act.setLace(garment.id, { width: v })" />
+        <div id="it-lace-at" class="seg block it-edges" role="group" aria-label="The edges the lace follows">
+          <button v-for="e in laceEdges" :id="`it-lace-at-${e}`" :key="e" type="button" role="checkbox" :aria-checked="laceAt.includes(e)" :class="{ on: laceAt.includes(e) }" @click="act.setLace(garment.id, { at: toggled(laceAt, e) })">{{ EDGE_NAMES[e] || e }}</button>
+        </div>
+      </template>
     </template>
 
     <h3>Pattern</h3>

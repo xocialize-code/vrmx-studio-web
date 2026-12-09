@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { outfitBody, recipeOfItem, makeGarment, rebuildFromDocument, buildOutfit, bakePart, encodePng, partLooks, needsBake } from '@vrmxa-core/outfit/index.js';
+import { outfitBody, recipeOfItem, makeGarment, rebuildFromDocument, buildOutfit, bakePart, encodePng, partLooks, needsBake, liningLook, coveredWith } from '@vrmxa-core/outfit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { createOutfit } from '../src/outfit/doc.js';
 import { exportItems, itemFileName } from '../src/outfit/export.js';
@@ -195,6 +195,53 @@ describe('export', () => {
     const t = bakedTexture(a);
     expect([t.image.width, t.image.height]).toEqual([a.width, a.height]);
     expect(Array.from(t.image.data.slice(0, 8))).toEqual([a.rgb[0], a.rgb[1], a.rgb[2], 255, a.rgb[3], a.rgb[4], a.rgb[5], 255]);
+  });
+
+  it('a garment with a lace edge exports clean: its part cut out (MASK), the picture with its alpha the one the stage draws, a lining with the same holes', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt', 'skirt'] });
+    const [tee, skirt] = o.state.garments;
+    o.commands.setLace(tee.id, { on: true });
+    o.commands.setLace(tee.id, { at: ['neck', 'cuff', 'hem'], width: 0.02 });
+    o.commands.setLining(tee.id, true);
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    for (const r of out) expect(r.findings, r.fileName).toEqual([]);
+    const doc = await recipeOfItem(out[0].item);
+    expect(doc.recipe.look.lace).toEqual({ color: '#f4f1ea', width: 0.02, at: ['neck', 'cuff', 'hem'] });
+    expect(doc.bake).toBe(3);
+    const { json, bin } = parseGlb(out[0].item.entries.get('model.glb'));
+    // the cloth and its lining: both cut out at one half, each with a picture of its own
+    const mats = json.meshes[0].primitives.map((p) => json.materials[p.material]);
+    expect(mats.map((m) => [m.alphaMode, m.alphaCutoff, !!m.pbrMetallicRoughness.baseColorTexture])).toEqual([['MASK', 0.5, true], ['MASK', 0.5, true]]);
+    expect(json.images.length).toBe(2);
+    const bytes = (k) => { const v = json.bufferViews[json.images[k].bufferView]; return Buffer.from(bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength)); };
+    // the pictures are the bakes the stage draws, with their alpha
+    const built = makeGarment(body, tee.recipe), own = partLooks(tee.recipe.look, built.parts)[0];
+    const baked = bakePart(built.parts[0], own), inside = bakePart(built.parts[0], liningLook(own));
+    expect(baked.alpha).toBeTruthy();
+    expect(Buffer.compare(bytes(0), Buffer.from(encodePng(baked.width, baked.height, baked.rgb, baked.alpha)))).toBe(0);
+    expect(Buffer.compare(bytes(1), Buffer.from(encodePng(inside.width, inside.height, inside.rgb, inside.alpha)))).toBe(0);
+    expect(Buffer.compare(Buffer.from(inside.alpha), Buffer.from(baked.alpha))).toBe(0);
+    // (a PNG with alpha: colour type 6)
+    expect(bytes(0)[25]).toBe(6);
+    // the stage's texture keeps the alpha and says so; one without holes does not
+    const t = bakedTexture(baked);
+    expect(t.userData.cutOut).toBe(true);
+    let holes = 0;
+    for (let i = 0; i < baked.width * baked.height; i++) { expect(t.image.data[4 * i + 3]).toBe(baked.alpha[i]); if (baked.alpha[i] < 128) holes++; }
+    expect(holes).toBeGreaterThan(1000);
+    expect(bakedTexture(bakePart(built.parts[0], { ...own, lace: null })).userData.cutOut).toBeUndefined();
+    // the skin under the lace is drawn: the stage hides less than the garment covers
+    const hid = coveredWith(built, tee.recipe.look);
+    let shown = 0;
+    for (let i = 0; i < hid.length; i++) if (built.covered[i] && !hid[i]) shown++;
+    expect(shown).toBeGreaterThan(20);
+    // the skirt beside it has no lace: opaque as it was, no picture
+    const sj = parseGlb(out[1].item.entries.get('model.glb')).json;
+    expect(sj.materials.map((m) => m.alphaMode ?? 'OPAQUE')).toEqual(sj.materials.map(() => 'OPAQUE'));
+    expect(skirt.recipe.look.lace).toBe(null);
+    // rebuilt from its document the item is the same
+    expect(rebuildFromDocument(body, doc).parts.map((p) => p.name)).toEqual(['shell']);
   });
 
   it('refuses without an author and a licence', async () => {

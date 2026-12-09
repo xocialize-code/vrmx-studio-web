@@ -3,7 +3,7 @@
 // each style exactly the values it takes.
 import { describe, it, expect } from 'vitest';
 import { FAMILIES, PRESETS, PRESET_IDS, FIELDS } from '@vrmxa-core/outfit/index.js';
-import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, BANDS, detailColour, bandColour, bandsOn, edgesFor, takes } from '../src/outfit/doc.js';
+import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, BANDS, detailColour, bandColour, bandsOn, edgesFor, laceEdgesFor, takes } from '../src/outfit/doc.js';
 import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS } from '../src/outfit/tailor.js';
 
 const clock = () => { let t = 0; const now = () => t; now.add = (ms) => { t += ms; }; return now; };
@@ -209,6 +209,59 @@ describe('the outfit', () => {
     o.commands.undo();
     expect(o.state.garments[0].recipe.look.stripes.count).toBe(2);
     for (const g of o.state.garments) expect(o.findings(g.id).filter((f) => f.severity === 'error')).toEqual([]);
+  });
+
+  it('puts a lace edge on the edges that take one: a colour, a width and the edges, each one undo step', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt', 'skirt', 'jacket', 'dress', 'shoes', 'witchhat', 'hoodie'] });
+    const [tee, skirt, jacket, dress, shoes, hat, hoodie] = o.state.garments;
+    // none to start with
+    for (const g of o.state.garments) expect(g.recipe.look.lace).toBe(null);
+    // the edges: a garment's own, but a sole, an open front and the neckline that runs into it, a seam at the waist,
+    // and a hood's rim; a hat takes none
+    expect(laceEdgesFor(tee.recipe)).toEqual(['neck', 'cuff', 'hem']);
+    expect(laceEdgesFor(skirt.recipe)).toEqual(['waist', 'hem']);
+    expect(laceEdgesFor(jacket.recipe)).toEqual(['cuff', 'hem']);
+    expect(laceEdgesFor(dress.recipe)).toEqual(['neck', 'cuff', 'hem']);
+    expect(laceEdgesFor(shoes.recipe)).toEqual(['cuff']);
+    expect(laceEdgesFor(hat.recipe)).toEqual([]);
+    expect(() => o.commands.setLace(hat.id, { on: true })).toThrow(/takes no lace/);
+    // on: pale, 20 mm, at the hem (else the cuff)
+    expect(o.commands.setLace(tee.id, { on: true })).toBe(0.02);
+    expect(tee.recipe.look.lace).toEqual({ color: DETAIL_COLOURS.light, width: 0.02, at: ['hem'] });
+    expect(o.state.undoLabel).toMatch(/lace on$/);
+    o.commands.setLace(shoes.id, { on: true });
+    expect(shoes.recipe.look.lace.at).toEqual(['cuff']);
+    // a width within 12 to 30 mm; the edges in the garment's own order; a colour in lower case
+    expect(o.commands.setLace(tee.id, { width: 0.5 })).toBe(0.03);
+    expect(o.commands.setLace(tee.id, { width: 0.001 })).toBe(0.012);
+    o.commands.setLace(tee.id, { at: ['hem', 'neck'], colour: '#FFEEDD', width: 0.025 });
+    expect(tee.recipe.look.lace).toEqual({ color: '#ffeedd', width: 0.025, at: ['neck', 'hem'] });
+    expect(o.state.undoLabel).toMatch(/lace$/);
+    expect(() => o.commands.setLace(tee.id, { at: ['front'] })).toThrow(/lace edges are neck, cuff, hem/);
+    expect(() => o.commands.setLace(jacket.id, { at: ['neck'] })).toThrow(/lace edges are cuff, hem/);
+    expect(() => o.commands.setLace(dress.id, { at: ['waist'] })).toThrow(/lace edges are neck, cuff, hem/);
+    expect(() => o.commands.setLace(tee.id, { colour: 'white' })).toThrow(/#rrggbb/);
+    // a hood takes the neckline: lace is not offered there while it is on
+    o.commands.setLace(hoodie.id, { on: true });
+    o.commands.setLace(hoodie.id, { at: ['neck', 'hem'] });
+    o.commands.setValue(hoodie.id, 'hood', 'down');
+    expect(laceEdgesFor(hoodie.recipe)).toEqual(['cuff', 'hem']);
+    // (the neck stays named in the recipe, unpainted, until the edges are next set)
+    expect(hoodie.recipe.look.lace.at).toEqual(['neck', 'hem']);
+    o.commands.setLace(hoodie.id, { at: ['hem', 'cuff'] });
+    expect(hoodie.recipe.look.lace.at).toEqual(['cuff', 'hem']);
+    // off, and undo brings it back
+    o.commands.setLace(tee.id, { on: false });
+    expect(tee.recipe.look.lace).toBe(null);
+    expect(o.state.undoLabel).toMatch(/lace off$/);
+    o.commands.undo();
+    expect(o.state.garments[0].recipe.look.lace).toEqual({ color: '#ffeedd', width: 0.025, at: ['neck', 'hem'] });
+    for (const g of o.state.garments) expect(o.findings(g.id).filter((f) => f.severity === 'error')).toEqual([]);
+    // it is kept in the outfit file
+    const again = createOutfit();
+    again.commands.open(o.commands.toFile());
+    expect(again.state.garments[0].recipe.look.lace).toEqual({ color: '#ffeedd', width: 0.025, at: ['neck', 'hem'] });
   });
 
   it('saves and opens the outfit file; refuses one that is not', () => {

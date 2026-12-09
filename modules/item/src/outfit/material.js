@@ -18,6 +18,10 @@ export function toonMaterial(c, Cls = null, texture = null) {
   });
   // a baked part (vrmx-core outfit/bake.js): the texture is both base and shade, as in the item's material
   if (texture) { m.map = texture; m.shadeMultiplyTexture = texture; m.needsUpdate = true; }
+  // paint with holes in it: cut out at one half, as a loader does for the item's material (alphaMode MASK).
+  // three-vrm's own MToonMaterial takes the value into its shader only in update(), which a VRM calls for its
+  // materials each frame and nothing calls for these: its uniform is set here
+  if (texture?.userData?.cutOut) { m.alphaTest = 0.5; if (m.uniforms?.alphaTest) m.uniforms.alphaTest.value = 0.5; }
   return m;
 }
 

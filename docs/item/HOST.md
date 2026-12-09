@@ -83,6 +83,11 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   (true or false), `garment.beltColour`, `garment.beltWidth` (metres, 0.01 to 0.08), `garment.buckle` (true or false)
   and `garment.buckleColour`; `garment.bow` (true or false) and `garment.bowColour`. A row a garment doesn't take is
   not listed for it.
+- The selected garment's lace edge, where it has an edge that takes one (a hat has none): `garment.lace` (true or
+  false), `garment.laceColour`, `garment.laceWidth` (metres, 0.012 to 0.03) and `garment.laceAt` (a list of edges; the
+  row's schema names the ones the garment has for lace: its own but a sole, an open front and the neckline that runs
+  into it, a hood's rim, and the waist of a dress, a robe or an apron). The last three are off without lace. The lace
+  is painted with its holes cut out, and the skin under it stays drawn.
 - The selected garment's collar and cuffs, where its style takes them: `garment.collar` (none, stand, flat, round) and
   `garment.cuff` (none, band, turned) are among its values, with `garment.collarSize` and `garment.cuffSize` (0 to 1).
   While it has one: `garment.collarOwn` and `garment.cuffOwn` (true or false: a colour of its own, or the cloth's) and
