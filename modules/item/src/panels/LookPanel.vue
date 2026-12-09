@@ -1,8 +1,9 @@
 <!-- The Look panel: the selected garment's colours (the cloth's, and a collar's, the cuffs', a hood's, a frill's and a petticoat's own while it has them),
-     trim, stripes, a lace edge, pattern, painted details, lining and shading. A
-     pattern, trim of another colour than the cloth, stripes and details (a closure, a belt, a bow) are baked into a
+     trim, stripes, a lace edge, an ornamental border, pattern, painted details, lining and shading. A
+     pattern, trim of another colour than the cloth, stripes, a border and details (a closure, a belt, a bow, buttons
+     at the sleeves' ends) are baked into a
      texture per part (vrmx-core outfit/bake.js): the stage draws the same pixels the item gets. A garment is offered
-     only the details its family takes and the edges it has. Print and an image pattern wait for pictures, so they are
+     only the details it takes (a boot lacing alone) and the edges it has. Print and an image pattern wait for pictures, so they are
      not offered. -->
 <script setup lang="ts">
 import { computed } from 'vue';
@@ -11,8 +12,8 @@ import Segmented from '@/components/Segmented.vue';
 import Slider from '@/components/Slider.vue';
 import Toggle from '@/components/Toggle.vue';
 import Icon from '@/components/Icon.vue';
-import { PRESETS, CLOSURES, BELT_WIDTH, LACE_WIDTH, closureOf } from '@vrmxa-core/outfit/index.js';
-import { PATTERNS, PATTERN_SCALE, TRIM_MAX, DETAIL_COLOURS, detailColour, bandColour, bandsOn, edgesFor, laceEdgesFor, takes } from '../outfit/doc.js';
+import { PRESETS, BELT_WIDTH, LACE_WIDTH, BORDERS, BORDER_WIDTH, closureOf } from '@vrmxa-core/outfit/index.js';
+import { PATTERNS, PATTERN_SCALE, TRIM_MAX, DETAIL_COLOURS, detailColour, bandColour, bandsOn, edgesFor, laceEdgesFor, borderEdgesFor, closuresFor, takes } from '../outfit/doc.js';
 
 const props = defineProps<{ garment: any; disabled?: boolean; act: Record<string, any> }>();
 const look = computed(() => props.garment?.recipe.look || {});
@@ -50,13 +51,27 @@ const lace = computed(() => look.value.lace || null);
 // on is kept in the recipe and not painted)
 const laceAt = computed(() => (lace.value ? laceEdges.value.filter((e) => lace.value.at.includes(e)) : []));
 const laceOn = computed({ get: () => !!lace.value, set: (v: boolean) => props.act.setLace(props.garment.id, { on: v }) });
+// an ornamental border, on the edges that take one (as lace's: of the edges it names, those the garment still has)
+const borderEdges = computed(() => (props.garment ? borderEdgesFor(props.garment.recipe) : []));
+const border = computed(() => look.value.border || null);
+const borderAt = computed(() => (border.value ? borderEdges.value.filter((e) => border.value.at.includes(e)) : []));
+const borderOn = computed({ get: () => !!border.value, set: (v: boolean) => props.act.setBorder(props.garment.id, { on: v }) });
+const BORDER_NAMES: Record<string, string> = { diamonds: 'Diamonds', zigzag: 'Zigzag', waves: 'Waves', key: 'Key' };
 
 // the painted details the garment's family takes
 const can = (detail: string) => !!props.garment && takes(props.garment.recipe, detail);
 // the colour a detail starts in on this garment: what Reset goes back to
 const startDetail = (detail: string) => detailColour(props.garment.recipe, detail);
-const closure = computed(() => closureOf(look.value));
-const CLOSURE_NAMES: Record<string, string> = { none: 'None', buttons: 'Buttons', double: 'Two rows', zip: 'Zip', lacing: 'Lacing' };
+// (a front is offered every closure, a boot lacing alone; a closure the garment does not take shows as none)
+const closureKinds = computed(() => (props.garment ? closuresFor(props.garment.recipe) : []));
+const closure = computed(() => { const c = closureOf(look.value); return c && closureKinds.value.includes(c.type) ? c : null; });
+const boot = computed(() => props.garment?.recipe.family === 'footwear');
+const CLOSURE_NAMES: Record<string, string> = { none: 'None', buttons: 'Buttons', double: 'Two rows', zip: 'Zip', lacing: 'Lacing', braid: 'Braid' };
+const CLOSURE_COLOUR: Record<string, string> = { zip: 'Zip colour', lacing: 'Lace colour', braid: 'Braid colour' };
+const cuffButtons = computed(() => look.value.cuffButtons || null);
+const cuffButtonCount = computed({ get: () => String(cuffButtons.value?.count ?? 0), set: (v: string) => props.act.setCuffButtons(props.garment.id, { count: Number(v) }, { coalesce: false }) });
+// (in the closure's colour where the garment has one, so the buttons match)
+const startCuffButtons = () => closure.value?.color || startDetail('cuffButtons');
 const belt = computed(() => look.value.belt || null);
 const beltOn = computed({ get: () => !!belt.value, set: (v: boolean) => props.act.setBelt(props.garment.id, { on: v }) });
 const buckleOn = computed({ get: () => !!belt.value?.buckle, set: (v: boolean) => props.act.setBelt(props.garment.id, { buckle: v }, { coalesce: false }) });
@@ -113,6 +128,27 @@ const bowOn = computed({ get: () => !!look.value.bow, set: (v: boolean) => props
       </template>
     </template>
 
+    <template v-if="borderEdges.length">
+      <h3>Border</h3>
+      <div class="it-toggle-row"><span class="small">Ornamental border</span><Toggle id="it-border" v-model="borderOn" label="Ornamental border" /></div>
+      <template v-if="border">
+        <div class="it-enum">
+          <label class="small" for="it-border-motif">Motif</label>
+          <span class="hs-select"><select id="it-border-motif" :value="border.motif" :disabled="disabled" @change="act.setBorder(garment.id, { motif: ($event.target as HTMLSelectElement).value })">
+            <option v-for="m in BORDERS" :key="m" :value="m">{{ BORDER_NAMES[m] || m }}</option>
+          </select><Icon name="chevron-down" class="chev" /></span>
+        </div>
+        <ColourRow id="it-colour-border" name="Border colour" :value="border.color" :changed="border.color !== startDetail('border')" caption="A motif repeated along the edges below"
+          @update:value="(v: string) => act.setBorder(garment.id, { colour: v })" @reset="act.setBorder(garment.id, { colour: startDetail('border') }, { coalesce: false })" />
+        <Slider id="it-border-width" name="Border width" :value="border.width" :min="BORDER_WIDTH.min" :max="BORDER_WIDTH.max" :step="0.001" :reset-to="BORDER_WIDTH.default" :changed="border.width !== BORDER_WIDTH.default"
+          :display="`${Math.round(border.width * 1000)} mm`" title="How tall the motif is; on a cuff, a collar or a frill, as tall as that part has room for"
+          @update:value="(v: number) => act.setBorder(garment.id, { width: v })" />
+        <div id="it-border-at" class="seg block it-edges" role="group" aria-label="The edges the border follows">
+          <button v-for="e in borderEdges" :id="`it-border-at-${e}`" :key="e" type="button" role="checkbox" :aria-checked="borderAt.includes(e)" :class="{ on: borderAt.includes(e) }" @click="act.setBorder(garment.id, { at: toggled(borderAt, e) })">{{ EDGE_NAMES[e] || e }}</button>
+        </div>
+      </template>
+    </template>
+
     <h3>Pattern</h3>
     <div class="it-enum">
       <label class="small" for="it-pattern">Pattern</label>
@@ -128,17 +164,23 @@ const bowOn = computed({ get: () => !!look.value.bow, set: (v: boolean) => props
         @update:value="(v: number) => act.setPattern(garment.id, { scale: v })" />
     </template>
 
-    <template v-if="can('closure') || can('belt') || can('bow')">
+    <template v-if="can('closure') || can('belt') || can('bow') || can('cuffButtons')">
       <h3>Details</h3>
       <template v-if="can('closure')">
         <div class="it-enum">
-          <label class="small" for="it-closure">Closure</label>
+          <label class="small" for="it-closure">{{ boot ? 'Lacing' : 'Closure' }}</label>
           <span class="hs-select"><select id="it-closure" :value="closure?.type || 'none'" :disabled="disabled" @change="act.setClosure(garment.id, { type: ($event.target as HTMLSelectElement).value === 'none' ? null : ($event.target as HTMLSelectElement).value }, { coalesce: false })">
-            <option v-for="c in ['none', ...CLOSURES]" :key="c" :value="c">{{ CLOSURE_NAMES[c] || c }}</option>
+            <option v-for="c in ['none', ...closureKinds]" :key="c" :value="c">{{ CLOSURE_NAMES[c] || c }}</option>
           </select><Icon name="chevron-down" class="chev" /></span>
         </div>
-        <ColourRow v-if="closure" id="it-colour-closure" :name="closure.type === 'zip' ? 'Zip colour' : closure.type === 'lacing' ? 'Lace colour' : 'Button colour'" :value="closure.color || startDetail('closure')" :changed="!!closure.color && closure.color !== startDetail('closure')" caption="Down the front, or along an open front's edge"
+        <ColourRow v-if="closure" id="it-colour-closure" :name="CLOSURE_COLOUR[closure.type] || 'Button colour'" :value="closure.color || startDetail('closure')" :changed="!!closure.color && closure.color !== startDetail('closure')" :caption="boot ? 'Up the front of each shaft' : 'Down the front, or along an open front\'s edge'"
           @update:value="(v: string) => act.setClosure(garment.id, { colour: v })" @reset="act.setClosure(garment.id, { colour: startDetail('closure') }, { coalesce: false })" />
+      </template>
+      <template v-if="can('cuffButtons')">
+        <label class="small it-sub">Cuff buttons</label>
+        <Segmented id="it-cuff-buttons" v-model="cuffButtonCount" label="Cuff buttons" :options="[{ value: '0', label: 'None' }, { value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }]" block />
+        <ColourRow v-if="cuffButtons" id="it-colour-cuff-buttons" name="Cuff button colour" :value="cuffButtons.color" :changed="cuffButtons.color !== startCuffButtons()" caption="At each sleeve's end, in a row up the arm; on a cuff, in the middle of it"
+          @update:value="(v: string) => act.setCuffButtons(garment.id, { colour: v })" @reset="act.setCuffButtons(garment.id, { colour: startCuffButtons() }, { coalesce: false })" />
       </template>
       <template v-if="can('belt')">
         <div class="it-toggle-row"><span class="small">Belt</span><Toggle id="it-belt" v-model="beltOn" label="Belt" /></div>

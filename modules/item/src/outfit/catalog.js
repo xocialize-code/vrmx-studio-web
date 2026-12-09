@@ -13,9 +13,9 @@
 //   ctx: { outfit (createOutfit's), menus (the menu bar as data), view, views, viewNames, panel, panels,
 //          exportForm ({ author, licence }, the Export panel's), licences (their URLs),
 //          act: { setView(v), showPanel(id), runMenu(id), newOutfit({ name, presets }) } }
-import { FAMILIES, FIELDS, PRESET_IDS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, closureOf } from '@vrmxa-core/outfit/index.js';
+import { FAMILIES, FIELDS, PRESET_IDS, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, closureOf } from '@vrmxa-core/outfit/index.js';
 import { rowsFor, stylesOf, STYLE_NAMES, TAILOR_GROUPS } from './tailor.js';
-import { PATTERNS, PATTERN_SCALE, TRIM_MAX, BANDS, edgesFor, laceEdgesFor, takes, bandsOn } from './doc.js';
+import { PATTERNS, PATTERN_SCALE, TRIM_MAX, BANDS, edgesFor, laceEdgesFor, borderEdgesFor, closuresFor, takes, bandsOn } from './doc.js';
 
 const COLOURS = ['base', 'pattern', 'trim', 'lining'];
 const SHADINGS = ['toon', 'soft'];
@@ -134,11 +134,30 @@ export function catalogRows(ctx) {
       add({ id: 'garment.laceAt', label: 'Lace edges', menu: ['Look'], ...TYPE.list(laceEdges), value: lace ? laceEdges.filter((e) => lace.at.includes(e)) : undefined,
         help: 'the edges the lace follows; at a hem with a petticoat it is on the petticoat', disabledReason: off });
     }
+    const borderEdges = borderEdgesFor(r);
+    if (borderEdges.length) {
+      const border = look.border || null, off = border ? null : 'the garment has no border';
+      add({ id: 'garment.border', label: 'Border', menu: ['Look'], ...TYPE.bool(), value: !!border, help: 'an ornamental border, painted: a motif repeated along the edges Border edges names, in from any lace, trim and stripes there' });
+      add({ id: 'garment.borderMotif', label: 'Border motif', menu: ['Look'], ...TYPE.choice([...BORDERS]), value: border?.motif ?? undefined, disabledReason: off });
+      add({ id: 'garment.borderColour', label: 'Border colour', menu: ['Look'], ...TYPE.colour(), value: border?.color ?? undefined, disabledReason: off });
+      add({ id: 'garment.borderWidth', label: 'Border width', menu: ['Look'], ...TYPE.number(BORDER_WIDTH.min, BORDER_WIDTH.max), step: 0.001, value: border?.width ?? undefined,
+        display: border ? `${Math.round(border.width * 1000)} mm` : undefined, help: 'metres: the motif\'s height. On a cuff, a collar or a frill it is as wide as that part has room for', disabledReason: off });
+      add({ id: 'garment.borderAt', label: 'Border edges', menu: ['Look'], ...TYPE.list(borderEdges), value: border ? borderEdges.filter((e) => border.at.includes(e)) : undefined,
+        help: 'the edges the border follows; at a hem with a frill it is on the frill', disabledReason: off });
+    }
     if (takes(r, 'closure')) {
-      const closure = closureOf(look);
-      add({ id: 'garment.closure', label: 'Closure', menu: ['Look', 'Details'], ...TYPE.choice(['none', ...CLOSURES]), value: closure?.type ?? 'none',
-        help: 'how the front closes, painted: a button strip, two rows of buttons, a zip or lacing; along the edge of an open front' });
-      add({ id: 'garment.closureColour', label: 'Closure colour', menu: ['Look', 'Details'], ...TYPE.colour(), value: closure?.color ?? undefined, disabledReason: closure ? null : 'the garment has no closure' });
+      // (a boot is offered lacing alone, a front every kind)
+      const closure = closureOf(look), kinds = closuresFor(r), boot = r.family === 'footwear';
+      add({ id: 'garment.closure', label: boot ? 'Lacing' : 'Closure', menu: ['Look', 'Details'], ...TYPE.choice(['none', ...kinds]), value: closure && kinds.includes(closure.type) ? closure.type : 'none',
+        help: boot ? 'lacing painted up the front of each shaft: eyelets and a lace crossing between them'
+          : 'how the front closes, painted: a button strip, two rows of buttons, a zip, lacing or braid (bars of cord with a button at each end); along the edge of an open front' });
+      add({ id: 'garment.closureColour', label: boot ? 'Lacing colour' : 'Closure colour', menu: ['Look', 'Details'], ...TYPE.colour(), value: closure?.color ?? undefined, disabledReason: closure ? null : 'the garment has no closure' });
+    }
+    if (takes(r, 'cuffButtons')) {
+      const buttons = look.cuffButtons || null;
+      add({ id: 'garment.cuffButtons', label: 'Cuff buttons', menu: ['Look', 'Details'], ...TYPE.integer(0, CUFF_BUTTONS_MAX), value: buttons?.count ?? 0,
+        help: 'painted buttons at each sleeve\'s end, in a row up the arm; on a cuff, in the middle of it. 0 is none' });
+      add({ id: 'garment.cuffButtonsColour', label: 'Cuff button colour', menu: ['Look', 'Details'], ...TYPE.colour(), value: buttons?.color ?? undefined, disabledReason: buttons ? null : 'the garment has no cuff buttons' });
     }
     if (takes(r, 'belt')) {
       const belt = look.belt || null, off = belt ? null : 'the garment has no belt';
@@ -218,6 +237,13 @@ export function runCatalog(id, params, ctx) {
     else if (id === 'garment.laceColour') c.setLace(g, { colour: v }, { coalesce: false });
     else if (id === 'garment.laceWidth') return { ran: true, value: c.setLace(g, { width: v }, { coalesce: false }) };
     else if (id === 'garment.laceAt') c.setLace(g, { at: v });
+    else if (id === 'garment.border') { if (typeof v !== 'boolean') return { ran: false, why: 'border is true or false' }; c.setBorder(g, { on: v }); }
+    else if (id === 'garment.borderMotif') c.setBorder(g, { motif: v });
+    else if (id === 'garment.borderColour') c.setBorder(g, { colour: v }, { coalesce: false });
+    else if (id === 'garment.borderWidth') return { ran: true, value: c.setBorder(g, { width: v }, { coalesce: false }) };
+    else if (id === 'garment.borderAt') c.setBorder(g, { at: v });
+    else if (id === 'garment.cuffButtons') return { ran: true, value: c.setCuffButtons(g, { count: v }, { coalesce: false }) };
+    else if (id === 'garment.cuffButtonsColour') c.setCuffButtons(g, { colour: v }, { coalesce: false });
     else if (id === 'garment.closure') c.setClosure(g, { type: v === 'none' ? null : v }, { coalesce: false });
     else if (id === 'garment.closureColour') c.setClosure(g, { colour: v }, { coalesce: false });
     else if (id === 'garment.belt') { if (typeof v !== 'boolean') return { ran: false, why: 'belt is true or false' }; c.setBelt(g, { on: v }); }

@@ -3,7 +3,7 @@
 // each style exactly the values it takes.
 import { describe, it, expect } from 'vitest';
 import { FAMILIES, PRESETS, PRESET_IDS, FIELDS } from '@vrmxa-core/outfit/index.js';
-import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, BANDS, detailColour, bandColour, bandsOn, edgesFor, laceEdgesFor, takes } from '../src/outfit/doc.js';
+import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, BANDS, detailColour, bandColour, bandsOn, edgesFor, laceEdgesFor, borderEdgesFor, closuresFor, takes } from '../src/outfit/doc.js';
 import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS } from '../src/outfit/tailor.js';
 
 const clock = () => { let t = 0; const now = () => t; now.add = (ms) => { t += ms; }; return now; };
@@ -262,6 +262,85 @@ describe('the outfit', () => {
     const again = createOutfit();
     again.commands.open(o.commands.toFile());
     expect(again.state.garments[0].recipe.look.lace).toEqual({ color: '#ffeedd', width: 0.025, at: ['neck', 'hem'] });
+  });
+
+  it('paints braid down a front, lacing up a boot and nothing else there, and buttons at the sleeves\' ends', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['jacket', 'boots', 'shoes', 'tank', 'skirt'] });
+    const [coat, boots, shoes, tank, skirt] = o.state.garments;
+    // a front takes every closure, braid among them; a boot lacing alone; a shoe none
+    expect(closuresFor(coat.recipe)).toEqual(['buttons', 'double', 'zip', 'lacing', 'braid']);
+    expect(closuresFor(boots.recipe)).toEqual(['lacing']);
+    expect([takes(boots.recipe, 'closure'), takes(shoes.recipe, 'closure'), closuresFor(shoes.recipe)]).toEqual([true, false, []]);
+    o.commands.setClosure(coat.id, { type: 'braid', colour: '#d9b44a' });
+    expect(coat.recipe.look.closure).toEqual({ type: 'braid', color: '#d9b44a' });
+    o.commands.setClosure(boots.id, { type: 'lacing' });
+    // (a boot's lacing starts pale on a dark boot, not in the sole's colour)
+    expect(boots.recipe.look.closure).toEqual({ type: 'lacing', color: DETAIL_COLOURS.light });
+    expect(o.state.undoLabel).toMatch(/Boots lacing on$/);
+    expect(detailColour({ ...boots.recipe, look: { ...boots.recipe.look, colors: { ...boots.recipe.look.colors, base: '#f0f0f0' } } }, 'closure')).toBe(DETAIL_COLOURS.dark);
+    expect(() => o.commands.setClosure(boots.id, { type: 'zip' })).toThrow(/Boots takes lacing, or null for none/);
+    expect(() => o.commands.setClosure(shoes.id, { type: 'lacing' })).toThrow(/has no front to close/);
+    expect(() => o.commands.setClosure(coat.id, { type: 'frogs' })).toThrow(/a closure is one of/);
+    o.commands.setClosure(boots.id, { type: null });
+    expect(boots.recipe.look.closure).toBe(null);
+    o.commands.undo();
+    expect(o.state.garments[1].recipe.look.closure.type).toBe('lacing');
+
+    // buttons at the sleeves' ends: where there are sleeves, in the closure's colour where there is a closure
+    // (undo put the garments back as copies: read them again)
+    const jacket = o.state.garments[0];
+    expect([takes(jacket.recipe, 'cuffButtons'), takes(tank.recipe, 'cuffButtons'), takes(skirt.recipe, 'cuffButtons')]).toEqual([true, false, false]);
+    expect(o.commands.setCuffButtons(jacket.id, { on: true })).toBe(1);
+    expect(jacket.recipe.look.cuffButtons).toEqual({ color: '#d9b44a', count: 1 });
+    expect(o.state.undoLabel).toMatch(/cuff buttons on$/);
+    expect(o.commands.setCuffButtons(jacket.id, { count: 7 })).toBe(3);
+    o.commands.setCuffButtons(jacket.id, { colour: '#FFEEDD' });
+    expect(jacket.recipe.look.cuffButtons).toEqual({ color: '#ffeedd', count: 3 });
+    expect(() => o.commands.setCuffButtons(jacket.id, { colour: 'gold' })).toThrow(/#rrggbb/);
+    expect(() => o.commands.setCuffButtons(tank.id, { on: true })).toThrow(/has no sleeves/);
+    expect(() => o.commands.setCuffButtons(skirt.id, { on: true })).toThrow(/has no sleeves/);
+    expect(o.commands.setCuffButtons(jacket.id, { count: 0 })).toBe(0);
+    expect(jacket.recipe.look.cuffButtons).toBe(null);
+    expect(o.state.undoLabel).toMatch(/cuff buttons off$/);
+    o.commands.undo();
+    expect(o.state.garments[0].recipe.look.cuffButtons).toEqual({ color: '#ffeedd', count: 3 });
+    for (const g of o.state.garments) expect(o.findings(g.id).filter((f) => f.severity === 'error')).toEqual([]);
+    const again = createOutfit();
+    again.commands.open(o.commands.toFile());
+    expect(again.state.garments[0].recipe.look).toMatchObject({ closure: { type: 'braid', color: '#d9b44a' }, cuffButtons: { color: '#ffeedd', count: 3 } });
+    expect(again.state.garments[1].recipe.look.closure.type).toBe('lacing');
+  });
+
+  it('puts an ornamental border on the edges that take one: a motif, a colour, a width and the edges', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt', 'skirt', 'jacket', 'witchhat'] });
+    const [tee, skirt, jacket, hat] = o.state.garments;
+    for (const g of o.state.garments) expect(g.recipe.look.border).toBe(null);
+    // the edges lace can follow
+    for (const g of o.state.garments) expect(borderEdgesFor(g.recipe)).toEqual(laceEdgesFor(g.recipe));
+    expect(() => o.commands.setBorder(hat.id, { on: true })).toThrow(/takes no border/);
+    // turned on: diamonds along the hem, 30 mm, in the trim's colour where that shows, else brass
+    expect(o.commands.setBorder(skirt.id, { on: true })).toBe(0.03);
+    expect(skirt.recipe.look.border).toEqual({ color: detailColour(skirt.recipe, 'border'), width: 0.03, motif: 'diamonds', at: ['hem'] });
+    expect(o.state.undoLabel).toMatch(/border on$/);
+    o.commands.setColour(tee.id, 'trim', tee.recipe.look.colors.base);
+    expect(detailColour(tee.recipe, 'border')).toMatch(/^#(d9b44a|4f4037|f4f1ea)$/);
+    o.commands.setBorder(skirt.id, { motif: 'key', colour: '#D9B44A', width: 0.5, at: ['waist', 'hem'] });
+    expect(skirt.recipe.look.border).toEqual({ color: '#d9b44a', width: 0.06, motif: 'key', at: ['waist', 'hem'] });
+    expect(o.commands.setBorder(skirt.id, { width: 0.001 })).toBe(0.012);
+    expect(() => o.commands.setBorder(skirt.id, { motif: 'stars' })).toThrow(/motif is one of diamonds, zigzag, waves, key/);
+    expect(() => o.commands.setBorder(skirt.id, { at: ['cuff'] })).toThrow(/border edges are waist, hem/);
+    expect(() => o.commands.setBorder(jacket.id, { at: ['neck'] })).toThrow(/border edges are cuff, hem/);
+    o.commands.setBorder(skirt.id, { on: false });
+    expect(skirt.recipe.look.border).toBe(null);
+    expect(o.state.undoLabel).toMatch(/border off$/);
+    o.commands.undo();
+    expect(o.state.garments[1].recipe.look.border).toEqual({ color: '#d9b44a', width: 0.012, motif: 'key', at: ['waist', 'hem'] });
+    for (const g of o.state.garments) expect(o.findings(g.id).filter((f) => f.severity === 'error')).toEqual([]);
+    const again = createOutfit();
+    again.commands.open(o.commands.toFile());
+    expect(again.state.garments[1].recipe.look.border).toEqual({ color: '#d9b44a', width: 0.012, motif: 'key', at: ['waist', 'hem'] });
   });
 
   it('saves and opens the outfit file; refuses one that is not', () => {

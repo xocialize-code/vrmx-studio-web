@@ -124,7 +124,7 @@ describe('the catalog', () => {
     expect(by['garment.trimAt']).toMatchObject({ value: ['neck', 'cuff', 'hem'] });
     expect(by['garment.trimAt'].schema.properties.value).toMatchObject({ type: 'array', items: { enum: ['neck', 'cuff', 'hem'] } });
     expect(by['garment.closure']).toMatchObject({ value: 'none' });
-    expect(by['garment.closure'].schema.properties.value.enum).toEqual(['none', 'buttons', 'double', 'zip', 'lacing']);
+    expect(by['garment.closure'].schema.properties.value.enum).toEqual(['none', 'buttons', 'double', 'zip', 'lacing', 'braid']);
     expect(by['garment.closureColour'].disabledReason).toMatch(/no closure/);
     expect(by['garment.beltWidth'].schema.properties.value).toMatchObject({ type: 'number', minimum: 0.01, maximum: 0.08 });
     expect(by['garment.stripes']).toMatchObject({ value: 0 });
@@ -185,6 +185,63 @@ describe('the catalog', () => {
     by = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
     for (const id of ['garment.lace', 'garment.laceColour', 'garment.laceWidth', 'garment.laceAt']) expect(by[id]).toBeUndefined();
     expect(runCatalog('garment.lace', { value: true }, ctx(o)).ran).toBe(false);
+  });
+
+  it('lists a boot\'s lacing, cuff buttons and a border as commands, each only where the garment takes it', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['boots', 'jacket', 'shoes', 'witchhat'] });
+    let by = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
+    // a boot: lacing or none, nothing else; no cuff buttons; a border along its top
+    expect(by['garment.closure']).toMatchObject({ label: 'Lacing', value: 'none' });
+    expect(by['garment.closure'].schema.properties.value.enum).toEqual(['none', 'lacing']);
+    expect(by['garment.cuffButtons']).toBeUndefined();
+    expect(by['garment.borderAt'].schema.properties.value).toMatchObject({ type: 'array', items: { enum: ['cuff'] } });
+    expect(runCatalog('garment.closure', { value: 'zip' }, ctx(o)).ran).toBe(false);
+    expect(runCatalog('garment.closure', { value: 'lacing' }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.closureColour', { value: '#e8e0d0' }, ctx(o))).toEqual({ ran: true });
+    expect(o.state.garments[0].recipe.look.closure).toEqual({ type: 'lacing', color: '#e8e0d0' });
+    // a jacket: braid among its closures, buttons at its cuffs, a border
+    runCatalog('garment.select', { value: o.state.garments[1].id }, ctx(o));
+    by = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
+    expect(by['garment.closure']).toMatchObject({ label: 'Closure' });
+    expect(by['garment.cuffButtons']).toMatchObject({ value: 0, params: '{"value":0..3}' });
+    expect(by['garment.cuffButtonsColour'].disabledReason).toMatch(/no cuff buttons/);
+    expect(by['garment.border']).toMatchObject({ value: false, params: '{"value":true|false}' });
+    expect(by['garment.borderMotif'].schema.properties.value.enum).toEqual(['diamonds', 'zigzag', 'waves', 'key']);
+    expect(by['garment.borderMotif'].disabledReason).toMatch(/no border/);
+    expect(by['garment.borderWidth'].schema.properties.value).toMatchObject({ type: 'number', minimum: 0.012, maximum: 0.06 });
+    expect(runCatalog('garment.closure', { value: 'braid' }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.cuffButtonsColour', { value: '#ffffff' }, ctx(o)).ran).toBe(false); // none yet
+    expect(runCatalog('garment.cuffButtons', { value: 4 }, ctx(o))).toEqual({ ran: true, value: 3 }); // as many as a sleeve takes
+    expect(runCatalog('garment.cuffButtons', { value: 2 }, ctx(o))).toEqual({ ran: true, value: 2 });
+    expect(runCatalog('garment.cuffButtonsColour', { value: '#ffffff' }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.borderWidth', { value: 0.02 }, ctx(o)).ran).toBe(false); // no border yet
+    expect(runCatalog('garment.border', { value: 'yes' }, ctx(o)).ran).toBe(false);
+    expect(runCatalog('garment.border', { value: true }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.borderMotif', { value: 'waves' }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.borderMotif', { value: 'stars' }, ctx(o)).ran).toBe(false);
+    expect(runCatalog('garment.borderColour', { value: '#d9b44a' }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.borderWidth', { value: 0.02 }, ctx(o))).toEqual({ ran: true, value: 0.02 });
+    expect(runCatalog('garment.borderAt', { value: ['cuff', 'hem'] }, ctx(o))).toEqual({ ran: true });
+    expect(runCatalog('garment.borderAt', { value: ['front'] }, ctx(o)).ran).toBe(false);
+    expect(o.state.garments[1].recipe.look).toMatchObject({
+      closure: { type: 'braid' }, cuffButtons: { color: '#ffffff', count: 2 }, border: { color: '#d9b44a', width: 0.02, motif: 'waves', at: ['cuff', 'hem'] },
+    });
+    by = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
+    expect(by['garment.cuffButtons'].value).toBe(2);
+    expect(by['garment.borderWidth']).toMatchObject({ value: 0.02, display: '20 mm' });
+    expect(by['garment.borderAt'].value).toEqual(['cuff', 'hem']);
+    expect(runCatalog('garment.cuffButtons', { value: 0 }, ctx(o))).toEqual({ ran: true, value: 0 });
+    expect(o.state.garments[1].recipe.look.cuffButtons).toBe(null);
+    // a shoe takes no closure; a hat no border
+    runCatalog('garment.select', { value: o.state.garments[2].id }, ctx(o));
+    by = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
+    expect(by['garment.closure']).toBeUndefined();
+    expect(runCatalog('garment.closure', { value: 'lacing' }, ctx(o)).ran).toBe(false);
+    runCatalog('garment.select', { value: o.state.garments[3].id }, ctx(o));
+    by = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
+    for (const id of ['garment.border', 'garment.borderMotif', 'garment.borderColour', 'garment.borderWidth', 'garment.borderAt', 'garment.cuffButtons']) expect(by[id]).toBeUndefined();
+    expect(runCatalog('garment.border', { value: true }, ctx(o)).ran).toBe(false);
   });
 
   it('sets the export author and licence, and says why Export is off', () => {

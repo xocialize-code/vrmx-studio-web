@@ -244,6 +244,41 @@ describe('export', () => {
     expect(rebuildFromDocument(body, doc).parts.map((p) => p.name)).toEqual(['shell']);
   });
 
+  it('a braided jacket with buttons at its turned cuffs, a bordered skirt and laced boots export clean, each picture the one the stage draws', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['jacket', 'skirt', 'boots'] });
+    const [jacket, skirt, boots] = o.state.garments;
+    o.commands.setValue(jacket.id, 'open', 0);
+    o.commands.setValue(jacket.id, 'cuff', 'turned');
+    o.commands.setClosure(jacket.id, { type: 'braid', colour: '#d9b44a' });
+    o.commands.setCuffButtons(jacket.id, { count: 2 });
+    o.commands.setBorder(skirt.id, { on: true });
+    o.commands.setBorder(skirt.id, { motif: 'key', width: 0.025 });
+    o.commands.setClosure(boots.id, { type: 'lacing' });
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    for (const r of out) expect(r.findings, r.fileName).toEqual([]);
+    const docs = await Promise.all(out.map((r) => recipeOfItem(r.item)));
+    expect(docs[0].recipe.look).toMatchObject({ closure: { type: 'braid', color: '#d9b44a' }, cuffButtons: { color: '#d9b44a', count: 2 } });
+    expect(docs[1].recipe.look.border).toMatchObject({ width: 0.025, motif: 'key', at: ['hem'] });
+    expect(docs[2].recipe.look.closure).toEqual({ type: 'lacing', color: '#f4f1ea' });
+    for (const d of docs) expect(d.bake).toBe(3);
+    // every picture in each item is the bake of one of its parts, as the stage draws it; nothing is cut out
+    for (const [k, g] of o.state.garments.entries()) {
+      const { json, bin } = parseGlb(out[k].item.entries.get('model.glb'));
+      expect(json.materials.map((m) => m.alphaMode ?? 'OPAQUE')).toEqual(json.materials.map(() => 'OPAQUE'));
+      const built = makeGarment(body, g.recipe), looks = partLooks(g.recipe.look, built.parts);
+      const want = built.parts.map((part, i) => (needsBake(looks[i]) ? bakePart(part, looks[i]) : null)).filter(Boolean)
+        .map((b) => Buffer.from(encodePng(b.width, b.height, b.rgb, b.alpha)).toString('base64'));
+      const got = (json.images || []).map((im) => { const v = json.bufferViews[im.bufferView]; return Buffer.from(bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength)).toString('base64'); });
+      expect(got.length, g.recipe.preset).toBe(want.length);
+      expect(got.sort(), g.recipe.preset).toEqual(want.sort());
+      expect(rebuildFromDocument(body, docs[k]).parts.map((p) => p.name)).toEqual(built.parts.map((p) => p.name));
+    }
+    // the jacket's two painted parts: its cloth (the braid) and its cuffs (the buttons)
+    const jb = makeGarment(body, jacket.recipe);
+    expect(partLooks(jacket.recipe.look, jb.parts).map((l, i) => [jb.parts[i].name, !!l.cuffButtons])).toEqual([['shell', false], ['cuff', true]]);
+  });
+
   it('refuses without an author and a licence', async () => {
     const o = createOutfit();
     o.commands.newOutfit({ presets: ['socks'] });

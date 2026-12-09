@@ -79,10 +79,17 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
 - The selected garment's painted details: `garment.trimAt` (a list of the garment's edges that take the trim; the
   row's schema names them, some of neck, cuff, front, waist, side, hem, sole), `garment.stripes` (0 to 3 lines),
   `garment.stripesColour` and `garment.stripesAt` (a list of edges; both off without stripes). Where the garment's
-  family takes them: `garment.closure` (none, buttons, double, zip, lacing) and `garment.closureColour`; `garment.belt`
+  family takes them: `garment.closure` (none, buttons, double, zip, lacing, braid) and `garment.closureColour`;
+  `garment.cuffButtons` (0 to 3 buttons at each sleeve's end; a garment with sleeves) and `garment.cuffButtonsColour`
+  (off without buttons); `garment.belt`
   (true or false), `garment.beltColour`, `garment.beltWidth` (metres, 0.01 to 0.08), `garment.buckle` (true or false)
   and `garment.buckleColour`; `garment.bow` (true or false) and `garment.bowColour`. A row a garment doesn't take is
-  not listed for it.
+  not listed for it. A boot's `garment.closure` is labelled Lacing and takes none or lacing alone: the row's schema
+  names a garment's kinds, and a kind it does not take is refused.
+- The selected garment's ornamental border, where it has an edge that takes one (the edges lace takes): `garment.border`
+  (true or false), `garment.borderMotif` (diamonds, zigzag, waves, key), `garment.borderColour`, `garment.borderWidth`
+  (metres, 0.012 to 0.06: the motif's height) and `garment.borderAt` (a list of edges; the row's schema names the
+  garment's). The last four are off without a border.
 - The selected garment's lace edge, where it has an edge that takes one (a hat has none): `garment.lace` (true or
   false), `garment.laceColour`, `garment.laceWidth` (metres, 0.012 to 0.03) and `garment.laceAt` (a list of edges; the
   row's schema names the ones the garment has for lace: its own but a sole, an open front and the neckline that runs

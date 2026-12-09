@@ -28,7 +28,7 @@
 // since taken out is taken off. It is the
 // designer's own working file; what it makes for people is the .vrmxw items (Export), each keeping its own recipe.
 import { reactive } from 'vue';
-import { FIELDS, FAMILIES, PRESETS, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, BAND_NAMES, HANG_NAMES, detailsOf, edgesOf, laceEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf } from '@vrmxa-core/outfit/index.js';
+import { FIELDS, FAMILIES, PRESETS, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, BAND_NAMES, HANG_NAMES, detailsOf, closuresOf, edgesOf, laceEdgesOf, borderEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf } from '@vrmxa-core/outfit/index.js';
 
 export const OUTFIT_FORMAT = 'vrmx-outfit';
 export const OUTFIT_VERSION = 1;
@@ -43,20 +43,24 @@ export const TRIM_MAX = 0.06;
 export const PATTERN_SCALE = Object.freeze({ min: 0.25, max: 4 });
 /** The patterns the designer draws (vrmx-core bakes them); print and an image pattern wait for pictures. */
 export const PATTERNS = BAKED_PATTERNS;
-/** The colours a detail starts in when nothing nearer suggests one: a pale button, a brown belt, a brass buckle, a red bow. */
-export const DETAIL_COLOURS = Object.freeze({ closure: '#f4f1ea', belt: '#3b2a20', buckle: '#d9b44a', bow: '#b23a48', dark: '#4f4037', light: '#f4f1ea' });
+/**
+ * The colours a detail starts in when nothing nearer suggests one: a pale button (down a front or at a sleeve's
+ * end), a brown belt, a brass buckle, a red bow, a brass border.
+ */
+export const DETAIL_COLOURS = Object.freeze({ closure: '#f4f1ea', belt: '#3b2a20', buckle: '#d9b44a', bow: '#b23a48', cuffButtons: '#f4f1ea', border: '#d9b44a', dark: '#4f4037', light: '#f4f1ea' });
 const lightness = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
 const same = (a, b) => (a || '').toLowerCase() === (b || '').toLowerCase();
 /**
- * The colour a painted detail ('closure', 'belt', 'buckle', 'bow') starts in on a garment: a closure the preset's;
- * a closure or a belt the trim's where that differs from the cloth; else the detail's usual colour, or, where that
- * is too close to the cloth's lightness to show, a dark or a light one.
+ * The colour a painted detail ('closure', 'belt', 'buckle', 'bow', 'cuffButtons', 'border') starts in on a garment:
+ * a closure the preset's; any but a bow the trim's where that differs from the cloth (not a boot's lacing: its
+ * trim is its sole's, as dark as the boot); else the detail's usual colour, or, where that is too close to the
+ * cloth's lightness to show, a dark or a light one.
  */
 export function detailColour(recipe, detail) {
   const look = recipe.look, base = look.colors.base, usual = DETAIL_COLOURS[detail];
   if (detail === 'buckle') return usual;
   if (detail === 'closure' && PRESETS[recipe.preset]?.look?.closure?.color) return PRESETS[recipe.preset].look.closure.color;
-  if (detail !== 'bow' && look.colors.trim && !same(look.colors.trim, base)) return look.colors.trim.toLowerCase();
+  if (detail !== 'bow' && recipe.family !== 'footwear' && look.colors.trim && !same(look.colors.trim, base)) return look.colors.trim.toLowerCase();
   if (Math.abs(lightness(usual) - lightness(base)) >= 0.12) return usual;
   return lightness(base) > 0.5 ? DETAIL_COLOURS.dark : DETAIL_COLOURS.light;
 }
@@ -91,8 +95,15 @@ export function bandColour(recipe, band = null) {
 export const edgesFor = (recipe) => edgesOf(recipe.family, recipe.style, recipe.values);
 /** The edges of a garment a lace edge can follow (vrmx-core laceEdgesOf): none for a hat. */
 export const laceEdgesFor = (recipe) => laceEdgesOf(recipe.family, recipe.style, recipe.values);
-/** Whether a garment's family takes a painted detail ('closure', 'belt', 'bow'). */
-export const takes = (recipe, detail) => detailsOf(recipe.family).includes(detail);
+/** The edges of a garment an ornamental border can follow (vrmx-core borderEdgesOf). */
+export const borderEdgesFor = (recipe) => borderEdgesOf(recipe.family, recipe.style, recipe.values);
+/**
+ * Whether a garment takes a painted detail ('closure', 'belt', 'bow', 'cuffButtons'): by its family, but a boot
+ * takes a closure too (its lacing), and buttons at the sleeves' ends need sleeves.
+ */
+export const takes = (recipe, detail) => detailsOf(recipe.family, recipe.style, recipe.values).includes(detail);
+/** The closures a garment can have (vrmx-core closuresOf): every kind down a front, lacing alone up a boot. */
+export const closuresFor = (recipe) => closuresOf(recipe.family, recipe.style);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const copy = (x) => JSON.parse(JSON.stringify(x));
@@ -281,24 +292,29 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       change(`${labelOf(g)} ${band} colour`, () => { look.colors = { ...look.colors, [band]: v.toLowerCase() }; }, coalesce && was ? `${id}:colour:${band}` : null);
     },
     /**
-     * How the front closes, painted: `type` one of vrmx-core's CLOSURES (buttons, double, zip, lacing) or null for
-     * none; `colour` its colour. Turned on, it takes the colour detailColour gives.
+     * How the front closes, painted: `type` one of vrmx-core's CLOSURES (buttons, double, zip, lacing, braid) or null
+     * for none; `colour` its colour. A boot takes lacing alone, up the front of its shaft. Turned on, it takes the
+     * colour detailColour gives.
      */
     setClosure(id, { type, colour } = {}, { coalesce = true } = {}) {
       const g = garment(id), look = g.recipe.look;
-      if (!takes(g.recipe, 'closure')) throw new Error(`${labelOf(g)} has no front to close`);
+      const kinds = closuresFor(g.recipe);
+      if (!takes(g.recipe, 'closure') || !kinds.length) throw new Error(`${labelOf(g)} has no front to close`);
       const was = closureOf(look);
       if (type !== undefined && type !== null && !CLOSURES.includes(type)) throw new Error(`a closure is one of ${CLOSURES.join(', ')}, or null for none`);
+      if (type != null && !kinds.includes(type)) throw new Error(`${labelOf(g)} takes ${kinds.join(', ')}, or null for none`);
       if (colour != null && !HEX.test(colour)) throw new Error('a colour is #rrggbb');
       const kind = type === undefined ? was?.type ?? null : type;
+      // (a boot's one closure is its lacing, and is named so)
+      const word = g.recipe.family === 'footwear' ? 'lacing' : 'closure';
       if (kind === null) {
         if (!was) return;
-        change(`${labelOf(g)} closure off`, () => { look.closure = null; delete look.placket; });
+        change(`${labelOf(g)} ${word} off`, () => { look.closure = null; delete look.placket; });
         return;
       }
       const next = { type: kind, color: (colour ?? was?.color ?? detailColour(g.recipe, 'closure')).toLowerCase() };
       if (was && was.type === next.type && was.color === next.color && look.closure) return;
-      const what = !was ? 'closure on' : was.type !== next.type ? 'closure' : 'closure colour';
+      const what = !was ? `${word} on` : was.type !== next.type ? word : `${word} colour`;
       change(`${labelOf(g)} ${what}`, () => { look.closure = next; delete look.placket; }, coalesce && was?.type === next.type ? `${id}:closure` : null);
     },
     /**
@@ -385,6 +401,59 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       };
       if (was && was.color === next.color && was.width === next.width && was.at.join() === next.at.join()) return next.width;
       change(`${labelOf(g)} lace${was ? '' : ' on'}`, () => { look.lace = next; }, coalesce && was && at == null ? `${id}:lace` : null);
+      return next.width;
+    },
+    /**
+     * Painted buttons at each sleeve's end, in a row up the arm: `on` false (or a `count` of 0) takes them off;
+     * `colour` and `count` (1 to vrmx-core's CUFF_BUTTONS_MAX) change them, and put them on if there are none. Turned
+     * on, there is one, in the closure's colour where the garment has a closure. → how many
+     */
+    setCuffButtons(id, { on, colour, count } = {}, { coalesce = true } = {}) {
+      const g = garment(id), look = g.recipe.look;
+      if (!takes(g.recipe, 'cuffButtons')) throw new Error(`${labelOf(g)} has no sleeves`);
+      const was = look.cuffButtons || null;
+      if (on === false || count === 0) {
+        if (!was) return 0;
+        change(`${labelOf(g)} cuff buttons off`, () => { look.cuffButtons = null; });
+        return 0;
+      }
+      if (colour != null && !HEX.test(colour)) throw new Error('a colour is #rrggbb');
+      const next = {
+        color: (colour ?? was?.color ?? closureOf(look)?.color ?? detailColour(g.recipe, 'cuffButtons')).toLowerCase(),
+        count: Math.round(clamp(Number(count ?? was?.count ?? 1) || 1, 1, CUFF_BUTTONS_MAX)),
+      };
+      if (was && was.color === next.color && was.count === next.count) return next.count;
+      change(`${labelOf(g)} cuff buttons${was ? '' : ' on'}`, () => { look.cuffButtons = next; }, coalesce && was ? `${id}:cuffButtons` : null);
+      return next.count;
+    },
+    /**
+     * An ornamental border, painted: a motif repeated along edges. `on` false takes it off; `colour`, `width`
+     * (metres: the motif's height), `motif` (one of vrmx-core's BORDERS) and `at` (the edges it follows, of those
+     * that take one) change it, and put one on if there is none. Turned on, it is diamonds along the hem, or the
+     * garment's first edge that takes it. → its width
+     */
+    setBorder(id, { on, colour, width, motif, at } = {}, { coalesce = true } = {}) {
+      const g = garment(id), look = g.recipe.look;
+      const has = borderEdgesFor(g.recipe);
+      if (!has.length) throw new Error(`${labelOf(g)} takes no border`);
+      const was = look.border || null;
+      if (on === false) {
+        if (!was) return;
+        change(`${labelOf(g)} border off`, () => { look.border = null; });
+        return;
+      }
+      if (colour != null && !HEX.test(colour)) throw new Error('a colour is #rrggbb');
+      if (motif != null && !BORDERS.includes(motif)) throw new Error(`a border's motif is one of ${BORDERS.join(', ')}`);
+      if (at != null && (!Array.isArray(at) || at.some((e) => !has.includes(e)))) throw new Error(`${labelOf(g)}'s border edges are ${has.join(', ')}`);
+      const first = ['hem', 'cuff', 'neck'].find((e) => has.includes(e)) || has[0];
+      const next = {
+        color: (colour ?? was?.color ?? detailColour(g.recipe, 'border')).toLowerCase(),
+        width: Math.round(clamp(Number(width ?? was?.width ?? BORDER_WIDTH.default) || BORDER_WIDTH.default, BORDER_WIDTH.min, BORDER_WIDTH.max) * 1000) / 1000,
+        motif: motif ?? was?.motif ?? BORDERS[0],
+        at: has.filter((e) => (at ?? was?.at ?? [first]).includes(e)),
+      };
+      if (was && was.color === next.color && was.width === next.width && was.motif === next.motif && was.at.join() === next.at.join()) return next.width;
+      change(`${labelOf(g)} border${was ? '' : ' on'}`, () => { look.border = next; }, coalesce && was && at == null && motif == null ? `${id}:border` : null);
       return next.width;
     },
     /** The edges that take the trim band, of those the garment has; null, or all of them, for every edge. */
