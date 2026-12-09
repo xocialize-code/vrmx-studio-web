@@ -35,6 +35,9 @@ export const TAILOR_ROWS = Object.freeze({
     // a band's length is its width (vrmx-core ringSpan): a choker's 8 to 40 mm, never more than Spec's neck has
     // (35 mm); a belt's 15 to 90 mm; an arm's or a leg's a share of the limb
     'neckwear/choker': { name: 'Width', show: (v) => `${Math.round(Math.min(35, 8 + v * 32))} mm` },
+    // a tie's reach from its knot, and a bow's width over all (vrmx-core outfit/neckwear.js)
+    'neckwear/tie': { name: 'Length', show: (v) => `${Math.round(12 + v * 32)} cm` },
+    'neckwear/bow': { name: 'Size', show: (v) => `${Math.round(7 + v * 13)} cm wide` },
     'wrap/waist': { name: 'Width', show: (v) => `${Math.round(15 + v * 75)} mm` },
     wrap: { name: 'Width', show: pct },
   } },
@@ -45,7 +48,11 @@ export const TAILOR_ROWS = Object.freeze({
     'wrap/leg': { name: 'Place', show: pct },
   } },
   side: { group: 'shape', name: 'Side' },
-  flare: { group: 'shape', name: 'Flare', show: pct },
+  flare: { group: 'shape', name: 'Flare', show: pct, as: {
+    'neckwear/tie': { name: 'Width', show: (v) => `${Math.round(40 + v * 50)} mm` },
+    'neckwear/bow': { name: 'Loops', show: pct },
+  } },
+  tails: { group: 'shape', name: 'Tails', show: (v) => (v > 0 ? `${Math.round(3 + v * 11)} cm` : 'none') },
   pleats: { group: 'shape', name: 'Pleats', show: (v) => (v ? String(v) : 'none') },
   open: { group: 'shape', name: 'Opening', show: pct },
   neckline: { group: 'neck', name: 'Neckline' },
@@ -98,7 +105,7 @@ export function groupsFor(recipe) {
 export const STYLE_NAMES = Object.freeze({
   regular: 'Regular', straps: 'Straps', loose: 'Loose', jacket: 'Jacket', robe: 'Robe', basic: 'Basic', trousers: 'Trousers',
   leggings: 'Leggings', shoe: 'Shoe', boot: 'Boot', beanie: 'Beanie', witchHat: 'Witch hat', headband: 'Headband',
-  choker: 'Choker', arm: 'Arm', leg: 'Leg', waist: 'Waist',
+  choker: 'Choker', tie: 'Tie', bow: 'Bow', arm: 'Arm', leg: 'Leg', waist: 'Waist',
 });
 
 /** A family's styles as the Style choice shows them. */

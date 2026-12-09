@@ -760,7 +760,7 @@ describe('bands: a choker, wristbands, a garter and a belt', () => {
     o.commands.setStyle(band, 'leg');
     expect(o.recipes().at(-1)).toMatchObject({ family: 'wrap', style: 'leg', values: { rise: 0.4 } });
     expect(stylesOf('wrap').map((x) => x.name)).toEqual(['Arm', 'Leg', 'Waist']);
-    expect(stylesOf('neckwear').map((x) => x.name)).toEqual(['Choker']);
+    expect(stylesOf('neckwear').map((x) => x.name)).toEqual(['Choker', 'Tie', 'Bow']);
   });
 
   it('have rows in the Tailor table named for a band: its width, where it is, its side', () => {
@@ -794,5 +794,47 @@ describe('bands: a choker, wristbands, a garter and a belt', () => {
     expect(belt.recipe.look.border).toMatchObject({ motif: 'key', at: ['lower'] });
     o.commands.setLace(choker.id, { at: ['lower'] });
     expect(choker.recipe.look.lace.at).toEqual(['lower']);
+  });
+});
+
+describe('a tie and a bow', () => {
+  it('are added from their presets, and a neckwear changes between a choker, a tie and a bow', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['shirt', 'necktie', 'ribbon'] });
+    expect(o.recipes().map((r) => `${r.family}/${r.style}`)).toEqual(['top/regular', 'neckwear/tie', 'neckwear/bow']);
+    const [, tie, bow] = o.state.garments;
+    // a bow has tails, a tie none
+    expect(o.commands.setValue(bow.id, 'tails', 0)).toBe(0);
+    expect(() => o.commands.setValue(tie.id, 'tails', 0.5)).toThrow(/has no tails/);
+    expect(() => o.commands.setValue(tie.id, 'rise', 0.5)).toThrow(/has no rise/);
+    // a tie made a bow keeps its length and its width; made a choker, its length
+    o.commands.setValue(tie.id, 'length', 0.4);
+    o.commands.setStyle(tie.id, 'bow');
+    expect(tie.recipe).toMatchObject({ family: 'neckwear', style: 'bow', values: { length: 0.4, flare: 0.5 } });
+    o.commands.setStyle(tie.id, 'choker');
+    expect(tie.recipe).toMatchObject({ family: 'neckwear', style: 'choker', values: { length: 0.4 } });
+    expect(tie.recipe.values.flare).toBeUndefined();
+  });
+
+  it('have rows in the Tailor table named for them, in the sizes vrmx-core makes them', () => {
+    const rows = (id) => rowsFor(PRESETS[id]);
+    const row = (id, field) => rows(id).find((r) => r.field === field);
+    expect(rows('necktie').map((r) => r.field).sort()).toEqual(['flare', 'length', 'thickness']);
+    expect(rows('ribbon').map((r) => r.field).sort()).toEqual(['flare', 'length', 'tails', 'thickness']);
+    expect([row('necktie', 'length').name, row('necktie', 'flare').name, row('ribbon', 'length').name, row('ribbon', 'flare').name, row('ribbon', 'tails').name]).toEqual(['Length', 'Width', 'Size', 'Loops', 'Tails']);
+    expect([row('necktie', 'length').show(0), row('necktie', 'length').show(1), row('necktie', 'flare').show(0), row('necktie', 'flare').show(1)]).toEqual(['12 cm', '44 cm', '40 mm', '90 mm']);
+    expect([row('ribbon', 'length').show(0), row('ribbon', 'length').show(1), row('ribbon', 'tails').show(0), row('ribbon', 'tails').show(1)]).toEqual(['7 cm wide', '20 cm wide', 'none', '14 cm']);
+  });
+
+  it('have no edge: no trim to place, no lace, no border, no closure', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['necktie', 'bowtie'] });
+    for (const g of o.state.garments) {
+      expect(edgesFor(g.recipe)).toEqual([]);
+      expect(laceEdgesFor(g.recipe)).toEqual([]);
+      expect(borderEdgesFor(g.recipe)).toEqual([]);
+      expect(closuresFor(g.recipe)).toEqual([]);
+      expect(() => o.commands.setBorder(g.id, { motif: 'key', at: ['lower'] })).toThrow();
+    }
   });
 });

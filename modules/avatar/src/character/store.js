@@ -1327,10 +1327,12 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     for (const id of closet.worn.items) {
       const e = closet.items.find((x) => x.id === id);
       const item = await closetOps.itemOf(b, id);
-      const spec = closetOps.methodFor(item.manifest, e?.fitting || null) === 'spec-fit';
+      // (and an accessory worn over other clothes, which is built again from its recipe as they are: vrmx-core
+      // `rebuilds`, FITTING.md §5.8 rule 6)
+      const spec = closetOps.methodFor(item.manifest, e?.fitting || null) === 'spec-fit' || closetOps.rebuilds(item.manifest, e?.fitting || null);
       items.push({ id, manifest: item.manifest, fitting: e?.fitting || null, recipe: spec ? await recipeOfItem(item) : null });
     }
-    if (!items.some((it) => closetOps.methodFor(it.manifest, it.fitting) === 'spec-fit')) return null;
+    if (!items.some((it) => closetOps.methodFor(it.manifest, it.fitting) === 'spec-fit' || it.recipe)) return null;
     if (raw.fitParsed?.bytes !== bytes) raw.fitParsed = markRaw({ bytes, ...parseGlb(bytes) });
     if (!raw.specModel) raw.specModel = markRaw(parseGlb(await specBytes()));
     if (!raw.specCtx) raw.specCtx = markRaw(specContext(raw.specModel));
