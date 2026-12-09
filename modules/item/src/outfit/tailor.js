@@ -32,9 +32,19 @@ export const TAILOR_ROWS = Object.freeze({
     'headwear/headband': { name: 'Width', show: pct },
     socks: { name: 'Height', show: pct },
     footwear: { name: 'Height', show: pct },
+    // a band's length is its width (vrmx-core ringSpan): a choker's 8 to 40 mm, never more than Spec's neck has
+    // (35 mm); a belt's 15 to 90 mm; an arm's or a leg's a share of the limb
+    'neckwear/choker': { name: 'Width', show: (v) => `${Math.round(Math.min(35, 8 + v * 32))} mm` },
+    'wrap/waist': { name: 'Width', show: (v) => `${Math.round(15 + v * 75)} mm` },
+    wrap: { name: 'Width', show: pct },
   } },
   sleeve: { group: 'shape', name: 'Sleeve', show: (v) => (v <= 0.02 ? 'none' : pct(v)) },
-  rise: { group: 'shape', name: 'Rise', show: pct },
+  rise: { group: 'shape', name: 'Rise', show: pct, as: {
+    'neckwear/choker': { name: 'Height', show: pct },
+    'wrap/arm': { name: 'Place', show: pct },
+    'wrap/leg': { name: 'Place', show: pct },
+  } },
+  side: { group: 'shape', name: 'Side' },
   flare: { group: 'shape', name: 'Flare', show: pct },
   pleats: { group: 'shape', name: 'Pleats', show: (v) => (v ? String(v) : 'none') },
   open: { group: 'shape', name: 'Opening', show: pct },
@@ -64,6 +74,7 @@ export const CHOICE_NAMES = Object.freeze({
   collar: Object.freeze({ none: 'None', stand: 'Stand', flat: 'Flat', round: 'Round' }),
   hood: Object.freeze({ none: 'None', down: 'Down' }),
   cuff: Object.freeze({ none: 'None', band: 'Band', turned: 'Turned back' }),
+  side: Object.freeze({ both: 'Both', left: 'Left', right: 'Right' }),
 });
 
 /** The rows a recipe shows, in the table's order, each with its field, its FIELDS entry and its name for this garment. */
@@ -87,6 +98,7 @@ export function groupsFor(recipe) {
 export const STYLE_NAMES = Object.freeze({
   regular: 'Regular', straps: 'Straps', loose: 'Loose', jacket: 'Jacket', robe: 'Robe', basic: 'Basic', trousers: 'Trousers',
   leggings: 'Leggings', shoe: 'Shoe', boot: 'Boot', beanie: 'Beanie', witchHat: 'Witch hat', headband: 'Headband',
+  choker: 'Choker', arm: 'Arm', leg: 'Leg', waist: 'Waist',
 });
 
 /** A family's styles as the Style choice shows them. */

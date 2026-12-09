@@ -73,11 +73,11 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   it needs over unsaved changes), `garment.select`.
 - The selected garment (select first, then list again): `garment.name`, `garment.moveUp`, `garment.moveDown`,
   `garment.remove`, `garment.style`, a row for each value its style takes (`garment.length`, `garment.fit` …, from 0 to
-  1, or the field's choices), `garment.colour.base`, `pattern`, `trim` (and `lining` while the lining is on),
+  1, or the field's choices; a band round an arm or a leg has `garment.side`: both, left, right), `garment.colour.base`, `pattern`, `trim` (and `lining` while the lining is on),
   `garment.trimWidth` (metres, 0 to 0.06), `garment.pattern` (none, stripes, plaid, dots, knit, denim, camo),
   `garment.patternScale` (0.25 to 4, off without a pattern), `garment.lining` (true or false), `garment.shading`.
 - The selected garment's painted details: `garment.trimAt` (a list of the garment's edges that take the trim; the
-  row's schema names them, some of neck, cuff, front, waist, side, hem, sole), `garment.stripes` (0 to 3 lines),
+  row's schema names them, some of neck, cuff, front, waist, side, hem, sole; a band's are upper and lower), `garment.stripes` (0 to 3 lines),
   `garment.stripesColour` and `garment.stripesAt` (a list of edges; both off without stripes). Where the garment's
   family takes them: `garment.closure` (none, buttons, double, zip, lacing, braid) and `garment.closureColour`;
   `garment.cuffButtons` (0 to 3 buttons at each sleeve's end; a garment with sleeves) and `garment.cuffButtonsColour`

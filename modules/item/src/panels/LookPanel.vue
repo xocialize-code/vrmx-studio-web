@@ -38,7 +38,7 @@ const bands = computed(() => (props.garment ? bandsOn(props.garment.recipe) : []
 const startBand = (b: string) => bandColour(props.garment.recipe, b) || DETAIL_COLOURS.light;
 
 // the edges the garment has, for its trim and its stripes
-const EDGE_NAMES: Record<string, string> = { neck: 'Neck', cuff: 'Cuffs', front: 'Front', waist: 'Waist', side: 'Sides', hem: 'Hem', sole: 'Sole' };
+const EDGE_NAMES: Record<string, string> = { neck: 'Neck', cuff: 'Cuffs', front: 'Front', waist: 'Waist', side: 'Sides', hem: 'Hem', sole: 'Sole', upper: 'Upper edge', lower: 'Lower edge' };
 const edges = computed(() => (props.garment ? edgesFor(props.garment.recipe) : []));
 const trimAt = computed(() => (Array.isArray(look.value.trimAt) ? edges.value.filter((e: string) => look.value.trimAt.includes(e)) : edges.value));
 const toggled = (list: string[], e: string) => (list.includes(e) ? list.filter((x) => x !== e) : [...list, e]);

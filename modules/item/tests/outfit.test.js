@@ -739,3 +739,60 @@ describe('a hood', () => {
     expect(neck(top)).toEqual(['neckline', 'neckDepth', 'collar', 'collarSize', 'hood']);
   });
 });
+
+describe('bands: a choker, wristbands, a garter and a belt', () => {
+  it('are added from their presets or their families, a limb\'s band on one side or both', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['choker', 'wristbands', 'garter', 'belt'] });
+    expect(o.recipes().map((r) => `${r.family}/${r.style}`)).toEqual(['neckwear/choker', 'wrap/arm', 'wrap/leg', 'wrap/waist']);
+    const garter = o.state.garments[2];
+    expect(garter.recipe.values.side).toBe('left');
+    expect(o.commands.setValue(garter.id, 'side', 'both')).toBe('both');
+    expect(o.state.undoLabel).toMatch(/side$/i);
+    expect(() => o.commands.setValue(garter.id, 'side', 'middle')).toThrow(/both/);
+    // a choker and a belt go round the middle: no side
+    expect(() => o.commands.setValue(o.state.garments[0].id, 'side', 'left')).toThrow(/has no side/);
+    expect(() => o.commands.setValue(o.state.garments[3].id, 'side', 'left')).toThrow(/has no side/);
+    // a family adds its first style; a band changes what it goes round and keeps its values
+    const band = o.commands.add('wrap');
+    expect(o.recipes().at(-1)).toMatchObject({ family: 'wrap', style: 'arm' });
+    o.commands.setValue(band, 'rise', 0.4);
+    o.commands.setStyle(band, 'leg');
+    expect(o.recipes().at(-1)).toMatchObject({ family: 'wrap', style: 'leg', values: { rise: 0.4 } });
+    expect(stylesOf('wrap').map((x) => x.name)).toEqual(['Arm', 'Leg', 'Waist']);
+    expect(stylesOf('neckwear').map((x) => x.name)).toEqual(['Choker']);
+  });
+
+  it('have rows in the Tailor table named for a band: its width, where it is, its side', () => {
+    const rows = (id, values = {}) => rowsFor({ ...PRESETS[id], values: { ...PRESETS[id].values, ...values } });
+    const row = (id, field) => rows(id).find((r) => r.field === field);
+    expect(rows('wristbands').map((r) => r.field).sort()).toEqual(['fit', 'length', 'rise', 'side', 'thickness']);
+    expect(rows('belt').map((r) => r.field).sort()).toEqual(['fit', 'length', 'rise', 'thickness']);
+    expect(['choker', 'wristbands', 'garter', 'belt'].map((id) => row(id, 'length').name)).toEqual(['Width', 'Width', 'Width', 'Width']);
+    expect(['choker', 'wristbands', 'garter', 'belt'].map((id) => row(id, 'rise').name)).toEqual(['Height', 'Place', 'Place', 'Rise']);
+    // a choker's and a belt's width in millimetres, as vrmx-core's ringSpan makes them on Spec
+    expect(row('choker', 'length').show(PRESETS.choker.values.length)).toBe('18 mm');
+    expect(row('choker', 'length').show(1)).toBe('35 mm');
+    expect(row('belt', 'length').show(PRESETS.belt.values.length)).toBe('41 mm');
+    expect(row('wristbands', 'length').show(0.3)).toBe('30 %');
+    const side = row('garter', 'side');
+    expect([side.name, side.group, side.def.type, side.show('left'), side.show('both')]).toEqual(['Side', 'shape', 'enum', 'Left', 'Both']);
+    expect(side.names).toEqual({ both: 'Both', left: 'Left', right: 'Right' });
+  });
+
+  it('take trim, lace and a border on their two edges', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['belt', 'choker'] });
+    const [belt, choker] = o.state.garments;
+    for (const g of [belt, choker]) {
+      expect(edgesFor(g.recipe)).toEqual(['upper', 'lower']);
+      expect(laceEdgesFor(g.recipe)).toEqual(['upper', 'lower']);
+      expect(borderEdgesFor(g.recipe)).toEqual(['upper', 'lower']);
+      expect(closuresFor(g.recipe)).toEqual([]);
+    }
+    o.commands.setBorder(belt.id, { motif: 'key', at: ['lower'] });
+    expect(belt.recipe.look.border).toMatchObject({ motif: 'key', at: ['lower'] });
+    o.commands.setLace(choker.id, { at: ['lower'] });
+    expect(choker.recipe.look.lace.at).toEqual(['lower']);
+  });
+});

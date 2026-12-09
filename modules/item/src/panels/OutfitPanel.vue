@@ -38,6 +38,6 @@ function addPicked(e: Event) {
     </ul>
     <p v-if="!state.garments.length" class="caption">No garments. Add one below.</p>
     <span class="hs-select it-add"><select id="it-add" aria-label="Add a garment" :disabled="disabled" @change="addPicked"><option value="">Add a garment…</option><optgroup v-for="f in byFamily" :key="f.family" :label="f.label"><option v-for="p in f.presets" :key="p" :value="p">{{ (PRESETS as any)[p].label }}</option></optgroup></select><Icon name="chevron-down" class="chev" /></span>
-    <p class="caption it-later">The garments are our own presets, built on Spec as you change them. Each garment is worn in a layer: socks, legs and tops, then skirts and dresses, then aprons, then coats and robes. An outer garment is built to clear what is under it; in one layer, a garment lower in the list is worn over the ones above it. Shoes, gloves and hats stand apart.</p>
+    <p class="caption it-later">The garments are our own presets, built on Spec as you change them. Each garment is worn in a layer: socks, legs and tops, then skirts and dresses, then aprons, then coats and robes. A band round a leg goes over socks and leggings and under a skirt; neckwear and the other bands go over tops and dresses, under an apron or a coat. An outer garment is built to clear what is under it; in one layer, a garment lower in the list is worn over the ones above it. Shoes, gloves and hats stand apart.</p>
   </section>
 </template>
