@@ -141,10 +141,13 @@ function setMotion(name: string) {
 // the body standing still at once, the chains at rest: before a picture is taken of a garment
 function standStill() {
   const vrm = stage.value?.model as any;
-  if (motion.name === 'still' && motion.done) return;
-  motion.name = 'still'; motion.n = Math.ceil(MOTION_BLEND / MOTION_STEP); motion.from = []; motion.done = true;
-  stepper.reset();
-  ui.motion = 'still';
+  if (!(motion.name === 'still' && motion.done)) {
+    motion.name = 'still'; motion.n = Math.ceil(MOTION_BLEND / MOTION_STEP); motion.from = []; motion.done = true;
+    stepper.reset();
+    ui.motion = 'still';
+  }
+  // (always, the body already standing still too: cloth and the body's own springs go on settling for up to half a
+  // second after the pose has come to rest)
   if (!vrm?.humanoid) return;
   applyPose(vrm.humanoid, poseAt('still'));
   vrm.update(0);
