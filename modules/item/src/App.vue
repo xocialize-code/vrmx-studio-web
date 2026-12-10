@@ -140,7 +140,14 @@ function chooseFile() { fileInput.value?.click(); }
 async function onFile(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0];
   (e.target as HTMLInputElement).value = '';
-  if (f) await openText(await f.text(), f.name);
+  if (f) await openGiven(f);
+}
+// An outfit file a person gives (File › Open Outfit File…, or one dropped on the designer). Why it wasn't opened is
+// said in the Export panel, so that panel comes to the front when there is something to say.
+async function openGiven(f: File) {
+  const opened = await openText(await f.text(), f.name);
+  if (!opened && error.value) showPanel('export');
+  return opened;
 }
 // where unsaved work is: on the web, only in this browser; with a host that keeps projects, not yet in its Library
 const unsavedWhere = () => (host.save ? 'not saved in the Library' : 'only kept on this computer, not in a file');
@@ -272,7 +279,7 @@ async function onDropAnywhere(e: DragEvent) {
   const picture = files.find((f) => f.type.startsWith('image/'));
   const outfitFile = files.find((f) => /\.json$/i.test(f.name));
   if (picture && selected.value) { showPanel('look'); await choosePicture(selected.value.id, picture); }
-  else if (outfitFile) await openText(await outfitFile.text(), outfitFile.name);
+  else if (outfitFile) await openGiven(outfitFile);
   else if (files.length) { showPanel('look'); pictureError.value = picture ? 'Select a garment first: the picture becomes its pattern.' : 'The picture wasn’t taken: what was dropped is not a picture file.'; }
 }
 

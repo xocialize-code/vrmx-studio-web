@@ -20,6 +20,9 @@ the page works as on the web.
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there |
 | `host()` | `{ parts }`: the parts a host has replaced |
 
+A session gives a garment its picture with `commands.setPicture(id, picture, { scale })` (a file as a Blob, bytes or
+base64, or pixels); a host does it through the catalog's `garment.picture`, below.
+
 ## The host
 
 | Part | Without a host | What it's for |

@@ -546,7 +546,9 @@ export function createOutfit({ now = () => Date.now() } = {}) {
     },
     /** Opens an outfit file (its object or its text). Recipes with errors are refused, with every finding named. */
     open(file) {
-      const o = typeof file === 'string' ? JSON.parse(file) : file;
+      let o = file;
+      // (text that is not JSON is said in our words, not the parser's)
+      if (typeof file === 'string') { try { o = JSON.parse(file); } catch { throw new Error('not an outfit file (it does not read as JSON)'); } }
       if (o?.format !== OUTFIT_FORMAT) throw new Error('not an outfit file (its format is not vrmx-outfit)');
       if (o.version > OUTFIT_VERSION) throw new Error(`this outfit file is version ${o.version}, newer than this designer reads (${OUTFIT_VERSION})`);
       if (!Array.isArray(o.garments)) throw new Error('an outfit file lists its garments');

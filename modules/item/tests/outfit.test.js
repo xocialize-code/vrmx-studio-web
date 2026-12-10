@@ -360,6 +360,7 @@ describe('the outfit', () => {
     expect(p.commands.toFile()).toEqual(file);
     expect(p.state.dirty).toBe(false);
     expect(() => p.commands.open({ format: 'other' })).toThrow(/not an outfit file/);
+    expect(() => p.commands.open('not json at all')).toThrow('not an outfit file (it does not read as JSON)');
     expect(() => p.commands.open({ format: OUTFIT_FORMAT, version: 9, garments: [] })).toThrow(/newer/);
     const bad = structuredClone(file);
     bad.garments[0].values.flare = 'lots';
