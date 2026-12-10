@@ -123,7 +123,7 @@ describe('export', () => {
     const { json, bin } = parseGlb(out[0].item.entries.get('model.glb'));
     expect(json.meshes[0].primitives.map((p) => !!json.materials[p.material].pbrMetallicRoughness.baseColorTexture)).toEqual([false, false, true, true]);
     expect(json.images.length).toBe(2);
-    expect(docs[0].bake).toBe(3);
+    expect(docs[0].bake).toBe(4);
     expect(rebuildFromDocument(body, docs[0]).parts.map((p) => p.name)).toEqual(['shell', 'skirt', 'frill', 'petticoat']);
     // the frill's picture in the item is the bake the stage draws (src/outfit/preview.js bakes each part by its own look)
     const baked = bakePart(built.parts[2], partLooks(dress.recipe.look, built.parts)[2]);
@@ -133,7 +133,7 @@ describe('export', () => {
     const aj = parseGlb(out[1].item.entries.get('model.glb')).json;
     expect(aj.meshes[0].primitives.length).toBe(makeGarment(body, apron.recipe).parts.length);
     expect(makeGarment(body, apron.recipe).parts.map((p) => p.name)).toContain('frill');
-    expect(docs[1].bake).toBe(3);
+    expect(docs[1].bake).toBe(4);
   });
 
   it('a lined sweatshirt with a hood exports clean, alone and under a jacket: the hood a part of its own, the lining painted inside its rim', async () => {
@@ -168,7 +168,7 @@ describe('export', () => {
     // each part's cloth and its lining behind it
     expect(json.meshes[0].primitives.map((p) => !!json.materials[p.material].pbrMetallicRoughness.baseColorTexture)).toEqual([false, false, true, false]);
     expect(json.images.length).toBe(1);
-    expect((await recipeOfItem(lined[0].item)).bake).toBe(3);
+    expect((await recipeOfItem(lined[0].item)).bake).toBe(4);
     const baked = bakePart(built.parts[1], looks[1]);
     const png = encodePng(baked.width, baked.height, baked.rgb), view = json.bufferViews[json.images[0].bufferView];
     expect(Buffer.compare(Buffer.from(bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength)), Buffer.from(png))).toBe(0);
@@ -208,7 +208,7 @@ describe('export', () => {
     for (const r of out) expect(r.findings, r.fileName).toEqual([]);
     const doc = await recipeOfItem(out[0].item);
     expect(doc.recipe.look.lace).toEqual({ color: '#f4f1ea', width: 0.02, at: ['neck', 'cuff', 'hem'] });
-    expect(doc.bake).toBe(3);
+    expect(doc.bake).toBe(4);
     const { json, bin } = parseGlb(out[0].item.entries.get('model.glb'));
     // the cloth and its lining: both cut out at one half, each with a picture of its own
     const mats = json.meshes[0].primitives.map((p) => json.materials[p.material]);
@@ -261,7 +261,7 @@ describe('export', () => {
     expect(docs[0].recipe.look).toMatchObject({ closure: { type: 'braid', color: '#d9b44a' }, cuffButtons: { color: '#d9b44a', count: 2 } });
     expect(docs[1].recipe.look.border).toMatchObject({ width: 0.025, motif: 'key', at: ['hem'] });
     expect(docs[2].recipe.look.closure).toEqual({ type: 'lacing', color: '#f4f1ea' });
-    for (const d of docs) expect(d.bake).toBe(3);
+    for (const d of docs) expect(d.bake).toBe(4);
     // every picture in each item is the bake of one of its parts, as the stage draws it; nothing is cut out
     for (const [k, g] of o.state.garments.entries()) {
       const { json, bin } = parseGlb(out[k].item.entries.get('model.glb'));
