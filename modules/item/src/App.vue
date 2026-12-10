@@ -16,7 +16,8 @@ import { toonMaterial } from './outfit/material.js';
 import { exportItems } from './outfit/export.js';
 import * as tailor from './outfit/tailor.js';
 import { installHandle } from './handle.js';
-import { newProjectId, projectFiles, readProjectFiles, toBase64, outfitText } from './outfit/project.js';
+import { newProjectId, projectFiles, readProjectFiles, toBase64, fromBase64, outfitText } from './outfit/project.js';
+import { pictureFromFile, keptPicture } from './outfit/pictures.js';
 import { catalogRows, runCatalog } from './outfit/catalog.js';
 import OutfitPanel from './panels/OutfitPanel.vue';
 import TailorPanel from './panels/TailorPanel.vue';
@@ -48,8 +49,16 @@ function restoreKept() {
   return false;
 }
 if (!restoreKept()) outfit.commands.newOutfit();
-watch(() => [os.name, os.garments, os.dirty, os.items, os.worn, project.id], () => {
-  try { localStorage.setItem(KEEP_KEY, JSON.stringify({ ...outfit.commands.kept(), project: { ...project } })); } catch { /* private mode */ }
+// (an outfit with pictures can outgrow what a browser keeps for a site: the status line says when it isn't kept)
+const keepFails = ref(false);
+watch(() => [os.name, os.garments, os.dirty, os.items, os.worn, os.pictures, project.id], () => {
+  try {
+    localStorage.setItem(KEEP_KEY, JSON.stringify({ ...outfit.commands.kept(), project: { ...project } }));
+    keepFails.value = false;
+  } catch (e) {
+    if (!keepFails.value) console.info('[item] the outfit could not be kept on this computer:', (e as Error)?.message || e);
+    keepFails.value = true;
+  }
 }, { deep: true });
 const selected = computed(() => os.garments.find((g: any) => g.id === os.selected) || null);
 const findings = (id: string) => { try { return outfit.findings(id); } catch { return []; } };
@@ -89,7 +98,7 @@ function show() {
 }
 // every change of the outfit is shown at once, at most once a frame
 let showQueued = false;
-watch(() => os.garments, () => {
+watch(() => [os.garments, os.pictures], () => {
   if (showQueued || !preview.value) return;
   showQueued = true;
   requestAnimationFrame(() => { showQueued = false; show(); });
@@ -103,7 +112,7 @@ async function startStage() {
     specBytes = await fetchSpec();
     body = outfitBody(specBytes);
     const shown = await s.load(specBytes, { reveal: true });
-    preview.value = markRaw(createOutfitPreview({ model: s.model, body, material: (c: any, t: any) => toonMaterial(c, s.mtoonMaterial, t) }));
+    preview.value = markRaw(createOutfitPreview({ model: s.model, body, material: (c: any, t: any) => toonMaterial(c, s.mtoonMaterial, t), pictures: () => outfit.tiles() }));
     show();
     ui.loading = '';
     markReady();
@@ -234,6 +243,39 @@ async function garmentPictures(ids: string[] | null = null, size = 256) {
   return out;
 }
 
+// ---- a picture as a pattern ---------------------------------------------------------------------------------------
+// What a person gives (a file chosen or dropped) or a session passes (bytes, base64, pixels) → the picture as the
+// outfit keeps it (src/outfit/pictures.js), named as the garment's pattern.
+async function takePicture(source: any) {
+  if (source && typeof source === 'object' && 'width' in source && 'data' in source) return keptPicture(source);
+  if (typeof source === 'string') source = fromBase64(source.replace(/^data:[^,]*,/, ''));
+  return pictureFromFile(source);
+}
+async function setPicture(id: string, source: any, o: { scale?: number } = {}) {
+  const picture = await takePicture(source);
+  outfit.commands.setPattern(id, { picture, ...(o.scale != null ? { scale: o.scale } : {}) }, { coalesce: false });
+  return picture.id;
+}
+// a picture a person gives (the Look panel's chooser, or a file dropped anywhere on the designer): what goes wrong is
+// said beside the picture, in the Look panel
+const pictureError = ref('');
+async function choosePicture(id: string, file: Blob) {
+  try { await setPicture(id, file); pictureError.value = ''; return true; }
+  catch (e: any) { pictureError.value = `The picture wasn’t taken: ${e?.message || e}.`; return false; }
+}
+watch(() => os.selected, () => { pictureError.value = ''; });
+const pictureTools = { url: (id: string) => outfit.pictureUrl(id), choose: choosePicture };
+// A file dropped anywhere on the designer, as the other designers take one: a picture is the selected garment's
+// pattern, an outfit file is opened. Anything else is left alone (and never replaces the page with the file).
+async function onDropAnywhere(e: DragEvent) {
+  const files = [...(e.dataTransfer?.files || [])];
+  const picture = files.find((f) => f.type.startsWith('image/'));
+  const outfitFile = files.find((f) => /\.json$/i.test(f.name));
+  if (picture && selected.value) { showPanel('look'); await choosePicture(selected.value.id, picture); }
+  else if (outfitFile) await openText(await outfitFile.text(), outfitFile.name);
+  else if (files.length) { showPanel('look'); pictureError.value = picture ? 'Select a garment first: the picture becomes its pattern.' : 'The picture wasn’t taken: what was dropped is not a picture file.'; }
+}
+
 // ---- export --------------------------------------------------------------------------------------------------------
 const noAuthor = 'an item needs its author: set it in the Export panel (export.author)';
 const exportForm = reactive({ author: (typeof localStorage !== 'undefined' && localStorage.getItem(AUTHOR_KEY)) || '', licence: LICENCES[0].url });
@@ -245,7 +287,7 @@ async function runExport({ ids = null as string[] | null, download = true, meta 
   const m = meta || { authors: [exportForm.author.trim()], licenseUrl: exportForm.licence };
   exportState.busy = 'Writing the items…'; exportState.error = '';
   try {
-    const out = await exportItems(specBytes, plainGarments(), { meta: m, body, ids, thumbnails: await garmentPictures(ids) });
+    const out = await exportItems(specBytes, plainGarments(), { meta: m, body, ids, thumbnails: await garmentPictures(ids), pictures: outfit.pictures() });
     exportState.results = out;
     if (download && host.exportItems) {
       // the host writes them all at once (one folder chosen, not a panel for each)
@@ -276,7 +318,7 @@ async function itemsForAvatar() {
   const ids = () => garments.map((g: any) => os.items[g.id]?.id).filter(Boolean);
   if (forAvatar?.key === key && garments.every((g: any) => os.items[g.id])) return { ...forAvatar.result, drop: os.worn.filter((id: string) => !ids().includes(id)) };
   const refs = Object.fromEntries(garments.filter((g: any) => os.items[g.id]).map((g: any) => [g.id, { ...os.items[g.id], revision: (os.items[g.id]?.revision ?? 0) + 1 }]));
-  const out = await exportItems(spec, garments, { meta: { authors: [author], licenseUrl: exportForm.licence }, body, refs, thumbnails: await garmentPictures() });
+  const out = await exportItems(spec, garments, { meta: { authors: [author], licenseUrl: exportForm.licence }, body, refs, thumbnails: await garmentPictures(), pictures: outfit.pictures() });
   const made = Object.fromEntries(out.map((r) => [r.id, { id: r.item.manifest.id, revision: r.item.manifest.revision ?? 1, created: String(r.item.manifest.created || '') }]));
   // garments taken out of the outfit lose their entries; their items are dropped from the character below
   const live = new Set(garments.map((g: any) => g.id));
@@ -401,7 +443,7 @@ function dragEdge(e: PointerEvent) {
 const backendName = computed(() => ({ webgpu: 'WebGPU', webgl: 'WebGL', 'webgl-fallback': 'WebGL (fallback)' } as Record<string, string>)[ui.backend] || ui.backend);
 const savedState = computed(() => (host.save
   ? (os.dirty ? 'Not saved in the Library' : 'Saved in the Library')
-  : (os.dirty ? 'Kept on this computer; not saved to a file' : 'Saved')));
+  : (os.dirty ? (keepFails.value ? 'Not saved to a file, and too large to keep on this computer: save it' : 'Kept on this computer; not saved to a file') : 'Saved')));
 
 // ---- what a host reads: the state, the menus and the commands, as data (docs/item/HOST.md) -----------------------------
 const hostState = computed(() => ({
@@ -418,7 +460,7 @@ const menuData = computed(() => menus.value.map((m: any) => ({
 const catalogCtx = () => ({
   outfit, menus: menuData.value, view: ui.view, views: [...VIEWS], viewNames: VIEW_NAMES, panel: ui.panel, panels: PANELS.map((p) => p.id),
   busy: exportState.busy, exportForm, licences: LICENCES.map((l: any) => l.url),
-  act: { setView, showPanel, runMenu: (id: string) => runMenu(id), newOutfit: startOutfit },
+  act: { setView, showPanel, runMenu: (id: string) => runMenu(id), newOutfit: startOutfit, setPicture },
 });
 const catalog = computed(() => catalogRows(catalogCtx()));
 function runMenu(id: string) {
@@ -471,6 +513,7 @@ onMounted(() => {
       exportItems: (o: { ids?: string[]; download?: boolean; meta?: any } = {}) => runExport({ ids: o.ids ?? null, download: o.download ?? false, meta: o.meta ?? null }),
       itemsForAvatar: () => itemsForAvatar(),
       pictures: wait((o: { ids?: string[]; size?: number } = {}) => garmentPictures(o.ids ?? null, o.size ?? 256)),
+      setPicture: wait((id: string, source: any, o: { scale?: number } = {}) => setPicture(id, source, o)),
       useOnAvatar: () => useOnAvatar(),
       setView: wait(setView),
       showPanel,
@@ -507,7 +550,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app hs av it" :style="{ '--dock': `${dock}px` }">
+  <div class="app hs av it" :style="{ '--dock': `${dock}px` }" @dragover.prevent @drop.prevent="onDropAnywhere">
     <main :class="['hs-main', { 'left-out-top': menusHosted }]">
       <header v-if="!menusHosted" class="hs-top">
         <MenuBar :menus="menus" />
@@ -544,7 +587,7 @@ onBeforeUnmount(() => {
           <div class="hs-panel-body">
             <OutfitPanel v-if="ui.panel === 'outfit'" :state="os" :label-of="outfit.labelOf" :findings="findings" :act="act" />
             <TailorPanel v-else-if="ui.panel === 'tailor'" :garment="selected" :label="selected ? outfit.labelOf(selected) : ''" :findings="selected ? findings(selected.id) : []" :act="act" />
-            <LookPanel v-else-if="ui.panel === 'look'" :garment="selected" :act="act" />
+            <LookPanel v-else-if="ui.panel === 'look'" :garment="selected" :act="act" :picture="pictureTools" :picture-error="pictureError" :held="os.pictures" />
             <ExportPanel v-else :form="exportForm" :licences="LICENCES" :results="exportState.results" :busy="exportState.busy" :error="exportState.error || error" :has-selected="!!selected" :has-any="!!os.garments.length" :act="exportAct" />
             <p v-if="notice && ui.panel === 'export'" class="caption it-notice">{{ notice }}</p>
           </div>

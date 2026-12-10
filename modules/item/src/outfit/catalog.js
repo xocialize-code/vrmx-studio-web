@@ -9,11 +9,13 @@
 // the rest from 0 to 1, as the Tailor panel's sliders keep them; `display` is the panel's reading of it.
 //
 //   catalogRows(ctx) → [row]
-//   runCatalog(id, params, ctx) → { ran: true, value? } or { ran: false, why }
+//   runCatalog(id, params, ctx) → { ran: true, value? } or { ran: false, why } (a promise of it for garment.picture,
+//                                  which decodes a picture first)
 //   ctx: { outfit (createOutfit's), menus (the menu bar as data), view, views, viewNames, panel, panels,
 //          exportForm ({ author, licence }, the Export panel's), licences (their URLs),
-//          act: { setView(v), showPanel(id), runMenu(id), newOutfit({ name, presets }) } }
-import { FAMILIES, FIELDS, PRESET_IDS, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, closureOf } from '@vrmxa-core/outfit/index.js';
+//          act: { setView(v), showPanel(id), runMenu(id), newOutfit({ name, presets }),
+//                 setPicture(garmentId, base64) → a promise of the picture's id } }
+import { FAMILIES, FIELDS, PRESET_IDS, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, PICTURE_REPEAT, closureOf } from '@vrmxa-core/outfit/index.js';
 import { rowsFor, stylesOf, STYLE_NAMES, TAILOR_GROUPS } from './tailor.js';
 import { PATTERNS, PATTERN_SCALE, TRIM_MAX, BANDS, edgesFor, laceEdgesFor, borderEdgesFor, closuresFor, takes, bandsOn } from './doc.js';
 
@@ -29,6 +31,8 @@ const BAND_ROWS = {
 // 'garment.collarOwn' → ['collar', 'Own']
 const bandRow = (id) => { const m = /^garment\.([a-z]+)(Own|Colour)$/.exec(id); return m && BANDS.includes(m[1]) ? m : null; };
 const ADDABLE = [...PRESET_IDS, ...Object.keys(FAMILIES)];
+/** A picture given to garment.picture: base64 of a picture file, of this many characters at most (about 6 MB). */
+export const PICTURE_BASE64_MAX = 8_000_000;
 
 const object = (properties, required) => ({ type: 'object', properties, required, additionalProperties: false });
 const valued = (s) => object({ value: s }, ['value']);
@@ -110,10 +114,19 @@ export function catalogRows(ctx) {
     }
     add({ id: 'garment.trimWidth', label: 'Trim width', menu: ['Look'], ...TYPE.number(0, TRIM_MAX), step: 0.001, value: look.trimWidth ?? 0,
       display: `${Math.round((look.trimWidth ?? 0) * 1000)} mm`, help: 'metres in from each hem the trim colour reaches; 0 for none' });
-    add({ id: 'garment.pattern', label: 'Pattern', menu: ['Look'], ...TYPE.choice([...PATTERNS]), value: look.pattern?.type || 'none',
-      help: 'drawn in the pattern colour over the base, baked into the item\'s texture' });
+    // (a picture pattern, `image`, is chosen by giving its picture: garment.picture; `image` here takes up the one the
+    // garment had before)
+    const pictured = look.pattern?.type === 'image', scale = look.pattern?.scale ?? 1;
+    const hasPicture = !!(look.pattern?.image && s.pictures?.[look.pattern.image]);
+    add({ id: 'garment.pattern', label: 'Pattern', menu: ['Look'], ...TYPE.choice(PATTERNS.filter((p) => p !== 'image' || hasPicture)), value: look.pattern?.type || 'none',
+      help: 'drawn in the pattern colour over the base, baked into the item\'s texture; image is the garment\'s picture (garment.picture gives one)' });
+    add({ id: 'garment.picture', label: 'Pattern picture', menu: ['Look'], params: '{"value":base64 of a PNG or JPEG file}',
+      schema: valued({ type: 'string', maxLength: PICTURE_BASE64_MAX }), value: pictured && hasPicture ? look.pattern.image : undefined,
+      display: pictured ? (hasPicture ? `picture ${look.pattern.image}` : 'missing: give it again') : 'none',
+      help: `a picture repeated across the cloth as its pattern, ${Math.round(PICTURE_REPEAT * 100)} cm across at pattern scale 1; kept at 256 pixels a side at most, and its clear places show the base colour. The value read back is the kept picture's id` });
     add({ id: 'garment.patternScale', label: 'Pattern scale', menu: ['Look'], ...TYPE.number(PATTERN_SCALE.min, PATTERN_SCALE.max), step: 0.05,
-      value: look.pattern?.scale ?? 1, display: `${(look.pattern?.scale ?? 1).toFixed(2)}×`, help: 'how large the pattern repeats; 1 is its usual size',
+      value: scale, display: pictured ? `${Math.round((PICTURE_REPEAT * 1000) / scale)} mm a repeat` : `${scale.toFixed(2)}×`,
+      help: 'how often the pattern repeats: 2 is half its usual size on cloth, 0.5 twice',
       disabledReason: (look.pattern?.type || 'none') === 'none' ? 'the garment has no pattern' : null });
     // trim on some edges only, stripes along edges, and the painted details the family takes
     const edges = edgesFor(r);
@@ -227,6 +240,12 @@ export function runCatalog(id, params, ctx) {
     else if (id === 'garment.shading') c.setShading(g, v);
     else if (id === 'garment.trimWidth') return { ran: true, value: c.setTrimWidth(g, v, { coalesce: false }) };
     else if (id === 'garment.pattern') c.setPattern(g, { type: v }, { coalesce: false });
+    else if (id === 'garment.picture') {
+      if (typeof v !== 'string' || !v || v.length > PICTURE_BASE64_MAX) return { ran: false, why: 'a picture is given as base64 of a PNG or JPEG file' };
+      if (!act.setPicture) return { ran: false, why: 'pictures are not taken here' };
+      // (decoded by the browser first: the answer is a promise)
+      return Promise.resolve(act.setPicture(g, v)).then((value) => ({ ran: true, value }), (e) => ({ ran: false, why: e?.message || String(e) }));
+    }
     else if (id === 'garment.patternScale') c.setPattern(g, { scale: v }, { coalesce: false });
     else if (id === 'garment.lining') { if (typeof v !== 'boolean') return { ran: false, why: 'lining is true or false' }; c.setLining(g, v); }
     else if (id === 'garment.trimAt') c.setTrimAt(g, v);

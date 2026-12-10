@@ -3,12 +3,13 @@
 // for the tests; the stage, the panels and the handle all change it through these commands and nothing else.
 //
 //   createOutfit({ now }) → {
-//     state      { name, garments: [{ id, recipe }], selected, dirty, changes, undoLabel, redoLabel }
+//     state      { name, garments: [{ id, recipe }], selected, dirty, changes, undoLabel, redoLabel, pictures }
 //                (changes counts every change, undo and redo: a save marks the count it saved, markSaved(mark))
 //     commands   newOutfit({ name, presets }), add(presetOrFamily) → id, remove(id), select(id), move(id, by),
 //                setValue(id, field, value, { coalesce }), setStyle(id, style), setColour(id, key, '#rrggbb', { coalesce }),
 //                setShading(id, 'toon' | 'soft'), setTrimWidth(id, metres, { coalesce }),
-//                setPattern(id, { type?, scale? }, { coalesce }), setLining(id, on),
+//                setPattern(id, { type?, scale?, picture? }, { coalesce }) (type 'image' is a picture: `picture` is
+//                { id, png } as ./pictures.js keptPicture gives it, or the one the garment had before), setLining(id, on),
 //                setClosure(id, { type?, colour? }) (type null for none), setBelt(id, { on?, colour?, width?, buckle? }),
 //                setBow(id, '#rrggbb' | null), setStripes(id, { count?, colour?, at? }) (count 0 for none),
 //                setLace(id, { on?, colour?, width?, at? }) (a lace edge, its holes cut out),
@@ -19,16 +20,22 @@
 //                which were last worn on the Avatar Editor's character),
 //                toFile() → the outfit file's object, open(object | text), markSaved(mark?), kept(), restore(kept)
 //     recipes()  the garments' recipes in order;  unders()  how far each one's under-garment flares (vrmx-core underOf)
-//     findings(id)  vrmx-core checkRecipe's findings for one garment
+//     findings(id)  vrmx-core checkRecipe's findings for one garment, and a picture the outfit doesn't hold
+//     pictures()  the pictures the garments' looks name, as kept: { id: PNG bytes };  tiles()  the same as the bake's
+//                 tiles (vrmx-core readPicture);  pictureUrl(id)  one as a data: URL, for a panel to show
 //   }
 //
-// The outfit file (.vrmxoutfit.json): { format: 'vrmx-outfit', version: 1, name, garments: [recipe …], items?, worn? }.
+// The outfit file (.vrmxoutfit.json): { format: 'vrmx-outfit', version: 1, name, garments: [recipe …], items?, worn?,
+// pictures? }. `pictures` holds the pictures the garments' looks name as their pattern ({ id: the kept PNG as base64 },
+// ./pictures.js), so the file is whole on another computer.
 // `items` (beside garments, one each, or null) names the item each garment was last made into for the Avatar Editor
 // ({ id, revision, created }), so wearing again updates the same items; `worn` the ids last worn there, so a garment
 // since taken out is taken off. It is the
 // designer's own working file; what it makes for people is the .vrmxw items (Export), each keeping its own recipe.
 import { reactive } from 'vue';
-import { FIELDS, FAMILIES, PRESETS, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, BAND_NAMES, HANG_NAMES, detailsOf, closuresOf, edgesOf, laceEdgesOf, borderEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf } from '@vrmxa-core/outfit/index.js';
+import { FIELDS, FAMILIES, PRESETS, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, BAND_NAMES, HANG_NAMES, detailsOf, closuresOf, edgesOf, laceEdgesOf, borderEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf, pictureOf, PICTURE_ID, PICTURE_BYTES_MAX } from '@vrmxa-core/outfit/index.js';
+import { tileOf } from './pictures.js';
+import { toBase64, fromBase64 } from './project.js';
 
 export const OUTFIT_FORMAT = 'vrmx-outfit';
 export const OUTFIT_VERSION = 1;
@@ -36,13 +43,17 @@ export const OUTFIT_FILE_SUFFIX = '.vrmxoutfit.json';
 /** The outfit a new designer starts with: one of each layer, so the stage shows what the builders do at once. */
 export const STARTING_OUTFIT = Object.freeze(['tshirt', 'skirt', 'socks', 'shoes']);
 const COALESCE_MS = 1000;
+// whether base64 `b` is a kept picture vrmx-core reads (its tile is kept for the bake)
+function readable(b) {
+  try { tileOf(b, () => fromBase64(b)); return true; } catch { return false; }
+}
 const HEX = /^#[0-9a-f]{6}$/i;
 const COLOUR_KEYS = ['base', 'pattern', 'trim', 'lining'];
 /** The look's ranges as the designer offers them (the recipe allows trim to 0.1 m, scale to 10). */
 export const TRIM_MAX = 0.06;
 export const PATTERN_SCALE = Object.freeze({ min: 0.25, max: 4 });
-/** The patterns the designer draws (vrmx-core bakes them); print and an image pattern wait for pictures. */
-export const PATTERNS = BAKED_PATTERNS;
+/** The patterns the designer offers: those vrmx-core draws itself, and a picture (`image`). Print waits. */
+export const PATTERNS = Object.freeze([...BAKED_PATTERNS, 'image']);
 /**
  * The colours a detail starts in when nothing nearer suggests one: a pale button (down a front or at a sleeve's
  * end), a brown belt, a brass buckle, a red bow, a brass border.
@@ -126,8 +137,8 @@ export function fieldValue(field, value) {
 export function createOutfit({ now = () => Date.now() } = {}) {
   let serial = 0;
   const nextId = () => `g${++serial}`;
-  /** @type {{ name: string, garments: { id: string, recipe: any }[], selected: string | null, dirty: boolean, changes: number, undoLabel: string, redoLabel: string, items: Record<string, { id: string, revision: number, created: string } | null>, worn: string[] }} */
-  const state = reactive({ name: 'Untitled outfit', garments: [], selected: null, dirty: false, changes: 0, undoLabel: '', redoLabel: '', items: {}, worn: [] });
+  /** @type {{ name: string, garments: { id: string, recipe: any }[], selected: string | null, dirty: boolean, changes: number, undoLabel: string, redoLabel: string, items: Record<string, { id: string, revision: number, created: string } | null>, worn: string[], pictures: Record<string, string> }} */
+  const state = reactive({ name: 'Untitled outfit', garments: [], selected: null, dirty: false, changes: 0, undoLabel: '', redoLabel: '', items: {}, worn: [], pictures: {} });
   const undoList = [];
   const redoList = [];
   let last = null; // { key, at }: a change of the same thing within a second joins the step before
@@ -169,7 +180,7 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       state.name = name;
       state.garments = presets.map((p) => ({ id: nextId(), recipe: newRecipe(p) }));
       state.selected = state.garments[0]?.id ?? null;
-      state.items = {}; state.worn = [];
+      state.items = {}; state.worn = []; state.pictures = {};
       undoList.length = 0; redoList.length = 0; last = null;
       state.dirty = false;
       labels();
@@ -251,14 +262,33 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       return v;
     },
     /** The cloth's pattern: its type (one the designer draws) and how large it repeats (1 the usual size). */
-    setPattern(id, { type, scale } = {}, { coalesce = true } = {}) {
+    /**
+     * The cloth's pattern. A picture (`type: 'image'`) comes with `picture` ({ id, png }, ./pictures.js keptPicture):
+     * the outfit keeps it, and the look names it. Without one, the picture the garment had before is taken up again
+     * (a look keeps its picture's id while another pattern is on), if the outfit still holds it.
+     */
+    setPattern(id, { type, scale, picture } = {}, { coalesce = true } = {}) {
       const g = garment(id);
       const was = g.recipe.look.pattern || { type: 'none', scale: 1, image: null };
+      if (picture) {
+        if (!PICTURE_ID.test(picture.id) || !(picture.png instanceof Uint8Array)) throw new Error('a picture is given as { id, png } (keptPicture)');
+        type = 'image';
+      }
       if (type != null && !PATTERNS.includes(type)) throw new Error(`patterns are ${PATTERNS.join(', ')}`);
       const next = { ...was, type: type ?? was.type, scale: scale == null ? was.scale ?? 1 : Math.round(clamp(Number(scale) || 1, PATTERN_SCALE.min, PATTERN_SCALE.max) * 100) / 100 };
-      if (next.type === was.type && next.scale === was.scale) return;
-      const what = next.type !== was.type ? 'pattern' : 'pattern scale';
-      change(`${labelOf(g)} ${what}`, () => { g.recipe.look.pattern = next; }, coalesce && next.type === was.type ? `${id}:patternScale` : null);
+      if (picture) next.image = picture.id;
+      // (a garment whose picture is missing keeps its scale's slider: only turning a pattern into a picture needs one)
+      if (next.type === 'image' && was.type !== 'image' && !(next.image && (picture || state.pictures[next.image]))) throw new Error('a picture pattern needs its picture: choose one');
+      // (the picture is kept whatever undo does next: a step back and forward finds it again)
+      const taken = !!picture && !state.pictures[picture.id];
+      if (taken) state.pictures = { ...state.pictures, [picture.id]: toBase64(picture.png) };
+      if (next.type === was.type && next.scale === was.scale && next.image === was.image) {
+        // the same picture given again where the outfit had lost it: nothing to undo, but it is a change to keep
+        if (taken) { state.dirty = true; state.changes++; }
+        return;
+      }
+      const what = next.type !== was.type ? 'pattern' : next.image !== was.image ? 'picture' : 'pattern scale';
+      change(`${labelOf(g)} ${what}`, () => { g.recipe.look.pattern = next; }, coalesce && what === 'pattern scale' ? `${id}:patternScale` : null);
     },
     /** A lining inside the cloth, on or off; on, it takes the preset's lining colour, else the trim's. */
     setLining(id, on) {
@@ -499,6 +529,9 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       const file = { format: OUTFIT_FORMAT, version: OUTFIT_VERSION, name: state.name, garments: state.garments.map((g) => copy(g.recipe)) };
       if (state.garments.some((g) => state.items[g.id])) file.items = state.garments.map((g) => (state.items[g.id] ? { ...state.items[g.id] } : null));
       if (state.worn.length) file.worn = [...state.worn];
+      // the pictures the garments' looks name (as a pattern now, or kept from before another was chosen)
+      const named = [...new Set(state.garments.map((g) => g.recipe.look?.pattern?.image).filter((x) => typeof x === 'string' && state.pictures[x]))].sort();
+      if (named.length) file.pictures = Object.fromEntries(named.map((x) => [x, state.pictures[x]]));
       return file;
     },
     /** Which item each garment was made into ({ garmentId: { id, revision, created } }) and the ids worn on the
@@ -525,6 +558,10 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       const ref = (x) => (x && typeof x.id === 'string' && Number.isInteger(x.revision) ? { id: x.id, revision: x.revision, created: String(x.created || '') } : null);
       state.items = Object.fromEntries(state.garments.map((g, i) => [g.id, ref(Array.isArray(o.items) ? o.items[i] : null)]).filter(([, r]) => r));
       state.worn = Array.isArray(o.worn) ? o.worn.filter((x) => typeof x === 'string') : [];
+      // its pictures: each under an id of the right shape, as base64 of no more than a kept picture's bytes. One that
+      // isn't is left out, and the garment that names it says so (findings)
+      const held = o.pictures && typeof o.pictures === 'object' && !Array.isArray(o.pictures) ? o.pictures : {};
+      state.pictures = Object.fromEntries(Object.entries(held).filter(([x, b]) => PICTURE_ID.test(x) && typeof b === 'string' && b.length <= Math.ceil(PICTURE_BYTES_MAX / 3) * 4 && readable(b)));
       undoList.length = 0; redoList.length = 0; last = null;
       state.dirty = false;
       labels();
@@ -547,12 +584,21 @@ export function createOutfit({ now = () => Date.now() } = {}) {
     },
   };
 
+  // the pictures the garments' looks paint with now (a pattern of type image), of those the outfit holds
+  const painted = () => [...new Set(state.garments.map((g) => pictureOf(g.recipe)).filter((x) => x && state.pictures[x]))];
   return {
     state,
     commands,
     recipes: () => state.garments.map((g) => g.recipe),
     unders: () => underOf(state.garments.map((g) => g.recipe)),
-    findings: (id) => checkRecipe(garment(id).recipe),
+    findings: (id) => {
+      const r = garment(id).recipe, out = checkRecipe(r), pic = pictureOf(r);
+      if (pic && !state.pictures[pic]) out.push({ severity: 'error', where: '/look/pattern/image', code: 'outfit.picture-missing', message: 'its picture is not in this outfit: choose it again' });
+      return out;
+    },
+    pictures: () => Object.fromEntries(painted().map((x) => [x, fromBase64(state.pictures[x])])),
+    tiles: () => Object.fromEntries(painted().map((x) => [x, tileOf(state.pictures[x], () => fromBase64(state.pictures[x]))])),
+    pictureUrl: (id) => (state.pictures[id] ? `data:image/png;base64,${state.pictures[id]}` : null),
     labelOf,
   };
 }

@@ -5,6 +5,8 @@ import { describe, it, expect } from 'vitest';
 import { FAMILIES, PRESETS, PRESET_IDS, FIELDS } from '@vrmxa-core/outfit/index.js';
 import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, BANDS, detailColour, bandColour, bandsOn, edgesFor, laceEdgesFor, borderEdgesFor, closuresFor, takes } from '../src/outfit/doc.js';
 import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS, CHOICE_NAMES } from '../src/outfit/tailor.js';
+import { keptPicture } from '../src/outfit/pictures.js';
+import { fromBase64 } from '../src/outfit/project.js';
 
 const clock = () => { let t = 0; const now = () => t; now.add = (ms) => { t += ms; }; return now; };
 
@@ -99,8 +101,11 @@ describe('the outfit', () => {
     expect(o.state.undoLabel).toMatch(/pattern$/);
     o.commands.setPattern(tee.id, { scale: 9 });
     expect(tee.recipe.look.pattern.scale).toBe(4);
-    expect(() => o.commands.setPattern(tee.id, { type: 'image' })).toThrow(/patterns are/);
-    expect(PATTERNS).not.toContain('image');
+    expect(() => o.commands.setPattern(tee.id, { type: 'print' })).toThrow(/patterns are/);
+    // a picture pattern is offered, and needs its picture (below: a picture as a pattern)
+    expect(PATTERNS).toContain('image');
+    expect(() => o.commands.setPattern(tee.id, { type: 'image' })).toThrow(/needs its picture/);
+    expect(tee.recipe.look.pattern.type).toBe('plaid');
     // lining: on takes the preset's lining colour (the robe's), else the trim's; off removes it
     o.commands.setLining(tee.id, true);
     expect(tee.recipe.look.colors.lining).toBe(tee.recipe.look.colors.trim);
@@ -935,5 +940,120 @@ describe('glasses', () => {
     expect(laceEdgesFor(g.recipe)).toEqual([]);
     expect(borderEdgesFor(g.recipe)).toEqual([]);
     expect(closuresFor(g.recipe)).toEqual([]);
+  });
+});
+
+describe('a picture as a pattern', () => {
+  // a small picture drawn here: quarters of four colours, the lower right one clear
+  const pixels = (w = 8, h = 8, tint = 0) => {
+    const data = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const q = (x < w / 2 ? 0 : 1) + (y < h / 2 ? 0 : 2);
+      data.set([[200, 30, 30, 255], [30, 160, 60, 255], [40, 60, 200, 255], [0, 0, 0, 0]][q], (y * w + x) * 4);
+      if (q < 3) data[(y * w + x) * 4 + 1] += tint;
+    }
+    return { width: w, height: h, data };
+  };
+
+  it('is kept by the outfit under the name its bytes give, and named by the look: one undo step', async () => {
+    const pic = await keptPicture(pixels());
+    expect(pic.id).toMatch(/^[0-9a-f]{12}$/);
+    expect((await keptPicture(pixels())).id).toBe(pic.id);
+    const o = createOutfit();
+    const [tee] = o.commands.newOutfit({ presets: ['tshirt'] });
+    o.commands.setPattern(tee, { picture: pic, scale: 2 });
+    const look = () => o.state.garments[0].recipe.look;
+    expect(look().pattern).toEqual({ type: 'image', scale: 2, image: pic.id });
+    expect(o.state.undoLabel).toMatch(/pattern$/);
+    expect(o.findings(tee)).toEqual([]);
+    // the bytes as kept, and the bake's tile of them
+    expect(Buffer.compare(Buffer.from(o.pictures()[pic.id]), Buffer.from(pic.png))).toBe(0);
+    expect(o.tiles()[pic.id]).toMatchObject({ width: 8, height: 8, opaque: false });
+    expect(o.pictureUrl(pic.id)).toMatch(/^data:image\/png;base64,iVBOR/);
+    // another picture is its own step; the scale joins as a slider's drag does
+    const other = await keptPicture(pixels(8, 8, 40));
+    expect(other.id).not.toBe(pic.id);
+    o.commands.setPattern(tee, { picture: other });
+    expect(o.state.undoLabel).toMatch(/picture$/);
+    expect(look().pattern).toEqual({ type: 'image', scale: 2, image: other.id });
+    o.commands.undo();
+    expect(look().pattern.image).toBe(pic.id);
+    o.commands.undo();
+    expect(look().pattern?.type ?? 'none').toBe('none');
+    expect(o.pictures()).toEqual({});
+    o.commands.redo();
+    expect(look().pattern.image).toBe(pic.id);
+    expect(Object.keys(o.pictures())).toEqual([pic.id]);
+    expect(() => o.commands.setPattern(tee, { picture: { id: 'nope', png: pic.png } })).toThrow(/keptPicture/);
+  });
+
+  it('stays with the look while another pattern is on, and is taken up again', async () => {
+    const pic = await keptPicture(pixels());
+    const o = createOutfit();
+    const [tee] = o.commands.newOutfit({ presets: ['tshirt'] });
+    o.commands.setPattern(tee, { picture: pic });
+    o.commands.setPattern(tee, { type: 'dots' });
+    expect(o.state.garments[0].recipe.look.pattern).toMatchObject({ type: 'dots', image: pic.id });
+    expect(o.pictures()).toEqual({}); // none painted now
+    expect(Object.keys(o.commands.toFile().pictures)).toEqual([pic.id]); // still the look's, so still in the file
+    o.commands.setPattern(tee, { type: 'image' });
+    expect(o.state.garments[0].recipe.look.pattern.type).toBe('image');
+    expect(Object.keys(o.pictures())).toEqual([pic.id]);
+  });
+
+  it('is in the outfit file as base64 and comes back from it; a new outfit holds none', async () => {
+    const pic = await keptPicture(pixels(16, 8));
+    const o = createOutfit();
+    const [tee] = o.commands.newOutfit({ name: 'Printed', presets: ['tshirt', 'skirt'] });
+    o.commands.setPattern(tee, { picture: pic });
+    const file = JSON.parse(JSON.stringify(o.commands.toFile()));
+    expect(Object.keys(file.pictures)).toEqual([pic.id]);
+    expect(Buffer.compare(Buffer.from(fromBase64(file.pictures[pic.id])), Buffer.from(pic.png))).toBe(0);
+    const p = createOutfit();
+    p.commands.open(file);
+    expect(p.commands.toFile()).toEqual(file);
+    expect(p.findings(p.state.garments[0].id)).toEqual([]);
+    expect(p.tiles()[pic.id]).toMatchObject({ width: 16, height: 8 });
+    // kept between visits too
+    const q = createOutfit();
+    q.commands.restore(JSON.parse(JSON.stringify(p.commands.kept())));
+    expect(q.commands.toFile()).toEqual(file);
+    // a garment taken out takes its picture out of the file; a new outfit holds none
+    p.commands.remove(p.state.garments[0].id);
+    expect(p.commands.toFile().pictures).toBeUndefined();
+    p.commands.undo();
+    expect(Object.keys(p.commands.toFile().pictures)).toEqual([pic.id]);
+    p.commands.newOutfit();
+    expect(p.state.pictures).toEqual({});
+    // an outfit with no picture has no pictures in its file
+    expect(createOutfit().commands.toFile().pictures).toBeUndefined();
+  });
+
+  it('a file without its picture opens, says which garment misses it, and takes the picture again', async () => {
+    const pic = await keptPicture(pixels());
+    const o = createOutfit();
+    const [tee] = o.commands.newOutfit({ presets: ['tshirt'] });
+    o.commands.setPattern(tee, { picture: pic });
+    const file = JSON.parse(JSON.stringify(o.commands.toFile()));
+    for (const pictures of [undefined, {}, { [pic.id]: 'not a picture' }, { [pic.id]: 42 }, { 'NOT-AN-ID': file.pictures[pic.id] }, [file.pictures[pic.id]], { [pic.id]: 'A'.repeat(600000) }]) {
+      const p = createOutfit();
+      const [id] = p.commands.open({ ...file, pictures });
+      expect(p.state.pictures).toEqual({});
+      expect(p.findings(id).map((f) => f.code)).toEqual(['outfit.picture-missing']);
+      expect(p.tiles()).toEqual({});
+      expect(p.state.dirty).toBe(false);
+      // its scale still moves (the slider stays), and nothing else turns into a picture without one
+      p.commands.setPattern(id, { scale: 3 });
+      expect(p.state.garments[0].recipe.look.pattern).toEqual({ type: 'image', scale: 3, image: pic.id });
+      p.commands.undo();
+      expect(p.state.dirty).toBe(true); p.commands.markSaved();
+      // the same picture again: no new step, and the outfit is whole and changed
+      p.commands.setPattern(id, { picture: pic });
+      expect(p.state.undoLabel).toBe('');
+      expect(p.state.redoLabel).toMatch(/pattern scale$/);
+      expect(p.findings(id)).toEqual([]);
+      expect(p.state.dirty).toBe(true);
+      expect(p.commands.toFile().pictures).toEqual(file.pictures);
+    }
   });
 });

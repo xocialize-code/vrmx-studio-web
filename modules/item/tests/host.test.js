@@ -3,7 +3,8 @@
 import { describe, it, expect } from 'vitest';
 import { createOutfit } from '../src/outfit/doc.js';
 import { projectFiles, readProjectFiles, outfitText, fromBase64, toBase64, PROJECT_FILE, DESIGN_FILE } from '../src/outfit/project.js';
-import { catalogRows, runCatalog } from '../src/outfit/catalog.js';
+import { catalogRows, runCatalog , PICTURE_BASE64_MAX } from '../src/outfit/catalog.js';
+import { keptPicture } from '../src/outfit/pictures.js';
 
 const text = (b64) => new TextDecoder().decode(fromBase64(b64));
 
@@ -132,6 +133,41 @@ describe('the catalog', () => {
     expect(by['garment.patternScale']).toMatchObject({ enabled: true, value: 2, display: '2.00×' });
     expect(by['garment.colour.lining'].value).toMatch(/^#[0-9a-f]{6}$/);
     expect(o.state.garments[0].recipe.look).toMatchObject({ trimWidth: 0.02, pattern: { type: 'stripes', scale: 2 } });
+  });
+
+  it('lists a picture pattern as commands: the picture as base64, the garment\'s own picture as a pattern once it has one', async () => {
+    const o = createOutfit();
+    const [tee] = o.commands.newOutfit({ presets: ['tshirt'] });
+    const data = new Uint8Array(8 * 8 * 4).fill(255);
+    for (let i = 0; i < data.length; i += 8) data[i] = 40;
+    const pic = await keptPicture({ width: 8, height: 8, data });
+    const given = [];
+    const act = { setPicture: async (id, base64) => { given.push([id, base64]); if (base64 === 'bm8=') throw new Error('that file is not a picture'); o.commands.setPattern(id, { picture: pic }, { coalesce: false }); return pic.id; } };
+    const c = () => { const x = ctx(o); return { ...x, act: { ...x.act, ...act } }; };
+    const rows = () => Object.fromEntries(catalogRows(c()).map((r) => [r.id, r]));
+    let by = rows();
+    expect(by['garment.pattern'].schema.properties.value.enum).not.toContain('image');
+    expect(by['garment.picture']).toMatchObject({ enabled: true, display: 'none', schema: { properties: { value: { type: 'string', maxLength: PICTURE_BASE64_MAX } } } });
+    expect(by['garment.picture'].value).toBeUndefined();
+    expect(runCatalog('garment.pattern', { value: 'image' }, c()).ran).toBe(false);
+    // what is not a picture is refused with the reason; a picture is taken, and its id is the answer
+    expect(runCatalog('garment.picture', { value: '' }, c()).ran).toBe(false);
+    expect(await runCatalog('garment.picture', { value: 'bm8=' }, c())).toEqual({ ran: false, why: 'that file is not a picture' });
+    expect(await runCatalog('garment.picture', { value: 'aGVsbG8=' }, c())).toEqual({ ran: true, value: pic.id });
+    expect(given.at(-1)).toEqual([tee, 'aGVsbG8=']);
+    by = rows();
+    expect(by['garment.picture']).toMatchObject({ value: pic.id, display: `picture ${pic.id}` });
+    expect(by['garment.pattern']).toMatchObject({ value: 'image' });
+    expect(by['garment.pattern'].schema.properties.value.enum).toContain('image');
+    expect(by['garment.patternScale']).toMatchObject({ enabled: true, value: 1, display: '100 mm a repeat' });
+    expect(runCatalog('garment.patternScale', { value: 2 }, c())).toEqual({ ran: true });
+    expect(rows()['garment.patternScale'].display).toBe('50 mm a repeat');
+    // another pattern, and back to the garment's picture by name
+    expect(runCatalog('garment.pattern', { value: 'dots' }, c())).toEqual({ ran: true });
+    expect(rows()['garment.picture']).toMatchObject({ display: 'none' });
+    expect(runCatalog('garment.pattern', { value: 'image' }, c())).toEqual({ ran: true });
+    expect(o.state.garments[0].recipe.look.pattern).toEqual({ type: 'image', scale: 2, image: pic.id });
+    expect(JSON.stringify(catalogRows(c()))).not.toMatch(/exclusiveM|"type":\[/);
   });
 
   it('lists the painted details and the edges as commands, each only where the garment takes it', () => {

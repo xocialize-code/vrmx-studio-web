@@ -46,6 +46,12 @@ A project is known by the id in `outfit.json`. A host moves the files as `{ path
 The outfit kept in this browser between visits keeps its project id, so a reload carries on with the same project.
 Opening an outfit file or starting a new outfit starts a new project.
 
+**Pictures.** A picture a garment repeats as its pattern is in the outfit file itself (`pictures: { id: base64 of the
+kept PNG }`, beside `garments`), so a project needs no file of its own for it and a host has nothing to add: the
+picture travels in `Design/outfit.vrmxoutfit.json`. A file's entry that is not a kept picture (an id of another
+shape, bytes that don't read, more than a kept picture's size) is left out on opening, and the garment that names it
+says its picture is missing.
+
 ## The Avatar Editor
 
 Inside the shell the Item Designer offers the Avatar Editor its outfit (`shell.provide('item', …)`), as the hair
@@ -74,8 +80,15 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
 - The selected garment (select first, then list again): `garment.name`, `garment.moveUp`, `garment.moveDown`,
   `garment.remove`, `garment.style`, a row for each value its style takes (`garment.length`, `garment.fit` …, from 0 to
   1, or the field's choices; a band round an arm or a leg has `garment.side`: both, left, right), `garment.colour.base`, `pattern`, `trim` (and `lining` while the lining is on),
-  `garment.trimWidth` (metres, 0 to 0.06), `garment.pattern` (none, stripes, plaid, dots, knit, denim, camo),
-  `garment.patternScale` (0.25 to 4, off without a pattern), `garment.lining` (true or false), `garment.shading`.
+  `garment.trimWidth` (metres, 0 to 0.06), `garment.pattern` (none, stripes, plaid, dots, knit, denim, camo; and
+  `image`, the garment's own picture, once it has one),
+  `garment.picture` (`{ "value": base64 of a PNG or JPEG file }`, 8,000,000 characters at most: a picture repeated
+  across the cloth as its pattern. The page decodes it and keeps it at 256 pixels a side at most; the answer's `value`
+  is the kept picture's id, which the row then reads back. This one command answers after the picture is decoded, so
+  `do('runCommand', …)` is awaited, as the host already does),
+  `garment.patternScale` (0.25 to 4, off without a pattern; how often the pattern repeats, so 2 is half the size. A
+  picture is 10 cm across at 1, and the row's `display` says its width in mm), `garment.lining` (true or false),
+  `garment.shading`.
 - The selected garment's painted details: `garment.trimAt` (a list of the garment's edges that take the trim; the
   row's schema names them, some of neck, cuff, front, waist, side, hem, sole; a band's are upper and lower), `garment.stripes` (0 to 3 lines),
   `garment.stripesColour` and `garment.stripesAt` (a list of edges; both off without stripes). Where the garment's

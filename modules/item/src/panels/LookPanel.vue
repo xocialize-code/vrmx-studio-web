@@ -3,25 +3,67 @@
      pattern, trim of another colour than the cloth, stripes, a border and details (a closure, a belt, a bow, buttons
      at the sleeves' ends) are baked into a
      texture per part (vrmx-core outfit/bake.js): the stage draws the same pixels the item gets. A garment is offered
-     only the details it takes (a boot lacing alone) and the edges it has. Print and an image pattern wait for pictures, so they are
-     not offered. -->
+     only the details it takes (a boot lacing alone) and the edges it has. A pattern may be a picture a person
+     chooses or drops here: the outfit keeps it (src/outfit/pictures.js) and the bake repeats it across the cloth.
+     Print waits, so it is not offered. -->
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import ColourRow from '@/components/ColourRow.vue';
 import Segmented from '@/components/Segmented.vue';
 import Slider from '@/components/Slider.vue';
 import Toggle from '@/components/Toggle.vue';
 import Icon from '@/components/Icon.vue';
-import { PRESETS, BELT_WIDTH, LACE_WIDTH, BORDERS, BORDER_WIDTH, closureOf } from '@vrmxa-core/outfit/index.js';
+import { PRESETS, BELT_WIDTH, LACE_WIDTH, BORDERS, BORDER_WIDTH, PICTURE_REPEAT, closureOf } from '@vrmxa-core/outfit/index.js';
 import { PATTERNS, PATTERN_SCALE, TRIM_MAX, DETAIL_COLOURS, detailColour, bandColour, bandsOn, edgesFor, laceEdgesFor, borderEdgesFor, closuresFor, takes } from '../outfit/doc.js';
 
-const props = defineProps<{ garment: any; disabled?: boolean; act: Record<string, any> }>();
+const props = defineProps<{
+  garment: any; disabled?: boolean; act: Record<string, any>;
+  // a picture as the pattern: url(id) → what to show for a kept picture, choose(garmentId, file) takes one in
+  // (→ whether it was taken; why it wasn't comes back as pictureError)
+  picture?: { url: (id: string) => string | null; choose: (id: string, file: Blob) => Promise<boolean> };
+  pictureError?: string;
+  // the pictures the outfit holds ({ id: … }), so the panel follows one taken or lost
+  held?: Record<string, unknown>;
+}>();
 const look = computed(() => props.garment?.recipe.look || {});
 const colors = computed(() => look.value.colors || {});
 const preset = computed(() => (PRESETS as any)[props.garment?.recipe.preset]?.look || null);
 const startColour = (key: string) => preset.value?.colors?.[key] || (key === 'lining' ? colors.value.trim : '#808080');
 const pattern = computed(() => look.value.pattern || { type: 'none', scale: 1 });
-const PATTERN_NAMES: Record<string, string> = { none: 'None', stripes: 'Stripes', plaid: 'Plaid', dots: 'Dots', knit: 'Knit', denim: 'Denim', camo: 'Camo' };
+const PATTERN_NAMES: Record<string, string> = { none: 'None', stripes: 'Stripes', plaid: 'Plaid', dots: 'Dots', knit: 'Knit', denim: 'Denim', camo: 'Camo', image: 'Picture…' };
+// a picture as the pattern: the one the look names, if the outfit holds it
+const isPicture = computed(() => pattern.value.type === 'image');
+const heldPicture = computed(() => (pattern.value.image && props.held?.[pattern.value.image] ? pattern.value.image : null));
+const pictureSrc = computed(() => (heldPicture.value ? props.picture?.url(heldPicture.value) ?? null : null));
+const pictureInput = ref<HTMLInputElement | null>(null);
+const pictureBusy = ref(false);
+const pictureOver = ref(false);
+// Picture… was picked for a garment that has no picture yet: the row is shown, empty, to choose one or drop one on
+// (the chooser is asked for at once too, where a menu's choice may open one)
+const asking = ref(false);
+const showPicture = computed(() => isPicture.value || asking.value);
+const PICTURE_TYPES = 'image/png,image/jpeg,image/webp,image/gif';
+async function takePicture(file: Blob | null | undefined) {
+  if (!file || !props.picture || pictureBusy.value) return;
+  pictureBusy.value = true;
+  try { if (await props.picture.choose(props.garment.id, file)) asking.value = false; } finally { pictureBusy.value = false; }
+}
+function onPattern(e: Event) {
+  const el = e.target as HTMLSelectElement, type = el.value;
+  // a picture pattern starts with its picture: the one the garment had, or one chosen now
+  if (type === 'image' && !heldPicture.value) { asking.value = true; pictureInput.value?.click(); return; }
+  asking.value = false;
+  props.act.setPattern(props.garment.id, { type });
+}
+function onPictureFile(e: Event) {
+  const el = e.target as HTMLInputElement, f = el.files?.[0];
+  el.value = '';
+  takePicture(f);
+}
+// (a drop on the row is taken by the designer, as a drop anywhere on it is: App.vue onDropAnywhere)
+watch(() => props.garment?.id, () => { asking.value = false; });
+// how wide one repeat is on the cloth, in the words the slider shows
+const repeatMm = computed(() => Math.round((PICTURE_REPEAT * 1000) / (pattern.value.scale || 1)));
 const shading = computed({ get: () => look.value.shading || 'toon', set: (v: string) => props.act.setShading(props.garment.id, v) });
 const lining = computed({ get: () => !!colors.value.lining, set: (v: boolean) => props.act.setLining(props.garment.id, v) });
 const startTrim = computed(() => preset.value?.trimWidth ?? 0.012);
@@ -160,15 +202,33 @@ const bowOn = computed({ get: () => !!look.value.bow, set: (v: boolean) => props
     <h3>Pattern</h3>
     <div class="it-enum">
       <label class="small" for="it-pattern">Pattern</label>
-      <span class="hs-select"><select id="it-pattern" :value="pattern.type" :disabled="disabled" @change="act.setPattern(garment.id, { type: ($event.target as HTMLSelectElement).value })">
+      <span class="hs-select"><select id="it-pattern" :value="asking ? 'image' : pattern.type" :disabled="disabled" @change="onPattern">
         <option v-for="p in PATTERNS" :key="p" :value="p">{{ PATTERN_NAMES[p] || p }}</option>
       </select><Icon name="chevron-down" class="chev" /></span>
     </div>
-    <template v-if="pattern.type !== 'none'">
+    <input ref="pictureInput" type="file" aria-label="Choose a picture for the pattern" :accept="PICTURE_TYPES" hidden @change="onPictureFile" />
+    <p v-if="pictureError" id="it-picture-error" class="caption it-picture-error" role="alert">{{ pictureError }}</p>
+    <template v-if="showPicture">
+      <div id="it-picture" :class="['it-picture', { over: pictureOver, missing: isPicture && !pictureSrc, empty: !isPicture }]" @dragover="pictureOver = true" @dragleave="pictureOver = false" @drop="pictureOver = false">
+        <img v-if="pictureSrc" id="it-picture-shown" :src="pictureSrc" alt="The pattern's picture" />
+        <span v-else class="it-picture-none"><Icon :name="isPicture ? 'triangle-alert' : 'image'" /></span>
+        <span class="it-picture-text">
+          <span class="small">{{ pictureSrc ? 'Picture' : isPicture ? 'Picture missing' : 'No picture yet' }}</span>
+          <span class="it-picture-note">{{ pictureSrc ? 'Repeats across the cloth. Its clear places show the base colour.' : isPicture ? 'This outfit doesn’t hold the picture: choose it again.' : 'Choose a picture file, or drop one here.' }}</span>
+        </span>
+        <button id="it-picture-choose" type="button" class="hs-btn" :disabled="disabled || pictureBusy" title="Choose a picture, or drop one here" @click="pictureInput?.click()">Choose…</button>
+      </div>
+    </template>
+    <template v-if="isPicture">
+      <Slider id="it-pattern-scale" name="Repeat every" :value="pattern.scale ?? 1" :min="PATTERN_SCALE.min" :max="PATTERN_SCALE.max" :step="0.05" :reset-to="1" :changed="(pattern.scale ?? 1) !== 1"
+        :display="`${repeatMm} mm`" title="How wide one repeat of the picture is on the cloth; higher is smaller and more often"
+        @update:value="(v: number) => act.setPattern(garment.id, { scale: v })" />
+    </template>
+    <template v-else-if="pattern.type !== 'none'">
       <ColourRow id="it-colour-pattern" name="Pattern colour" :value="colors.pattern || '#ffffff'" :changed="(colors.pattern || '#ffffff') !== startColour('pattern')" caption="The pattern's second colour, over the base"
         @update:value="(v: string) => act.setColour(garment.id, 'pattern', v)" @reset="act.setColour(garment.id, 'pattern', startColour('pattern'), { coalesce: false })" />
       <Slider id="it-pattern-scale" name="Scale" :value="pattern.scale ?? 1" :min="PATTERN_SCALE.min" :max="PATTERN_SCALE.max" :step="0.05" :reset-to="1" :changed="(pattern.scale ?? 1) !== 1"
-        :display="`${(pattern.scale ?? 1).toFixed(2)}×`" title="How large the pattern repeats; 1 is its usual size on cloth"
+        :display="`${(pattern.scale ?? 1).toFixed(2)}×`" title="How often the pattern repeats: 2 is half its usual size on cloth, 0.5 twice"
         @update:value="(v: number) => act.setPattern(garment.id, { scale: v })" />
     </template>
 

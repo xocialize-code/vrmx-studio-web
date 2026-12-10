@@ -4,11 +4,12 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { outfitBody, recipeOfItem, makeGarment, rebuildFromDocument, buildOutfit, bakePart, encodePng, partLooks, needsBake, liningLook, coveredWith } from '@vrmxa-core/outfit/index.js';
+import { outfitBody, recipeOfItem, picturesOfItem, makeGarment, rebuildFromDocument, buildOutfit, bakePart, encodePng, partLooks, needsBake, liningLook, coveredWith } from '@vrmxa-core/outfit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { createOutfit } from '../src/outfit/doc.js';
 import { exportItems, itemFileName } from '../src/outfit/export.js';
 import { shownTriangles, bakedTexture } from '../src/outfit/preview.js';
+import { keptPicture } from '../src/outfit/pictures.js';
 
 const spec = fileURLToPath(new URL('../../../../vrmx-specification/', import.meta.url));
 const specVrm = new Uint8Array(readFileSync(`${spec}assets/spec/spec.vrm`));
@@ -277,6 +278,46 @@ describe('export', () => {
     // the jacket's two painted parts: its cloth (the braid) and its cuffs (the buttons)
     const jb = makeGarment(body, jacket.recipe);
     expect(partLooks(jacket.recipe.look, jb.parts).map((l, i) => [jb.parts[i].name, !!l.cuffButtons])).toEqual([['shell', false], ['cuff', true]]);
+  });
+
+  it('a garment with a picture pattern exports clean and keeps its picture; one worn over it keeps none', async () => {
+    // a picture drawn here: a dark bar across the top of a pale field, clear at its right edge
+    const w = 32, h = 16, data = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.set(x >= 28 ? [0, 0, 0, 0] : y < 4 ? [30, 40, 90, 255] : [235, 225, 200, 255], (y * w + x) * 4);
+    const pic = await keptPicture({ width: w, height: h, data });
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt', 'jacket'] });
+    const [tee, jacket] = o.state.garments;
+    o.commands.setPattern(tee.id, { picture: pic, scale: 2 });
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body, pictures: o.pictures() });
+    for (const r of out) expect(r.findings, r.fileName).toEqual([]);
+    // the shirt's item: its recipe names the picture, the picture is beside it, byte for byte
+    const doc = await recipeOfItem(out[0].bytes);
+    expect(doc.recipe.look.pattern).toEqual({ type: 'image', scale: 2, image: pic.id });
+    expect(doc.pictures).toEqual({ [pic.id]: `pictures/${pic.id}.png` });
+    const kept = await picturesOfItem(out[0].bytes);
+    expect(Object.keys(kept)).toEqual([pic.id]);
+    expect(Buffer.compare(Buffer.from(kept[pic.id]), Buffer.from(pic.png))).toBe(0);
+    // the jacket is built over the shirt and keeps the shirt's recipe, not its picture
+    expect(await picturesOfItem(out[1].bytes)).toEqual({});
+    expect((await recipeOfItem(out[1].bytes)).pictures).toBeUndefined();
+    // the item's texture is the one the stage draws: the same bake, with the outfit's tile
+    const built = makeGarment(body, tee.recipe);
+    const look = partLooks(JSON.parse(JSON.stringify(tee.recipe.look)), built.parts)[0];
+    expect(needsBake(look)).toBe(true);
+    const b = bakePart(built.parts[0], look, { pictures: o.tiles() });
+    const png = encodePng(b.width, b.height, b.rgb, b.alpha);
+    const item = parseGlb(out[0].item.entries.get('model.glb'));
+    const images = (item.json.images || []).map((im) => { const v = item.json.bufferViews[im.bufferView]; return item.bin.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength); });
+    expect(images.some((im) => Buffer.compare(Buffer.from(im), Buffer.from(png)) === 0)).toBe(true);
+    // both of the picture's colours are on the cloth
+    const seen = new Set();
+    for (let i = 0; i < b.rgb.length; i += 3) seen.add(b.rgb[i] < 80 ? 'bar' : b.rgb[i] > 200 ? 'field' : 'between');
+    expect(seen.has('bar') && seen.has('field')).toBe(true);
+    // without its picture the export stops, naming the garment; a garment that needs none still exports
+    await expect(exportItems(specVrm, o.state.garments, { meta: META, body })).rejects.toThrow(/T-shirt names a picture this outfit doesn't hold/);
+    const alone = await exportItems(specVrm, o.state.garments, { meta: META, body, ids: [jacket.id] });
+    expect(alone.map((r) => r.findings)).toEqual([[]]);
   });
 
   it('refuses without an author and a licence', async () => {

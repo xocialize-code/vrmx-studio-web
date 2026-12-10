@@ -10,10 +10,14 @@
 //              baked(id), hidden)
 //   bakePng(id, part)  the PNG a garment's part is baked to, as the item writes it (vrmx-core partLooks, bakePart,
 //              encodePng), or null for a part whose look is flat: to check the page's engine paints the same bytes as Node
+//   outfit     the outfit itself (src/outfit/doc.js): findings(id), pictures() → { id: PNG bytes } (the pictures the
+//              looks repeat as their pattern, as kept), pictureUrl(id)
 //   tailor     the Tailor panel's table (rowsFor(recipe), groupsFor(recipe), stylesOf(family))
 //   commands   newOutfit({ name, presets }), add(presetOrFamily) → id, remove(id), select(id), move(id, by),
 //              setValue(id, field, value), setStyle(id, style), setColour(id, key, '#rrggbb'), setShading(id, shading),
 //              setTrimWidth(id, metres), setPattern(id, { type, scale }), setLining(id, on),
+//              setPicture(id, picture, { scale }) → the picture's id: a picture as the cloth's pattern (a picture file
+//              as a Blob, bytes or base64, or pixels { width, height, data }; it is kept at 256 pixels a side at most),
 //              setTrimAt(id, [edges] | null), setStripes(id, { count, colour, at }), setClosure(id, { type, colour }),
 //              setLace(id, { on, colour, width, at }), setBorder(id, { on, colour, width, motif, at }),
 //              setCuffButtons(id, { on, colour, count }),
@@ -40,6 +44,7 @@ export function installHandle({ outfit, stage, preview, tailor, commands, panel 
       step: 'outfit plan step 3 slices 4 and 5, and the host step: the shell, layers, and a host seam (Library projects, menus and the command catalog as data). Garments from our presets on Spec, live; the Tailor panel from one table; the base colour and shading; undo and redo; the outfit file; Export .vrmxw with vrmx-core\'s checks. And the texture bake: trim, pattern (stripes, plaid, dots, knit, denim, camo) baked into a texture per part, on the stage and in the item.',
       catalog: 'catalog() lists every control as a command (id, label, menu, kind, params, schema, value, display, enabled, disabledReason); do(\'runCommand\', id, { value }) runs one and answers { ran, why }. Garment rows are those of the selected garment: run garment.select first.',
       garments: 'commands.add(\'robe\') adds a garment from a preset (the list: PRESET_IDS in vrmx-core outfit) or a family (top, outer, dress, apron, skirt, legs, socks, footwear, gloves, headwear: a hat or a pair of ears, neckwear: a choker, a tie or a bow, wrap: a band round an arm, a leg or the waist, tail: a cat\'s, a fox\'s or a puff, pinned to the hips and built to come out over what is worn there; eyewear: glasses, round or square, pinned to the head, made to Spec\'s face, with solid lenses in the trim colour when values.lens is \'solid\') and selects it; commands.setValue(id, \'length\', 0.8) changes one value (the fields its style takes: tailor.rowsFor(recipe)); commands.setStyle(id, \'robe\') changes its style. Each change is one undo step; one value changed again within a second joins the step. state.garments reads them back.',
+      picture: 'A picture as the cloth\'s pattern: commands.setPicture(id, picture, { scale }) → its id (picture: a PNG or JPEG file as a Blob, bytes or base64, or pixels { width, height, data }). It is kept in the outfit at 256 pixels a side at most, named by its bytes, and repeats across the cloth the right way up from every side: 10 cm across at scale 1, 5 cm at 2 (scale 0.25 to 4), its height by its shape; its clear places show the base colour. The outfit file carries it (pictures: { id: base64 }) and so does each item, beside its recipe. setPattern(id, { type: \'image\' }) takes up the picture the garment had before; outfit.findings(id) names a picture the outfit doesn\'t hold.',
       look: 'commands.setColour(id, key, \'#rrggbb\') for base, pattern, trim and lining; setTrimWidth(id, metres) (0 to 0.06); setPattern(id, { type, scale }) (type one of none, stripes, plaid, dots, knit, denim, camo; scale 0.25 to 4); setLining(id, true | false); setShading(id, \'toon\' | \'soft\'). A pattern, or trim of another colour than the base, is baked into a texture per part, the same on the stage and in the item; a flat look stays one colour. Print and an image pattern wait for pictures.',
       details: 'Painted details, baked with the look: commands.setClosure(id, { type, colour }) (type buttons, double, zip, lacing or braid, or null for none; tops, outer layers and dresses; along the edge of an open front. Braid is bars of cord across the chest with a button at each end; on an open front, a bar from each edge to its button. A boot takes lacing alone, up the front of each shaft: the catalog\'s garment.closure row lists a garment\'s kinds); setCuffButtons(id, { on, colour, count }) (count 1 to 3, 0 for none: buttons at each sleeve\'s end in a row up the arm, on the cuff where the garment has cuffs; garments with sleeves); setBelt(id, { on, colour, width, buckle }) (width in metres, 0.01 to 0.08; buckle a colour, true or false; tops, outer layers, dresses, skirts and legs); setBow(id, \'#rrggbb\' | null) (tops and dresses); setStripes(id, { count, colour, at }) (count 0 to 3, at the edges they follow); setTrimAt(id, [edges] | null) (the edges that take the trim band; null for every edge). A garment\'s edges are some of neck, cuff, front, waist, side, hem and sole (the catalog\'s garment.trimAt row lists them).',
       border: 'An ornamental border, painted: commands.setBorder(id, { on, colour, width, motif, at }) (motif diamonds, zigzag, waves or key; width in metres, 0.012 to 0.06, the motif\'s height; at the edges it follows). The motif repeats along the edge in whole repeats, in from any lace, trim and stripes on that edge. It follows the edges lace can (the catalog\'s garment.borderAt row lists a garment\'s); a collar\'s, a cuff\'s or a frill\'s edge is that part\'s, where the border is as wide as the part has room for and left out under 8 mm. Nothing of it is cut out.',
@@ -59,9 +64,12 @@ export function installHandle({ outfit, stage, preview, tailor, commands, panel 
       const built = preview()?.built(id);
       if (!g || !built?.parts[part]) return null;
       // the part's own look: a collar or cuffs may be painted where the cloth is flat, or flat where it is painted
-      const look = partLooks(JSON.parse(JSON.stringify(g.recipe.look)), built.parts)[part];
+      let look = partLooks(JSON.parse(JSON.stringify(g.recipe.look)), built.parts)[part];
+      // (a picture the outfit doesn't hold: the cloth without it, as the stage shows it)
+      const tiles = outfit.tiles(), pic = look?.pattern?.type === 'image' ? look.pattern.image : null;
+      if (pic && !tiles[pic]) look = { ...look, pattern: { ...look.pattern, type: 'none' } };
       if (!needsBake(look)) return null;
-      const b = bakePart(built.parts[part], look);
+      const b = bakePart(built.parts[part], look, { pictures: tiles });
       // (with its alpha where a lace edge is cut out, as the item's picture)
       return encodePng(b.width, b.height, b.rgb, b.alpha);
     },

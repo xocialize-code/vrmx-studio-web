@@ -10,13 +10,15 @@
 // A lace edge is painted with its holes cut out (the bake's alpha): the skin under it is shown again (vrmx-core
 // coveredWith), and a lined part's lining has the same holes (liningLook), as the item's.
 //
-//   createOutfitPreview({ model, body, material }) → { update(garments) → { rebuilt, baked, ms }, built(id), baked(id),
+//   createOutfitPreview({ model, body, material, pictures }) → { update(garments) → { rebuilt, baked, ms }, built(id), baked(id),
 //     linings(id), hidden,
 //     dispose() }
 //   model:    the stage's model (a three-vrm VRM or its scene), loaded from Spec
 //   body:     vrmx-core outfitBody(spec), from the same file
 //   material: (colours, texture?) → a three material (the stage's MToon class), colours as vrmx-core lookColours gives
 //             them; with a baked part's texture, white with vrmx-core's BAKED_SHADE
+//   pictures: () → { id: tile }, the pictures the looks may name as their pattern (the outfit's tiles()). A look whose
+//             picture is not among them is drawn without it (the garment's findings say it is missing)
 //
 // Which three mesh is the body: the one the stage marks as the body's file primitive (userData.piece, "mesh/primitive").
 // The garments' joints index that skin's joints, which three keeps in the file's order (the stage never combines
@@ -24,7 +26,7 @@
 // (VRMUtils.removeUnnecessaryVertices), which renumbers them but keeps the triangles in order, so covered skin is
 // hidden by triangle: one the file's index makes of three covered vertices is left out.
 import * as THREE from 'three';
-import { makeGarment, lookColours, underOf, wornOver, buildOrder, needsBake, bakesAny, partLooks, bakePart, coveredWith, liningLook, BAKED_SHADE, hasLining, liningOf, liningColours, BAND_NAMES, HANG_NAMES } from '@vrmxa-core/outfit/index.js';
+import { makeGarment, lookColours, underOf, wornOver, buildOrder, needsBake, bakesAny, pictureOf, partLooks, bakePart, coveredWith, liningLook, BAKED_SHADE, hasLining, liningOf, liningColours, BAND_NAMES, HANG_NAMES } from '@vrmxa-core/outfit/index.js';
 
 /** The three mesh drawing the body's primitive, or null. */
 export function bodyMeshOf(model, body) {
@@ -90,7 +92,7 @@ const ownSig = (r, under) => JSON.stringify([r.family, r.style, r.values, under]
 // a garment's shape: its own values, the flare it clears and what is built under it (each inner garment's build count)
 const shapeSig = (r, under, inner) => JSON.stringify([r.family, r.style, r.values, under, inner]);
 
-export function createOutfitPreview({ model, body, material }) {
+export function createOutfitPreview({ model, body, material, pictures = () => ({}) }) {
   const bodyMesh = bodyMeshOf(model, body);
   if (!bodyMesh) throw new Error('the stage has no body mesh to dress (the model is not the one the body was read from)');
   // three's index, triangle for triangle the file's, renumbered: kept to hide covered skin and to show it again
@@ -144,7 +146,10 @@ export function createOutfitPreview({ model, body, material }) {
   // was baked for. `key` says what they were made from; a rebuild that only moved the garment out over new cloth
   // keeps them
   function paintOf(recipe, built, key) {
-    const look = recipe.look;
+    // (a picture the outfit doesn't hold: the cloth without it)
+    const tiles = pictures(), pic = pictureOf(recipe);
+    const look = pic && !tiles[pic] ? { ...recipe.look, pattern: { ...recipe.look.pattern, type: 'none' } } : recipe.look;
+    if (look !== recipe.look) recipe = { ...recipe, look };
     const lined = hasLining(look);
     // a lined cloth is drawn one-sided, its lining facing in behind it
     const sided = (m) => { if (lined) { m.side = THREE.FrontSide; m.needsUpdate = true; } return m; };
@@ -163,11 +168,11 @@ export function createOutfitPreview({ model, body, material }) {
         materials.push(flats.get(colour)); uvs.push(part.uv);
         return;
       }
-      const b = bakePart(part, own), t = bakedTexture(b);
+      const b = bakePart(part, own, { pictures: tiles }), t = bakedTexture(b);
       textures.push(t); materials.push(sided(material(painted, t))); uvs.push(b.uv); ms += b.ms;
       const inside = lined && b.alpha ? liningLook(own) : null;
       if (inside) {
-        const lb = bakePart(part, inside), lt = bakedTexture(lb);
+        const lb = bakePart(part, inside, { pictures: tiles }), lt = bakedTexture(lb);
         textures.push(lt); linings[k] = sided(material(painted, lt)); ms += lb.ms;
       }
     });
@@ -218,10 +223,13 @@ export function createOutfitPreview({ model, body, material }) {
       for (const [id, e] of shown) if (!ids.has(id)) { drop(e); shown.delete(id); dropped = true; }
       const recipes = garments.map((g) => g.recipe);
       const unders = underOf(recipes), over = wornOver(recipes);
+      const held = pictures();
       for (const i of buildOrder(recipes)) {
         const g = garments[i];
         const inner = over[i].map((j) => `${garments[j].id}:${shown.get(garments[j].id).build}`);
-        const shape = shapeSig(g.recipe, unders[i], inner), look = lookSig(g.recipe);
+        // (with whether its picture is held: one chosen again under the same id repaints)
+        const pic = pictureOf(g.recipe);
+        const shape = shapeSig(g.recipe, unders[i], inner), look = lookSig(g.recipe) + (pic ? (held[pic] ? '+' : '-') : '');
         const paintKey = `${ownSig(g.recipe, unders[i])}|${look}`;
         let e = shown.get(g.id);
         if (e && e.shape === shape && e.look === look) continue;
