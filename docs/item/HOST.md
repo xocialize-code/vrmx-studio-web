@@ -84,7 +84,8 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   `garment.remove`, `garment.style`, a row for each value its style takes (`garment.length`, `garment.fit` …, from 0 to
   1, or the field's choices; a band round an arm or a leg has `garment.side`: both, left, right; a skirt, a dress, a robe
   and an apron have `garment.swing`: 0 is a cloth the legs carry, and above it the cloth below the hips hangs from
-  chains of the item's own bones, the number being how soft their springs are), `garment.colour.base`, `pattern`, `trim` (and `lining` while the lining is on),
+  chains of the item's own bones, the number being how soft their springs are; a cat's and a fox's tail have it too:
+  above 0 the tail bends along one chain rooted on the hips and is exported as a worn accessory, not a pin), `garment.colour.base`, `pattern`, `trim` (and `lining` while the lining is on),
   `garment.trimWidth` (metres, 0 to 0.06), `garment.pattern` (none, stripes, plaid, dots, knit, denim, camo; and
   `image`, the garment's own picture, once it has one),
   `garment.picture` (`{ "value": base64 of a PNG or JPEG file }`, 8,000,000 characters at most: a picture repeated

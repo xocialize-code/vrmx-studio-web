@@ -75,7 +75,8 @@ const sameTurn = (a, b, eps = 1e-5) => near(a, b, eps) || near(a, b.map((x) => -
 
 describe('a swinging garment on the stage', () => {
   it('has the item file\'s own bones, node for node: rest, what each follows, the joints\' values, the colliders', async () => {
-    for (const [id, values] of [['skirt', { swing: 1 }], ['skirt', { length: 0.9, flare: 0.7, swing: 0.5 }], ['dress', { swing: 1 }], ['apron', { swing: 1 }]]) {
+    // (and a tail's one chain, rooted on the hips: nothing follows a leg)
+    for (const [id, values] of [['skirt', { swing: 1 }], ['skirt', { length: 0.9, flare: 0.7, swing: 0.5 }], ['dress', { swing: 1 }], ['apron', { swing: 1 }], ['cattail', { swing: 1 }], ['foxtail', { rise: 0.1, swing: 0.5 }]]) {
       const recipe = swung(id, values), label = `${id} ${JSON.stringify(values)}`;
       const stage = stageOf(specVrm), spring = springs();
       const rig = rigOn(stage.mesh, body, makeGarment(body, recipe).rig, spring);
@@ -88,7 +89,8 @@ describe('a swinging garment on the stage', () => {
       const nodeOf = new Map(json.nodes.map((n, i) => [n.name, i]));
       const stageHuman = new Map(Object.keys(body.boneIndexOfHuman).map((h) => [stage.mesh.skeleton.bones[body.boneIndexOfHuman[h]], h]));
       // every bone: its place and turn under its parent, and the same parent
-      expect(rig.bones.length, label).toBeGreaterThan(id === 'apron' ? 10 : 40);
+      expect(rig.bones.length, label).toBeGreaterThan(id === 'apron' ? 10 : /tail/.test(id) ? 3 : 40);
+      if (/tail/.test(id)) { expect(rig.follows.length, label).toBe(0); expect(stageHuman.get(rig.bones[0].parent), label).toBe('hips'); }
       for (const b of rig.bones) {
         const i = nodeOf.get(b.name), n = json.nodes[i];
         expect(n, `${label}: the item has ${b.name}`).toBeTruthy();
@@ -234,6 +236,34 @@ describe('the preview of a swinging garment', () => {
     expect(kids()).toBe(bare);
   });
 
+  it('hangs a tail from its one chain, and pins it again with the swing off', () => {
+    const { stage, preview } = previewOf();
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['skirt', 'cattail'] });
+    const [skirt, tail] = o.state.garments.map((g) => g.id);
+    plain(o, skirt);
+    preview.update(o.state.garments);
+    expect(preview.rig(tail)).toBe(null);
+    const still = Array.from(preview.built(tail).parts[0].position);
+    o.commands.setValue(tail, 'swing', 1);
+    expect(preview.update(o.state.garments).rebuilt).toEqual([tail]);
+    const rig = preview.rig(tail);
+    expect(rig.bones.map((b) => b.name)).toEqual(rig.bones.map((_, s) => `tail_swing_${s}`));
+    expect(rig.manager.joints.size).toBe(rig.bones.length - 1);
+    for (const m of preview.meshes(tail)) expect(m.skeleton).toBe(rig.skeleton);
+    // the same tail, vertex for vertex: only what it hangs from changed
+    expect(Array.from(preview.built(tail).parts[0].position)).toEqual(still);
+    // a skirt that swings under it: the tail is built again over it (it lies over the skirt), with its own chain still
+    o.commands.setValue(skirt, 'swing', 1);
+    expect(preview.update(o.state.garments).rebuilt).toEqual([skirt, tail]);
+    expect(preview.rig(tail).bones.map((b) => b.name)).toEqual(rig.bones.map((b) => b.name));
+    expect(preview.built(tail).rig.springs.map((x) => x.name)).toEqual(['tail_swing']);
+    o.commands.setValue(tail, 'swing', 0);
+    preview.update(o.state.garments);
+    expect(preview.rig(tail)).toBe(null);
+    expect(preview.meshes(tail)[0].skeleton).toBe(stage.mesh.skeleton);
+  });
+
   it('builds an apron with the swing of the dress it is worn over', () => {
     const { preview } = previewOf();
     const o = createOutfit();
@@ -273,6 +303,14 @@ describe('the Swing value in the panels', () => {
       expect(row.percent, id).toBe(true);
     }
     expect(rowsFor(newRecipe('pants')).some((r) => r.field === 'swing')).toBe(false);
+    // a cat's and a fox's tail take it too, with their shape's rows (a tail is not cloth); a puff does not
+    for (const id of ['cattail', 'foxtail']) {
+      const row = rowsFor(newRecipe(id)).find((r) => r.field === 'swing');
+      expect([row.name, row.group, row.show(0), row.percent], id).toEqual(['Swing', 'shape', 'none', true]);
+      // (its own words: the field's speak of a skirt's cloth first)
+      expect(row.means, id).toMatch(/^how freely the tail swings/);
+    }
+    expect(rowsFor(newRecipe('rabbittail')).some((r) => r.field === 'swing')).toBe(false);
     // (so is a sleeve, which shows "none" too; a count is not)
     const top = rowsFor(newRecipe('tshirt'));
     expect(top.find((r) => r.field === 'sleeve').percent).toBe(true);

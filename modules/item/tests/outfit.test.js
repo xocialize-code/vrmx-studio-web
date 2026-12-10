@@ -866,7 +866,7 @@ describe('ears and a tail', () => {
     const rows = (id) => rowsFor(PRESETS[id]);
     const row = (id, field) => rows(id).find((r) => r.field === field);
     expect(rows('catears').map((r) => r.field).sort()).toEqual(['flare', 'length', 'thickness']);
-    expect(rows('cattail').map((r) => r.field).sort()).toEqual(['flare', 'length', 'rise', 'sway']);
+    expect(rows('cattail').map((r) => r.field).sort()).toEqual(['flare', 'length', 'rise', 'sway', 'swing']);
     expect(rows('rabbittail').map((r) => r.field).sort()).toEqual(['flare', 'length', 'rise']);
     expect(['length', 'flare', 'thickness'].map((f) => row('catears', f).name)).toEqual(['Height', 'Apart', 'Depth']);
     expect(['length', 'rise', 'flare', 'sway'].map((f) => row('foxtail', f).name)).toEqual(['Length', 'Lift', 'Thickness', 'Sway']);

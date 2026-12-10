@@ -24,7 +24,7 @@ export const TAILOR_GROUPS = Object.freeze([
 // a collar's choices on an open front, where it runs on down the front's edge (vrmx-core lapelsOf)
 const LAPEL_NAMES = Object.freeze({ none: 'None', stand: 'Stand', flat: 'Lapels', round: 'Shawl' });
 
-/** field → { group, name, show(value, recipe) → text, when(values, fields) → shown, names(recipe) → a choice's names here, as: { family or family/style: { name, show } } } */
+/** field → { group, name, show(value, recipe) → text, when(values, fields) → shown, names(recipe) → a choice's names here, as: { family or family/style: { name, show, group, means } } } */
 export const TAILOR_ROWS = Object.freeze({
   length: { group: 'shape', name: 'Length', show: pct, as: {
     'headwear/beanie': { name: 'Depth', show: pct },
@@ -89,8 +89,11 @@ export const TAILOR_ROWS = Object.freeze({
     eyewear: { name: 'Rim', group: 'shape', show: (v) => `${(2 + v * 2.8).toFixed(1)} mm` },
   } },
   ruffle: { group: 'cloth', name: 'Ruffle', show: pct },
-  // (any value above none gives the item bones of its own; the number is how soft their springs are)
-  swing: { group: 'cloth', name: 'Swing', show: (v) => (v > 0 ? pct(v) : 'none') },
+  // (any value above none gives the item bones of its own; the number is how soft their springs are. A tail is not
+  // cloth: its Swing is with its other rows)
+  swing: { group: 'cloth', name: 'Swing', show: (v) => (v > 0 ? pct(v) : 'none'), as: {
+    tail: { group: 'shape', means: 'how freely the tail swings. Above none it bends along one chain of its own bones, rooted on the hips, and is exported as a worn accessory instead of a piece pinned to the hips; the number is how soft its springs are. None is the rigid tail' },
+  } },
   frill: { group: 'hem', name: 'Frill', show: (v) => (v > 0 ? cm(2 + v * 6) : 'none') },
   petticoat: { group: 'hem', name: 'Petticoat', show: (v) => (v > 0 ? cm(1.5 + v * 4.5) : 'none') },
   puff: { group: 'sleeve', name: 'Puff', show: pct },
@@ -122,7 +125,7 @@ export function rowsFor(recipe) {
     const def = FIELDS[field], show = as?.show || row.show || (names ? (v) => names[v] || String(v) : String);
     // (a row of 0…1 that shows its top as a percentage is typed as one, also where it shows a word: "none" at 0)
     const percent = def.type === 'number' && def.max <= 1 && /%\s*$/.test(String(show(def.max)));
-    return { field, def, group: as?.group || row.group, name: as?.name || row.name, show, percent, means: def.means, names: names || null };
+    return { field, def, group: as?.group || row.group, name: as?.name || row.name, show, percent, means: as?.means || def.means, names: names || null };
   });
 }
 
