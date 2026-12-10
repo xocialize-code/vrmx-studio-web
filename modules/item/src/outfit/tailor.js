@@ -89,6 +89,8 @@ export const TAILOR_ROWS = Object.freeze({
     eyewear: { name: 'Rim', group: 'shape', show: (v) => `${(2 + v * 2.8).toFixed(1)} mm` },
   } },
   ruffle: { group: 'cloth', name: 'Ruffle', show: pct },
+  // (any value above none gives the item bones of its own; the number is how soft their springs are)
+  swing: { group: 'cloth', name: 'Swing', show: (v) => (v > 0 ? pct(v) : 'none') },
   frill: { group: 'hem', name: 'Frill', show: (v) => (v > 0 ? cm(2 + v * 6) : 'none') },
   petticoat: { group: 'hem', name: 'Petticoat', show: (v) => (v > 0 ? cm(1.5 + v * 4.5) : 'none') },
   puff: { group: 'sleeve', name: 'Puff', show: pct },
@@ -108,7 +110,8 @@ export const CHOICE_NAMES = Object.freeze({
   lens: Object.freeze({ none: 'None', solid: 'Solid' }),
 });
 
-/** The rows a recipe shows, in the table's order, each with its field, its FIELDS entry and its name for this garment. */
+/** The rows a recipe shows, in the table's order, each with its field, its FIELDS entry, its name for this garment and
+ * whether a number typed into it is a percentage. */
 export function rowsFor(recipe) {
   const fields = FAMILIES[recipe.family]?.styles[recipe.style]?.fields || [];
   const values = recipe.values || {};
@@ -116,7 +119,10 @@ export function rowsFor(recipe) {
     const row = TAILOR_ROWS[field];
     const as = row.as?.[`${recipe.family}/${recipe.style}`] || row.as?.[recipe.family] || null;
     const names = row.names?.(recipe) || CHOICE_NAMES[field];
-    return { field, def: FIELDS[field], group: as?.group || row.group, name: as?.name || row.name, show: as?.show || row.show || (names ? (v) => names[v] || String(v) : String), means: FIELDS[field].means, names: names || null };
+    const def = FIELDS[field], show = as?.show || row.show || (names ? (v) => names[v] || String(v) : String);
+    // (a row of 0…1 that shows its top as a percentage is typed as one, also where it shows a word: "none" at 0)
+    const percent = def.type === 'number' && def.max <= 1 && /%\s*$/.test(String(show(def.max)));
+    return { field, def, group: as?.group || row.group, name: as?.name || row.name, show, percent, means: def.means, names: names || null };
   });
 }
 

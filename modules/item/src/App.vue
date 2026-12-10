@@ -12,6 +12,8 @@ import { LICENCES } from '@hair/core/export.js';
 import { outfitBody, PRESET_IDS, FAMILY_NAMES } from '@vrmxa-core/outfit/index.js';
 import { createOutfit, OUTFIT_FILE_SUFFIX } from './outfit/doc.js';
 import { createOutfitPreview } from './outfit/preview.js';
+import * as spring from './outfit/springs.js';
+import { MOTIONS, MOTION_NAMES, MOTION_HELP, MOTION_BLEND, MOTION_STEP, createStepper, poseAt, mixPose, applyPose, ease } from './outfit/motion.js';
 import { toonMaterial } from './outfit/material.js';
 import { exportItems } from './outfit/export.js';
 import * as tailor from './outfit/tailor.js';
@@ -71,7 +73,7 @@ const stage = shallowRef<any>(null);
 const preview = shallowRef<any>(null);
 let body: any = null;
 let specBytes: Uint8Array | null = null;
-const ui = reactive({ view: 'front', loading: 'Loading Spec…', failed: '', backend: '', buildMs: 0, hidden: 0, panel: 'outfit' });
+const ui = reactive({ view: 'front', motion: 'still', loading: 'Loading Spec…', failed: '', backend: '', buildMs: 0, hidden: 0, panel: 'outfit' });
 const darkLook = () => document.documentElement.classList.contains('dark');
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const look = () => revealLook({ dark: darkLook(), wire: cssVar('--c-reveal-wire'), band: cssVar('--c-reveal-band') });
@@ -104,15 +106,66 @@ watch(() => [os.garments, os.pictures], () => {
   requestAnimationFrame(() => { showQueued = false; show(); });
 }, { deep: true });
 
+// ---- motion --------------------------------------------------------------------------------------------------------
+// What the body on the stage is doing (src/outfit/motion.js), so a garment is seen moving. The motion's clock counts
+// the engine's steps, not frames: each frame buys whole steps, the body is posed for the last of them before the
+// model's own update, and after it the swinging garments' own bones take every step with the pose of that step's own
+// moment, as a game steps them. A change is eased in from the pose it starts from; Still stops posing once it is
+// reached.
+const motion = { name: 'still', n: Math.ceil(MOTION_BLEND / MOTION_STEP), from: [] as any[], done: true };
+const stepper = createStepper();
+let frameSteps = 0;
+const poseOf = (n: number) => mixPose(motion.from, poseAt(motion.name, n * MOTION_STEP), ease((n * MOTION_STEP) / MOTION_BLEND));
+function beforeStep(dt: number, vrm: any) {
+  frameSteps = stepper.steps(dt);
+  if (motion.done || !vrm?.humanoid || !frameSteps) return;
+  motion.n += frameSteps;
+  applyPose(vrm.humanoid, poseOf(motion.n));
+}
+function afterStep(_dt: number, vrm: any) {
+  const posed = !motion.done && !!vrm?.humanoid;
+  for (let k = frameSteps - 1; k >= 0; k--) {
+    // (a frame of one step: the model's own update has the bones in that step's pose already)
+    if (posed && frameSteps > 1) { applyPose(vrm.humanoid, poseOf(motion.n - k)); vrm.humanoid.update(); }
+    preview.value?.step(MOTION_STEP);
+  }
+  if (posed && motion.name === 'still' && motion.n * MOTION_STEP >= MOTION_BLEND) motion.done = true;
+}
+function setMotion(name: string) {
+  if (!MOTIONS.includes(name)) throw new Error(`no motion "${name}"; the motions: ${MOTIONS.join(', ')}`);
+  if (name === motion.name) return;
+  motion.from = poseOf(motion.n);
+  motion.name = name; motion.n = 0; motion.done = false;
+  ui.motion = name;
+}
+// the body standing still at once, the chains at rest: before a picture is taken of a garment
+function standStill() {
+  const vrm = stage.value?.model as any;
+  if (motion.name === 'still' && motion.done) return;
+  motion.name = 'still'; motion.n = Math.ceil(MOTION_BLEND / MOTION_STEP); motion.from = []; motion.done = true;
+  stepper.reset();
+  ui.motion = 'still';
+  if (!vrm?.humanoid) return;
+  applyPose(vrm.humanoid, poseAt('still'));
+  vrm.update(0);
+  // (the body's own springs too: Spec's chest hangs on two, a top hangs on them, and a walk leaves them swinging)
+  vrm.scene.updateMatrixWorld(true);
+  vrm.springBoneManager?.reset();
+  preview.value?.reset();
+}
+
 async function startStage() {
   try {
-    const s = await createStage(stageHost.value as HTMLElement, { look, onLost: (m: string) => (ui.failed = m) });
+    const s = await createStage(stageHost.value as HTMLElement, { look, beforeStep, afterStep, onLost: (m: string) => (ui.failed = m) });
     stage.value = markRaw(s);
     ui.backend = s.backend;
     specBytes = await fetchSpec();
     body = outfitBody(specBytes);
     const shown = await s.load(specBytes, { reveal: true });
-    preview.value = markRaw(createOutfitPreview({ model: s.model, body, material: (c: any, t: any) => toonMaterial(c, s.mtoonMaterial, t), pictures: () => outfit.tiles() }));
+    preview.value = markRaw(createOutfitPreview({
+      model: s.model, body, material: (c: any, t: any) => toonMaterial(c, s.mtoonMaterial, t), pictures: () => outfit.tiles(),
+      spring,
+    }));
     show();
     ui.loading = '';
     markReady();
@@ -237,6 +290,7 @@ function openProjectFiles(files: Record<string, string>, { copy = false } = {}) 
 // other garments left out, from the front (hats and shoes from a little above, a tail from its side), on a clear background (the stage's pictureOf). The item keeps it as its
 // thumbnail (VRMX-W §8). { garmentId: PNG bytes }; a garment the stage can't picture now is left out.
 async function garmentPictures(ids: string[] | null = null, size = 256) {
+  standStill(); // a picture is of the garment at rest, whatever motion was playing
   show(); // the stage as the outfit stands, so each picture is of what is exported
   const s = stage.value, p = preview.value, out: Record<string, Uint8Array> = {};
   if (!s?.pictureOf || !p) return out;
@@ -417,6 +471,8 @@ const menus = computed(() => [
     ...VIEWS.map((v: string, i: number) => ({ id: `it-view-${v}`, label: (VIEW_NAMES as any)[v], key: String(i + 1), checked: ui.view === v, action: () => setView(v) })),
     { sep: true },
     { id: 'it-reframe', label: 'Reset the View', action: () => stage.value?.reframe() },
+    { sep: true },
+    ...MOTIONS.map((m: string) => ({ id: `it-motion-${m}`, label: (MOTION_NAMES as any)[m], checked: ui.motion === m, action: () => setMotion(m) })),
   ] },
 ]);
 
@@ -457,7 +513,7 @@ const hostState = computed(() => ({
   module: MODULE_ID, name: os.name, project: { id: project.id, name: os.name }, unsaved: os.dirty,
   garments: os.garments.length,
   selected: selected.value ? { id: selected.value.id, name: outfit.labelOf(selected.value), family: selected.value.recipe.family } : null,
-  undo: os.undoLabel || null, redo: os.redoLabel || null, panel: ui.panel, view: ui.view,
+  undo: os.undoLabel || null, redo: os.redoLabel || null, panel: ui.panel, view: ui.view, motion: ui.motion,
   busy: exportState.busy || null, ready: !ui.loading, hosted: [...hostedParts.value],
 }));
 const menuData = computed(() => menus.value.map((m: any) => ({
@@ -466,8 +522,9 @@ const menuData = computed(() => menus.value.map((m: any) => ({
 })));
 const catalogCtx = () => ({
   outfit, menus: menuData.value, view: ui.view, views: [...VIEWS], viewNames: VIEW_NAMES, panel: ui.panel, panels: PANELS.map((p) => p.id),
+  motion: ui.motion, motions: [...MOTIONS], motionNames: MOTION_NAMES, motionHelp: MOTION_HELP,
   busy: exportState.busy, exportForm, licences: LICENCES.map((l: any) => l.url),
-  act: { setView, showPanel, runMenu: (id: string) => runMenu(id), newOutfit: startOutfit, setPicture },
+  act: { setView, setMotion, showPanel, runMenu: (id: string) => runMenu(id), newOutfit: startOutfit, setPicture },
 });
 const catalog = computed(() => catalogRows(catalogCtx()));
 function runMenu(id: string) {
@@ -523,6 +580,8 @@ onMounted(() => {
       setPicture: wait((id: string, source: any, o: { scale?: number } = {}) => setPicture(id, source, o)),
       useOnAvatar: () => useOnAvatar(),
       setView: wait(setView),
+      setMotion: wait(setMotion),
+      motion: () => ({ name: motion.name, steps: motion.n, t: +(motion.n * MOTION_STEP).toFixed(4) }),
       showPanel,
       presets: () => [...PRESET_IDS],
       families: () => [...FAMILY_NAMES],
@@ -570,6 +629,9 @@ onBeforeUnmount(() => {
         <span class="hs-opt-title"><Icon name="shirt" />Item</span>
         <div id="it-views" class="hs-seg2" role="group" aria-label="View">
           <button v-for="(v, i) in VIEWS" :id="`it-view-${v}-btn`" :key="v" type="button" :class="{ on: ui.view === v }" :title="`${(VIEW_NAMES as any)[v]} (${i + 1})`" @click="setView(v)">{{ (VIEW_NAMES as any)[v] }}</button>
+        </div>
+        <div id="it-motions" class="hs-seg2" role="group" aria-label="Motion">
+          <button v-for="m in MOTIONS" :id="`it-motion-${m}-btn`" :key="m" type="button" :class="{ on: ui.motion === m }" :title="`${(MOTION_NAMES as any)[m]}: ${(MOTION_HELP as any)[m]}`" :aria-pressed="ui.motion === m" @click="setMotion(m)">{{ (MOTION_NAMES as any)[m] }}</button>
         </div>
         <button id="it-undo-btn" type="button" class="hs-btn" :disabled="!os.undoLabel" :title="os.undoLabel ? `Undo ${os.undoLabel} (⌘Z)` : 'Undo (⌘Z)'" @click="act.undo()"><Icon name="undo-2" /></button>
         <button id="it-redo-btn" type="button" class="hs-btn" :disabled="!os.redoLabel" :title="os.redoLabel ? `Redo ${os.redoLabel} (⇧⌘Z)` : 'Redo (⇧⌘Z)'" @click="act.redo()"><Icon name="redo-2" /></button>

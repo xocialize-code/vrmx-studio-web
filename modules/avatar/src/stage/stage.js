@@ -9,7 +9,7 @@
 // on WebGPU characters load with the engine's patched MToonNodeMaterial (host.mtoonMaterial), and the reveal takes its
 // TSL path.
 //
-//   createStage(host, { onFrame, renderer, onLost, look }) →
+//   createStage(host, { onFrame, beforeStep, afterStep, renderer, onLost, look }) →
 //     { load(bytes, { reveal, lift }), applyEdits(edits), setLift(m), specFit(accessors), pictureOf(objects, { size, from, pitch }), setView(view), view, setExpression(name), expressions, blink(),
 //       showState({ binds, parts, weight, pictures, hide, blush } | null) (an expression state, VRMX-A §6.4),
 //       appear(o), reveal(obj, o), compile(), backend, frames, model, mtoonMaterial, renderer, scene, camera, controls,
@@ -61,9 +61,12 @@ const STAGE_DOC = {
  */
 /**
  * @param {HTMLElement} host
- * @param {{ onFrame?: (frames: number) => void, renderer?: string, onLost?: (message: string) => void, look?: () => object }} [opts]
+ * @param {{ onFrame?: (frames: number) => void, beforeStep?: (dt: number, vrm: object | null) => void, afterStep?: (dt: number, vrm: object | null) => void, renderer?: string, onLost?: (message: string) => void, look?: () => object }} [opts]
+ *   beforeStep and afterStep run each frame around the model's own update: before it a page may pose the model's
+ *   normalized bones (a motion), and after it step what it hangs on the model (bones and springs of its own). Both
+ *   run before the frame is drawn; onFrame runs after.
  */
-export async function createStage(host, { onFrame, renderer: choice = rendererChoice(), onLost, look = () => ({}) } = {}) {
+export async function createStage(host, { onFrame, beforeStep, afterStep, renderer: choice = rendererChoice(), onLost, look = () => ({}) } = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'stage-gl';
   canvas.style.display = 'block';
@@ -252,8 +255,10 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     v3.copy(camera.position).sub(controls.target).normalize();
     aimLight(controls.target, v3);
     stepBlink(dt);
+    beforeStep?.(dt, state.vrm);
     state.vrm?.update(dt);
     state.live?.step(dt);
+    afterStep?.(dt, state.vrm);
   }
   function loop(now) {
     raf = requestAnimationFrame(loop);

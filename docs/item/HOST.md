@@ -11,7 +11,7 @@ the page works as on the web.
 
 | Member | What |
 |---|---|
-| `state()` | A JSON-safe snapshot: `module`, `name`, `project` (`id`, `name`), `unsaved`, `garments` (a count), `selected` (`id`, `name`, `family`, or null), `undo`, `redo` (labels or null), `panel`, `view`, `busy`, `ready` (Spec is on the stage), `hosted` |
+| `state()` | A JSON-safe snapshot: `module`, `name`, `project` (`id`, `name`), `unsaved`, `garments` (a count), `selected` (`id`, `name`, `family`, or null), `undo`, `redo` (labels or null), `panel`, `view`, `motion` (what the body on the stage does: `still`, `walk`, `dance`, `turn` or `sit`), `busy`, `ready` (Spec is on the stage), `hosted` |
 | `onState(fn)` | Calls `fn(state)` when the snapshot changes, at most once a frame; returns a function that stops it |
 | `menus()` / `onMenus(fn)` | The menu bar as data: `[{ id, label, items }]`, an item `{ sep: true }` or `{ id, label, key, disabled, checked }`, the hair designer's shape (`docs/hair/HOST.md`) |
 | `catalog()` / `onCatalog(fn)` | Every control as a command (below) |
@@ -82,7 +82,9 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   it needs over unsaved changes), `garment.select`.
 - The selected garment (select first, then list again): `garment.name`, `garment.moveUp`, `garment.moveDown`,
   `garment.remove`, `garment.style`, a row for each value its style takes (`garment.length`, `garment.fit` …, from 0 to
-  1, or the field's choices; a band round an arm or a leg has `garment.side`: both, left, right), `garment.colour.base`, `pattern`, `trim` (and `lining` while the lining is on),
+  1, or the field's choices; a band round an arm or a leg has `garment.side`: both, left, right; a skirt, a dress, a robe
+  and an apron have `garment.swing`: 0 is a cloth the legs carry, and above it the cloth below the hips hangs from
+  chains of the item's own bones, the number being how soft their springs are), `garment.colour.base`, `pattern`, `trim` (and `lining` while the lining is on),
   `garment.trimWidth` (metres, 0 to 0.06), `garment.pattern` (none, stripes, plaid, dots, knit, denim, camo; and
   `image`, the garment's own picture, once it has one),
   `garment.picture` (`{ "value": base64 of a PNG or JPEG file }`, 8,000,000 characters at most: a picture repeated
@@ -130,6 +132,11 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   the garment builds no collar: `garment.collar`, `garment.collarSize`, `garment.collarOwn` and `garment.collarColour`
   are not listed, and come back, with the values they had, when the hood is set to none.
 - `export.author` and `export.licence`, the Export panel's form: Export stays off until the author is set.
+- `motion` (`still`, `walk`, `dance`, `turn`, `sit`): what the body on the stage does, so a garment is seen moving.
+  `turn` is a quarter turn made in a quarter of a second, and back; `sit` raises the thighs and bends the knees. It is
+  the stage's only, never the outfit's: nothing of it is kept or exported, and a picture of a garment is taken standing
+  still. The motions run on a fixed step of a sixtieth of a second, as the engine steps a character, so cloth that
+  swings moves on the stage as it does in a game.
 - `view`, `panel`, `edit.undo`, `edit.redo`, and the menus' other items as `menu.<id>` (Save, Export, Use on Avatar …). A menu item
   that is off says why in `disabledReason` when the page knows (Export without an author).
 

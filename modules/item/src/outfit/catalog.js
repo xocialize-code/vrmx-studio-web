@@ -11,9 +11,10 @@
 //   catalogRows(ctx) → [row]
 //   runCatalog(id, params, ctx) → { ran: true, value? } or { ran: false, why } (a promise of it for garment.picture,
 //                                  which decodes a picture first)
-//   ctx: { outfit (createOutfit's), menus (the menu bar as data), view, views, viewNames, panel, panels,
+//   ctx: { outfit (createOutfit's), menus (the menu bar as data), view, views, viewNames, motion, motions, motionNames,
+//          motionHelp (the stage's motions, src/outfit/motion.js), panel, panels,
 //          exportForm ({ author, licence }, the Export panel's), licences (their URLs),
-//          act: { setView(v), showPanel(id), runMenu(id), newOutfit({ name, presets }),
+//          act: { setView(v), setMotion(name), showPanel(id), runMenu(id), newOutfit({ name, presets }),
 //                 setPicture(garmentId, base64) → a promise of the picture's id } }
 import { FAMILIES, FIELDS, PRESET_IDS, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, PICTURE_REPEAT, closureOf } from '@vrmxa-core/outfit/index.js';
 import { rowsFor, stylesOf, STYLE_NAMES, TAILOR_GROUPS } from './tailor.js';
@@ -191,6 +192,8 @@ export function catalogRows(ctx) {
 
   // the view, the panels, undo
   add({ id: 'view', label: 'View', menu: ['View'], ...TYPE.choice(ctx.views), value: ctx.view, display: ctx.viewNames?.[ctx.view] });
+  if (ctx.motions) add({ id: 'motion', label: 'Motion', menu: ['View'], ...TYPE.choice(ctx.motions), value: ctx.motion, display: ctx.motionNames?.[ctx.motion],
+    help: `what the body on the stage does, to see a garment move: ${ctx.motions.map((m) => `${m} (${ctx.motionHelp?.[m] || m})`).join('; ')}` });
   add({ id: 'panel', label: 'Panel', menu: ['View'], ...TYPE.choice(ctx.panels), value: ctx.panel });
   add({ id: 'edit.undo', label: s.undoLabel ? `Undo ${s.undoLabel}` : 'Undo', menu: ['Edit'], kind: 'instant', ...TYPE.none(), disabledReason: s.undoLabel ? null : 'nothing to undo' });
   add({ id: 'edit.redo', label: s.redoLabel ? `Redo ${s.redoLabel}` : 'Redo', menu: ['Edit'], kind: 'instant', ...TYPE.none(), disabledReason: s.redoLabel ? null : 'nothing to redo' });
@@ -206,7 +209,7 @@ export function catalogRows(ctx) {
   const named = new Set(['it-undo', 'it-redo', 'it-remove']);
   for (const m of ctx.menus || []) {
     for (const it of m.items) {
-      if (it.sep || !it.id || named.has(it.id) || it.id.startsWith('it-view-')) continue;
+      if (it.sep || !it.id || named.has(it.id) || it.id.startsWith('it-view-') || it.id.startsWith('it-motion-')) continue;
       add({ id: `menu.${it.id}`, label: it.label, menu: [m.label], kind: /…$/.test(it.label) ? 'dialog' : 'instant', ...TYPE.none(),
         shortcut: it.key || undefined, disabledReason: it.disabled ? (it.why || 'not now') : busy });
     }
@@ -279,6 +282,7 @@ export function runCatalog(id, params, ctx) {
     else if (id === 'export.author') ctx.exportForm.author = String(v);
     else if (id === 'export.licence') ctx.exportForm.licence = v;
     else if (id === 'view') act.setView(v);
+    else if (id === 'motion') act.setMotion(v);
     else if (id === 'panel') act.showPanel(v);
     else if (id === 'edit.undo') c.undo();
     else if (id === 'edit.redo') c.redo();

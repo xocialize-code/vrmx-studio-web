@@ -10,8 +10,15 @@
 // A lace edge is painted with its holes cut out (the bake's alpha): the skin under it is shown again (vrmx-core
 // coveredWith), and a lined part's lining has the same holes (liningLook), as the item's.
 //
-//   createOutfitPreview({ model, body, material, pictures }) → { update(garments) → { rebuilt, baked, ms }, built(id), baked(id),
-//     linings(id), hidden,
+// A garment that swings (vrmx-core outfit/swing.js) has bones of its own, and the stage makes them as the item's model
+// has them, from the one rest pose both are made from (vrmx-core rigRest): a bone each under the body's, the ones that
+// follow a leg turned each frame by the rule of VRMC_node_constraint's rotation constraint, the chains as three-vrm's
+// spring joints with the legs' colliders. Its meshes are bound to a skeleton of the body's bones and its own. `step`
+// moves them, once a frame after the body's own update. An apron or a robe over a dress or a skirt swings as that does
+// (vrmx-core swingOf), as in the items an outfit is exported as.
+//
+//   createOutfitPreview({ model, body, material, pictures, spring }) → { update(garments) → { rebuilt, baked, ms }, built(id), baked(id),
+//     linings(id), rig(id), hidden, step(dt), reset(),
 //     dispose() }
 //   model:    the stage's model (a three-vrm VRM or its scene), loaded from Spec
 //   body:     vrmx-core outfitBody(spec), from the same file
@@ -19,6 +26,8 @@
 //             them; with a baked part's texture, white with vrmx-core's BAKED_SHADE
 //   pictures: () → { id: tile }, the pictures the looks may name as their pattern (the outfit's tiles()). A look whose
 //             picture is not among them is drawn without it (the garment's findings say it is missing)
+//   spring:   three-vrm's spring bone classes, { Manager, Joint, Collider, Capsule } (VRMSpringBoneManager,
+//             VRMSpringBoneJoint, VRMSpringBoneCollider, VRMSpringBoneColliderShapeCapsule), for the garments that swing
 //
 // Which three mesh is the body: the one the stage marks as the body's file primitive (userData.piece, "mesh/primitive").
 // The garments' joints index that skin's joints, which three keeps in the file's order (the stage never combines
@@ -26,7 +35,7 @@
 // (VRMUtils.removeUnnecessaryVertices), which renumbers them but keeps the triangles in order, so covered skin is
 // hidden by triangle: one the file's index makes of three covered vertices is left out.
 import * as THREE from 'three';
-import { makeGarment, lookColours, underOf, wornOver, buildOrder, needsBake, bakesAny, pictureOf, partLooks, bakePart, coveredWith, liningLook, BAKED_SHADE, hasLining, liningOf, liningColours, BAND_NAMES, HANG_NAMES } from '@vrmxa-core/outfit/index.js';
+import { makeGarment, rigRest, swingOf, lookColours, underOf, wornOver, buildOrder, needsBake, bakesAny, pictureOf, partLooks, bakePart, coveredWith, liningLook, BAKED_SHADE, hasLining, liningOf, liningColours, BAND_NAMES, HANG_NAMES } from '@vrmxa-core/outfit/index.js';
 
 /** The three mesh drawing the body's primitive, or null. */
 export function bodyMeshOf(model, body) {
@@ -87,19 +96,101 @@ const FLAT_COLOURS = ['base', ...BAND_NAMES, 'hood', ...HANG_NAMES, 'lining'];
 const lookSig = (r) => (bakesAny(r) ? JSON.stringify([r.look]) : JSON.stringify([...FLAT_COLOURS.map((k) => r.look?.colors?.[k]), r.look?.shading]));
 // a garment's lace edge, which says what skin shows through it (null: none)
 const laceSig = (r) => JSON.stringify(r.look?.lace?.at?.length ? r.look.lace : null);
-// the shape the bake depends on: the garment's own, not the cloth under it
-const ownSig = (r, under) => JSON.stringify([r.family, r.style, r.values, under]);
-// a garment's shape: its own values, the flare it clears and what is built under it (each inner garment's build count)
-const shapeSig = (r, under, inner) => JSON.stringify([r.family, r.style, r.values, under, inner]);
+// the shape the bake depends on: the garment's own, not the cloth under it; nor its swing, which moves no vertex at
+// rest (it changes what the cloth hangs from, not where it is or its uvs)
+const ownSig = (r, under) => { const { swing: _swing, ...values } = r.values || {}; return JSON.stringify([r.family, r.style, values, under]); };
+// a garment's shape: its own values, the flare it clears, what is built under it (each inner garment's build count)
+// and the swing it is built with (its own, or the dress's or skirt's it is worn over)
+const shapeSig = (r, under, inner, swing) => JSON.stringify([r.family, r.style, r.values, under, inner, swing ?? null]);
 
-export function createOutfitPreview({ model, body, material, pictures = () => ({}) }) {
+/**
+ * A garment's own bones on a body's skeleton (vrmx-core rigRest says where each stands at rest; the item's model is
+ * written from the same). bodyMesh: the three mesh of the body, bound to the skeleton the garment's joints index;
+ * body: vrmx-core outfitBody's; rig: makeGarment's; spring: three-vrm's classes ({ Manager, Joint, Collider, Capsule }).
+ * → { skeleton (the body's bones, then the rig's), bones, rest (rigRest's), follows: [{ bone, source, weight }], manager,
+ *     colliders, step(dt), reset(), dispose() }
+ *
+ * Rest is read from the skeleton's bind, never from the pose the body is in: a garment is built again at every move of
+ * a slider, and the body may be mid-stride. The bones are made at rest under whatever the body is doing, the ones that
+ * follow a leg are turned to where that leg is, and the springs start from there with no speed.
+ */
+export function rigOn(bodyMesh, body, rig, spring) {
+  if (!spring) throw new Error('the stage was given no spring bones to hang a swinging garment from');
+  const sk = bodyMesh.skeleton;
+  const indexOf = (human) => { const j = body.boneIndexOfHuman[human]; if (j == null || !sk.bones[j]) throw new Error(`the body on the stage has no ${human} bone`); return j; };
+  const restOf = (j) => new THREE.Matrix4().copy(sk.boneInverses[j]).invert();
+  const rest = rigRest(rig, (human) => restOf(indexOf(human)).toArray());
+  const bones = rest.bones.map((b) => {
+    const o = new THREE.Bone();
+    o.name = b.name;
+    o.position.fromArray(b.translation);
+    if (b.rotation) o.quaternion.fromArray(b.rotation);
+    return o;
+  });
+  const roots = [];
+  rest.bones.forEach((b, i) => {
+    if (typeof b.parent === 'string') { sk.bones[indexOf(b.parent)].add(bones[i]); roots.push(bones[i]); } else bones[b.parent].add(bones[i]);
+  });
+  const skeleton = new THREE.Skeleton([...sk.bones, ...bones], [...sk.boneInverses, ...rest.bones.map((b) => new THREE.Matrix4().fromArray(b.world).invert())]);
+  // the nodes that follow a leg. VRMC_node_constraint, rotation: the node is turned from its own rest by `weight` of
+  // its source's turn from its rest, both under their own parents. The source's rest is its bind's.
+  const restTurn = (j) => {
+    const m = restOf(j), p = sk.bones.indexOf(sk.bones[j].parent);
+    if (p >= 0) m.premultiply(sk.boneInverses[p]);
+    return new THREE.Quaternion().setFromRotationMatrix(m);
+  };
+  const follows = [];
+  rest.bones.forEach((b, i) => {
+    if (!b.follow) return;
+    const j = indexOf(b.follow.bone);
+    follows.push({ bone: bones[i], source: sk.bones[j], weight: b.follow.weight, rest: bones[i].quaternion.clone(), undo: restTurn(j).invert() });
+  });
+  const turn = new THREE.Quaternion();
+  const follow = () => {
+    for (const f of follows) {
+      turn.copy(f.undo).multiply(f.source.quaternion).premultiply(f.rest);
+      f.bone.quaternion.copy(f.rest).slerp(turn, f.weight);
+    }
+  };
+  // the chains, as three-vrm's loader makes them from an item's model: a joint for each bone of a spring and the one
+  // under it, with the upper one's values, meeting the legs' colliders
+  const colliders = rest.colliders.map((c) => {
+    const o = new spring.Collider(new spring.Capsule({ offset: new THREE.Vector3().fromArray(c.offset), tail: new THREE.Vector3().fromArray(c.tail), radius: c.radius }));
+    sk.bones[indexOf(c.bone)].add(o);
+    return o;
+  });
+  const group = { name: 'legs', colliders };
+  const manager = new spring.Manager();
+  for (const sp of rest.springs) for (let k = 1; k < sp.joints.length; k++) {
+    const a = sp.joints[k - 1];
+    manager.addJoint(new spring.Joint(bones[a.bone], bones[sp.joints[k].bone], {
+      hitRadius: a.hitRadius, dragForce: a.dragForce, gravityPower: a.gravityPower, stiffness: a.stiffness, gravityDir: new THREE.Vector3().fromArray(a.gravityDir),
+    }, sp.colliders ? [group] : []));
+  }
+  const settle = () => { follow(); sk.bones[indexOf('hips')].updateWorldMatrix(true, true); };
+  settle();
+  manager.setInitState();
+  return {
+    skeleton, bones, rest, follows, manager, colliders,
+    step(dt) { follow(); manager.update(dt); },
+    /** The chains back where they hang at rest under the body as it is now, with no speed. */
+    reset() { settle(); manager.reset(); },
+    dispose() {
+      for (const o of roots) o.removeFromParent();
+      for (const o of colliders) o.removeFromParent();
+      skeleton.dispose();
+    },
+  };
+}
+
+export function createOutfitPreview({ model, body, material, pictures = () => ({}), spring }) {
   const bodyMesh = bodyMeshOf(model, body);
   if (!bodyMesh) throw new Error('the stage has no body mesh to dress (the model is not the one the body was read from)');
   // three's index, triangle for triangle the file's, renumbered: kept to hide covered skin and to show it again
   const threeIndex = bodyMesh.geometry.index.array.slice();
   if (threeIndex.length !== body.index.length) throw new Error(`the body on the stage has ${threeIndex.length / 3} triangles, the file ${body.index.length / 3}`);
   const parent = bodyMesh.parent;
-  const shown = new Map(); // id → { shape, look, built, meshes, paint, build }
+  const shown = new Map(); // id → { shape, look, built, meshes, paint, build, rig }
   let builds = 0; // counts every build: an inner garment's count in an outer one's shape rebuilds it when the inner one changes
   let hidden = 0;
 
@@ -117,6 +208,7 @@ export function createOutfitPreview({ model, body, material, pictures = () => ({
     for (const m of entry.meshes) { m.removeFromParent(); m.geometry.dispose(); }
     unline(entry);
     unpaint(entry.paint);
+    entry.rig?.dispose();
   }
   // the lining: a mesh a part behind its cloth, the same vertices facing in (vrmx-core liningOf), or none
   function line(entry) {
@@ -124,10 +216,11 @@ export function createOutfitPreview({ model, body, material, pictures = () => ({
     if (!entry.paint.lining) return;
     entry.linings = entry.built.parts.map((part, k) => {
       const l = liningOf(part);
-      return place(new THREE.SkinnedMesh(geometryOf({ ...part, normal: l.normal, index: l.index }, entry.paint.uvs[k]), entry.paint.linings[k] || entry.paint.lining), `outfit:${entry.id}:${part.name}:lining`, part.name);
+      return place(new THREE.SkinnedMesh(geometryOf({ ...part, normal: l.normal, index: l.index }, entry.paint.uvs[k]), entry.paint.linings[k] || entry.paint.lining), `outfit:${entry.id}:${part.name}:lining`, part.name, entry.rig?.skeleton);
     });
   }
-  function place(m, name, partName) {
+  // (`skeleton`: the body's, or a swinging garment's: the body's bones and its own)
+  function place(m, name, partName, skeleton = bodyMesh.skeleton) {
     m.name = name;
     m.position.copy(bodyMesh.position);
     m.quaternion.copy(bodyMesh.quaternion);
@@ -138,7 +231,7 @@ export function createOutfitPreview({ model, body, material, pictures = () => ({
     m.userData.outfitPart = partName;
     parent.add(m);
     m.updateMatrixWorld(true);
-    m.bind(bodyMesh.skeleton, bodyMesh.bindMatrix);
+    m.bind(skeleton, bodyMesh.bindMatrix);
     return m;
   }
   // a garment's materials, one a part, each from the part's own look (vrmx-core partLooks: a collar or cuffs may have
@@ -179,8 +272,8 @@ export function createOutfitPreview({ model, body, material, pictures = () => ({
     return { key, baked: textures.length > 0, materials, lining, linings, textures, uvs, ...(textures.length ? { ms } : {}) };
   }
 
-  function meshesOf(built, paint, name) {
-    return built.parts.map((part, k) => place(new THREE.SkinnedMesh(geometryOf(part, paint.uvs[k]), paint.materials[k]), `outfit:${name}:${part.name}`, part.name));
+  function meshesOf(built, paint, name, skeleton) {
+    return built.parts.map((part, k) => place(new THREE.SkinnedMesh(geometryOf(part, paint.uvs[k]), paint.materials[k]), `outfit:${name}:${part.name}`, part.name, skeleton));
   }
 
   function hide() {
@@ -209,6 +302,12 @@ export function createOutfitPreview({ model, body, material, pictures = () => ({
     linings(id) { return shown.get(id)?.linings ?? []; },
     /** The meshes drawing a garment. */
     meshes(id) { return shown.get(id)?.meshes ?? []; },
+    /** A swinging garment's own bones on the stage (rigOn's), or null. */
+    rig(id) { return shown.get(id)?.rig ?? null; },
+    /** Moves the swinging garments' own bones: once a frame, after the body's own update and before the frame is drawn. */
+    step(dt) { for (const e of shown.values()) e.rig?.step(dt); },
+    /** The swinging garments' chains back at rest under the body as it is now (after a pose set at once). */
+    reset() { for (const e of shown.values()) e.rig?.reset(); },
     /**
      * Shows these garments ([{ id, recipe }], in the outfit's order): builds, in layer order, what changed shape or has
      * changed cloth under it, repaints what changed its look, drops what is gone. → { rebuilt: [ids], baked (garments
@@ -222,14 +321,14 @@ export function createOutfitPreview({ model, body, material, pictures = () => ({
       let dropped = false, relaced = false;
       for (const [id, e] of shown) if (!ids.has(id)) { drop(e); shown.delete(id); dropped = true; }
       const recipes = garments.map((g) => g.recipe);
-      const unders = underOf(recipes), over = wornOver(recipes);
+      const unders = underOf(recipes), over = wornOver(recipes), swings = swingOf(recipes);
       const held = pictures();
       for (const i of buildOrder(recipes)) {
         const g = garments[i];
         const inner = over[i].map((j) => `${garments[j].id}:${shown.get(garments[j].id).build}`);
         // (with whether its picture is held: one chosen again under the same id repaints)
         const pic = pictureOf(g.recipe);
-        const shape = shapeSig(g.recipe, unders[i], inner), look = lookSig(g.recipe) + (pic ? (held[pic] ? '+' : '-') : '');
+        const shape = shapeSig(g.recipe, unders[i], inner, swings[i]), look = lookSig(g.recipe) + (pic ? (held[pic] ? '+' : '-') : '');
         const paintKey = `${ownSig(g.recipe, unders[i])}|${look}`;
         let e = shown.get(g.id);
         if (e && e.shape === shape && e.look === look) continue;
@@ -248,13 +347,14 @@ export function createOutfitPreview({ model, body, material, pictures = () => ({
           baked += paint.baked ? 1 : 0;
           continue;
         }
-        const built = makeGarment(body, g.recipe, { under: unders[i], inner: over[i].map((j) => shown.get(garments[j].id).built) });
+        const built = makeGarment(body, g.recipe, { under: unders[i], inner: over[i].map((j) => shown.get(garments[j].id).built), swing: swings[i] });
         // moved over new cloth only: the same rest shape and uvs, so the same paint
         const keep = e && e.paint.key === paintKey && e.paint.uvs.length === built.parts.length;
         const paint = keep ? e.paint : paintOf(g.recipe, built, paintKey);
-        if (e) { for (const m of e.meshes) { m.removeFromParent(); m.geometry.dispose(); } unline(e); if (!keep) unpaint(e.paint); }
+        if (e) { for (const m of e.meshes) { m.removeFromParent(); m.geometry.dispose(); } unline(e); if (!keep) unpaint(e.paint); e.rig?.dispose(); }
         if (!keep && paint.baked) baked++;
-        e = { id: g.id, shape, look, lace: JSON.parse(laceSig(g.recipe)), built, paint, meshes: meshesOf(built, paint, g.id), linings: [], build: ++builds };
+        const rig = built.rig ? rigOn(bodyMesh, body, built.rig, spring) : null;
+        e = { id: g.id, shape, look, lace: JSON.parse(laceSig(g.recipe)), built, paint, rig, meshes: meshesOf(built, paint, g.id, rig?.skeleton), linings: [], build: ++builds };
         line(e);
         shown.set(g.id, e);
         rebuilt.push(g.id);

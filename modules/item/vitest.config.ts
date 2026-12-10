@@ -10,6 +10,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@vrmxa-core': here('../../../vrmx-core/src'),
+      '@avatar': here('../avatar/src'),
       '@': here('../../src/studio'),
     },
   },

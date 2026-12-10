@@ -20,6 +20,9 @@ const props = defineProps({
   noFill: Boolean,
   id: String,
   resetTo: { type: Number, default: undefined },
+  // whether a typed number is a percentage of 0…1. Left out: it is one while the slider shows one. Given by a slider
+  // that shows a word at some values ("none" at 0), so "60" typed over the word is still 60 %
+  percent: { type: Boolean, default: undefined },
 });
 const emit = defineEmits(['update:value', 'release']);
 const current = ref(props.value);
@@ -43,7 +46,7 @@ function set(v) {
 }
 function onRange(e) { typed.value = null; set(parseFloat(e.target.value)); }
 // a slider shown as a percentage of 0…1 takes a typed percentage: "60" or "60 %" is 0.6
-const percent = computed(() => /%\s*$/.test(props.display || '') && props.max <= 1);
+const percent = computed(() => props.percent ?? (/%\s*$/.test(props.display || '') && props.max <= 1));
 // one shown in millimetres that keeps metres (its top at most 1) takes typed millimetres: "10" is 0.01; one that keeps
 // millimetres itself (the proportional radius, the outline width) takes them as they are
 const millimetres = computed(() => /mm\s*$/.test(props.display || '') && props.max <= 1);
