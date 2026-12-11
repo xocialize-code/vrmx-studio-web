@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readZip } from '@vrmxa-core/zip.js';
 import { readBundle } from '@vrmxa-core/index.js';
+import { readItem, writeItem } from '@vrmxa-core/vrmxw.js';
 import { outfitBody, encodePng } from '@vrmxa-core/outfit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { createCharacterStore, editsReshape } from '../src/character/store.js';
@@ -283,6 +284,45 @@ describe('wearing the Item Designer\'s items', () => {
     // what the stage is given to show is what it showed when the outfit was saved
     expect(store.state.shownKey).toBe(all);
     expect(parseGlb(await store.shownModel()).json.nodes.filter((x) => x.extras?.vrmxaFit?.item).map((x) => x.extras.vrmxaFit.item).filter((x, k, a) => a.indexOf(x) === k).sort()).toEqual([...w.ids].sort());
+  });
+
+  it('whether an outfit changed is vrmx-core\'s to say: the clothes and their states, not the hair or what goes with it', async () => {
+    // the specification's full character: an outfit that holds a sword, stowed; a hair; and, added here, a thing
+    // worn with that hair (VRMX-W §11 withHair)
+    const b = await readBundle(full);
+    const c = b.docs.closet;
+    const o = c.outfits.find((x) => Object.keys(x.states || {}).length);
+    const [sword] = Object.keys(o.states);
+    const store = newStore();
+    await store.openCharacter(full, 'full.vrmxa');
+    await store.applyOutfit(o.id);
+    const mine = () => store.state.outfits.find((x) => x.id === o.id);
+    expect([mine().worn, mine().changed]).toEqual([true, false]);
+    const clip = await readItem(b.entries.get(c.items.find((e) => e.slot === 'accessory' && e.id !== sword).file));
+    Object.assign(clip.manifest, { id: '00000000-0000-4000-8000-0000000c11b1', name: 'Hair clip', origin: { ...(clip.manifest.origin || {}), made: 'authored', withHair: c.hair } });
+    await store.wearItems([await writeItem(clip)]);
+    expect(closet(store).worn.items).toContain(clip.manifest.id);
+    expect(store.state.clothes.some((x) => x.id === clip.manifest.id)).toBe(false);
+    expect(mine().changed).toBe(false); // a thing worn with the hair is no change to an outfit
+    await store.takeOffHair();
+    expect(mine().changed).toBe(false); // nor is the hair
+    await store.undo();
+    // a garment taken off is a change; put on again it comes back in its default state, not the outfit's (stowed),
+    // which is a change too: the look is not the outfit's
+    await store.takeOffItem(sword);
+    expect(mine().changed).toBe(true);
+    await store.putOnItem(sword);
+    expect(closet(store).worn.states[sword]).toBeUndefined();
+    expect(mine().changed).toBe(true);
+    // wearing the outfit again puts the sword back as the outfit has it, and leaves the hair's thing on
+    await store.applyOutfit(o.id);
+    expect(closet(store).worn.states[sword]).toBe(o.states[sword]);
+    expect(closet(store).worn.items).toContain(clip.manifest.id);
+    expect(mine().changed).toBe(false);
+    // saved with the hair's thing worn, an outfit is the clothes
+    const { id } = await store.saveOutfit('With a clip on');
+    expect(closet(store).outfits.find((x) => x.id === id).items).not.toContain(clip.manifest.id);
+    expect(closet(store).outfits.find((x) => x.id === id).items).toContain(sword);
   });
 
   it('refuses a hair piece, changing nothing', async () => {

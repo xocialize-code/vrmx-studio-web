@@ -300,8 +300,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     raw.leftOff = new Map(); // what a wear left off, by item: kept for the character's session, said while it is so
     showHistory();
   }
-  // clothes, of a closet's entries: not a hair, and not what goes with one (VRMX-W §11 withHair)
-  const isClothes = (e) => !!e && e.slot !== 'hair' && !e.origin?.withHair;
+  // clothes, of a closet's entries: what outfits hold (VRMX-A §7.3, D47). The rule is vrmx-core's: not a hair, and
+  // not what goes with one (VRMX-W §11 withHair)
+  const isClothes = closetOps.inOutfits;
   function showHistory() {
     state.history = { undo: raw.undo.map((e) => e.label), redo: raw.redo.map((e) => e.label) };
   }
@@ -320,13 +321,14 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     // from the closet each time, so Undo and Redo, and wearing something else, say what is true then
     const left = [...(raw.leftOff?.values() || [])].filter((l) => items.some((x) => x.id === l.id) && !wornIds.has(l.id) && (!l.by || wornIds.has(l.by.id)));
     if (left.length || state.left.length) state.left = left;
-    state.clothes = items.filter((x) => x.slot !== 'hair' && !x.origin?.withHair).map((x) => ({ id: x.id, name: x.name, type: x.type, slot: x.slot, worn: wornIds.has(x.id), thumbnail: x.thumbnail || null, source: x.source ?? null, model: x.model || null }));
-    // a saved outfit is clothes: the hair and what goes with a hair are not part of one, here
+    state.clothes = items.filter(isClothes).map((x) => ({ id: x.id, name: x.name, type: x.type, slot: x.slot, worn: wornIds.has(x.id), thumbnail: x.thumbnail || null, source: x.source ?? null, model: x.model || null }));
+    // a saved outfit is clothes: the hair and what goes with a hair are not part of one. Whether the look still
+    // matches the outfit worn is vrmx-core's to say (the clothes and their states)
     const clothesIds = (ids) => (ids || []).filter((id) => isClothes(items.find((x) => x.id === id))).sort();
-    const wornClothes = JSON.stringify(clothesIds(closet?.worn?.items));
+    const status = closetOps.outfitStatus(closet);
     state.outfits = (Array.isArray(closet?.outfits) ? closet.outfits : []).map((o) => {
       const own = clothesIds(o.items), on = closet?.worn?.outfit === o.id;
-      return { id: o.id, name: o.name, items: own, names: own.map((id) => items.find((x) => x.id === id)?.name || id), missing: (o.items || []).filter((id) => !items.some((x) => x.id === id)).length, worn: on, changed: on && JSON.stringify(own) !== wornClothes };
+      return { id: o.id, name: o.name, items: own, names: own.map((id) => items.find((x) => x.id === id)?.name || id), missing: (o.items || []).filter((id) => !items.some((x) => x.id === id)).length, worn: on, changed: on && status.outfit === o.id && status.changed };
     });
     state.shownKey = JSON.stringify(shownEntries(closet).map((x) => [x.id, x.model]));
     state.sections = Object.entries(b.docs).filter(([, v]) => v != null).map(([k]) => k).sort();
@@ -1446,11 +1448,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     let id = over;
     await closetStep(was ? `Update the outfit ${was.name}` : `Save the outfit ${called}`, async (b) => {
       const c = closetOps.closetOf(b);
-      const items = c.worn.items.filter((x) => isClothes(c.items.find((e) => e.id === x)));
-      if (!items.length) throw new Error('nothing is worn besides the hair: there is nothing to save as an outfit');
-      // (saved from what is worn, so the closet records it as the outfit worn; then held to the clothes)
+      if (!c.worn.items.some((x) => isClothes(c.items.find((e) => e.id === x)))) throw new Error('nothing is worn besides the hair: there is nothing to save as an outfit');
+      // (vrmx-core saves the clothes worn, and records it as the outfit worn)
       ({ id } = await closetOps.saveOutfit(b, called, was ? { over } : {}));
-      if (items.length !== c.worn.items.length) await closetOps.makeOutfit(b, { id, name: called, items, states: Object.fromEntries(Object.entries(c.worn.states || {}).filter(([k]) => items.includes(k))) });
     });
     return { id };
   }
@@ -1462,16 +1462,10 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     const o = outfitOf(id);
     if (!o) throw new Error('that outfit is not in the closet');
     let r = { removed: [], added: [] };
-    await closetStep(`Wear the outfit ${o.name}`, async (b) => {
-      const entry = (x) => closetOps.closetOf(b).items.find((e) => e.id === x);
-      const withHair = closetOps.closetOf(b).worn.items.filter((x) => !isClothes(entry(x)));
-      r = await closetOps.applyOutfit(b, id, { spec: await specBytes() });
-      // what goes with the hair is the hair's, not an outfit's: an older outfit's comes off, this hair's stays on
-      for (const x of closetOps.closetOf(b).worn.items.filter((y) => !isClothes(entry(y)) && !withHair.includes(y))) await closetOps.takeOff(b, x);
-      for (const x of withHair) if (!closetOps.closetOf(b).worn.items.includes(x)) await closetOps.putOn(b, x);
-    });
-    const clothes = (ids) => ids.filter((x) => isClothes(closetOps.closetOf(raw.bundle).items.find((e) => e.id === x)));
-    return { removed: clothes(r.removed || []), added: clothes(r.added || []) };
+    // (vrmx-core's rule: what goes with the hair is the hair's, not an outfit's. It stays on, and an older outfit's
+    // own is not put on)
+    await closetStep(`Wear the outfit ${o.name}`, async (b) => { r = await closetOps.applyOutfit(b, id, { spec: await specBytes() }); });
+    return { removed: r.removed || [], added: r.added || [] };
   }
   /** Rename a saved outfit. One undo step. */
   async function renameOutfit(id, name) {
