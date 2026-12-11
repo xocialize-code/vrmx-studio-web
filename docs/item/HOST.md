@@ -128,6 +128,10 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   `garment.frillOwn` and `garment.petticoatOwn` (true or false) and `garment.frillColour` and
   `garment.petticoatColour`. A petticoat put on takes a pale colour of its own where that shows, in the same undo step;
   a frill is the garment's cloth until `garment.frillOwn` is set.
+- A skirt's slit (Tailor › Hem; 2026-12-11): `garment.slit` (none, back, left, right, sides) and, while it has one,
+  `garment.slitSize` (0 to 1: how far up, from the hem to 6 cm under the hips' joint). Both rows are listed only while a
+  slit would be built: a skirt with pleats, with `garment.swing` above none, or with a frill or a petticoat takes none,
+  and a value it held is kept in the outfit and comes back with the row.
 - The selected garment's hood, where its style takes one (Tailor › Neckline; tops in the regular and the loose
   style): `garment.hood` (none, down) and, while it is on, `garment.hoodSize` (0 to 1), `garment.hoodOwn` (true or
   false) and `garment.hoodColour`. A hood is the garment's cloth until `garment.hoodOwn` is set. While the hood is on

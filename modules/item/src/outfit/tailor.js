@@ -13,6 +13,9 @@ const cm = (x) => `${x.toFixed(1)} cm`;
 // a garment with its hood on builds no collar (vrmx-core makeGarment); `fields`: the values its style takes
 const hooded = (v, fields) => fields.includes('hood') && !!v.hood && v.hood !== 'none';
 
+// a skirt takes a slit while nothing else is asked of its hem and its cloth (vrmx-core makeGarment)
+const slittable = (v) => !(v.pleats > 0) && !(v.swing > 0) && !(v.frill > 0) && !(v.petticoat > 0);
+
 export const TAILOR_GROUPS = Object.freeze([
   { id: 'shape', name: 'Shape', open: true },
   { id: 'neck', name: 'Neckline', open: true },
@@ -96,6 +99,10 @@ export const TAILOR_ROWS = Object.freeze({
   } },
   frill: { group: 'hem', name: 'Frill', show: (v) => (v > 0 ? cm(2 + v * 6) : 'none') },
   petticoat: { group: 'hem', name: 'Petticoat', show: (v) => (v > 0 ? cm(1.5 + v * 4.5) : 'none') },
+  // a skirt's slit (vrmx-core sweepSkirt). The builder cuts none in a skirt with pleats, with cloth that swings, or
+  // with a frill or a petticoat, so the row is shown only while a slit would be built; its height, once it has one
+  slit: { group: 'hem', name: 'Slit', when: slittable },
+  slitSize: { group: 'hem', name: 'Slit height', show: pct, when: (v) => slittable(v) && !!v.slit && v.slit !== 'none' },
   puff: { group: 'sleeve', name: 'Puff', show: pct },
   bell: { group: 'sleeve', name: 'Bell', show: pct },
   cuff: { group: 'sleeve', name: 'Cuffs' },
@@ -111,6 +118,7 @@ export const CHOICE_NAMES = Object.freeze({
   cuff: Object.freeze({ none: 'None', band: 'Band', turned: 'Turned back' }),
   side: Object.freeze({ both: 'Both', left: 'Left', right: 'Right' }),
   lens: Object.freeze({ none: 'None', solid: 'Solid' }),
+  slit: Object.freeze({ none: 'None', back: 'Back', left: 'Left side', right: 'Right side', sides: 'Both sides' }),
 });
 
 /** The rows a recipe shows, in the table's order, each with its field, its FIELDS entry, its name for this garment and

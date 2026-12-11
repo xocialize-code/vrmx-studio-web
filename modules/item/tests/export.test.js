@@ -320,6 +320,30 @@ describe('export', () => {
     expect(alone.map((r) => r.findings)).toEqual([[]]);
   });
 
+  it('a skirt with a slit exports clean: an opening in its own part, with the slit in the recipe it keeps', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['skirt', 'skirt'] });
+    const [a, b] = o.state.garments.map((g) => g.id);
+    for (const id of [a, b]) { o.commands.setValue(id, 'length', 0.9); o.commands.setValue(id, 'flare', 0); }
+    o.commands.setValue(b, 'slit', 'sides'); o.commands.setValue(b, 'slitSize', 0.8);
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    for (const r of out) expect(r.findings, r.fileName).toEqual([]);
+    const doc = await recipeOfItem(out[1].item);
+    expect(doc.recipe.values).toMatchObject({ slit: 'sides', slitSize: 0.8 });
+    expect('slit' in (await recipeOfItem(out[0].item)).recipe.values).toBe(false);
+    // the same vertices as the skirt with none, and fewer faces
+    const tris = (item) => { const { json } = parseGlb(item.entries.get('model.glb')); return json.meshes.flatMap((m) => m.primitives).map((p) => [json.accessors[p.attributes.POSITION].count, json.accessors[p.indices].count]); };
+    const plain = tris(out[0].item), slit = tris(out[1].item);
+    expect(slit.map((x) => x[0])).toEqual(plain.map((x) => x[0]));
+    expect(slit[0][1]).toBeLessThan(plain[0][1]);
+    // built again from the document it keeps, it has the same opening (the same faces; it was built over the first
+    // skirt, so its cloth is not where the skirt alone would be)
+    const again = rebuildFromDocument(body, doc);
+    const made = makeGarment(body, o.state.garments[1].recipe);
+    expect(again.parts[0].index).toEqual(made.parts[0].index);
+    expect(again.parts[0].count).toBe(slit[0][0]);
+  });
+
   it('refuses without an author and a licence', async () => {
     const o = createOutfit();
     o.commands.newOutfit({ presets: ['socks'] });

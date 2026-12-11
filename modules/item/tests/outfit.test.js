@@ -390,16 +390,16 @@ describe('the tailor table', () => {
     expect(Object.keys(TAILOR_ROWS).sort()).toEqual(Object.keys(FIELDS).sort());
     for (const [family, f] of Object.entries(FAMILIES)) {
       for (const [style, s] of Object.entries(f.styles)) {
-        // with a collar and cuffs on, so their sizes have rows too; a hood's size has none until the hood is on
-        const recipe = { family, style, values: { collar: 'flat', cuff: 'band' } };
+        // with a collar, cuffs and a slit on, so their sizes have rows too; a hood's size has none until the hood is on
+        const recipe = { family, style, values: { collar: 'flat', cuff: 'band', slit: 'back' } };
         const but = (...off) => s.fields.filter((k) => !off.includes(k)).sort();
         expect(rowsFor(recipe).map((r) => r.field).sort(), `${family}/${style}`).toEqual(but('hoodSize'));
         expect(groupsFor(recipe).flatMap((g) => g.rows).length).toBe(but('hoodSize').length);
         // with a hood on too: its size, and no collar (a hood has the neckline to itself)
-        const hooded = { family, style, values: { collar: 'flat', cuff: 'band', hood: 'down' } };
+        const hooded = { family, style, values: { collar: 'flat', cuff: 'band', slit: 'back', hood: 'down' } };
         expect(rowsFor(hooded).map((r) => r.field).sort(), `${family}/${style}`).toEqual(s.fields.includes('hood') ? but('collar', 'collarSize') : [...s.fields].sort());
         // without them a size has nothing to change, and no row
-        expect(rowsFor({ family, style, values: {} }).map((r) => r.field).sort(), `${family}/${style}`).toEqual(but('collarSize', 'cuffSize', 'hoodSize'));
+        expect(rowsFor({ family, style, values: {} }).map((r) => r.field).sort(), `${family}/${style}`).toEqual(but('collarSize', 'cuffSize', 'hoodSize', 'slitSize'));
       }
       expect(stylesOf(family).map((x) => x.id)).toEqual(Object.keys(f.styles));
     }
@@ -654,6 +654,41 @@ describe('a frill and a petticoat', () => {
     expect([frill.name, frill.show(0), frill.show(0.5), frill.show(1)]).toEqual(['Frill', 'none', '5.0 cm', '8.0 cm']);
     expect([petticoat.name, petticoat.show(0), petticoat.show(0.2), petticoat.show(1)]).toEqual(['Petticoat', 'none', '2.4 cm', '6.0 cm']);
     expect([frill.def.min, frill.def.max, frill.def.default, frill.def.optional]).toEqual([0, 1, 0, true]);
+  });
+});
+
+describe('a skirt\'s slit', () => {
+  it('has rows under Hem while a slit would be built, and its height once it has one', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['skirt', 'dress'] });
+    const [skirt, dress] = o.state.garments;
+    const hem = (g) => groupsFor(g.recipe).find((x) => x.id === 'hem').rows.map((r) => r.field);
+    expect(hem(skirt)).toEqual(['frill', 'petticoat', 'slit']);
+    expect(hem(dress)).toEqual(['frill', 'petticoat']);
+    const row = rowsFor(skirt.recipe).find((r) => r.field === 'slit');
+    expect([row.name, row.def.type, row.def.default, row.def.optional]).toEqual(['Slit', 'enum', 'none', true]);
+    expect(row.def.values.map((v) => row.show(v))).toEqual(['None', 'Back', 'Left side', 'Right side', 'Both sides']);
+    // a new skirt holds no slit; set, the value is in its recipe and its height has a row
+    expect('slit' in skirt.recipe.values).toBe(false);
+    o.commands.setValue(skirt.id, 'slit', 'sides');
+    expect(o.state.garments[0].recipe.values.slit).toBe('sides');
+    expect(hem(o.state.garments[0])).toEqual(['frill', 'petticoat', 'slit', 'slitSize']);
+    const size = rowsFor(o.state.garments[0].recipe).find((r) => r.field === 'slitSize');
+    expect([size.name, size.show(0.5), size.percent, size.def.default]).toEqual(['Slit height', '50 %', true, 0.5]);
+    o.commands.setValue(skirt.id, 'slitSize', 0.8);
+    // with pleats, Swing, a frill or a petticoat the builder cuts none, and the rows go
+    for (const [field, on, off] of [['pleats', 8, 0], ['swing', 0.5, 0], ['frill', 0.5, 0], ['petticoat', 0.5, 0]]) {
+      o.commands.setValue(skirt.id, field, on);
+      expect(hem(o.state.garments[0]), field).toEqual(['frill', 'petticoat']);
+      o.commands.setValue(skirt.id, field, off);
+      expect(hem(o.state.garments[0]), field).toEqual(['frill', 'petticoat', 'slit', 'slitSize']);
+    }
+    // the outfit file keeps both values, and a file opened again holds them
+    const file = o.commands.toFile();
+    expect(file.garments[0].values).toMatchObject({ slit: 'sides', slitSize: 0.8 });
+    const q = createOutfit();
+    q.commands.open(file);
+    expect(q.recipes()[0].values).toMatchObject({ slit: 'sides', slitSize: 0.8 });
   });
 });
 
