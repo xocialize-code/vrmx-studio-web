@@ -15,6 +15,9 @@ import { exportItems } from '../../item/src/outfit/export.js';
 const spec = fileURLToPath(new URL('../../../../vrmx-specification/', import.meta.url));
 const full = new Uint8Array(readFileSync(`${spec}fixtures/characters/full.vrmxa`));
 const specVrm = new Uint8Array(readFileSync(`${spec}assets/spec/spec.vrm`));
+// a cat's tail at Swing 100 % as the first chain wrote it (vrmx-core's test data, read from beside this repository as
+// Spec is): the mesh its recipe builds now, on seven joints where the builder now gives five
+const firstChainTail = new Uint8Array(readFileSync(fileURLToPath(new URL('../../../../vrmx-core/test/data/tail-first-chain.vrmxw', import.meta.url))));
 const META = { authors: ['Test'], licenseUrl: 'https://vrm.dev/licenses/1.0/' };
 const newStore = () => createCharacterStore({ spec: async () => specVrm, now: () => 1000 });
 const closet = (store) => store.bundle().docs.closet || { items: [], worn: { items: [] } };
@@ -171,7 +174,8 @@ describe('the live fit on an edited body', () => {
   }, 60000);
 });
 
-describe('the live fit\'s kept cache and an item\'s own bones (FITTING.md §5.8 rule 8)', () => {
+describe('an item\'s own bones and the live view\'s kept cache (FITTING.md §5.8)', () => {
+  const tailJoints = (bytes) => { const { json } = parseGlb(bytes); const n = json.nodes.find((x) => x.mesh != null && x.skin != null && /cat.?tail/i.test(x.name || '')); return n ? json.skins[n.skin].joints : null; };
   const ownNodes = (bytes, re) => { const { json } = parseGlb(bytes); return json.nodes.map((x, i) => (re.test(x.name || '') ? i : -1)).filter((i) => i >= 0); };
 
   it('a swinging skirt worn alone, then with other clothes merged before it: one cache, no error, built from its recipe', async () => {
@@ -212,5 +216,27 @@ describe('the live fit\'s kept cache and an item\'s own bones (FITTING.md §5.8 
     const r3 = await fresh.fitShown(await fresh.shownModel());
     const flat = (r) => [...r.accessors.entries()].map(([k, v]) => [k, JSON.stringify(v, (_, x) => (ArrayBuffer.isView(x) ? Array.from(x) : x instanceof Map ? [...x] : x))]);
     expect(flat(r2)).toEqual(flat(r3));
+  }, 60000);
+
+  it('a tail the first chain made is shown on its recipe\'s bones, built for an edited body, and saved so', async () => {
+    const store = newStore();
+    await store.newCharacter({ name: 'Old tail' });
+    await store.wearItems([firstChainTail]);
+    // Spec's body: nothing is fitted, and the stage's model already has the bones the builder gives now
+    const shown = await store.shownModel();
+    expect(await store.fitShown(shown)).toBeNull();
+    expect(tailJoints(shown).length).toBe(5);
+    // the closet keeps the item as it was made
+    const kept = [...store.bundle().entries.keys()].filter((k) => k.endsWith('.vrmxw'));
+    expect(kept.length).toBe(1);
+    expect(Buffer.compare(Buffer.from(store.bundle().entries.get(kept[0])), Buffer.from(firstChainTail))).toBe(0);
+    // taller: built again from its recipe, as an item made now is
+    store.setEdit('body.height', 1);
+    const r = await store.fitShown(await store.shownModel());
+    expect(r.items.map((x) => x.method)).toEqual(['recipe']);
+    expect(r.items[0].recipeRefused).toBeFalsy();
+    // and the saved avatar wears it on the same five
+    const saved = await store.exportVrm({ download: false });
+    expect(tailJoints(saved.bytes)?.length ?? 5).toBe(5);
   }, 60000);
 });

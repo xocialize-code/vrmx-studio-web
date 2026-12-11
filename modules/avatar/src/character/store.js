@@ -30,7 +30,7 @@ import { refreshBakedEyes } from '@vrmxa-core/layers/index.js';
 import { baseEyes, presetState, withPresetState, readEyes, withSideSettings, presetDefaults, presetProblem, picturesNamed, SIDES, stateEyesFile, stateEyesStart, intoStateFolder } from '../eyes/eyes.js';
 import { newEdits, readEdits, editsForSave, editsHash, editsChangeLook, changedPaths, bakeAvatar, setEdit as setDocEdit, setEdits as setDocEdits, editLabel, faceInfo } from '@vrmxa-core/edit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
-import { fitWorn, wornApart, specContext } from '@vrmxa-core/fit/index.js';
+import { fitWorn, wornApart, specContext, specModelFor } from '@vrmxa-core/fit/index.js';
 import { recipeOfItem } from '@vrmxa-core/outfit/index.js';
 import * as closetOps from '@vrmxa-core/closet/index.js';
 import { newCharacterMeta, writeShownPermissions, exportVrm as exportVrmOf, copyBundle, vrmLeavesOut } from '@vrmxa-core/character/index.js';
@@ -1297,7 +1297,10 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
 
   /**
    * What the stage loads: Spec with the hair piece and the worn items pinned to the head merged (vrmx-core mergeWorn,
-   * shownEntries), their fine-tuning left out (the stage applies it live). → bytes (Spec's own when nothing is shown)
+   * shownEntries), their fine-tuning left out (the stage applies it live). A worn item whose own bones are not the
+   * ones its recipe builds (made before a chain's plan changed) is merged with its recipe's bones, as a save merges
+   * it (vrmx-core wornPieces with Spec given, FITTING.md §5.8): the garments it builds on Spec for that are kept in
+   * the cache fitShown uses. → bytes (Spec's own when nothing is shown)
    */
   async function shownModel() {
     const s = await specBytes();
@@ -1306,7 +1309,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     raw.shownLift = 0;
     state.lift = 0;
     if (!shownEntries(closet).length) return s;
-    const w = await closetOps.wornPieces(raw.bundle, { closet: { ...closet, worn: { ...closet.worn, items: closet.worn.items.filter((id) => shownEntries(closet).some((e) => e.id === id)) } }, adjust: false });
+    const w = await closetOps.wornPieces(raw.bundle, { closet: { ...closet, worn: { ...closet.worn, items: closet.worn.items.filter((id) => shownEntries(closet).some((e) => e.id === id)) } }, adjust: false, spec: s, cache: (raw.fitCache ||= new Map()) });
     raw.shownLift = w.lift || 0;
     state.lift = raw.shownLift;
     return closetOps.mergeWorn(s, w);
@@ -1338,7 +1341,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     if (!reshaped && !wornApart(items).length) return null;
     if (!items.some((it) => closetOps.methodFor(it.manifest, it.fitting) === 'spec-fit' || it.recipe)) return null;
     if (raw.fitParsed?.bytes !== bytes) raw.fitParsed = markRaw({ bytes, ...parseGlb(bytes) });
-    if (!raw.specModel) raw.specModel = markRaw(parseGlb(await specBytes()));
+    // (Spec's model as vrmx-core parses it once for these bytes: the one shownModel's pieces were prepared with, so
+    // the garments built on Spec are built once for both)
+    if (!raw.specModel) raw.specModel = markRaw(specModelFor(await specBytes()));
     if (!raw.specCtx) raw.specCtx = markRaw(specContext(raw.specModel));
     raw.fitCache ||= new Map();
     const e = state.edits;
