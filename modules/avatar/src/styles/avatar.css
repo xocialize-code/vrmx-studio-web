@@ -30,6 +30,10 @@
 .av-look .av-subhead { font-size: 11px; font-weight: 600; color: var(--hs-heading); margin: 12px 0 2px; }
 .av-look .av-later { margin-top: 16px; }
 .av-look .colour-row { padding: 4px 0; }
+/* the Clothes panel's saved outfits: a name and Save Outfit on one line; a row being renamed shows a field for its name */
+.av-clothes .av-outfit-save { display: flex; gap: 6px; align-items: center; margin: 6px 0 4px; }
+.av-clothes .av-outfit-save .hs-field { flex: 1; min-width: 0; }
+.av-clothes .list-row .hs-field { flex: 1; min-width: 0; height: 26px; }
 /* the Eyes panel (step 5) */
 .av-eyes .av-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--hs-heading); margin: 2px 0 6px; }
 .av-eyes .av-seen { margin-left: 8px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--hs-para); }

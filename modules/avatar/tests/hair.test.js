@@ -134,6 +134,45 @@ describe('wearing hair', () => {
     expect(again.state.dirty).toBe(false);
   });
 
+  it('a saved outfit is the clothes: the hair, what goes with it and its fit stay as they are', async () => {
+    const { store } = newStore();
+    await store.openCharacter(full, 'full.vrmxa');
+    await store.wearHair(otherHair, { accessories: accessory });
+    await store.setHairFit({ size: 1.05, up: 0.004, turn: 2 }, { label: 'Hair fit: move' });
+    const c = () => store.bundle().docs.closet;
+    const fitOf = () => JSON.stringify(c().items.find((e) => e.id === otherId).fitting);
+    const fit = fitOf(), clothes = c().worn.items.filter((x) => x !== accId);
+    expect(c().worn.items).toContain(accId);
+    expect(clothes.length).toBeGreaterThan(1);
+    // saved: the clothes only, and it is the outfit worn, unchanged, though the hair's clip is worn too
+    const { id } = await store.saveOutfit('Day');
+    const held = () => [...c().outfits.find((o) => o.id === id).items].sort();
+    expect(held()).toEqual([...clothes].sort());
+    expect(store.state.outfits.find((o) => o.id === id)).toMatchObject({ name: 'Day', worn: true, changed: false });
+    expect(c().worn.items).toContain(accId);
+    // a garment off, and the outfit on again: the clothes are back, and the clip, the hair and its fit are as they were
+    await store.takeOffItem(clothes[0]);
+    expect(store.state.outfits.find((o) => o.id === id)).toMatchObject({ worn: true, changed: true });
+    const r = await store.applyOutfit(id);
+    expect(r).toEqual({ removed: [], added: [clothes[0]] });
+    expect([...c().worn.items].sort()).toEqual([...clothes, accId].sort());
+    expect(c().hair).toBe(otherId);
+    expect(fitOf()).toBe(fit);
+    expect(store.state.outfits.find((o) => o.id === id)).toMatchObject({ worn: true, changed: false });
+    // updated over itself with a garment off: fewer clothes under the same name and id, still no clip in it
+    await store.takeOffItem(clothes[0]);
+    expect((await store.saveOutfit(null, { over: id })).id).toBe(id);
+    expect(held()).toEqual(clothes.slice(1).sort());
+    expect(store.state.outfits.find((o) => o.id === id)).toMatchObject({ name: 'Day', worn: true, changed: false });
+    // and it saves and opens again with its outfit, hair and clip
+    const saved = await store.saveCharacter({ download: false });
+    expect(saved.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    const again = newStore().store;
+    await again.openCharacter(saved.bytes, 'again.vrmxa');
+    expect(again.state.outfits.find((o) => o.id === id)).toMatchObject({ name: 'Day', worn: true });
+    expect(again.bundle().docs.closet.hair).toBe(otherId);
+  });
+
   it('refuses what is not a hair item, leaving the closet as it was', async () => {
     const { store } = newStore();
     await store.openCharacter(full, 'full.vrmxa');

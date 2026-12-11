@@ -487,6 +487,10 @@ const clothesAct = {
   wearFile: (bytes: Uint8Array, name: string) => clothesStep(`Putting on ${name}…`, () => store.wearItems([bytes], { source: name })),
   takeOff: (id: string) => clothesStep('Taking it off…', () => store.takeOffItem(id)),
   putOn: (id: string) => clothesStep('Putting it on…', () => store.putOnItem(id)),
+  saveOutfit: (name: string, over: string | null = null) => clothesStep('Saving the outfit…', () => store.saveOutfit(name, { over })),
+  applyOutfit: (id: string) => clothesStep('Putting the outfit on…', () => store.applyOutfit(id)),
+  renameOutfit: (id: string, name: string) => clothesStep('Renaming the outfit…', () => store.renameOutfit(id, name)),
+  deleteOutfit: (id: string) => clothesStep('Deleting the outfit…', () => store.deleteOutfit(id)),
 };
 async function wearPreset(id: string) {
   const p = HAIR_PRESETS.find((x) => x.id === id);
@@ -810,6 +814,10 @@ onMounted(() => {
       wearItems: async (items: Uint8Array[], o: { source?: string | null; drop?: string[] } = {}) => { await ready; return store.wearItems(items.map((b) => (b instanceof Uint8Array ? b : new Uint8Array(b))), o); },
       takeOffItem: async (id: string) => { await ready; return store.takeOffItem(id); },
       putOnItem: async (id: string) => { await ready; return store.putOnItem(id); },
+      saveOutfit: async (name: string, o: { over?: string | null } = {}) => { await ready; return store.saveOutfit(name, o); },
+      applyOutfit: async (id: string) => { await ready; return store.applyOutfit(id); },
+      renameOutfit: async (id: string, name: string) => { await ready; return store.renameOutfit(id, name); },
+      deleteOutfit: async (id: string) => { await ready; return store.deleteOutfit(id); },
       outfitFromDesigner: async () => { await ready; return outfitFromDesigner(); },
       refit: async () => { await ready; clearTimeout(refitTimer); await refit(); return ui.fitMs; },
       hairColour: async () => { await ready; return store.hairColour(); },
@@ -906,7 +914,7 @@ onBeforeUnmount(() => {
             <MouthPanel v-else-if="panel === 'mouth'" :edits="ch.edits" :morphs="ch.morphs" :mouth-shapes="ch.mouthShapes" :context="mouthContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="mouthAct" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :context="skinContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="skinAct" />
             <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :designer-icon="designerIcon" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
-            <ClothesPanel v-else-if="panel === 'clothes'" :clothes="ch.clothes" :lock="ch.closetLock" :picture="store.closetPicture" :busy="clothesBusy" :disabled="!ch.open || !!ch.busy || !!clothesBusy" :designer="designer" :lift="ch.lift" :fit-ms="ui.fitMs" :act="clothesAct" />
+            <ClothesPanel v-else-if="panel === 'clothes'" :clothes="ch.clothes" :outfits="ch.outfits" :lock="ch.closetLock" :picture="store.closetPicture" :busy="clothesBusy" :disabled="!ch.open || !!ch.busy || !!clothesBusy" :designer="designer" :lift="ch.lift" :fit-ms="ui.fitMs" :act="clothesAct" />
             <StatesPanel v-else-if="panel === 'states'" :states="ch.states" :pick="shownStateName || ui.statePick" :intensity="ui.intensity" :band="ui.stateBand" :expressions="ui.expressions" :morphs="ch.morphs" :eye-states="eyeStates" :mouth-states="mouthStates" :shown="moodShown" :lock="ch.statesLock" :disabled="!ch.open || !!ch.busy" :act="statesAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ui.editFor ? (stateEyesView || ch.eyes) : ch.eyes" :lock="ch.eyesLock || (ui.editFor ? ch.statesLock : null)" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :context="eyesContext" :act="ui.editFor ? stateEyeAct : eyeAct" />
             <template v-else>

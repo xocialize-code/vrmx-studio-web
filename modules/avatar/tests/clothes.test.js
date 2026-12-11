@@ -116,6 +116,85 @@ describe('wearing the Item Designer\'s items', () => {
     await expect(store.takeOffItem('no-such-item')).rejects.toThrow(/not in the closet/);
   });
 
+  it('keeps what is worn as a named outfit, puts it on again, renames and deletes it, each as one undo step', async () => {
+    const store = newStore();
+    await store.newCharacter({ name: 'Outfits' });
+    const w = await store.wearItems(first.map((r) => r.bytes));
+    expect(store.state.outfits).toEqual([]);
+    const steps = () => store.state.history.undo.length;
+    let n = steps();
+    // saved: the closet records it, and it is the one worn
+    const { id } = await store.saveOutfit('School');
+    expect(steps()).toBe(n + 1);
+    expect(closet(store).outfits.map((o) => [o.name, [...o.items].sort()])).toEqual([['School', [...w.ids].sort()]]);
+    expect(store.state.outfits).toMatchObject([{ id, name: 'School', worn: true, changed: false, missing: 0 }]);
+    expect(store.state.outfits[0].names).toHaveLength(3);
+    // a name is needed, and a second outfit of the same name is refused in words, changing nothing
+    await expect(store.saveOutfit('  ')).rejects.toThrow(/needs a name/);
+    await expect(store.saveOutfit('School')).rejects.toThrow(/already an outfit called "School"/);
+    expect(steps()).toBe(n + 1);
+    // something taken off: the outfit is still the one worn, changed since
+    await store.takeOffItem(w.ids[0]);
+    expect(store.state.outfits[0]).toMatchObject({ worn: true, changed: true });
+    // put on again: everything of it is worn, as one step
+    n = steps();
+    const r = await store.applyOutfit(id);
+    expect(steps()).toBe(n + 1);
+    expect(r.added).toEqual([w.ids[0]]);
+    expect([...closet(store).worn.items].sort()).toEqual([...w.ids].sort());
+    expect(store.state.outfits[0]).toMatchObject({ worn: true, changed: false });
+    // a second outfit of fewer clothes, then the first again: what is worn is replaced
+    await store.takeOffItem(w.ids[2]);
+    const second = await store.saveOutfit('Barefoot');
+    expect(store.state.outfits.map((o) => [o.name, o.worn, o.items.length])).toEqual([['School', false, 3], ['Barefoot', true, 2]]);
+    await store.applyOutfit(id);
+    expect(closet(store).worn.items).toHaveLength(3);
+    expect(store.state.outfits.map((o) => o.worn)).toEqual([true, false]);
+    // updated from what is worn: the same outfit, holding other clothes
+    await store.takeOffItem(w.ids[1]);
+    n = steps();
+    expect((await store.saveOutfit(null, { over: id })).id).toBe(id);
+    expect(steps()).toBe(n + 1);
+    expect(store.state.outfits[0]).toMatchObject({ name: 'School', worn: true, changed: false });
+    expect(store.state.outfits[0].items).toHaveLength(2);
+    // renamed and deleted; what is worn stays
+    n = steps();
+    await store.renameOutfit(second.id, 'No shoes');
+    await expect(store.renameOutfit(second.id, 'School')).rejects.toThrow(/already an outfit called/);
+    expect(steps()).toBe(n + 1);
+    expect(store.state.outfits.map((o) => o.name)).toEqual(['School', 'No shoes']);
+    const wornBefore = [...closet(store).worn.items];
+    await store.deleteOutfit(id);
+    expect(store.state.outfits.map((o) => o.name)).toEqual(['No shoes']);
+    expect(closet(store).worn.items).toEqual(wornBefore);
+    expect(closet(store).worn.outfit ?? null).toBe(null);
+    await expect(store.applyOutfit(id)).rejects.toThrow(/not in the closet/);
+    // undone, it is back; and the character saves with its outfits and opens with them
+    await store.undo();
+    expect(store.state.outfits.map((o) => o.name)).toEqual(['School', 'No shoes']);
+    const saved = await store.saveCharacter({ download: false });
+    expect(saved.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    const again = newStore();
+    await again.openCharacter(saved.bytes, 'outfits.vrmxa');
+    expect(again.state.outfits.map((o) => [o.name, o.worn])).toEqual([['School', true], ['No shoes', false]]);
+  });
+
+  it('an outfit is clothes: nothing to save with nothing worn, and the stage wears a saved outfit when it is put on', async () => {
+    const store = newStore();
+    await store.newCharacter({ name: 'Bare' });
+    await expect(store.saveOutfit('Nothing')).rejects.toThrow(/nothing is worn besides the hair/);
+    const w = await store.wearItems(first.map((r) => r.bytes));
+    const { id } = await store.saveOutfit('All');
+    const all = store.state.shownKey;
+    await store.takeOffItem(w.ids[0]);
+    await store.takeOffItem(w.ids[1]);
+    expect(store.state.shownKey).not.toBe(all);
+    await store.applyOutfit(id);
+    // what the stage is given to show is what it showed when the outfit was saved
+    expect(store.state.shownKey).toBe(all);
+    expect(parseGlb(await store.shownModel()).json.nodes.filter((x) => x.extras?.vrmxaFit?.item).map((x) => x.extras.vrmxaFit.item).filter((x, k, a) => a.indexOf(x) === k).sort()).toEqual([...w.ids].sort());
+  });
+
   it('refuses a hair piece, changing nothing', async () => {
     const store = newStore();
     await store.newCharacter({ name: 'Hair' });
@@ -217,6 +296,43 @@ describe('an item\'s own bones and the live view\'s kept cache (FITTING.md §5.8
     const flat = (r) => [...r.accessors.entries()].map(([k, v]) => [k, JSON.stringify(v, (_, x) => (ArrayBuffer.isView(x) ? Array.from(x) : x instanceof Map ? [...x] : x))]);
     expect(flat(r2)).toEqual(flat(r3));
   }, 60000);
+
+  it('saved outfits put on in turn on an edited body, one with a swinging skirt: the live fit is a fresh store\'s', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['skirt'] });
+    o.commands.setValue(o.state.garments[0].id, 'swing', 1);
+    const [skirt] = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    const t = createOutfit();
+    t.commands.newOutfit({ presets: ['tshirt', 'pants'] });
+    const [tee, pants] = await exportItems(specVrm, t.state.garments, { meta: META, body });
+    const store = newStore();
+    await store.newCharacter({ name: 'Turns' });
+    store.setEdit('body.height', 1);
+    await store.wearItems([tee.bytes, skirt.bytes]);
+    const a = (await store.saveOutfit('Skirt')).id;
+    await store.fitShown(await store.shownModel());
+    await store.wearItems([pants.bytes]);          // (the trousers take the skirt's place)
+    expect(store.state.clothes.filter((c) => c.worn).map((c) => c.name).sort()).toEqual(['T-shirt', 'Trousers']);
+    const b = (await store.saveOutfit('Trousers')).id;
+    await store.fitShown(await store.shownModel());
+    await store.applyOutfit(a);
+    await store.fitShown(await store.shownModel());
+    await store.applyOutfit(b);
+    await store.fitShown(await store.shownModel());
+    await store.applyOutfit(a);
+    const shown = await store.shownModel();
+    const r = await store.fitShown(shown);
+    expect(r.items.map((x) => x.method)).toEqual(['recipe', 'recipe']);
+    expect(r.items.every((x) => !x.recipeRefused)).toBe(true);
+    const fresh = newStore();
+    await fresh.newCharacter({ name: 'Fresh' });
+    fresh.setEdit('body.height', 1);
+    await fresh.wearItems([tee.bytes, skirt.bytes]);
+    fresh.bundle().docs.closet.worn.items = [...store.bundle().docs.closet.worn.items];
+    const r2 = await fresh.fitShown(await fresh.shownModel());
+    const flat = (x) => [...x.accessors.entries()].map(([k, v]) => [k, JSON.stringify(v, (_, y) => (ArrayBuffer.isView(y) ? Array.from(y) : y instanceof Map ? [...y] : y))]);
+    expect(flat(r)).toEqual(flat(r2));
+  }, 120000);
 
   it('a tail the first chain made is shown on its recipe\'s bones, built for an edited body, and saved so', async () => {
     const store = newStore();
