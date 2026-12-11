@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { readZip } from '@vrmxa-core/zip.js';
 import { readBundle } from '@vrmxa-core/index.js';
 import { outfitBody, encodePng } from '@vrmxa-core/outfit/index.js';
+import { parseGlb } from '@vrmxa-core/glb.js';
 import { createCharacterStore, editsReshape } from '../src/character/store.js';
 import { createOutfit } from '../../item/src/outfit/doc.js';
 import { exportItems } from '../../item/src/outfit/export.js';
@@ -167,5 +168,49 @@ describe('the live fit on an edited body', () => {
     // the save fits the same way
     const saved = await store.exportVrm({ download: false });
     expect(saved.bytes.length).toBeGreaterThan(0);
+  }, 60000);
+});
+
+describe('the live fit\'s kept cache and an item\'s own bones (FITTING.md §5.8 rule 8)', () => {
+  const ownNodes = (bytes, re) => { const { json } = parseGlb(bytes); return json.nodes.map((x, i) => (re.test(x.name || '') ? i : -1)).filter((i) => i >= 0); };
+
+  it('a swinging skirt worn alone, then with other clothes merged before it: one cache, no error, built from its recipe', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['skirt'] });
+    o.commands.setValue(o.state.garments[0].id, 'swing', 1);
+    const [skirt] = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    const t = createOutfit();
+    t.commands.newOutfit({ presets: ['tshirt'] });
+    const [tee] = await exportItems(specVrm, t.state.garments, { meta: META, body });
+    const store = newStore();
+    await store.newCharacter({ name: 'Kept' });
+    store.setEdit('body.height', 1);
+    await store.wearItems([skirt.bytes]);
+    const one = await store.shownModel();
+    const r1 = await store.fitShown(one);
+    expect(r1.items.map((x) => x.method)).toEqual(['recipe']);
+    // the T-shirt put on, and the worn order turned so that it is merged before the skirt: every node of the
+    // skirt's own moves
+    await store.wearItems([tee.bytes]);
+    const c = store.bundle().docs.closet;
+    c.worn.items = [tee.item.manifest.id, skirt.item.manifest.id];
+    const two = await store.shownModel();
+    const sw = /swing|chain/i;
+    expect(ownNodes(two, sw).length).toBe(ownNodes(one, sw).length);
+    expect(ownNodes(two, sw).length).toBeGreaterThan(0);
+    expect(ownNodes(two, sw)[0]).not.toBe(ownNodes(one, sw)[0]);
+    const r2 = await store.fitShown(two);
+    expect(r2.items.map((x) => x.method)).toEqual(['recipe', 'recipe']);
+    expect(r2.items.every((x) => !x.recipeRefused)).toBe(true);
+    // and what the live fit gives is what a store that never saw the skirt alone gives: the same shapes, hung on
+    // the same nodes (a cache that kept the skirt's nodes from the first model would hang it one node off)
+    const fresh = newStore();
+    await fresh.newCharacter({ name: 'Fresh' });
+    fresh.setEdit('body.height', 1);
+    await fresh.wearItems([skirt.bytes, tee.bytes]);
+    fresh.bundle().docs.closet.worn.items = [tee.item.manifest.id, skirt.item.manifest.id];
+    const r3 = await fresh.fitShown(await fresh.shownModel());
+    const flat = (r) => [...r.accessors.entries()].map(([k, v]) => [k, JSON.stringify(v, (_, x) => (ArrayBuffer.isView(x) ? Array.from(x) : x instanceof Map ? [...x] : x))]);
+    expect(flat(r2)).toEqual(flat(r3));
   }, 60000);
 });
