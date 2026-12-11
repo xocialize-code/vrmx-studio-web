@@ -199,6 +199,8 @@ const blank = () => ({
   /** the undo and redo lists' labels, the next step last */
   history: { undo: /** @type {string[]} */ ([]), redo: /** @type {string[]} */ ([]) },
   notice: '', error: '', busy: '',
+  // what the last wear of several items left off (wearItems): [{ id, name, by: { id, name } | null }], kept while it holds
+  left: /** @type {{ id: string, name: string, by: { id: string, name: string } | null }[]} */ ([]),
   /** the body's measurements (vrmx-core measureEdits: the `vrm-body-measurements` document), Spec's beside them, and
    * whether a measuring is under way */
   measurements: /** @type {any} */ (null), specMeasurements: /** @type {any} */ (null), measuring: false,
@@ -295,6 +297,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   function resetHistory() {
     raw.undo = [];
     raw.redo = [];
+    raw.leftOff = new Map(); // what a wear left off, by item: kept for the character's session, said while it is so
     showHistory();
   }
   // clothes, of a closet's entries: not a hair, and not what goes with one (VRMX-W §11 withHair)
@@ -313,6 +316,10 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     const withIt = e ? items.filter((x) => (x.origin?.withHair === root || x.origin?.withHair === e.id) && wornIds.has(x.id)).map((x) => x.name) : [];
     state.hair = e ? { id: e.id, model: e.model, name: e.name, thumbnail: e.thumbnail || null, designer: hasDesignerDocument(e), source: e.source ?? null, adjust: e.fitting?.adjust || null, accessories: withIt, recolourOf: e.origin?.recolourOf ?? null } : null;
     state.hairs = items.filter((x) => x.slot === 'hair').map((x) => ({ id: x.id, name: x.name, worn: x.id === closet?.hair }));
+    // what a wear left off is said while it is so: the item still a spare, and what took its place still worn. Read
+    // from the closet each time, so Undo and Redo, and wearing something else, say what is true then
+    const left = [...(raw.leftOff?.values() || [])].filter((l) => items.some((x) => x.id === l.id) && !wornIds.has(l.id) && (!l.by || wornIds.has(l.by.id)));
+    if (left.length || state.left.length) state.left = left;
     state.clothes = items.filter((x) => x.slot !== 'hair' && !x.origin?.withHair).map((x) => ({ id: x.id, name: x.name, type: x.type, slot: x.slot, worn: wornIds.has(x.id), thumbnail: x.thumbnail || null, source: x.source ?? null, model: x.model || null }));
     // a saved outfit is clothes: the hair and what goes with a hair are not part of one, here
     const clothesIds = (ids) => (ids || []).filter((id) => isClothes(items.find((x) => x.id === id))).sort();
@@ -1369,7 +1376,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
    * Wear items (.vrmxw bytes, from the Item Designer or a file), as one undo step: each added to the closet (or, there
    * already, updated by a newer revision) and put on, displacing what shares its slot. `drop`: items this source made
    * before that it no longer wears (a garment since taken out of its outfit): taken off, and gone when this session
-   * brought them. → { ids, removed (taken off to make room) }
+   * brought them. → { ids (every item given), removed (worn before, taken off to make room), left (of the items given,
+   * those not worn at the end, each with the item whose putting on took its place: later in the list takes the earlier
+   * off; they stay in the closet as spares) }
    * @param {Uint8Array[]} list
    * @param {{ source?: string | null, drop?: string[], label?: string | null }} [o]
    */
@@ -1381,6 +1390,8 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     for (const it of items) if (it.manifest.slot === 'hair') throw new Error(`"${it.manifest.name}" is a hair piece: wear it in the Hair panel`);
     const ids = items.map((it) => it.manifest.id);
     const removed = new Set();
+    const tookOff = new Map(); // an item taken off → the item whose putting on did it
+    let left = [];
     const { changed } = await closetStep(label || (items.length === 1 ? `Wear ${items[0].manifest.name}` : `Wear ${items.length} items`), async (b) => {
       for (const id of drop) {
         if (ids.includes(id)) continue;
@@ -1390,11 +1401,18 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       for (const it of items) {
         const id = it.manifest.id;
         await addOrUpdate(b, it, source, async () => { if (closetOps.closetOf(b).worn.items.includes(id)) await closetOps.takeOff(b, id); });
-        if (!closetOps.closetOf(b).worn.items.includes(id)) for (const r of (await closetOps.putOn(b, id)).removed || []) removed.add(r);
+        if (!closetOps.closetOf(b).worn.items.includes(id)) for (const r of (await closetOps.putOn(b, id)).removed || []) { removed.add(r); tookOff.set(r, id); }
       }
+      // read from how it ended: every item given that is not on
+      const c = closetOps.closetOf(b);
+      const named = (id) => ({ id, name: c.items.find((e) => e.id === id)?.name || id });
+      left = ids.filter((id, i) => ids.indexOf(id) === i && !c.worn.items.includes(id)).map((id) => ({ ...named(id), by: tookOff.has(id) ? named(tookOff.get(id)) : null }));
       for (const id of ids) removed.delete(id);
     });
-    return { ids, removed: [...removed], changed };
+    raw.leftOff ||= new Map();
+    for (const l of left) raw.leftOff.set(l.id, l);
+    describe(raw.bundle);
+    return { ids, removed: [...removed], left, changed };
   }
   /** Take a worn item off (it stays in the closet as a spare). */
   async function takeOffItem(id) {

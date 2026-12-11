@@ -62,7 +62,8 @@ designer offers its hair: `itemsForAvatar()` → `{ ok, items, ids, drop }` (eac
 would; `drop`, the items last worn there whose garments have since been taken out), or `{ needsAuthor }` without an
 author; `askAuthor()` shows the Export panel; `worn(ids)` records what the character wore. File › Use on Avatar
 (`it-use-avatar`, so `menu.it-use-avatar` in the catalog) runs it from this side and brings the Avatar Editor to the
-front; the Avatar Editor's Clothes panel runs it from that side. Each garment keeps the identity of the item it was made
+front (the command `useOnAvatar()` answers `{ ok, ids, removed, left }`: `left`, the items the wearing rules left off, each
+`{ id, name, by: { id, name } }`, which the Avatar Editor's Clothes panel says in words); the Avatar Editor's Clothes panel runs it from that side. Each garment keeps the identity of the item it was made
 into (`items` and `worn` in the outfit file), so wearing again after a change updates the same items.
 
 ## Leaving parts out

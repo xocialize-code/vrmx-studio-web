@@ -20,7 +20,8 @@
 //                which were last worn on the Avatar Editor's character),
 //                toFile() → the outfit file's object, open(object | text), markSaved(mark?), kept(), restore(kept)
 //     recipes()  the garments' recipes in order;  unders()  how far each one's under-garment flares (vrmx-core underOf)
-//     findings(id)  vrmx-core checkRecipe's findings for one garment, and a picture the outfit doesn't hold
+//     findings(id)  vrmx-core checkRecipe's findings for one garment, and a picture the outfit doesn't hold; and a warning on a
+//                   garment a character can't wear with one later in the list (Use on Avatar leaves it off)
 //     pictures()  the pictures the garments' looks name, as kept: { id: PNG bytes };  tiles()  the same as the bake's
 //                 tiles (vrmx-core readPicture);  pictureUrl(id)  one as a data: URL, for a panel to show
 //   }
@@ -33,7 +34,7 @@
 // since taken out is taken off. It is the
 // designer's own working file; what it makes for people is the .vrmxw items (Export), each keeping its own recipe.
 import { reactive } from 'vue';
-import { FIELDS, FAMILIES, PRESETS, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, BAND_NAMES, HANG_NAMES, detailsOf, closuresOf, edgesOf, laceEdgesOf, borderEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf, pictureOf, PICTURE_ID, PICTURE_BYTES_MAX } from '@vrmxa-core/outfit/index.js';
+import { FIELDS, FAMILIES, PRESETS, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, BAND_NAMES, HANG_NAMES, detailsOf, closuresOf, edgesOf, laceEdgesOf, borderEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf, pictureOf, PICTURE_ID, PICTURE_BYTES_MAX, wornInOrder } from '@vrmxa-core/outfit/index.js';
 import { tileOf } from './pictures.js';
 import { toBase64, fromBase64 } from './project.js';
 
@@ -596,6 +597,11 @@ export function createOutfit({ now = () => Date.now() } = {}) {
     findings: (id) => {
       const r = garment(id).recipe, out = checkRecipe(r), pic = pictureOf(r);
       if (pic && !state.pictures[pic]) out.push({ severity: 'error', where: '/look/pattern/image', code: 'outfit.picture-missing', message: 'its picture is not in this outfit: choose it again' });
+      // a character can't wear it with a garment later in the list (one item in a slot; a dress takes the place of a
+      // top and of what is worn on the legs: VRMX-A §7.2), so Use on Avatar would leave it off: said here, before
+      const at = state.garments.findIndex((g) => g.id === id);
+      const off = wornInOrder(state.garments.map((g) => g.recipe)).off.find((o) => o.index === at);
+      if (off) out.push({ severity: 'warning', where: '', code: 'outfit.wear.left-off', message: `a character can't wear it with ${labelOf(state.garments[off.by])}: Use on Avatar leaves it off` });
       return out;
     },
     pictures: () => Object.fromEntries(painted().map((x) => [x, fromBase64(state.pictures[x])])),

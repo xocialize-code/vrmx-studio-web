@@ -1056,5 +1056,25 @@ describe('a picture as a pattern', () => {
       expect(p.state.dirty).toBe(true);
       expect(p.commands.toFile().pictures).toEqual(file.pictures);
     }
+  });});
+
+// R1 (vrmx-studio Docs/plans/CLOTHING-NEXT.md §8): a garment a character can't wear with one later in the list is marked
+// before Use on Avatar leaves it off
+describe('what a character can wear together', () => {
+  it('warns on a garment that a later one would take off when worn', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt', 'dress', 'leggings', 'socks', 'shoes'] });
+    const [tee, dress, leggings, socks, shoes] = o.state.garments.map((g) => g.id);
+    const wear = (id) => o.findings(id).filter((f) => f.code === 'outfit.wear.left-off');
+    expect(wear(tee).map((f) => [f.severity, f.message])).toEqual([['warning', 'a character can\'t wear it with Dress: Use on Avatar leaves it off']]);
+    expect(wear(dress).map((f) => f.message)).toEqual(['a character can\'t wear it with Leggings or tights: Use on Avatar leaves it off']);
+    for (const id of [leggings, socks, shoes]) expect(o.findings(id)).toEqual([]);
+    // the leggings taken out, the dress is worn; the order changed, the other of the two is marked
+    o.commands.remove(leggings);
+    expect(wear(dress)).toEqual([]);
+    expect(wear(tee).length).toBe(1);
+    o.commands.undo();
+    expect(wear(dress).length).toBe(1);
   });
+
 });

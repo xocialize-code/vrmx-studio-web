@@ -455,14 +455,15 @@ async function wearHairItems({ hair, accessories = null, source = 'the hair desi
   } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
 }
 // what the Item Designer's Use on Avatar calls: its garments as items, worn by the open character as one undo step;
-// `drop` the items it made before from garments since taken out of the outfit → { ok, message, removed }
+// `drop` the items it made before from garments since taken out of the outfit → { ok, message, ids, removed, left }
+// (left: of the items given, those the wearing rules left off, each with what took its place; the Clothes panel says so)
 async function wearOutfitItems({ items, drop = [], source = 'the Item Designer' }: { items: Uint8Array[]; drop?: string[]; source?: string }) {
   await ready;
   try {
     if (!ch.open) { await store.newCharacter(); await showCharacter(); }
     const r = await store.wearItems(items, { source, drop, label: 'Wear the Item Designer\'s outfit' });
     showPanel('clothes');
-    return { ok: true, ids: r.ids, removed: r.removed };
+    return { ok: true, ids: r.ids, removed: r.removed, left: r.left };
   } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
 }
 // the Clothes panel's Wear the Item Designer's Outfit: asks the Item Designer for its items (it may ask for the author)
@@ -914,7 +915,7 @@ onBeforeUnmount(() => {
             <MouthPanel v-else-if="panel === 'mouth'" :edits="ch.edits" :morphs="ch.morphs" :mouth-shapes="ch.mouthShapes" :context="mouthContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="mouthAct" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :context="skinContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="skinAct" />
             <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :designer-icon="designerIcon" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
-            <ClothesPanel v-else-if="panel === 'clothes'" :clothes="ch.clothes" :outfits="ch.outfits" :lock="ch.closetLock" :picture="store.closetPicture" :busy="clothesBusy" :disabled="!ch.open || !!ch.busy || !!clothesBusy" :designer="designer" :lift="ch.lift" :fit-ms="ui.fitMs" :act="clothesAct" />
+            <ClothesPanel v-else-if="panel === 'clothes'" :clothes="ch.clothes" :outfits="ch.outfits" :lock="ch.closetLock" :picture="store.closetPicture" :busy="clothesBusy" :left="ch.left" :disabled="!ch.open || !!ch.busy || !!clothesBusy" :designer="designer" :lift="ch.lift" :fit-ms="ui.fitMs" :act="clothesAct" />
             <StatesPanel v-else-if="panel === 'states'" :states="ch.states" :pick="shownStateName || ui.statePick" :intensity="ui.intensity" :band="ui.stateBand" :expressions="ui.expressions" :morphs="ch.morphs" :eye-states="eyeStates" :mouth-states="mouthStates" :shown="moodShown" :lock="ch.statesLock" :disabled="!ch.open || !!ch.busy" :act="statesAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ui.editFor ? (stateEyesView || ch.eyes) : ch.eyes" :lock="ch.eyesLock || (ui.editFor ? ch.statesLock : null)" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :context="eyesContext" :act="ui.editFor ? stateEyeAct : eyeAct" />
             <template v-else>

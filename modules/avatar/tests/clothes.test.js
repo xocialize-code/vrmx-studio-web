@@ -9,6 +9,7 @@ import { readBundle } from '@vrmxa-core/index.js';
 import { outfitBody, encodePng } from '@vrmxa-core/outfit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { createCharacterStore, editsReshape } from '../src/character/store.js';
+import { leftOffText } from '../src/character/wearing.js';
 import { createOutfit } from '../../item/src/outfit/doc.js';
 import { exportItems } from '../../item/src/outfit/export.js';
 
@@ -81,6 +82,95 @@ describe('wearing the Item Designer\'s items', () => {
     const w3 = await store.wearItems(again.map((r) => r.bytes), { source: 'the Item Designer', drop: w2.ids });
     expect(w3.changed).toBe(false);
     expect(closet(store).items.length).toBe(count - 1);
+  });
+
+  // R1 (vrmx-studio Docs/plans/CLOTHING-NEXT.md §8): what the wearing rules take off is said, not left for the list
+  it('says which of the items given it left off, and what took the place of each', async () => {
+    const make = async (presets) => { const o = createOutfit(); o.commands.newOutfit({ presets }); return { o, out: await exportItems(specVrm, o.state.garments, { meta: META, body }) }; };
+    const idOf = (r) => r.item.manifest.id;
+    // a dress and leggings, in both orders: the later takes the earlier off
+    for (const presets of [['dress', 'leggings', 'shoes'], ['leggings', 'dress', 'shoes']]) {
+      const store = newStore();
+      await store.newCharacter({ name: 'Left' });
+      const { out } = await make(presets);
+      const undoBefore = store.state.history.undo.length;
+      const w = await store.wearItems(out.map((r) => r.bytes), { source: 'the Item Designer', label: 'Wear the outfit' });
+      expect(w.ids).toEqual(out.map(idOf)); // everything given, as before
+      expect(w.left).toEqual([{ id: idOf(out[0]), name: out[0].name, by: { id: idOf(out[1]), name: out[1].name } }]);
+      expect(w.removed).toEqual([]);
+      expect(closet(store).worn.items).toEqual([idOf(out[1]), idOf(out[2])]);
+      expect(store.state.left).toEqual(w.left);
+      // the one left off is a spare in the closet, and one undo step takes the whole wear back
+      expect(store.state.clothes.find((c) => c.id === idOf(out[0])).worn).toBe(false);
+      expect(store.state.history.undo.length).toBe(undoBefore + 1);
+      store.undo();
+      expect(store.state.clothes).toEqual([]);
+      expect(store.state.left).toEqual([]); // no longer so: not said
+      store.redo();
+      expect(store.state.left).toEqual(w.left); // so again: said again
+    }
+    // a top, a dress, a skirt: the dress takes the top off and the skirt takes the dress off
+    const store = newStore();
+    await store.newCharacter({ name: 'Three' });
+    const { o, out } = await make(['tshirt', 'dress', 'skirt', 'shoes']);
+    const w = await store.wearItems(out.map((r) => r.bytes), { source: 'the Item Designer' });
+    expect(w.left.map((l) => [l.name, l.by.name])).toEqual([[out[0].name, out[1].name], [out[1].name, out[2].name]]);
+    expect(closet(store).worn.items).toEqual([idOf(out[2]), idOf(out[3])]);
+    expect(leftOffText(w.left)).toBe(`“${out[0].name}” (“${out[1].name}” takes its place) and “${out[1].name}” (“${out[2].name}” takes its place) were left off. A character wears one item in a slot, and a dress takes the place of a top and of what is worn on the legs. They are in the closet as spares.`);
+    // put on by hand, the dress takes the skirt off: what was said of the dress no longer holds and goes; the T-shirt
+    // is still off, for the dress
+    await store.putOnItem(idOf(out[1]));
+    expect(store.state.left).toEqual([w.left[0]]);
+    await store.takeOffItem(idOf(out[1]));
+    expect(store.state.left).toEqual([]);
+    store.undo();
+    expect(store.state.left).toEqual([w.left[0]]);
+    store.redo();
+    // another item worn meanwhile, which takes nothing off, leaves what is said as it is
+    const one = await make(['gloves']);
+    await store.putOnItem(idOf(out[1]));
+    const wg = await store.wearItems(one.out.map((r) => r.bytes), { source: 'gloves.vrmxw' });
+    expect(wg.left).toEqual([]);
+    expect(store.state.left).toEqual([w.left[0]]);
+    // and a new character starts with nothing said
+    const other = newStore();
+    await other.newCharacter({ name: 'Other' });
+    expect(other.state.left).toEqual([]);
+    // the same items given again say it again; the dress taken out of the outfit, its spare is dropped and the top is on
+    const w2 = await store.wearItems(out.map((r) => r.bytes), { source: 'the Item Designer', drop: w.ids });
+    expect(w2.left).toEqual(w.left);
+    const made = refsOf(out);
+    o.commands.remove(o.state.garments[1].id);
+    const refs = Object.fromEntries(o.state.garments.map((g) => [g.id, { ...made[g.id], revision: made[g.id].revision + 1 }]));
+    const again = await exportItems(specVrm, o.state.garments, { meta: META, body, refs });
+    const w3 = await store.wearItems(again.map((r) => r.bytes), { source: 'the Item Designer', drop: w2.ids });
+    expect(w3.left).toEqual([]);
+    expect(store.state.left).toEqual([]);
+    expect(closet(store).items.some((e) => e.id === idOf(out[1]))).toBe(false);
+    expect(closet(store).worn.items.slice().sort()).toEqual([...again.map(idOf), idOf(one.out[0])].sort()); // and the gloves from the file
+  });
+
+  it('says nothing when everything given is worn, and keeps `removed` for what was worn before', async () => {
+    const store = newStore();
+    await store.newCharacter({ name: 'Quiet' });
+    const w1 = await store.wearItems(first.map((r) => r.bytes), { source: 'the Item Designer' });
+    expect(w1.left).toEqual([]);
+    expect(store.state.left).toEqual([]);
+    expect(leftOffText(w1.left)).toBe('');
+    // a dress from a file takes the T-shirt and the skirt off: they were worn before and are not of what is given
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['dress'] });
+    const dress = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    const w2 = await store.wearItems(dress.map((r) => r.bytes), { source: 'dress.vrmxw' });
+    expect(w2.removed.slice().sort()).toEqual(w1.ids.slice(0, 2).sort());
+    expect(w2.left).toEqual([]);
+    // the same outfit at a newer revision: nothing left off
+    const made = refsOf(first);
+    const refs = Object.fromEntries(outfit.state.garments.map((g) => [g.id, { ...made[g.id], revision: made[g.id].revision + 1 }]));
+    const again = await exportItems(specVrm, outfit.state.garments, { meta: META, body, refs });
+    const w3 = await store.wearItems(again.map((r) => r.bytes), { source: 'the Item Designer', drop: w1.ids });
+    expect(w3.left).toEqual([]);
+    expect(w3.removed).toEqual([dress[0].item.manifest.id]);
   });
 
   it('shows an item\'s picture in the list, a new one when the item is updated', async () => {

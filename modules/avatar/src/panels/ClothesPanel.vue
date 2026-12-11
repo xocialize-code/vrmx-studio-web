@@ -7,6 +7,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import Btn from '@/components/Btn.vue';
 import ListRow from '@/components/ListRow.vue';
+import { leftOffText } from '../character/wearing.js';
 
 type Outfit = { id: string; name: string; items: string[]; names: string[]; missing: number; worn: boolean; changed: boolean };
 type Piece = { id: string; name: string; type: string; slot: string; worn: boolean; thumbnail: string | null; source: string | null; model?: string | null };
@@ -17,6 +18,8 @@ const props = defineProps<{
   lock: string | null;
   picture: (path: string | null) => Uint8Array | null;
   busy?: string;
+  /** what the last wear of several items left off (the store's `left`) */
+  left?: { id: string; name: string; by: { id: string; name: string } | null }[];
   disabled?: boolean;
   /** inside the studio's shell, beside the Item Designer */
   designer?: boolean;
@@ -93,6 +96,7 @@ async function onFile(e: Event) {
       </ListRow>
     </div>
     <p v-else class="caption">Nothing worn besides the hair.</p>
+    <p v-if="left?.length" id="av-clothes-left" class="hs-note" role="status">{{ leftOffText(left) }}</p>
     <p v-if="lift" id="av-clothes-lift" class="caption">The shoes raise the figure {{ (lift * 1000).toFixed(0) }} mm.</p>
     <p v-if="worn.length" class="caption">Clothes made on Spec are fitted to this body as a save fits them{{ fitMs != null ? ` (${fitMs} ms)` : '' }}.</p>
 

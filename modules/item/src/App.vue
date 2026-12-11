@@ -409,7 +409,7 @@ async function useOnAvatar() {
     if (!w?.ok) { error.value = w?.message || 'The Avatar Editor couldn\'t wear it'; return; }
     wornOnAvatar(w.ids);
     shell.open?.('avatar');
-    return { ok: true, ids: w.ids, removed: w.removed };
+    return { ok: true, ids: w.ids, removed: w.removed, left: w.left || [] };
   } catch (e: any) { error.value = e?.message || String(e); } finally { avatarBusy.value = false; }
 }
 let takeBack: (() => void) | null = null;
