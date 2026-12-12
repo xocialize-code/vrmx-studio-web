@@ -53,6 +53,10 @@ export const TAILOR_ROWS = Object.freeze({
     eyewear: { name: 'Lens', show: (v) => `${Math.round(48 + v * 17)} mm wide` },
   } },
   sleeve: { group: 'shape', name: 'Sleeve', show: (v) => (v <= 0.02 ? 'none' : pct(v)) },
+  // how a top is worn with a skirt or trousers (vrmx-core `tuck`): tucked in, with the skirt built over it, or out,
+  // built over them. The row shows what is built (rowsFor's `lies`): a top listed after trousers lies over them by
+  // the outfit's order, and "Tucked in" is not offered there
+  tuck: { group: 'shape', name: 'Worn' },
   rise: { group: 'shape', name: 'Rise', show: pct, as: {
     'neckwear/choker': { name: 'Height', show: pct },
     'wrap/arm': { name: 'Place', show: pct },
@@ -119,11 +123,17 @@ export const CHOICE_NAMES = Object.freeze({
   side: Object.freeze({ both: 'Both', left: 'Left', right: 'Right' }),
   lens: Object.freeze({ none: 'None', solid: 'Solid' }),
   slit: Object.freeze({ none: 'None', back: 'Back', left: 'Left side', right: 'Right side', sides: 'Both sides' }),
+  tuck: Object.freeze({ in: 'Tucked in', out: 'Worn out' }),
 });
 
+/** Why a top that lies over trousers by the outfit's order cannot be tucked in where it is (`name`: what it lies over). */
+export const tuckedReason = (name) => `it lies over the ${name} by the outfit's order: move it above them in the Outfit panel to tuck it in`;
+
 /** The rows a recipe shows, in the table's order, each with its field, its FIELDS entry, its name for this garment and
- * whether a number typed into it is a percentage. */
-export function rowsFor(recipe) {
+ * whether a number typed into it is a percentage. `lies`: how a top lies in its outfit (the document's liesOf: vrmx-core
+ * tuckOf with the name of what it lies over); its Worn row then shows that (`shown`), and where the order alone puts
+ * it over trousers, which choice cannot be made and why (`off`: { value: reason }). */
+export function rowsFor(recipe, lies = null) {
   const fields = FAMILIES[recipe.family]?.styles[recipe.style]?.fields || [];
   const values = recipe.values || {};
   return Object.keys(TAILOR_ROWS).filter((f) => fields.includes(f) && (!TAILOR_ROWS[f].when || TAILOR_ROWS[f].when(values, fields))).map((field) => {
@@ -133,13 +143,18 @@ export function rowsFor(recipe) {
     const def = FIELDS[field], show = as?.show || row.show || (names ? (v) => names[v] || String(v) : String);
     // (a row of 0…1 that shows its top as a percentage is typed as one, also where it shows a word: "none" at 0)
     const percent = def.type === 'number' && def.max <= 1 && /%\s*$/.test(String(show(def.max)));
-    return { field, def, group: as?.group || row.group, name: as?.name || row.name, show, percent, means: as?.means || def.means, names: names || null };
+    const out = { field, def, group: as?.group || row.group, name: as?.name || row.name, show, percent, means: as?.means || def.means, names: names || null };
+    if (field === 'tuck' && lies) {
+      out.shown = lies.lies;
+      if (lies.by === 'order') { out.off = { in: tuckedReason(lies.name) }; out.note = `It lies over the ${lies.name} by the outfit's order. Move it above them in the Outfit panel to tuck it in.`; }
+    }
+    return out;
   });
 }
 
 /** The groups a recipe shows, each with its rows; groups with none are left out. */
-export function groupsFor(recipe) {
-  const rows = rowsFor(recipe);
+export function groupsFor(recipe, lies = null) {
+  const rows = rowsFor(recipe, lies);
   return TAILOR_GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length);
 }
 

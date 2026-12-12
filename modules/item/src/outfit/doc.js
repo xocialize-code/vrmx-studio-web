@@ -34,8 +34,9 @@
 // since taken out is taken off. It is the
 // designer's own working file; what it makes for people is the .vrmxw items (Export), each keeping its own recipe.
 import { reactive } from 'vue';
-import { FIELDS, FAMILIES, PRESETS, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, BAND_NAMES, HANG_NAMES, detailsOf, closuresOf, edgesOf, laceEdgesOf, borderEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf, pictureOf, PICTURE_ID, PICTURE_BYTES_MAX, wornInOrder } from '@vrmxa-core/outfit/index.js';
+import { FIELDS, FAMILIES, PRESETS, tuckOf, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, BAND_NAMES, HANG_NAMES, detailsOf, closuresOf, edgesOf, laceEdgesOf, borderEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf, pictureOf, PICTURE_ID, PICTURE_BYTES_MAX, wornInOrder } from '@vrmxa-core/outfit/index.js';
 import { tileOf } from './pictures.js';
+import { tuckedReason } from './tailor.js';
 import { toBase64, fromBase64 } from './project.js';
 
 export const OUTFIT_FORMAT = 'vrmx-outfit';
@@ -174,6 +175,13 @@ export function createOutfit({ now = () => Date.now() } = {}) {
   };
   const labelOf = (g) => g.recipe.name || PRESETS[g.recipe.preset]?.label || FAMILIES[g.recipe.family]?.label || g.recipe.family;
   const nameOf = (field) => field.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
+  // how a top lies in the outfit (vrmx-core tuckOf), with the name of the skirt or trousers it lies over; null for
+  // a garment that is not a top
+  const liesOf = (id) => {
+    const i = state.garments.findIndex((x) => x.id === id);
+    const t = i < 0 ? null : tuckOf(state.garments.map((x) => x.recipe), i);
+    return t && { ...t, name: t.over !== null ? labelOf(state.garments[t.over]) : null };
+  };
 
   const commands = {
     /** A new outfit (presets: the garments it starts with, by preset or family). Not an undo step: it clears the list. */
@@ -222,6 +230,19 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       const fields = FAMILIES[g.recipe.family].styles[g.recipe.style].fields;
       if (!fields.includes(field)) throw new Error(`${labelOf(g)} (${g.recipe.style}) has no ${field}`);
       const v = fieldValue(field, value);
+      // how a top is worn is kept only while it is worn out: tucked in is the recipe with no word (vrmx-core `tuck`),
+      // so a top put back is the top it was. Where the outfit's order alone puts it over trousers it cannot be tucked
+      // in from here: the row would go on showing it worn out
+      if (field === 'tuck') {
+        const at = state.garments.indexOf(g);
+        if (v === 'in') {
+          const plain = tuckOf(state.garments.map((x) => (x === g ? { ...g.recipe, values: { ...g.recipe.values, tuck: 'in' } } : x.recipe)), at);
+          if (plain.by === 'order') throw new Error(tuckedReason(labelOf(state.garments[plain.over])));
+        }
+        if ((g.recipe.values.tuck === 'out' ? 'out' : 'in') === v) return v;
+        change(`${labelOf(g)} ${v === 'out' ? 'worn out' : 'tucked in'}`, () => { if (v === 'out') g.recipe.values.tuck = 'out'; else delete g.recipe.values.tuck; });
+        return v;
+      }
       if (g.recipe.values[field] === v) return v;
       // a collar, cuffs or a petticoat put on take a colour that shows on the cloth, unless they have one already
       const band = BANDS.includes(field) && !isOff(v) && isOff(g.recipe.values[field]) && !g.recipe.look?.colors?.[field] ? bandColour(g.recipe, field) : null;
@@ -608,5 +629,6 @@ export function createOutfit({ now = () => Date.now() } = {}) {
     tiles: () => Object.fromEntries(painted().map((x) => [x, tileOf(state.pictures[x], () => fromBase64(state.pictures[x]))])),
     pictureUrl: (id) => (state.pictures[id] ? `data:image/png;base64,${state.pictures[id]}` : null),
     labelOf,
+    liesOf,
   };
 }

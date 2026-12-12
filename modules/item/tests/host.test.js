@@ -87,6 +87,21 @@ describe('the catalog', () => {
     expect(eye()['garment.fit']).toMatchObject({ label: 'Off the face', display: '5 mm' });
     expect(runCatalog('garment.lens', { value: 'solid' }, ctx(e))).toMatchObject({ ran: true });
     expect(eye()['garment.lens']).toMatchObject({ value: 'solid', display: 'Solid' });
+    // how a top is worn: what is built is the value; over trousers by the order, Tucked in is not among the choices
+    const w = createOutfit();
+    w.commands.newOutfit({ presets: ['tshirt', 'pants'] });
+    const tuck = () => Object.fromEntries(catalogRows(ctx(w)).map((r) => [r.id, r]))['garment.tuck'];
+    expect(tuck()).toMatchObject({ label: 'Worn', value: 'in', display: 'Tucked in', menu: ['Tailor', 'Shape'], enabled: true });
+    expect(tuck().schema.properties.value.enum).toEqual(['in', 'out']);
+    expect(runCatalog('garment.tuck', { value: 'out' }, ctx(w))).toMatchObject({ ran: true });
+    expect(tuck()).toMatchObject({ value: 'out', display: 'Worn out' });
+    expect(runCatalog('garment.tuck', { value: 'in' }, ctx(w))).toMatchObject({ ran: true });
+    expect('tuck' in w.state.garments[0].recipe.values).toBe(false);
+    expect(runCatalog('garment.moveDown', {}, ctx(w))).toMatchObject({ ran: true });
+    expect(tuck()).toMatchObject({ value: 'out', display: 'Worn out' });
+    expect(tuck().schema.properties.value.enum).toEqual(['out']);
+    expect(tuck().help).toMatch(/Tucked in is not offered: it lies over the Trousers by the outfit's order/);
+    expect(runCatalog('garment.tuck', { value: 'in' }, ctx(w))).toMatchObject({ ran: false });
     // the hat's length reads as its brim
     runCatalog('garment.select', { value: o.state.garments[1].id }, ctx(o));
     const hat = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));

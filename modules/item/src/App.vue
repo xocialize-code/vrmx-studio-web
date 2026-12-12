@@ -658,7 +658,7 @@ onBeforeUnmount(() => {
           <div class="hs-tabs av-dock-head"><button type="button" class="on">{{ panelName }}</button></div>
           <div class="hs-panel-body">
             <OutfitPanel v-if="ui.panel === 'outfit'" :state="os" :label-of="outfit.labelOf" :findings="findings" :act="act" />
-            <TailorPanel v-else-if="ui.panel === 'tailor'" :garment="selected" :label="selected ? outfit.labelOf(selected) : ''" :findings="selected ? findings(selected.id) : []" :act="act" />
+            <TailorPanel v-else-if="ui.panel === 'tailor'" :garment="selected" :label="selected ? outfit.labelOf(selected) : ''" :findings="selected ? findings(selected.id) : []" :lies="selected ? outfit.liesOf(selected.id) : null" :act="act" />
             <LookPanel v-else-if="ui.panel === 'look'" :garment="selected" :act="act" :picture="pictureTools" :picture-error="pictureError" :held="os.pictures" />
             <ExportPanel v-else :form="exportForm" :licences="LICENCES" :results="exportState.results" :busy="exportState.busy" :error="exportState.error || error" :has-selected="!!selected" :has-any="!!os.garments.length" :act="exportAct" />
             <p v-if="notice && ui.panel === 'export'" class="caption it-notice">{{ notice }}</p>

@@ -9,9 +9,10 @@ import Group from '@avatar/panels/Group.vue';
 import { FIELDS, PRESETS } from '@vrmxa-core/outfit/index.js';
 import { groupsFor, stylesOf } from '../outfit/tailor.js';
 
-const props = defineProps<{ garment: any; label: string; findings: any[]; disabled?: boolean; act: Record<string, any> }>();
+// lies: how a top lies in its outfit (the document's liesOf), for the Worn row
+const props = defineProps<{ garment: any; label: string; findings: any[]; lies?: any; disabled?: boolean; act: Record<string, any> }>();
 const recipe = computed(() => props.garment?.recipe);
-const groups = computed(() => (recipe.value ? groupsFor(recipe.value) : []));
+const groups = computed(() => (recipe.value ? groupsFor(recipe.value, props.lies || null) : []));
 const styles = computed(() => (recipe.value ? stylesOf(recipe.value.family) : []));
 const value = (field: string) => recipe.value.values[field] ?? (FIELDS as any)[field].default;
 // where a value starts, and what Reset goes back to: the garment's preset's value, else the field's default
@@ -30,9 +31,10 @@ const changedIn = (g: any) => g.rows.filter((r: any) => changed(r.field)).length
     </template>
     <Group v-for="g in groups" :key="g.id" :k="`item-${g.id}`" :title="g.name" :open="g.open" :count="g.rows.length" :changed="changedIn(g)">
       <template v-for="r in g.rows" :key="r.field">
+        <p v-if="r.note" :id="`it-${r.field}-note`" class="caption it-note">{{ r.note }}</p>
         <div v-if="r.def.type === 'enum'" class="it-enum">
           <label class="small" :for="`it-${r.field}`">{{ r.name }}</label>
-          <span class="hs-select"><select :id="`it-${r.field}`" :value="value(r.field)" :title="r.means" :disabled="disabled" @change="act.setValue(garment.id, r.field, ($event.target as HTMLSelectElement).value)"><option v-for="v in r.def.values" :key="v" :value="v">{{ r.names?.[v] || v }}</option></select><Icon name="chevron-down" class="chev" /></span>
+          <span class="hs-select"><select :id="`it-${r.field}`" :value="r.shown ?? value(r.field)" :title="r.means" :disabled="disabled" @change="act.setValue(garment.id, r.field, ($event.target as HTMLSelectElement).value)"><option v-for="v in r.def.values" :key="v" :value="v" :disabled="!!r.off?.[v]">{{ r.names?.[v] || v }}</option></select><Icon name="chevron-down" class="chev" /></span>
         </div>
         <Slider v-else :id="`it-${r.field}`" :name="r.name" :value="value(r.field)" :min="r.def.min" :max="r.def.max" :step="r.def.type === 'integer' ? (r.def.step || 1) : 0.01"
           :reset-to="start(r.field)" :changed="changed(r.field)" :display="r.show(value(r.field))" :percent="r.percent" :title="r.means"

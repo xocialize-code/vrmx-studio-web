@@ -86,12 +86,14 @@ export function catalogRows(ctx) {
     add({ id: 'garment.moveDown', label: `Move ${who} down`, menu: ['Outfit'], kind: 'instant', ...TYPE.none(), disabledReason: at < ids.length - 1 ? null : 'it is last' });
     add({ id: 'garment.remove', label: `Take off ${who}`, menu: ['Outfit'], kind: 'instant', ...TYPE.none() });
     add({ id: 'garment.style', label: 'Style', menu: ['Tailor'], ...TYPE.choice(stylesOf(r.family).map((x) => x.id)), value: r.style, display: STYLE_NAMES[r.style] || r.style });
-    for (const row of rowsFor(r)) {
+    for (const row of rowsFor(r, outfit.liesOf(g.id))) {
       const d = row.def;
-      const value = r.values?.[row.field] ?? d.default;
-      const type = d.type === 'enum' ? TYPE.choice(d.values) : d.type === 'integer' ? TYPE.integer(d.min, d.max) : TYPE.number(d.min, d.max);
+      // (a top's Worn row shows how it lies, which the outfit's order can decide; a choice that cannot be made here is
+      // not among its values, and the help says why)
+      const value = row.shown ?? r.values?.[row.field] ?? d.default;
+      const type = d.type === 'enum' ? TYPE.choice(d.values.filter((x) => !row.off?.[x])) : d.type === 'integer' ? TYPE.integer(d.min, d.max) : TYPE.number(d.min, d.max);
       const group = TAILOR_GROUPS.find((x) => x.id === row.group)?.name || row.group;
-      const entry = { id: `garment.${row.field}`, label: row.name, menu: ['Tailor', group], ...type, value, display: String(row.show(value)), help: row.means };
+      const entry = { id: `garment.${row.field}`, label: row.name, menu: ['Tailor', group], ...type, value, display: String(row.show(value)), help: row.off ? `${row.means}. ${Object.entries(row.off).map(([k, why]) => `${row.names?.[k] || k} is not offered: ${why}`).join('. ')}` : row.means };
       if (d.step) entry.step = d.step;
       add(entry);
     }

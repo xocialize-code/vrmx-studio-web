@@ -132,6 +132,10 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   `garment.slitSize` (0 to 1: how far up, from the hem to 6 cm under the hips' joint). Both rows are listed only while a
   slit would be built: a skirt with pleats, with `garment.swing` above none, or with a frill or a petticoat takes none,
   and a value it held is kept in the outfit and comes back with the row.
+- A top worn tucked in or out (Tailor › Shape, the Worn row; 2026-12-11): `garment.tuck` (in, out). Its value is what
+  is built, which is `out` where the top lies over the outfit's skirt or trousers, by its own choice or by the outfit's
+  order (a top listed after trousers). While the order alone puts it over trousers, `in` is not among its choices and
+  the row's help says why; `garment.moveUp` above them brings it back. `in` leaves no value in the recipe.
 - The selected garment's hood, where its style takes one (Tailor › Neckline; tops in the regular and the loose
   style): `garment.hood` (none, down) and, while it is on, `garment.hoodSize` (0 to 1), `garment.hoodOwn` (true or
   false) and `garment.hoodColour`. A hood is the garment's cloth until `garment.hoodOwn` is set. While the hood is on

@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { FAMILIES, PRESETS, PRESET_IDS, FIELDS } from '@vrmxa-core/outfit/index.js';
 import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, BANDS, detailColour, bandColour, bandsOn, edgesFor, laceEdgesFor, borderEdgesFor, closuresFor, takes } from '../src/outfit/doc.js';
-import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS, CHOICE_NAMES } from '../src/outfit/tailor.js';
+import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS, CHOICE_NAMES, tuckedReason } from '../src/outfit/tailor.js';
 import { keptPicture } from '../src/outfit/pictures.js';
 import { fromBase64 } from '../src/outfit/project.js';
 
@@ -689,6 +689,83 @@ describe('a skirt\'s slit', () => {
     const q = createOutfit();
     q.commands.open(file);
     expect(q.recipes()[0].values).toMatchObject({ slit: 'sides', slitSize: 0.8 });
+  });
+});
+
+describe('a top worn tucked in or out', () => {
+  const worn = (o, id) => rowsFor(o.state.garments.find((g) => g.id === id).recipe, o.liesOf(id)).find((r) => r.field === 'tuck');
+
+  it('has a Worn row under Shape; worn out is kept in its recipe, and tucked in again it is the top it was', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt', 'skirt'] });
+    const [top, skirt] = o.state.garments.map((g) => g.id);
+    const before = JSON.stringify(o.commands.toFile().garments);
+    expect(groupsFor(o.state.garments[0].recipe).find((x) => x.id === 'shape').rows.map((r) => r.field)).toEqual(['length', 'sleeve', 'tuck']);
+    for (const preset of ['tank', 'hoodie']) expect(rowsFor({ ...PRESETS[preset], values: {} }).some((r) => r.field === 'tuck'), preset).toBe(true);
+    expect(rowsFor(o.state.garments[1].recipe).some((r) => r.field === 'tuck')).toBe(false);
+    const row = worn(o, top);
+    expect([row.name, row.def.type, row.def.default, row.def.optional, row.shown, row.off, row.note]).toEqual(['Worn', 'enum', 'in', true, 'in', undefined, undefined]);
+    expect(row.def.values.map((v) => row.show(v))).toEqual(['Tucked in', 'Worn out']);
+    expect(CHOICE_NAMES.tuck).toEqual({ in: 'Tucked in', out: 'Worn out' });
+    // a new top holds no word, and how it lies is asked of the outfit; a skirt is not asked
+    expect('tuck' in o.state.garments[0].recipe.values).toBe(false);
+    expect(o.liesOf(top)).toEqual({ lies: 'in', by: null, over: null, name: null });
+    expect(o.liesOf(skirt)).toBe(null);
+    // tucked in where it is tucked in: nothing changes, and nothing to undo
+    o.commands.setValue(top, 'tuck', 'in');
+    expect([o.state.dirty, o.state.undoLabel]).toEqual([false, '']);
+    // worn out: in the recipe, one undo step, and over the skirt
+    expect(o.commands.setValue(top, 'tuck', 'out')).toBe('out');
+    expect(o.state.garments[0].recipe.values.tuck).toBe('out');
+    expect(o.state.undoLabel).toBe('T-shirt worn out');
+    expect(o.liesOf(top)).toEqual({ lies: 'out', by: 'tuck', over: 1, name: 'Skirt' });
+    expect([worn(o, top).shown, worn(o, top).off]).toEqual(['out', undefined]);
+    // the outfit file keeps it, and a file opened again holds it
+    const file = o.commands.toFile();
+    expect(file.garments[0].values.tuck).toBe('out');
+    const q = createOutfit();
+    q.commands.open(file);
+    expect(q.recipes()[0].values.tuck).toBe('out');
+    // tucked in again: no word left, the garments as they were written before
+    o.commands.setValue(top, 'tuck', 'in');
+    expect('tuck' in o.state.garments[0].recipe.values).toBe(false);
+    expect(JSON.stringify(o.commands.toFile().garments)).toBe(before);
+    expect(o.state.undoLabel).toBe('T-shirt tucked in');
+    o.commands.undo();
+    expect(o.state.garments[0].recipe.values.tuck).toBe('out');
+    // a skirt takes no such value
+    expect(() => o.commands.setValue(skirt, 'tuck', 'out')).toThrow(/has no tuck/);
+    expect(() => o.commands.setValue(top, 'tuck', 'sideways')).toThrow(/takes in, out/);
+  });
+
+  it('shows what is built: over trousers by the outfit\'s order it reads Worn out, and Tucked in is not offered until it is moved', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['pants', 'tshirt'] });
+    const [pants, top] = o.state.garments.map((g) => g.id);
+    expect(o.liesOf(top)).toEqual({ lies: 'out', by: 'order', over: 0, name: 'Trousers' });
+    const row = worn(o, top);
+    expect(row.shown).toBe('out');
+    expect(row.off).toEqual({ in: tuckedReason('Trousers') });
+    expect(row.note).toMatch(/^It lies over the Trousers by the outfit's order\. Move it above them/);
+    expect('tuck' in o.state.garments[1].recipe.values).toBe(false);
+    // it cannot be tucked in from here, with the word or without
+    expect(() => o.commands.setValue(top, 'tuck', 'in')).toThrow(tuckedReason('Trousers'));
+    o.commands.setValue(top, 'tuck', 'out');
+    expect(o.liesOf(top)).toMatchObject({ lies: 'out', by: 'tuck', over: 0 });
+    expect(worn(o, top).off).toBe(undefined);
+    expect(() => o.commands.setValue(top, 'tuck', 'in')).toThrow(tuckedReason('Trousers'));
+    expect(o.state.garments[1].recipe.values.tuck).toBe('out');
+    // moved above the trousers it can be: tucked in, the trousers are over it
+    o.commands.move(top, -1);
+    expect(o.state.garments.map((g) => g.id)).toEqual([top, pants]);
+    expect(o.liesOf(top)).toMatchObject({ lies: 'out', by: 'tuck', over: 1 });
+    o.commands.setValue(top, 'tuck', 'in');
+    expect(o.liesOf(top)).toEqual({ lies: 'in', by: null, over: null, name: null });
+    expect(worn(o, top).shown).toBe('in');
+    // a garment's own name is the one the reason gives
+    o.commands.move(top, 1);
+    o.commands.rename(pants, 'Jeans');
+    expect(worn(o, top).off).toEqual({ in: tuckedReason('Jeans') });
   });
 });
 

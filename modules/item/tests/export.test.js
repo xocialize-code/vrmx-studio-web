@@ -344,6 +344,28 @@ describe('export', () => {
     expect(again.parts[0].count).toBe(slit[0][0]);
   });
 
+  it('a top worn out exports clean over its skirt, keeps the choice; tucked in again it is the item never touched', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt', 'skirt'] });
+    const top = o.state.garments[0].id;
+    const files = (r) => [...r.item.entries.keys()].sort().map((k) => [k, Buffer.from(r.item.entries.get(k)).toString('base64')]);
+    const first = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    o.commands.setValue(top, 'tuck', 'out');
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    for (const r of out) expect(r.findings, r.fileName).toEqual([]);
+    expect((await recipeOfItem(out[0].item)).recipe.values.tuck).toBe('out');
+    // worn out the top is built over the skirt, and the skirt over nothing: both are other meshes than tucked in
+    expect((await recipeOfItem(out[0].item)).build.over.map((r) => r.preset)).toEqual(['skirt']);
+    expect((await recipeOfItem(out[1].item)).build?.over || []).toEqual([]);
+    expect((await recipeOfItem(first[1].item)).build.over.map((r) => r.preset)).toEqual(['tshirt']);
+    expect(files(out[0])).not.toEqual(files(first[0]));
+    // tucked in again: every file of both items is the file it was
+    o.commands.setValue(top, 'tuck', 'in');
+    const again = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    again.forEach((r, k) => expect(files(r), r.fileName).toEqual(files(first[k])));
+    expect('tuck' in (await recipeOfItem(again[0].item)).recipe.values).toBe(false);
+  });
+
   it('refuses without an author and a licence', async () => {
     const o = createOutfit();
     o.commands.newOutfit({ presets: ['socks'] });
