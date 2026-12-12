@@ -57,6 +57,10 @@ export const TAILOR_ROWS = Object.freeze({
   // built over them. The row shows what is built (rowsFor's `lies`): a top listed after trousers lies over them by
   // the outfit's order, and "Tucked in" is not offered there
   tuck: { group: 'shape', name: 'Worn' },
+  // how trousers or leggings are worn with the shoes or boots they come down to (vrmx-core `legTuck`, FITTING.md
+  // §5.8 rule 9): tucked into them, or over them. Left out it is read from how loose each is; the row shows what is
+  // built (rowsFor's `lies`) and says so
+  legTuck: { group: 'shape', name: 'With footwear' },
   rise: { group: 'shape', name: 'Rise', show: pct, as: {
     'neckwear/choker': { name: 'Height', show: pct },
     'wrap/arm': { name: 'Place', show: pct },
@@ -124,6 +128,7 @@ export const CHOICE_NAMES = Object.freeze({
   lens: Object.freeze({ none: 'None', solid: 'Solid' }),
   slit: Object.freeze({ none: 'None', back: 'Back', left: 'Left side', right: 'Right side', sides: 'Both sides' }),
   tuck: Object.freeze({ in: 'Tucked in', out: 'Worn out' }),
+  legTuck: Object.freeze({ in: 'Tucked in', out: 'Over them' }),
 });
 
 /** Why a top that lies over trousers by the outfit's order cannot be tucked in where it is (`name`: what it lies over). */
@@ -144,7 +149,11 @@ export function rowsFor(recipe, lies = null) {
     // (a row of 0…1 that shows its top as a percentage is typed as one, also where it shows a word: "none" at 0)
     const percent = def.type === 'number' && def.max <= 1 && /%\s*$/.test(String(show(def.max)));
     const out = { field, def, group: as?.group || row.group, name: as?.name || row.name, show, percent, means: as?.means || def.means, names: names || null };
-    if (field === 'tuck' && lies) {
+    if (field === 'legTuck' && lies?.legs) {
+      out.shown = lies.lies;
+      if (lies.by === 'looseness') out.note = `${lies.lies === 'in' ? 'Tucked into' : 'Over'} the ${lies.name}, read from how loose each is. Choose to set it.`;
+    }
+    if (field === 'tuck' && lies && !lies.legs) {
       out.shown = lies.lies;
       if (lies.by === 'order') { out.off = { in: tuckedReason(lies.name) }; out.note = `It lies over the ${lies.name} by the outfit's order. Move it above them in the Outfit panel to tuck it in.`; }
     }

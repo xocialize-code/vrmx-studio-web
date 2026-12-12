@@ -34,7 +34,7 @@
 // since taken out is taken off. It is the
 // designer's own working file; what it makes for people is the .vrmxw items (Export), each keeping its own recipe.
 import { reactive } from 'vue';
-import { FIELDS, FAMILIES, PRESETS, tuckOf, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, BAND_NAMES, HANG_NAMES, detailsOf, closuresOf, edgesOf, laceEdgesOf, borderEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf, pictureOf, PICTURE_ID, PICTURE_BYTES_MAX, wornInOrder } from '@vrmxa-core/outfit/index.js';
+import { FIELDS, FAMILIES, PRESETS, tuckOf, legsMeet, footwearOverLegs, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, BAND_NAMES, HANG_NAMES, detailsOf, closuresOf, edgesOf, laceEdgesOf, borderEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf, pictureOf, PICTURE_ID, PICTURE_BYTES_MAX, wornInOrder } from '@vrmxa-core/outfit/index.js';
 import { tileOf } from './pictures.js';
 import { tuckedReason } from './tailor.js';
 import { toBase64, fromBase64 } from './project.js';
@@ -177,8 +177,15 @@ export function createOutfit({ now = () => Date.now() } = {}) {
   const nameOf = (field) => field.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
   // how a top lies in the outfit (vrmx-core tuckOf), with the name of the skirt or trousers it lies over; null for
   // a garment that is not a top
+  // ...and how trousers or leggings lie with the footwear they come down to (vrmx-core footwearOverLegs): `legs`, with
+  // `lies` in (tucked into it) or out (over it), `by` value (their legTuck) or looseness, and the footwear's name
   const liesOf = (id) => {
     const i = state.garments.findIndex((x) => x.id === id);
+    const r = i < 0 ? null : state.garments[i].recipe;
+    if (r?.family === 'legs') {
+      const f = state.garments.find((x) => x.recipe.family === 'footwear' && legsMeet(r, x.recipe));
+      return f ? { legs: true, lies: footwearOverLegs(r, f.recipe) ? 'in' : 'out', by: r.values?.legTuck ? 'value' : 'looseness', name: labelOf(f) } : null;
+    }
     const t = i < 0 ? null : tuckOf(state.garments.map((x) => x.recipe), i);
     return t && { ...t, name: t.over !== null ? labelOf(state.garments[t.over]) : null };
   };
@@ -229,6 +236,12 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       const g = garment(id);
       const fields = FAMILIES[g.recipe.family].styles[g.recipe.style].fields;
       if (!fields.includes(field)) throw new Error(`${labelOf(g)} (${g.recipe.style}) has no ${field}`);
+      // how trousers or leggings are worn with footwear: in or out; 'auto' (or null) leaves it to how loose each is
+      if (field === 'legTuck' && (value === 'auto' || value == null)) {
+        if (g.recipe.values.legTuck === undefined) return 'auto';
+        change(`${labelOf(g)} with footwear: as loose as each is`, () => { delete g.recipe.values.legTuck; });
+        return 'auto';
+      }
       const v = fieldValue(field, value);
       // how a top is worn is kept only while it is worn out: tucked in is the recipe with no word (vrmx-core `tuck`),
       // so a top put back is the top it was. Where the outfit's order alone puts it over trousers it cannot be tucked
