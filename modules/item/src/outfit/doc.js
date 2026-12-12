@@ -619,7 +619,8 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       const r = garment(id).recipe, out = checkRecipe(r), pic = pictureOf(r);
       if (pic && !state.pictures[pic]) out.push({ severity: 'error', where: '/look/pattern/image', code: 'outfit.picture-missing', message: 'its picture is not in this outfit: choose it again' });
       // a character can't wear it with a garment later in the list (one item in a slot; a dress takes the place of a
-      // top and of what is worn on the legs: VRMX-A §7.2), so Use on Avatar would leave it off: said here, before
+      // top and of a skirt or trousers; trousers and leggings take each other's place: VRMX-A §7.2), so Use on Avatar
+      // would leave it off: said here, before
       const at = state.garments.findIndex((g) => g.id === id);
       const off = wornInOrder(state.garments.map((g) => g.recipe)).off.find((o) => o.index === at);
       if (off) out.push({ severity: 'warning', where: '', code: 'outfit.wear.left-off', message: `a character can't wear it with ${labelOf(state.garments[off.by])}: Use on Avatar leaves it off` });

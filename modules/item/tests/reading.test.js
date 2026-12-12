@@ -7,8 +7,9 @@ import { readingQuestion, readReply, openReply } from '../src/outfit/reading.js'
 
 const g = (kind, color, more = {}) => ({ kind, color, pattern: 'none', length: 'n/a', sleeve: 'n/a', neckline: 'n/a', ...more });
 const PLAIN = { garments: [g('longsleeve (long-sleeved top)', 'white', { length: 'hip', sleeve: 'long' }), g('skirt', 'navy', { pattern: 'plaid', length: 'above knee' }), g('socks', 'white', { length: 'knee' }), g('shoes', 'brown')] };
-// a dress beside a top and leggings: the wearing rules cannot take all three
-const CLASH = { garments: [g('tshirt', 'red', { length: 'hip', sleeve: 'short' }), g('dress', 'blue', { length: 'knee', sleeve: 'short' }), g('leggings', 'black', { length: 'ankle' }), g('boots', 'black', { length: 'below knee' })] };
+// a dress beside a top and trousers: the wearing rules cannot take all three (the top is set aside, and the trousers
+// are made as leggings, which are worn under a dress)
+const CLASH = { garments: [g('tshirt', 'red', { length: 'hip', sleeve: 'short' }), g('dress', 'blue', { length: 'knee', sleeve: 'short' }), g('pants', 'black', { length: 'ankle' }), g('boots', 'black', { length: 'below knee' })] };
 const UNKNOWN = { garments: [g('cape', 'red'), g('tshirt', 'green', { length: 'hip', sleeve: 'short' }), g('pants', 'blue', { pattern: 'denim', length: 'ankle' })] };
 
 describe('a reading', () => {
@@ -46,7 +47,9 @@ describe('a reading', () => {
     expect(r.garments.length + r.aside.length).toBe(core.recipes.length + core.setAside.length);
     // the notes say the rest in words, without the specification's section numbers, and don't repeat what aside says
     expect(r.notes.some((n) => /set aside/.test(n))).toBe(false);
-    expect(r.notes.some((n) => /made as long socks/.test(n))).toBe(true);
+    expect(r.notes.some((n) => /made as leggings, which are worn under one/.test(n))).toBe(true);
+    expect(r.garments.map((x) => x.preset)).toEqual(['dress', 'leggings', 'boots']);
+    expect(r.aside.map((a) => a.name)).toEqual(['T-shirt']);
     expect(r.notes.join(' ')).not.toMatch(/§/);
     expect(r.findings).toEqual(core.findings);
   });

@@ -1175,18 +1175,33 @@ describe('a picture as a pattern', () => {
 describe('what a character can wear together', () => {
   it('warns on a garment that a later one would take off when worn', () => {
     const o = createOutfit();
-    o.commands.newOutfit({ presets: ['tshirt', 'dress', 'leggings', 'socks', 'shoes'] });
-    const [tee, dress, leggings, socks, shoes] = o.state.garments.map((g) => g.id);
+    o.commands.newOutfit({ presets: ['tshirt', 'dress', 'pants', 'socks', 'shoes'] });
+    const [tee, dress, trousers, socks, shoes] = o.state.garments.map((g) => g.id);
     const wear = (id) => o.findings(id).filter((f) => f.code === 'outfit.wear.left-off');
     expect(wear(tee).map((f) => [f.severity, f.message])).toEqual([['warning', 'a character can\'t wear it with Dress: Use on Avatar leaves it off']]);
-    expect(wear(dress).map((f) => f.message)).toEqual(['a character can\'t wear it with Leggings or tights: Use on Avatar leaves it off']);
-    for (const id of [leggings, socks, shoes]) expect(o.findings(id)).toEqual([]);
-    // the leggings taken out, the dress is worn; the order changed, the other of the two is marked
-    o.commands.remove(leggings);
+    expect(wear(dress).map((f) => f.message)).toEqual(['a character can\'t wear it with Trousers: Use on Avatar leaves it off']);
+    for (const id of [trousers, socks, shoes]) expect(o.findings(id)).toEqual([]);
+    // the trousers taken out, the dress is worn; the order changed, the other of the two is marked
+    o.commands.remove(trousers);
     expect(wear(dress)).toEqual([]);
     expect(wear(tee).length).toBe(1);
     o.commands.undo();
     expect(wear(dress).length).toBe(1);
+  });
+
+  it('leggings or tights are worn under a dress and under a skirt, and not with trousers (VRMX-A §7.2, D48)', () => {
+    const wearOf = (o, id) => o.findings(id).filter((f) => f.code === 'outfit.wear.left-off').map((f) => f.message);
+    for (const presets of [['dress', 'leggings', 'socks', 'shoes'], ['leggings', 'dress'], ['tshirt', 'skirt', 'leggings'], ['tshirt', 'leggings', 'skirt', 'socks']]) {
+      const o = createOutfit();
+      o.commands.newOutfit({ presets });
+      for (const g of o.state.garments) expect(wearOf(o, g.id)).toEqual([]);
+    }
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tshirt', 'leggings', 'pants'] });
+    const [tee, tights, trousers] = o.state.garments.map((g) => g.id);
+    expect(wearOf(o, tights)).toEqual(['a character can\'t wear it with Trousers: Use on Avatar leaves it off']);
+    expect(wearOf(o, tee)).toEqual([]);
+    expect(wearOf(o, trousers)).toEqual([]);
   });
 
 });
