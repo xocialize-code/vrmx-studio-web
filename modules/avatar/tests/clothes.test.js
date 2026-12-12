@@ -475,6 +475,56 @@ describe('an item\'s own bones and the live view\'s kept cache (FITTING.md §5.8
     expect(flat(r)).toEqual(flat(r2));
   }, 120000);
 
+  it('boots with trousers on an edited body are built from their recipe, on their bones again with the trousers off: the live fit is a fresh store\'s at each step', async () => {
+    // (FITTING.md §5.8 rule 9: a shoe's method follows what is worn with it and whether the body is reshaped)
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['pants', 'boots'] });
+    const [pants, boots] = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    const flat = (x) => (x ? [...x.accessors.entries()].map(([k, v]) => [k, JSON.stringify(v, (_, y) => (ArrayBuffer.isView(y) ? Array.from(y) : y instanceof Map ? [...y] : y))]) : null);
+    const methods = (r, st) => { const names = Object.fromEntries(closet(st).items.map((e) => [e.id, e.name])); return Object.fromEntries((r?.items || []).map((x) => [names[x.id], x.method])); };
+    // the same steps in a store of its own, with nothing kept from the steps before
+    const freshAt = async (steps) => {
+      const st = newStore();
+      await st.newCharacter({ name: 'Fresh' });
+      for (const step of steps) await step(st);
+      return { st, r: await st.fitShown(await st.shownModel()) };
+    };
+    const tall = (st) => st.setEdit('body.height', 1), back = (st) => st.setEdit('body.height', 0);
+    const wearBoots = (st) => st.wearItems([boots.bytes]), wearPants = (st) => st.wearItems([pants.bytes]);
+    const offPants = (st) => st.takeOffItem(pants.item.manifest.id), onPants = (st) => st.putOnItem(pants.item.manifest.id);
+    const store = newStore();
+    await store.newCharacter({ name: 'Shod' });
+    const done = [];
+    const step = async (fn, want) => {
+      done.push(fn);
+      await fn(store);
+      const r = await store.fitShown(await store.shownModel());
+      expect(methods(r, store)).toEqual(want);
+      const f = await freshAt(done);
+      expect(methods(f.r, f.st)).toEqual(want);
+      expect(flat(r)).toEqual(flat(f.r));
+      return r;
+    };
+    await step(tall, {});
+    const first = await step(wearBoots, { Boots: 'bones' });           // boots alone ride their bones: nothing is fitted
+    expect(first.accessors.size).toBe(0);
+    const both = await step(wearPants, { Trousers: 'recipe', Boots: 'recipe' });
+    expect(both.accessors.size).toBe(2);
+    const alone = await step(offPants, { Boots: 'bones' });            // and again with the trousers off
+    expect(alone.accessors.size).toBe(0);
+    await step(onPants, { Trousers: 'recipe', Boots: 'recipe' });
+    // on a body left as Spec's the boots are as they were written: nothing is fitted
+    done.push(back); back(store);
+    expect(await store.fitShown(await store.shownModel())).toBeNull();
+    done.push(tall); tall(store);
+    const again = await store.fitShown(await store.shownModel());
+    expect(methods(again, store)).toEqual({ Trousers: 'recipe', Boots: 'recipe' });
+    expect(flat(again)).toEqual(flat(both));
+    // the save draws them the same way, and checks clean
+    const saved = await store.exportVrm({ download: false });
+    expect(saved.bytes.length).toBeGreaterThan(0);
+  }, 180000);
+
   it('a tail the first chain made is shown on its recipe\'s bones, built for an edited body, and saved so', async () => {
     const store = newStore();
     await store.newCharacter({ name: 'Old tail' });
