@@ -62,6 +62,9 @@ watch(active, (id) => { for (const fn of [...moduleListeners]) { try { fn(id); }
   onModule(fn: (id: string) => void) { moduleListeners.add(fn); return () => moduleListeners.delete(fn); },
   get hosted() { return [...hosted.value]; },
   setHosted(parts: string[]) { hosted.value = listOf(parts); },
+  // what a module offers the others (shell.ts handle): for a host, which reaches a module that is not in front
+  // (it is mounted hidden first if it has not been opened); null for a module that offers nothing
+  handle,
 };
 
 // ⌥1, ⌥2 … bring the modules to the front, in the selector's order (e.code: ⌥ changes e.key on a Mac)

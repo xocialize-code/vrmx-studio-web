@@ -51,3 +51,8 @@
 .it-results .av-findings { flex-basis: 100%; margin-top: 2px; }
 .it-findings { margin-top: 12px; }
 .it-notice { margin: 8px 12px; }
+/* what a picture's reading left aside or did not understand, under the garments (openReading) */
+.it-from-picture { margin: 10px 0 0; padding: 8px 10px; border: 1px solid var(--c-line, rgba(255, 255, 255, 0.12)); border-radius: 6px; }
+.it-from-picture p { margin: 0 0 4px; }
+.it-from-picture ul { margin: 4px 0 0; padding-left: 16px; }
+.it-from-picture li { margin: 2px 0; }

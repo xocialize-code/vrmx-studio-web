@@ -196,9 +196,10 @@ applies to every module. A host should leave a part out only when its own replac
 
 ## The shell's handle
 
-`window.__studio` is `{ modules, active, open(id), onModule(fn), hosted, setHosted(parts) }`. A host shows its own
-module selector with it: `open(id)` brings a module to the front without a reload, and `onModule` hears every switch,
-including those made with ⌥1 and ⌥2.
+`window.__studio` is `{ modules, active, open(id), onModule(fn), hosted, setHosted(parts), handle(id) }`
+(`handle(id)`: what a module offers the others, mounting it hidden first if it has not been opened; null if it offers
+nothing). A host shows its own module selector with it: `open(id)` brings a module to the front without a reload, and
+`onModule` hears every switch, including those made with ⌥1 and ⌥2.
 
 ## Not yet
 

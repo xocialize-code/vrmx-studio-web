@@ -32,6 +32,7 @@ host. Not yet:
 | Undo and Redo | **Every change is one step** (⌘Z, ⇧⌘Z, the Edit menu and the options row), named in the status bar; a slider's drag is one step |
 | The handle | **`window.__itemDesigner`** for sessions (`src/handle.js`): everything a panel does goes through its commands |
 | The host | **VRMX Studio on the Mac** hosts the designer (`docs/item/HOST.md`): Save and Save As keep the outfit in its Library (`Library/Clothing/<Name>/`: `outfit.json` and the outfit file, `src/outfit/project.js`), Export writes every item into one folder, the menus go to the Mac's menu bar (`item-top`), and every control is a command for an agent (`src/outfit/catalog.js`, the Mac's `item.commands` / `item.execute`) |
+| A reading | **An outfit from a picture reader's answer** (`src/outfit/reading.js`; `docs/item/HOST.md`, "A reading"), for a host that has a reader: VRMX Studio on the Mac asks one in its Gaea Item Creator. The designer gives the question (vrmx-core's, as measured), says what an answer makes (the garments, what cannot be worn with the rest and is left aside, what was not understood), and opens that as a new outfit, with what was left aside said under the garments. The web has no reader of its own |
 
 ## Build and test
 

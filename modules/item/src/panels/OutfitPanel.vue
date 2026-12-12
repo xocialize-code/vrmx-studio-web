@@ -5,7 +5,9 @@ import { computed } from 'vue';
 import Icon from '@/components/Icon.vue';
 import { FAMILIES, FAMILY_NAMES, PRESETS, PRESET_IDS } from '@vrmxa-core/outfit/index.js';
 
-const props = defineProps<{ state: any; labelOf: (g: any) => string; findings: (id: string) => any[]; disabled?: boolean; act: Record<string, any> }>();
+const props = defineProps<{ state: any; labelOf: (g: any) => string; findings: (id: string) => any[]; disabled?: boolean; act: Record<string, any>;
+  /** What a picture's reading set aside or did not understand, while the outfit is the one it gave. */
+  fromPicture?: null | { aside: { name: string; said: string; with: string[] }[]; notes: string[] } }>();
 const byFamily = computed(() => FAMILY_NAMES.map((f: string) => ({ family: f, label: (FAMILIES as any)[f].label, presets: PRESET_IDS.filter((p: string) => (PRESETS as any)[p].family === f) })).filter((x: any) => x.presets.length));
 const familyOf = (g: any) => (FAMILIES as any)[g.recipe.family]?.label || g.recipe.family;
 const swatch = (g: any) => g.recipe.look?.colors?.base || '#808080';
@@ -37,6 +39,11 @@ function addPicked(e: Event) {
       </li>
     </ul>
     <p v-if="!state.garments.length" class="caption">No garments. Add one below.</p>
+    <div v-if="fromPicture" id="it-from-picture" class="caption it-from-picture" role="note">
+      <p>Read from a picture. Check each garment against it.</p>
+      <p v-if="fromPicture.aside.length">Left aside: {{ fromPicture.aside.map((a) => a.name + (a.with.length ? ` (not worn with the ${a.with.join(' or the ')})` : '')).join('; ') }}.</p>
+      <ul v-if="fromPicture.notes.length"><li v-for="(n, i) in fromPicture.notes" :key="i">{{ n }}</li></ul>
+    </div>
     <span class="hs-select it-add"><select id="it-add" aria-label="Add a garment" :disabled="disabled" @change="addPicked"><option value="">Add a garment…</option><optgroup v-for="f in byFamily" :key="f.family" :label="f.label"><option v-for="p in f.presets" :key="p" :value="p">{{ (PRESETS as any)[p].label }}</option></optgroup></select><Icon name="chevron-down" class="chev" /></span>
     <p class="caption it-later">The garments are our own presets, built on Spec as you change them. Each garment is worn in a layer: socks, legs and tops, then skirts and dresses, then aprons, then coats and robes. A top worn out (Tailor › Worn) goes over a skirt and over trousers. A band round a leg goes over socks and leggings and under a skirt; neckwear and the other bands go over tops and dresses, under an apron or a coat. An outer garment is built to clear what is under it; in one layer, a garment lower in the list is worn over the ones above it. A tail comes out over everything worn on the hips. Shoes, gloves, hats, ears and glasses stand apart.</p>
   </section>

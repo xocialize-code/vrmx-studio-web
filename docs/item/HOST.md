@@ -66,6 +66,29 @@ front (the command `useOnAvatar()` answers `{ ok, ids, removed, left }`: `left`,
 `{ id, name, by: { id, name } }`, which the Avatar Editor's Clothes panel says in words); the Avatar Editor's Clothes panel runs it from that side. Each garment keeps the identity of the item it was made
 into (`items` and `worn` in the outfit file), so wearing again after a change updates the same items.
 
+## A reading
+
+A host with a picture reader (VRMX Studio on the Mac asks one in its Gaea Item Creator) gets an outfit from a picture
+in three steps (`modules/item/src/outfit/reading.js`); the web has no reader of its own:
+
+- `readingQuestion()` → the question to ask the reader about a picture of one figure. It is vrmx-core's
+  `READING_QUESTION`, the text the reader's scores were measured with, so a host asks it as it is and holds no copy.
+- `reading(reply, { name })` → what the reader's reply (its text, or its JSON) gives, with nothing opened:
+  `{ ok, garments, aside, notes, triggers, findings, file }`. `garments` is what is made, in the reply's order (`name`,
+  `family`, `preset`, `colour`, `pattern`); `aside`, what was read and cannot be worn with the rest (`name`, `said`,
+  `with`: the names it clashes with); `notes`, what else a person should know, in words; `triggers` and `findings`, as
+  vrmx-core's `fromReading` gives them; `file`, the outfit file. With no garment made: `{ ok: false, message, … }`.
+- `openReading(reply, { name })` → opens that outfit in place of the open one, without asking (the host asks): a new
+  project with changes that nothing keeps yet. → the same answer without `file`, with the project's `id` and `name`,
+  or `{ ok: false, message, … }` with the open outfit untouched. What was left aside and what was not understood is
+  said under the garments in the Outfit panel (`it-from-picture`) until another outfit takes its place.
+
+A host keeps the reader's reply, not the outfit: what a reply gives changes as vrmx-core learns to read more.
+
+The three are host actions (`do('reading', reply)`), and the module offers them to the shell too, so a host reaches
+them before the Item Designer has been opened: `await window.__studio.handle('item')` mounts the module hidden and
+answers `{ readingQuestion, reading, openReading, … }`.
+
 ## Leaving parts out
 
 `item-top` in the shell's hosted list (`?hosted=` or `window.__studio.setHosted`) leaves the page's menu row out, for a

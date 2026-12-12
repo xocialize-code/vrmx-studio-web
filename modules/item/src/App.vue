@@ -18,6 +18,7 @@ import { toonMaterial } from './outfit/material.js';
 import { exportItems } from './outfit/export.js';
 import * as tailor from './outfit/tailor.js';
 import { installHandle } from './handle.js';
+import { readingQuestion, readReply, openReply } from './outfit/reading.js';
 import { newProjectId, projectFiles, readProjectFiles, toBase64, fromBase64, outfitText } from './outfit/project.js';
 import { pictureFromFile, keptPicture } from './outfit/pictures.js';
 import { catalogRows, runCatalog } from './outfit/catalog.js';
@@ -192,6 +193,8 @@ function offerDownload(bytes: Uint8Array, name: string, type = 'application/octe
 const fileInput = ref<HTMLInputElement | null>(null);
 const notice = ref('');
 const error = ref('');
+// what a picture's reading set aside or did not understand (openReading), until another outfit takes its place
+const fromPicture = ref<null | { aside: { name: string; said: string; with: string[] }[]; notes: string[] }>(null);
 function chooseFile() { fileInput.value?.click(); }
 async function onFile(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0];
@@ -209,7 +212,7 @@ async function openGiven(f: File) {
 const unsavedWhere = () => (host.save ? 'not saved in the Library' : 'only kept on this computer, not in a file');
 async function openText(text: string, name = 'outfit') {
   if (os.dirty && os.garments.length && !(await askHost(`Open another outfit? This one has changes ${unsavedWhere()}.`))) return false;
-  try { outfit.commands.open(text); freshProject(); error.value = ''; notice.value = `Opened ${name}.`; return true; }
+  try { outfit.commands.open(text); freshProject(); fromPicture.value = null; error.value = ''; notice.value = `Opened ${name}.`; return true; }
   catch (e: any) { error.value = e?.message || String(e); return false; }
 }
 function saveFile({ download = true } = {}) {
@@ -229,7 +232,7 @@ async function newOutfit() {
 }
 function startOutfit(o: { name?: string; presets?: string[] } = {}) {
   const ids = outfit.commands.newOutfit({ ...(o.name ? { name: o.name } : {}), ...(o.presets ? { presets: o.presets } : {}) });
-  freshProject();
+  freshProject(); fromPicture.value = null;
   return ids;
 }
 
@@ -281,11 +284,27 @@ function openProjectFiles(files: Record<string, string>, { copy = false } = {}) 
     const { record, file } = readProjectFiles(files);
     outfit.commands.open(file);
     if (copy) { freshProject(); os.dirty = true; } else { project.id = record.id; project.created = record.created || null; }
+    fromPicture.value = null;
     error.value = ''; notice.value = '';
     return { ok: true, id: project.id, name: os.name };
   } catch (e: any) {
     return { ok: false, message: e?.message || String(e) };
   }
+}
+/**
+ * Opens what a picture reader's reply gives (src/outfit/reading.js) as a new outfit in place of the open one, without
+ * asking (the host asks): changed work under a new project, which nothing keeps yet. What the reading set aside or
+ * did not understand is said in the Outfit panel. → { ok, id, name, garments, aside, notes, triggers, findings } or
+ * { ok: false, message, … } with the open outfit untouched.
+ */
+function openReading(reply: any, o: { name?: string } = {}) {
+  const r: any = openReply(outfit, reply, o);
+  if (!r.ok) return r;
+  freshProject();
+  fromPicture.value = r.aside.length || r.notes.length ? { aside: r.aside, notes: r.notes } : null;
+  error.value = ''; notice.value = '';
+  showPanel('outfit');
+  return { ...r, id: project.id, name: os.name };
 }
 
 // ---- pictures ------------------------------------------------------------------------------------------------------
@@ -562,6 +581,10 @@ const hostActions: Record<string, (...a: any[]) => any> = {
   markSaved: markProjectSaved,
   openProjectFiles,
   newOutfit: (o: any = {}) => startOutfit(o),
+  // a picture's reading (the Mac app's Gaea Item Creator): the question, what a reply gives, and that as a new outfit
+  readingQuestion,
+  reading: (reply: any, o: any = {}) => readReply(reply, o),
+  openReading: async (reply: any, o: any = {}) => { await ready; return openReading(reply, o); },
 };
 
 onMounted(() => {
@@ -608,7 +631,11 @@ onMounted(() => {
   });
   window.addEventListener('keydown', onKey);
   startStage();
-  takeBack = shell?.provide?.(MODULE_ID, { itemsForAvatar, askAuthor: () => { showPanel('export'); error.value = noAuthor; }, worn: wornOnAvatar }) || null;
+  takeBack = shell?.provide?.(MODULE_ID, {
+    itemsForAvatar, askAuthor: () => { showPanel('export'); error.value = noAuthor; }, worn: wornOnAvatar,
+    // for a host with a picture reader, with the designer in front or not (docs/item/HOST.md, "A reading")
+    readingQuestion, reading: hostActions.reading, openReading: hostActions.openReading,
+  }) || null;
 });
 onBeforeUnmount(() => {
   takeBack?.();
@@ -657,7 +684,7 @@ onBeforeUnmount(() => {
         <div class="hs-panel hs-right">
           <div class="hs-tabs av-dock-head"><button type="button" class="on">{{ panelName }}</button></div>
           <div class="hs-panel-body">
-            <OutfitPanel v-if="ui.panel === 'outfit'" :state="os" :label-of="outfit.labelOf" :findings="findings" :act="act" />
+            <OutfitPanel v-if="ui.panel === 'outfit'" :state="os" :label-of="outfit.labelOf" :findings="findings" :from-picture="fromPicture" :act="act" />
             <TailorPanel v-else-if="ui.panel === 'tailor'" :garment="selected" :label="selected ? outfit.labelOf(selected) : ''" :findings="selected ? findings(selected.id) : []" :lies="selected ? outfit.liesOf(selected.id) : null" :act="act" />
             <LookPanel v-else-if="ui.panel === 'look'" :garment="selected" :act="act" :picture="pictureTools" :picture-error="pictureError" :held="os.pictures" />
             <ExportPanel v-else :form="exportForm" :licences="LICENCES" :results="exportState.results" :busy="exportState.busy" :error="exportState.error || error" :has-selected="!!selected" :has-any="!!os.garments.length" :act="exportAct" />
