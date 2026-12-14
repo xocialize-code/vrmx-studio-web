@@ -34,7 +34,7 @@ const changedIn = (g: any) => g.rows.filter((r: any) => changed(r.field)).length
         <p v-if="r.note" :id="`it-${r.field}-note`" class="caption it-note">{{ r.note }}</p>
         <div v-if="r.def.type === 'enum'" class="it-enum">
           <label class="small" :for="`it-${r.field}`">{{ r.name }}</label>
-          <span class="hs-select"><select :id="`it-${r.field}`" :value="r.shown ?? value(r.field)" :title="r.means" :disabled="disabled" @change="act.setValue(garment.id, r.field, ($event.target as HTMLSelectElement).value)"><option v-for="v in r.def.values" :key="v" :value="v" :disabled="!!r.off?.[v]">{{ r.names?.[v] || v }}</option></select><Icon name="chevron-down" class="chev" /></span>
+          <span class="hs-select"><select :id="`it-${r.field}`" :value="r.shown ?? value(r.field)" :title="r.means" :disabled="disabled" @change="act.setValue(garment.id, r.field, ($event.target as HTMLSelectElement).value)"><option v-for="v in (r.values || r.def.values)" :key="v" :value="v" :disabled="!!r.off?.[v]">{{ r.names?.[v] || v }}</option></select><Icon name="chevron-down" class="chev" /></span>
         </div>
         <Slider v-else :id="`it-${r.field}`" :name="r.name" :value="value(r.field)" :min="r.def.min" :max="r.def.max" :step="r.def.type === 'integer' ? (r.def.step || 1) : 0.01"
           :reset-to="start(r.field)" :changed="changed(r.field)" :display="r.show(value(r.field))" :percent="r.percent" :title="r.means"

@@ -243,6 +243,8 @@ export function createOutfit({ now = () => Date.now() } = {}) {
         change(`${labelOf(g)} with footwear: as loose as each is`, () => { delete g.recipe.values.legTuck; });
         return 'auto';
       }
+      // tucked in is not a choice (AB-D-0328): it could only be taken where how loose each is tucks them in already
+      if (field === 'legTuck' && value === 'in') throw new Error(`${labelOf(g)}: tucked in is not a choice; 'auto' tucks them in where they fit inside the footwear, 'out' wears them over it`);
       const v = fieldValue(field, value);
       // how a top is worn is kept only while it is worn out: tucked in is the recipe with no word (vrmx-core `tuck`),
       // so a top put back is the top it was. Where the outfit's order alone puts it over trousers it cannot be tucked

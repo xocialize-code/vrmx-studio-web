@@ -58,8 +58,8 @@ export const TAILOR_ROWS = Object.freeze({
   // the outfit's order, and "Tucked in" is not offered there
   tuck: { group: 'shape', name: 'Worn' },
   // how trousers or leggings are worn with the shoes or boots they come down to (vrmx-core `legTuck`, FITTING.md
-  // §5.8 rule 9): tucked into them, or over them. Left out it is read from how loose each is; the row shows what is
-  // built (rowsFor's `lies`) and says so
+  // §5.8 rule 9): by how loose each is, or over them. "Tucked in" is not offered (AB-D-0328): it could only be taken
+  // where how loose each is tucks them in already. The row's first choice says which way that came out (rowsFor)
   legTuck: { group: 'shape', name: 'With footwear' },
   rise: { group: 'shape', name: 'Rise', show: pct, as: {
     'neckwear/choker': { name: 'Height', show: pct },
@@ -128,7 +128,7 @@ export const CHOICE_NAMES = Object.freeze({
   lens: Object.freeze({ none: 'None', solid: 'Solid' }),
   slit: Object.freeze({ none: 'None', back: 'Back', left: 'Left side', right: 'Right side', sides: 'Both sides' }),
   tuck: Object.freeze({ in: 'Tucked in', out: 'Worn out' }),
-  legTuck: Object.freeze({ in: 'Tucked in', out: 'Over them' }),
+  legTuck: Object.freeze({ auto: 'By how loose each is', out: 'Over them' }),
 });
 
 /** Why a top that lies over trousers by the outfit's order cannot be tucked in where it is (`name`: what it lies over). */
@@ -149,10 +149,13 @@ export function rowsFor(recipe, lies = null) {
     // (a row of 0…1 that shows its top as a percentage is typed as one, also where it shows a word: "none" at 0)
     const percent = def.type === 'number' && def.max <= 1 && /%\s*$/.test(String(show(def.max)));
     const out = { field, def, group: as?.group || row.group, name: as?.name || row.name, show, percent, means: as?.means || def.means, names: names || null };
-    if (field === 'legTuck' && lies?.legs) {
-      out.shown = lies.lies;
-      if (lies.by === 'looseness') out.note = `${lies.lies === 'in' ? 'Tucked into' : 'Over'} the ${lies.name}, read from how loose each is. Choose to set it.`;
-      else if (lies.taken === false) out.note = `Too wide to tuck into the ${lies.name}: worn over them.`;
+    if (field === 'legTuck') {
+      // two choices: as loose as each is (the recipe with no word, or 'in' from an earlier version, drawn the same) or
+      // over the footwear; the first is named by what it builds where footwear is worn
+      out.values = ['auto', 'out'];
+      out.shown = values.legTuck === 'out' ? 'out' : 'auto';
+      if (lies?.legs && out.shown === 'auto') out.names = { ...out.names, auto: `${lies.lies === 'in' ? 'Tucked into' : 'Over'} the ${lies.name}, by how loose each is` };
+      if (values.legTuck === 'in') out.note = 'Set to tucked in by an earlier version: worn by how loose each is.';
     }
     if (field === 'tuck' && lies && !lies.legs) {
       out.shown = lies.lies;

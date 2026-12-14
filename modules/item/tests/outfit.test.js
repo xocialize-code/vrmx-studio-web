@@ -772,20 +772,27 @@ describe('a top worn tucked in or out', () => {
 describe('trousers worn with footwear', () => {
   const row = (o, id) => rowsFor(o.state.garments.find((g) => g.id === id).recipe, o.liesOf(id)).find((r) => r.field === 'legTuck');
 
-  it('set to tucked in but too wide for the shoes: worn over them, and the row says so (AB-D-0326)', () => {
+  it('offers how loose each is or over them, refuses tucked in, and reads an earlier tucked in as how loose each is (AB-D-0326, AB-D-0328)', () => {
     const o = createOutfit();
-    o.commands.newOutfit({ presets: ['pants', 'shoes'] });
+    o.commands.newOutfit({ presets: ['pants', 'boots'] });
     const [pants] = o.state.garments.map((g) => g.id);
-    o.commands.setValue(pants, 'fit', 1); o.commands.setValue(pants, 'flare', 0.6); o.commands.setValue(pants, 'legTuck', 'in');
-    expect(o.liesOf(pants)).toMatchObject({ legs: true, lies: 'out', by: 'value', taken: false, name: 'Shoes' });
-    expect([row(o, pants).shown, row(o, pants).note]).toEqual(['out', 'Too wide to tuck into the Shoes: worn over them.']);
-    // trousers that fit inside the boots are tucked in as set, with no note
+    // fitted trousers in boots: tucked in by how loose each is, and the first choice says so
+    expect(o.liesOf(pants)).toMatchObject({ legs: true, lies: 'in', by: 'looseness', name: 'Boots' });
+    expect([row(o, pants).values, row(o, pants).shown, row(o, pants).names.auto]).toEqual([['auto', 'out'], 'auto', 'Tucked into the Boots, by how loose each is']);
+    expect(() => o.commands.setValue(pants, 'legTuck', 'in')).toThrow(/tucked in is not a choice/);
+    expect(o.state.garments[0].recipe.values.legTuck).toBeUndefined();
+    o.commands.setValue(pants, 'legTuck', 'out');
+    expect([o.liesOf(pants).lies, row(o, pants).shown]).toEqual(['out', 'out']);
+    // wide trousers in shoes: over them by how loose each is
     const q = createOutfit();
-    q.commands.newOutfit({ presets: ['pants', 'boots'] });
+    q.commands.newOutfit({ presets: ['pants', 'shoes'] });
     const [p2] = q.state.garments.map((g) => g.id);
-    q.commands.setValue(p2, 'legTuck', 'in');
-    expect(q.liesOf(p2)).toMatchObject({ lies: 'in', by: 'value', taken: true });
-    expect([row(q, p2).shown, row(q, p2).note]).toEqual(['in', undefined]);
+    q.commands.setValue(p2, 'fit', 1); q.commands.setValue(p2, 'flare', 0.6);
+    expect(row(q, p2).names.auto).toBe('Over the Shoes, by how loose each is');
+    // an earlier version's tucked in: shown as how loose each is, with a note, and drawn so (too wide: over them)
+    q.state.garments[0].recipe.values.legTuck = 'in';
+    expect(q.liesOf(p2)).toMatchObject({ lies: 'out', taken: false });
+    expect([row(q, p2).shown, row(q, p2).note]).toEqual(['auto', 'Set to tucked in by an earlier version: worn by how loose each is.']);
   });
 });
 
