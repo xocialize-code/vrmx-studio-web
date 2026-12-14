@@ -152,6 +152,7 @@ export function rowsFor(recipe, lies = null) {
     if (field === 'legTuck' && lies?.legs) {
       out.shown = lies.lies;
       if (lies.by === 'looseness') out.note = `${lies.lies === 'in' ? 'Tucked into' : 'Over'} the ${lies.name}, read from how loose each is. Choose to set it.`;
+      else if (lies.taken === false) out.note = `Too wide to tuck into the ${lies.name}: worn over them.`;
     }
     if (field === 'tuck' && lies && !lies.legs) {
       out.shown = lies.lies;

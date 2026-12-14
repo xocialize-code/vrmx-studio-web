@@ -769,6 +769,26 @@ describe('a top worn tucked in or out', () => {
   });
 });
 
+describe('trousers worn with footwear', () => {
+  const row = (o, id) => rowsFor(o.state.garments.find((g) => g.id === id).recipe, o.liesOf(id)).find((r) => r.field === 'legTuck');
+
+  it('set to tucked in but too wide for the shoes: worn over them, and the row says so (AB-D-0326)', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['pants', 'shoes'] });
+    const [pants] = o.state.garments.map((g) => g.id);
+    o.commands.setValue(pants, 'fit', 1); o.commands.setValue(pants, 'flare', 0.6); o.commands.setValue(pants, 'legTuck', 'in');
+    expect(o.liesOf(pants)).toMatchObject({ legs: true, lies: 'out', by: 'value', taken: false, name: 'Shoes' });
+    expect([row(o, pants).shown, row(o, pants).note]).toEqual(['out', 'Too wide to tuck into the Shoes: worn over them.']);
+    // trousers that fit inside the boots are tucked in as set, with no note
+    const q = createOutfit();
+    q.commands.newOutfit({ presets: ['pants', 'boots'] });
+    const [p2] = q.state.garments.map((g) => g.id);
+    q.commands.setValue(p2, 'legTuck', 'in');
+    expect(q.liesOf(p2)).toMatchObject({ lies: 'in', by: 'value', taken: true });
+    expect([row(q, p2).shown, row(q, p2).note]).toEqual(['in', undefined]);
+  });
+});
+
 describe('a hood', () => {
   it('is a value a top holds once set; it starts as the cloth, and has the neckline to itself while it is on', () => {
     const now = clock();

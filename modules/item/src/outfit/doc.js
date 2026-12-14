@@ -34,7 +34,7 @@
 // since taken out is taken off. It is the
 // designer's own working file; what it makes for people is the .vrmxw items (Export), each keeping its own recipe.
 import { reactive } from 'vue';
-import { FIELDS, FAMILIES, PRESETS, tuckOf, legsMeet, footwearOverLegs, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, BAND_NAMES, HANG_NAMES, detailsOf, closuresOf, edgesOf, laceEdgesOf, borderEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf, pictureOf, PICTURE_ID, PICTURE_BYTES_MAX, wornInOrder } from '@vrmxa-core/outfit/index.js';
+import { FIELDS, FAMILIES, PRESETS, tuckOf, legsMeet, footwearOverLegs, legTuckTaken, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, BAND_NAMES, HANG_NAMES, detailsOf, closuresOf, edgesOf, laceEdgesOf, borderEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf, pictureOf, PICTURE_ID, PICTURE_BYTES_MAX, wornInOrder } from '@vrmxa-core/outfit/index.js';
 import { tileOf } from './pictures.js';
 import { tuckedReason } from './tailor.js';
 import { toBase64, fromBase64 } from './project.js';
@@ -178,13 +178,14 @@ export function createOutfit({ now = () => Date.now() } = {}) {
   // how a top lies in the outfit (vrmx-core tuckOf), with the name of the skirt or trousers it lies over; null for
   // a garment that is not a top
   // ...and how trousers or leggings lie with the footwear they come down to (vrmx-core footwearOverLegs): `legs`, with
-  // `lies` in (tucked into it) or out (over it), `by` value (their legTuck) or looseness, and the footwear's name
+  // `lies` in (tucked into it) or out (over it), `by` value (their legTuck) or looseness, `taken` false where they are
+  // set to tucked in but too wide for the footwear (vrmx-core legTuckTaken), and the footwear's name
   const liesOf = (id) => {
     const i = state.garments.findIndex((x) => x.id === id);
     const r = i < 0 ? null : state.garments[i].recipe;
     if (r?.family === 'legs') {
       const f = state.garments.find((x) => x.recipe.family === 'footwear' && legsMeet(r, x.recipe));
-      return f ? { legs: true, lies: footwearOverLegs(r, f.recipe) ? 'in' : 'out', by: r.values?.legTuck ? 'value' : 'looseness', name: labelOf(f) } : null;
+      return f ? { legs: true, lies: footwearOverLegs(r, f.recipe) ? 'in' : 'out', by: r.values?.legTuck ? 'value' : 'looseness', taken: legTuckTaken(r, f.recipe), name: labelOf(f) } : null;
     }
     const t = i < 0 ? null : tuckOf(state.garments.map((x) => x.recipe), i);
     return t && { ...t, name: t.over !== null ? labelOf(state.garments[t.over]) : null };
