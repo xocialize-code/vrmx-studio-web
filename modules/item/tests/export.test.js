@@ -42,11 +42,12 @@ describe('export', () => {
 
   it('builds each garment over the ones it is worn over and keeps their recipes', async () => {
     const o = createOutfit();
-    o.commands.newOutfit({ presets: ['jacket', 'tshirt', 'boots'] });
+    // (over a sweatshirt: over a T-shirt the jacket is not pushed, the edge rule keeping it off the sleeves' ends, VRMX-A D49)
+    o.commands.newOutfit({ presets: ['jacket', 'hoodie', 'boots'] });
     const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
     for (const r of out) expect(r.findings, r.fileName).toEqual([]);
     const docs = await Promise.all(out.map((r) => recipeOfItem(r.item)));
-    expect(docs.map((d) => d.build.over.map((x) => x.preset))).toEqual([['tshirt'], [], []]);
+    expect(docs.map((d) => d.build.over.map((x) => x.preset))).toEqual([['hoodie'], [], []]);
     // the jacket as written is the jacket rebuilt from what it keeps
     const again = rebuildFromDocument(body, docs[0]);
     const whole = buildOutfit(body, o.state.garments.map((g) => g.recipe))[0];
@@ -178,13 +179,13 @@ describe('export', () => {
 
   it('a patterned, trimmed garment exports clean with a texture per part, the same the stage draws', async () => {
     const o = createOutfit();
-    o.commands.newOutfit({ presets: ['tshirt', 'jacket'] });
+    o.commands.newOutfit({ presets: ['hoodie', 'jacket'] }); // (over a sweatshirt, which pushes it: as above)
     const jacket = o.state.garments[1];
     o.commands.setPattern(jacket.id, { type: 'plaid' });
     o.commands.setTrimWidth(jacket.id, 0.02);
     const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
     for (const r of out) expect(r.findings, r.fileName).toEqual([]);
-    // the jacket is built clearing the shirt; its rest shape and uvs are its own, so its bake is the one the stage
+    // the jacket is built clearing the sweatshirt; its rest shape and uvs are its own, so its bake is the one the stage
     // keeps when only the cloth under it changes
     const over = buildOutfit(body, o.state.garments.map((g) => g.recipe))[1];
     const alone = makeGarment(body, jacket.recipe);
