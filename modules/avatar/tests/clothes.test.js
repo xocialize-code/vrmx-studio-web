@@ -525,6 +525,54 @@ describe('an item\'s own bones and the live view\'s kept cache (FITTING.md §5.8
     expect(saved.bytes.length).toBeGreaterThan(0);
   }, 180000);
 
+  it('two tops by layer on an edited body (VRMX-A D49): worn, taken off, put back, undone and redone, the live fit is a fresh store\'s at each step', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tank', 'hoodie', 'jacket'] });
+    o.commands.setValue(o.state.garments[1].id, 'overTop', 'yes');
+    const [tank, hoodie, jacket] = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    expect((await readItem(hoodie.item ? await writeItem(hoodie.item) : hoodie.bytes)).manifest.layer).toBe(1);
+    const flat = (x) => (x ? [...x.accessors.entries()].map(([k, v]) => [k, JSON.stringify(v, (_, y) => (ArrayBuffer.isView(y) ? Array.from(y) : y instanceof Map ? [...y] : y))]) : null);
+    const worn = (st) => closet(st).worn.items.map((id) => closet(st).items.find((e) => e.id === id)?.name).sort();
+    const freshAt = async (steps) => {
+      const st = newStore();
+      await st.newCharacter({ name: 'Fresh' });
+      for (const step of steps) await step(st);
+      return { st, r: await st.fitShown(await st.shownModel()) };
+    };
+    const tall = (st) => st.setEdit('body.height', 1);
+    const wearTank = (st) => st.wearItems([tank.bytes]), wearHoodie = (st) => st.wearItems([hoodie.bytes]), wearJacket = (st) => st.wearItems([jacket.bytes]);
+    const offHoodie = (st) => st.takeOffItem(hoodie.item.manifest.id), onHoodie = (st) => st.putOnItem(hoodie.item.manifest.id);
+    const store = newStore();
+    await store.newCharacter({ name: 'Layered' });
+    const done = [];
+    const step = async (fn, want) => {
+      done.push(fn);
+      await fn(store);
+      expect(worn(store)).toEqual(want);
+      const r = await store.fitShown(await store.shownModel());
+      const f = await freshAt(done);
+      expect(worn(f.st)).toEqual(want);
+      expect(flat(r)).toEqual(flat(f.r));
+      return r;
+    };
+    await step(tall, []);
+    await step(wearTank, ['Tank top']);
+    await step(wearHoodie, ['Sweatshirt', 'Tank top']);        // (a top of layer 1 does not take the tank off)
+    const all = await step(wearJacket, ['Jacket', 'Sweatshirt', 'Tank top']);
+    await step(offHoodie, ['Jacket', 'Tank top']);
+    const back = await step(onHoodie, ['Jacket', 'Sweatshirt', 'Tank top']);
+    expect(flat(back)).toEqual(flat(all));
+    // undone to the hoodie taken off, and redone
+    await store.undo();
+    expect(worn(store)).toEqual(['Jacket', 'Tank top']);
+    const u = await store.fitShown(await store.shownModel());
+    const fu = await freshAt([tall, wearTank, wearHoodie, wearJacket, offHoodie]);
+    expect(flat(u)).toEqual(flat(fu.r));
+    await store.redo();
+    expect(worn(store)).toEqual(['Jacket', 'Sweatshirt', 'Tank top']);
+    expect(flat(await store.fitShown(await store.shownModel()))).toEqual(flat(all));
+  }, 240000);
+
   it('a tail the first chain made is shown on its recipe\'s bones, built for an edited body, and saved so', async () => {
     const store = newStore();
     await store.newCharacter({ name: 'Old tail' });
