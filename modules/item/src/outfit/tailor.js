@@ -57,6 +57,9 @@ export const TAILOR_ROWS = Object.freeze({
   // built over them. The row shows what is built (rowsFor's `lies`): a top listed after trousers lies over them by
   // the outfit's order, and "Tucked in" is not offered there
   tuck: { group: 'shape', name: 'Worn' },
+  // a top made to be worn over another top, a cardigan or a hooded top over a shirt (vrmx-core `overTop`, VRMX-A D49):
+  // its item is written in layer 1 and is worn with a top of layer 0, built over it
+  overTop: { group: 'shape', name: 'Over a top' },
   // how trousers or leggings are worn with the shoes or boots they come down to (vrmx-core `legTuck`, FITTING.md
   // §5.8 rule 9): by how loose each is, or over them. "Tucked in" is not offered (AB-D-0328): it could only be taken
   // where how loose each is tucks them in already. The row's first choice says which way that came out (rowsFor)
@@ -128,6 +131,7 @@ export const CHOICE_NAMES = Object.freeze({
   lens: Object.freeze({ none: 'None', solid: 'Solid' }),
   slit: Object.freeze({ none: 'None', back: 'Back', left: 'Left side', right: 'Right side', sides: 'Both sides' }),
   tuck: Object.freeze({ in: 'Tucked in', out: 'Worn out' }),
+  overTop: Object.freeze({ no: 'No', yes: 'Yes, over the other top' }),
   legTuck: Object.freeze({ auto: 'By how loose each is', out: 'Over them' }),
 });
 

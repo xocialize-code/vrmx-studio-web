@@ -692,6 +692,32 @@ describe('a skirt\'s slit', () => {
   });
 });
 
+describe('a top over a top (VRMX-A D49)', () => {
+  it('has an Over a top row under Shape; yes is kept in its recipe, no is the top it was, and two tops are worn together', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['shirt', 'hoodie'] });
+    const [shirt, hoodie] = o.state.garments.map((g) => g.id);
+    const before = JSON.stringify(o.commands.toFile().garments);
+    const row = rowsFor(o.state.garments[1].recipe).find((r) => r.field === 'overTop');
+    expect([row.name, row.group, row.def.type, row.def.optional]).toEqual(['Over a top', 'shape', 'enum', true]);
+    expect(row.def.values.map((v) => row.show(v))).toEqual(['No', 'Yes, over the other top']);
+    for (const preset of ['tank', 'tshirt', 'hoodie']) expect(rowsFor({ ...PRESETS[preset], values: {} }).some((r) => r.field === 'overTop'), preset).toBe(true);
+    for (const preset of ['jacket', 'dress', 'skirt']) expect(rowsFor({ ...PRESETS[preset], values: {} }).some((r) => r.field === 'overTop'), preset).toBe(false);
+    // no where it is no: nothing changes
+    o.commands.setValue(hoodie, 'overTop', 'no');
+    expect([o.state.dirty, o.state.undoLabel]).toEqual([false, '']);
+    expect(o.commands.setValue(hoodie, 'overTop', 'yes')).toBe('yes');
+    expect(o.state.garments[1].recipe.values.overTop).toBe('yes');
+    expect(o.state.undoLabel).toBe('Sweatshirt over a top');
+    expect(o.commands.toFile().garments[1].values.overTop).toBe('yes');
+    // and back: the recipe holds no word again
+    o.commands.setValue(hoodie, 'overTop', 'no');
+    expect('overTop' in o.state.garments[1].recipe.values).toBe(false);
+    expect(JSON.stringify(o.commands.toFile().garments)).toBe(before);
+    expect(shirt).toBeTruthy();
+  });
+});
+
 describe('a top worn tucked in or out', () => {
   const worn = (o, id) => rowsFor(o.state.garments.find((g) => g.id === id).recipe, o.liesOf(id)).find((r) => r.field === 'tuck');
 
@@ -700,7 +726,7 @@ describe('a top worn tucked in or out', () => {
     o.commands.newOutfit({ presets: ['tshirt', 'skirt'] });
     const [top, skirt] = o.state.garments.map((g) => g.id);
     const before = JSON.stringify(o.commands.toFile().garments);
-    expect(groupsFor(o.state.garments[0].recipe).find((x) => x.id === 'shape').rows.map((r) => r.field)).toEqual(['length', 'sleeve', 'tuck']);
+    expect(groupsFor(o.state.garments[0].recipe).find((x) => x.id === 'shape').rows.map((r) => r.field)).toEqual(['length', 'sleeve', 'tuck', 'overTop']);
     for (const preset of ['tank', 'hoodie']) expect(rowsFor({ ...PRESETS[preset], values: {} }).some((r) => r.field === 'tuck'), preset).toBe(true);
     expect(rowsFor(o.state.garments[1].recipe).some((r) => r.field === 'tuck')).toBe(false);
     const row = worn(o, top);

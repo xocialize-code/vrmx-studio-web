@@ -259,6 +259,12 @@ export function createOutfit({ now = () => Date.now() } = {}) {
         change(`${labelOf(g)} ${v === 'out' ? 'worn out' : 'tucked in'}`, () => { if (v === 'out') g.recipe.values.tuck = 'out'; else delete g.recipe.values.tuck; });
         return v;
       }
+      // a top over a top (vrmx-core `overTop`, VRMX-A D49) is kept only while it is one: 'no' is the recipe with no word
+      if (field === 'overTop') {
+        if ((g.recipe.values.overTop === 'yes' ? 'yes' : 'no') === v) return v;
+        change(`${labelOf(g)} ${v === 'yes' ? 'over a top' : 'not over a top'}`, () => { if (v === 'yes') g.recipe.values.overTop = 'yes'; else delete g.recipe.values.overTop; });
+        return v;
+      }
       if (g.recipe.values[field] === v) return v;
       // a collar, cuffs or a petticoat put on take a colour that shows on the cloth, unless they have one already
       const band = BANDS.includes(field) && !isOff(v) && isOff(g.recipe.values[field]) && !g.recipe.look?.colors?.[field] ? bandColour(g.recipe, field) : null;
