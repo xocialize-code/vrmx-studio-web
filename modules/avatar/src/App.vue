@@ -483,7 +483,86 @@ async function clothesStep(busy: string, run: () => Promise<any>) {
   clothesBusy.value = busy;
   try { return await run(); } catch (e) { return failed(e); } finally { clothesBusy.value = ''; }
 }
+// placing a worn item on Spec (clothes/place.js; vrmxa-studio's importer gizmo): Move, Turn and Size on the stage, and
+// Shape (a lattice's points), or nudged by numbers. Each drag's end, or nudge, is written into the item as its next
+// revision (one undo step) and the model loads again in place; the gizmo stays on the item until Done or Esc.
+type Placing = { id: string; name: string; mode: string; eachSide: boolean; pair: boolean; grid: number[]; picked: number[] | null; revision: number; lift: number | null };
+const placing = ref<Placing | null>(null);
+async function startPlace(id: string, mode = 'translate', o: { eachSide?: boolean; grid?: number[] } = {}) {
+  const s = stage.value;
+  if (!s) return false;
+  const p = placing.value;
+  if (p?.id === id && s.placing) {
+    if (o.eachSide !== undefined && o.eachSide !== p.eachSide) { s.syncPlace({ eachSide: o.eachSide }); p.eachSide = o.eachSide; }
+    if (o.grid) { s.syncPlace({ grid: o.grid }); p.grid = o.grid; }
+    s.setPlaceMode(mode);
+    placing.value = { ...p, mode, picked: mode === 'shape' ? p.picked : null };
+    return true;
+  }
+  const info = await store.placeInfoOf(id);
+  const eachSide = o.eachSide ?? info.pair;
+  const grid = o.grid || [3, 3, 3];
+  const ok = s.startPlace({
+    item: id, info, mode, eachSide, grid,
+    onCommit: (change: any) => { if (placing.value) placeChange(placing.value.id, change, { eachSide: placing.value.eachSide }); },
+    onPick: (at: number[]) => { if (placing.value) placing.value = { ...placing.value, picked: at }; },
+    onEnd: () => { placing.value = null; },
+  });
+  if (ok) placing.value = { id, name: info.name, mode, eachSide, pair: info.pair, grid, picked: null, revision: info.revision, lift: info.lift };
+  else ch.error = `${info.name} can't be placed on the stage: its meshes weren't found.`;
+  return ok;
+}
+async function placeChange(id: string, change: any, o: { eachSide?: boolean; label?: string } = {}) {
+  ch.error = '';
+  quietLoad = true;
+  try {
+    const r = await store.changeItemPlace(id, change, o);
+    if (!r.changed) { quietLoad = false; stage.value?.previewPlace(null); }
+    if (placing.value?.id === id) {
+      placing.value = { ...placing.value, revision: r.revision, lift: r.lift };
+      stage.value?.syncPlace({ info: r.info });
+    }
+    return r;
+  } catch (e) {
+    quietLoad = false;
+    stage.value?.previewPlace(null);
+    failed(e);
+    return null;
+  }
+}
+function endPlace() { stage.value?.endPlace(); }
+function placeEachSide(on: boolean) {
+  const p = placing.value;
+  if (!p) return;
+  placing.value = { ...p, eachSide: on };
+  stage.value?.syncPlace({ eachSide: on });
+}
+function exportItem(id: string, { download = true } = {}) {
+  const e = ch.clothes.find((c: any) => c.id === id);
+  if (!e) throw new Error('that item is not in the closet');
+  const bytes = store.itemBytes(id);
+  const fileName = `${e.name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'item'}.vrmxw`;
+  if (download) offerDownload(bytes, fileName);
+  return { bytes, fileName };
+}
+// the item placed changed elsewhere (undo, redo): the gizmo goes where it is now; taken off, the placing ends
+watch(() => { const p = placing.value; const c = p ? ch.clothes.find((x: any) => x.id === p.id) : null; return p ? `${c?.worn}:${c?.model}` : ''; }, async (key, was) => {
+  const p = placing.value;
+  if (!p || key === was) return;
+  const c = ch.clothes.find((x: any) => x.id === p.id);
+  if (!c?.worn) { endPlace(); return; }
+  try {
+    const info = await store.placeInfoOf(p.id);
+    if (placing.value?.id !== p.id) return;
+    placing.value = { ...placing.value, revision: info.revision, lift: info.lift };
+    stage.value?.syncPlace({ info });
+  } catch { endPlace(); }
+});
 const clothesAct = {
+  place: (id: string | null, mode = 'translate') => (id ? startPlace(id, mode) : endPlace()),
+  placeEachSide,
+  nudge: (change: any) => { const p = placing.value; return p ? clothesStep('Placing it…', () => placeChange(p.id, change, { eachSide: p.eachSide })) : null; },
+  exportItem: (id: string) => { try { ch.error = ''; return exportItem(id); } catch (e) { return failed(e); } },
   fromDesigner: () => clothesStep('Bringing the Item Designer\'s outfit…', outfitFromDesigner),
   wearFile: (bytes: Uint8Array, name: string) => clothesStep(`Putting on ${name}…`, () => store.wearItems([bytes], { source: name })),
   takeOff: (id: string) => clothesStep('Taking it off…', () => store.takeOffItem(id)),
@@ -684,6 +763,8 @@ const PANELS = [...LOOK_PANELS,
   { id: 'states', name: 'States', icon: 'smile', view: 'face', title: 'States: the seven expression states, each shown on the stage and set for this character' },
   { id: 'character', name: 'Character', icon: 'id-card', view: null, title: 'Character: the file, its name and what it holds' }];
 const panel = ref('body');
+// the placing ends with the Clothes panel
+watch(panel, (p) => { if (p !== 'clothes' && placing.value) endPlace(); });
 watch(() => [panel.value, shell?.active?.value], () => { void readDesignerIcon(); }, { immediate: true });
 // the fit is the Hair panel's: another panel ends it
 watch(() => panel.value, (id) => { if (id !== 'hair') endFit(); });
@@ -772,6 +853,7 @@ function onKey(e: KeyboardEvent) {
   if (mod && !e.altKey && k === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
   if (mod && !e.shiftKey && !e.altKey && k === 'y' && !typing) { e.preventDefault(); redo(); return; }
   if (e.key === 'Escape' && fitMode.value) { e.preventDefault(); endFit(); return; }
+  if (e.key === 'Escape' && placing.value) { e.preventDefault(); endPlace(); return; }
   if (mod || e.altKey || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
   const n = ['1', '2', '3'].indexOf(e.key);
   if (n >= 0) { e.preventDefault(); setView(VIEWS[n]); }
@@ -814,6 +896,14 @@ onMounted(() => {
       takeOffHair: async () => { await ready; return store.takeOffHair(); },
       wearItems: async (items: Uint8Array[], o: { source?: string | null; drop?: string[] } = {}) => { await ready; return store.wearItems(items.map((b) => (b instanceof Uint8Array ? b : new Uint8Array(b))), o); },
       takeOffItem: async (id: string) => { await ready; return store.takeOffItem(id); },
+      placeInfo: async (id: string) => { await ready; return store.placeInfoOf(id); },
+      placeItem: async (id: string, place: any, o: { eachSide?: boolean; label?: string } = {}) => { await ready; return placeChange(id, { place }, o); },
+      shapeItem: async (id: string, shape: any, o: { eachSide?: boolean; label?: string } = {}) => { await ready; return placeChange(id, { shape }, o); },
+      startPlace: async (id: string, mode = 'translate', o: { eachSide?: boolean; grid?: number[] } = {}) => { await ready; return startPlace(id, mode, o); },
+      pickPlacePoint: (at: number[] | null) => { const ok = stage.value?.pickPlacePoint(at) || false; if (placing.value) placing.value = { ...placing.value, picked: ok ? at : null }; return ok; },
+      endPlace: () => endPlace(),
+      itemFile: async (id: string) => { await ready; return store.itemBytes(id); },
+      exportItem: async (id: string, o: { download?: boolean } = {}) => { await ready; return exportItem(id, o); },
       putOnItem: async (id: string) => { await ready; return store.putOnItem(id); },
       saveOutfit: async (name: string, o: { over?: string | null } = {}) => { await ready; return store.saveOutfit(name, o); },
       applyOutfit: async (id: string) => { await ready; return store.applyOutfit(id); },
@@ -915,7 +1005,7 @@ onBeforeUnmount(() => {
             <MouthPanel v-else-if="panel === 'mouth'" :edits="ch.edits" :morphs="ch.morphs" :mouth-shapes="ch.mouthShapes" :context="mouthContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="mouthAct" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :context="skinContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="skinAct" />
             <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :designer-icon="designerIcon" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
-            <ClothesPanel v-else-if="panel === 'clothes'" :clothes="ch.clothes" :outfits="ch.outfits" :lock="ch.closetLock" :picture="store.closetPicture" :busy="clothesBusy" :left="ch.left" :disabled="!ch.open || !!ch.busy || !!clothesBusy" :designer="designer" :lift="ch.lift" :fit-ms="ui.fitMs" :act="clothesAct" />
+            <ClothesPanel v-else-if="panel === 'clothes'" :clothes="ch.clothes" :outfits="ch.outfits" :lock="ch.closetLock" :picture="store.closetPicture" :busy="clothesBusy" :left="ch.left" :disabled="!ch.open || !!ch.busy || !!clothesBusy" :designer="designer" :lift="ch.lift" :fit-ms="ui.fitMs" :placing="placing" :act="clothesAct" />
             <StatesPanel v-else-if="panel === 'states'" :states="ch.states" :pick="shownStateName || ui.statePick" :intensity="ui.intensity" :band="ui.stateBand" :expressions="ui.expressions" :morphs="ch.morphs" :eye-states="eyeStates" :mouth-states="mouthStates" :shown="moodShown" :lock="ch.statesLock" :disabled="!ch.open || !!ch.busy" :act="statesAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ui.editFor ? (stateEyesView || ch.eyes) : ch.eyes" :lock="ch.eyesLock || (ui.editFor ? ch.statesLock : null)" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :context="eyesContext" :act="ui.editFor ? stateEyeAct : eyeAct" />
             <template v-else>

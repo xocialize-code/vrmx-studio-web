@@ -1431,6 +1431,47 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     return { removed };
   }
 
+  // ---- placing an item on Spec (clothes/place.js: Move, Turn, Size and Shape, written into the item) ------------
+  // Each change is the item's next revision (vrmx-core's updateItem): it goes with the item everywhere, unlike the
+  // character's fine-tuning. The character's fine-tuning of it, if any, stays.
+  function placeable(id) {
+    const e = closetOps.closetOf(raw.bundle).items.find((x) => x.id === id);
+    if (!e) throw new Error('that item is not in the closet');
+    if (e.slot === 'hair') throw new Error(`"${e.name}" is the hair: fit it in the Hair panel`);
+    return e;
+  }
+  /** Where a closet item sits on Spec, and whether it is a pair (clothes/place.js placeInfo). */
+  async function placeInfoOf(id) {
+    if (!raw.bundle) throw new Error('no character is open');
+    placeable(id);
+    const { placeInfo } = await import('../clothes/place.js');
+    return placeInfo(closetOps.copyOut(raw.bundle, id));
+  }
+  /**
+   * Change a closet item where it sits on Spec, as one undo step (`label`, else "Place <name>"): `change` is
+   * { place: { move: [x, y, z] m, turn: [x, y, z] °, size } } or { shape: { grid, offsets | points } }; `eachSide`
+   * changes each half of a pair about its own middle, mirrored (on by default for a pair). The item becomes its next
+   * revision. → { changed, revision, travel (metres), lift, info }
+   * @param {string} id @param {any} change @param {{ eachSide?: boolean, label?: string | null }} [o]
+   */
+  async function changeItemPlace(id, change, { eachSide = undefined, label = null } = {}) {
+    canChangeCloset();
+    const e = placeable(id);
+    const { changeItem } = await import('../clothes/place.js');
+    const r = await changeItem(closetOps.copyOut(raw.bundle, id), change, { eachSide });
+    if (!r.bytes) return { changed: false, revision: r.item.manifest.revision ?? 1, travel: 0, lift: r.lift, info: r.info };
+    const s = await specBytes();
+    const pl = change?.place || {};
+    const kind = [Array.isArray(pl.move) && pl.move.some((v) => +v) && 'move', Array.isArray(pl.turn) && pl.turn.some((v) => +v) && 'turn', pl.size != null && +pl.size !== 1 && 'size', change?.shape && 'shape'].filter(Boolean).join(', ') || 'place';
+    const { changed } = await closetStep(label || `Place ${e.name}: ${kind}`, (b) => closetOps.updateItem(b, r.bytes, { source: e.source ?? null, spec: s }));
+    return { changed, revision: r.item.manifest.revision, travel: r.travel, lift: r.lift, info: r.info };
+  }
+  /** A closet item's file as it stands (.vrmxw bytes), placed changes and all. */
+  function itemBytes(id) {
+    if (!raw.bundle) throw new Error('no character is open');
+    return closetOps.copyOut(raw.bundle, id);
+  }
+
   // ---- the closet's saved outfits (VRMX-A §7.4; vrmx-core's closet operations) -------------------------------
   const outfitOf = (id) => closetOps.closetOf(raw.bundle).outfits.find((o) => o.id === id) || null;
   /**
@@ -1501,7 +1542,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     mouthDoc: () => raw.bundle?.docs?.mouth || null,
     /** The base's eye targets ({ [target]: { material } }), for a state's own eye art when the eyes are Spec's own. */
     baseEyeTargets: async () => (await base()).targets,
-    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, wearItems, takeOffItem, putOnItem, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
+    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, wearItems, takeOffItem, putOnItem, placeInfoOf, changeItemPlace, itemBytes, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
     /** A closet entry's thumbnail (PNG bytes), by its path in the bundle. */
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),
     /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */

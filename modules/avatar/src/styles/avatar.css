@@ -34,6 +34,11 @@
 .av-clothes .av-outfit-save { display: flex; gap: 6px; align-items: center; margin: 6px 0 4px; }
 .av-clothes .av-outfit-save .hs-field { flex: 1; min-width: 0; }
 .av-clothes .list-row .hs-field { flex: 1; min-width: 0; height: 26px; }
+.av-clothes .av-fit-modes { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
+.av-clothes .av-place-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 4px 0; font-size: 12px; }
+.av-clothes .av-place-row label { display: flex; align-items: center; gap: 4px; }
+.av-clothes .av-place-row .hs-field { width: 58px; height: 24px; }
+.av-clothes .av-check { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 4px 0; }
 /* the Eyes panel (step 5) */
 .av-eyes .av-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--hs-heading); margin: 2px 0 6px; }
 .av-eyes .av-seen { margin-left: 8px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--hs-para); }

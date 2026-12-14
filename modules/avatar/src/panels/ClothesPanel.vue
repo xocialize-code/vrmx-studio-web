@@ -27,6 +27,8 @@ const props = defineProps<{
   lift?: number;
   /** how long the last fit of the clothes to this body took, ms (null: nothing to fit) */
   fitMs?: number | null;
+  /** the item being placed on Spec (Move, Turn, Size, Shape written into the item), or null */
+  placing?: { id: string; name: string; mode: string; eachSide: boolean; pair: boolean; grid: number[]; picked: number[] | null; revision: number; lift: number | null } | null;
   act: {
     fromDesigner: () => void;
     wearFile: (bytes: Uint8Array, name: string) => void;
@@ -36,6 +38,10 @@ const props = defineProps<{
     applyOutfit: (id: string) => void;
     renameOutfit: (id: string, name: string) => void;
     deleteOutfit: (id: string) => void;
+    place: (id: string | null, mode?: string) => void;
+    placeEachSide: (on: boolean) => void;
+    nudge: (change: any) => void;
+    exportItem: (id: string) => void;
   };
 }>();
 
@@ -77,6 +83,38 @@ function doRename(o: Outfit) {
   renaming.value = null;
 }
 
+// placing an item on Spec: the gizmo's modes on the stage, and the same changes typed in (each one undo step, written
+// into the item as its next revision)
+const PLACE_MODES = [
+  { mode: 'translate', label: 'Move', icon: 'move', title: 'Move it on Spec: drag the arrows on the stage' },
+  { mode: 'rotate', label: 'Turn', icon: 'rotate-cw', title: 'Turn it on Spec: drag a ring on the stage' },
+  { mode: 'scale', label: 'Size', icon: 'maximize-2', title: 'Size it: drag a handle on the stage' },
+  { mode: 'shape', label: 'Shape', icon: 'grid-2x2', title: 'Bend it: pick one of the lattice points on the stage, then drag it' },
+];
+const nudge = ref({ x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, size: 100 });
+const pointMove = ref({ x: 0, y: 0, z: 0 });
+const nudgeEdited = computed(() => { const n = nudge.value; return [n.x, n.y, n.z, n.tx, n.ty, n.tz].some((v) => +v) || +n.size !== 100; });
+const num = (v: any) => (Number.isFinite(+v) ? +v : 0);
+function applyNudge() {
+  const n = nudge.value;
+  props.act.nudge({ place: { move: [num(n.x) / 100, num(n.y) / 100, num(n.z) / 100], turn: [num(n.tx), num(n.ty), num(n.tz)], size: Math.max(50, Math.min(200, num(n.size) || 100)) / 100 } });
+  nudge.value = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, size: 100 };
+}
+function applyPoint() {
+  const p = props.placing;
+  if (!p?.picked) return;
+  const m = pointMove.value;
+  props.act.nudge({ shape: { grid: p.grid, points: [{ at: p.picked, move: [num(m.x) / 1000, num(m.y) / 1000, num(m.z) / 1000] }] } });
+  pointMove.value = { x: 0, y: 0, z: 0 };
+}
+const placeCaption = computed(() => {
+  const p = props.placing;
+  if (!p) return '';
+  const pair = p.pair && p.eachSide ? ' Each side changes on its own, the right one mirrored: a move to the side moves them apart, a turn turns both toes out.' : '';
+  if (p.mode === 'shape') return `Pick a point of the lattice on the stage, then drag it: the item bends around it.${p.pair && p.eachSide ? ' The points are on the left one; the right one follows, mirrored.' : ''}`;
+  return `Drag the handles on the stage; each drag changes the item itself (its next revision, one undo step).${pair}`;
+});
+
 const input = ref<HTMLInputElement | null>(null);
 async function onFile(e: Event) {
   const el = e.target as HTMLInputElement;
@@ -92,10 +130,53 @@ async function onFile(e: Event) {
     <h3>Worn</h3>
     <div v-if="worn.length" class="av-hair-list" role="list" aria-label="Worn">
       <ListRow v-for="c in worn" :id="`av-clothes-worn-${c.id}`" :key="c.id" role="listitem" :thumb="thumbs[c.id] || undefined" :icon="thumbs[c.id] ? undefined : 'shirt'" :name="c.name" :sub="sub(c)">
-        <template #end><Btn :id="`av-clothes-off-${c.id}`" size="xs" :disabled="off" :title="`Take ${c.name} off; it stays in the closet (one undo step)`" @click="act.takeOff(c.id)">Take off</Btn></template>
+        <template #end>
+          <Btn :id="`av-clothes-place-${c.id}`" size="xs" icon-only icon="move-3d" :class="{ on: placing?.id === c.id }" :aria-pressed="placing?.id === c.id" :disabled="off" :title="placing?.id === c.id ? `Stop placing ${c.name}` : `Place ${c.name} on Spec: move, turn, size or bend it, written into the item`" @click="act.place(placing?.id === c.id ? null : c.id)" />
+          <Btn :id="`av-clothes-off-${c.id}`" size="xs" :disabled="off" :title="`Take ${c.name} off; it stays in the closet (one undo step)`" @click="act.takeOff(c.id)">Take off</Btn>
+        </template>
       </ListRow>
     </div>
     <p v-else class="caption">Nothing worn besides the hair.</p>
+    <template v-if="placing">
+      <h3 id="av-place-title">Place {{ placing.name }}</h3>
+      <div class="av-fit-modes" role="group" :aria-label="`Place ${placing.name} on the stage`">
+        <Btn v-for="m in PLACE_MODES" :id="`av-place-mode-${m.label.toLowerCase()}`" :key="m.mode" size="xs" :icon="m.icon" :class="{ on: placing.mode === m.mode }" :aria-pressed="placing.mode === m.mode" :disabled="off" :title="m.title" @click="act.place(placing.id, m.mode)">{{ m.label }}</Btn>
+        <Btn id="av-place-done" size="xs" title="Stop placing (Esc)" @click="act.place(null)">Done</Btn>
+      </div>
+      <p class="caption">{{ placeCaption }}</p>
+      <label v-if="placing.pair" class="av-check"><input id="av-place-each-side" type="checkbox" :checked="placing.eachSide" :disabled="off" @change="act.placeEachSide(($event.target as HTMLInputElement).checked)" /> Each side on its own</label>
+      <template v-if="placing.mode === 'shape'">
+        <p v-if="!placing.picked" class="caption">No point picked yet.</p>
+        <template v-else>
+          <p class="caption">Point {{ placing.picked.join(' · ') }} of {{ placing.grid.join(' × ') }}. Move it by:</p>
+          <div class="av-place-row">
+            <label>{{ placing.pair && placing.eachSide ? 'Out' : 'Left' }} <input id="av-place-point-x" v-model="pointMove.x" class="hs-field" type="number" step="1" aria-label="Move the point to the left, millimetres" /> mm</label>
+            <label>Up <input id="av-place-point-y" v-model="pointMove.y" class="hs-field" type="number" step="1" aria-label="Move the point up, millimetres" /> mm</label>
+            <label>Forward <input id="av-place-point-z" v-model="pointMove.z" class="hs-field" type="number" step="1" aria-label="Move the point forward, millimetres" /> mm</label>
+            <Btn id="av-place-point-apply" size="xs" :disabled="off || ![pointMove.x, pointMove.y, pointMove.z].some((v) => +v)" title="Move the picked point (one undo step)" @click="applyPoint">Apply</Btn>
+          </div>
+        </template>
+      </template>
+      <template v-else>
+        <p class="caption">Or by numbers:</p>
+        <div class="av-place-row">
+          <label>{{ placing.pair && placing.eachSide ? 'Apart' : 'Left' }} <input id="av-place-x" v-model="nudge.x" class="hs-field" type="number" step="0.1" aria-label="Move to the left (her left), centimetres" /> cm</label>
+          <label>Up <input id="av-place-y" v-model="nudge.y" class="hs-field" type="number" step="0.1" aria-label="Move up, centimetres" /> cm</label>
+          <label>Forward <input id="av-place-z" v-model="nudge.z" class="hs-field" type="number" step="0.1" aria-label="Move forward, centimetres" /> cm</label>
+        </div>
+        <div class="av-place-row">
+          <label>Tilt <input id="av-place-tx" v-model="nudge.tx" class="hs-field" type="number" step="1" aria-label="Turn about the side to side axis, degrees" /> °</label>
+          <label>Turn <input id="av-place-ty" v-model="nudge.ty" class="hs-field" type="number" step="1" aria-label="Turn about the up axis, degrees" /> °</label>
+          <label>Lean <input id="av-place-tz" v-model="nudge.tz" class="hs-field" type="number" step="1" aria-label="Turn about the front to back axis, degrees" /> °</label>
+          <label>Size <input id="av-place-size" v-model="nudge.size" class="hs-field" type="number" step="1" min="50" max="200" aria-label="Size, per cent" /> %</label>
+        </div>
+        <Btn id="av-place-apply" size="xs" :disabled="off || !nudgeEdited" title="Change the item by these numbers (one undo step)" @click="applyNudge">Apply</Btn>
+      </template>
+      <div class="av-fit-modes">
+        <Btn id="av-place-export" size="xs" icon="download" title="Save this item as it is now, as a .vrmxw file" @click="act.exportItem(placing.id)">Export Item…</Btn>
+      </div>
+      <p class="caption">Revision {{ placing.revision }}{{ placing.lift != null ? ` · raises the figure ${(placing.lift * 1000).toFixed(1)} mm` : '' }}. These change the item itself, wherever it is worn; undo takes each one back.</p>
+    </template>
     <p v-if="left?.length" id="av-clothes-left" class="hs-note" role="status">{{ leftOffText(left) }}</p>
     <p v-if="lift" id="av-clothes-lift" class="caption">The shoes raise the figure {{ (lift * 1000).toFixed(0) }} mm.</p>
     <p v-if="worn.length" class="caption">Clothes made on Spec are fitted to this body as a save fits them{{ fitMs != null ? ` (${fitMs} ms)` : '' }}.</p>

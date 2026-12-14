@@ -27,6 +27,7 @@ import { createLiveEdits } from '@vrmxa-core/edit/three/live.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { worldMatrix, parents } from '@vrmxa-core/math.js';
 import { FIT_CONTROLS, adjustValue } from '@vrmxa-core/closet/fit.js';
+import { changeFunction, latticePoints } from '../clothes/place.js';
 import { STAGE_FOV, cameraFor, ringRadii, keyLightOffset } from '@/stage/framing.js';
 import { untone } from '@/stage/tonemap.js';
 import { VIEWS, RELAXED, COMPILE_WAIT_MS, rendererChoice, framingOf } from './views.js';
@@ -488,6 +489,181 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
     if (!placeFit(fit.adjust)) api.endFit();
   }
 
+  // ---- the place gizmo (an item placed on Spec, written into the item: clothes/place.js) ---------------------------
+  // vrmxa-studio's importer handles brought here: Move, Turn and Size on a proxy at the item's middle, and Shape: the
+  // points of a lattice around it (a pair's left half, mirrored onto the right), one picked and moved. The proxy is
+  // carried from rest to now by a bone (the item's own, or the hips for a pair), as the hair's fit gizmo is by the
+  // head. A drag is shown live with the same function the item is written with; its end is handed to the caller as a
+  // change ({ place } or { shape }), which writes the item (one undo step) and loads the model again.
+  const place = { tc: null, proxy: null, item: null, info: null, mode: 'translate', eachSide: undefined, grid: [3, 3, 3], M: null, Minv: null, q: null, base: [], points: null, picked: null, pointRest: null, startSize: 1, on: {}, onPick: null };
+  const SIDE = (name) => (/^left/.test(name) ? 0 : /^right/.test(name) ? 1 : 2);
+  function boneSides() {
+    const h = state.vrm?.humanoid;
+    const map = new Map();
+    if (!h) return map;
+    for (const name of Object.keys(h.humanBones || {})) { const n = h.getRawBoneNode(name); if (n) map.set(n, { name, side: SIDE(name) }); }
+    return map;
+  }
+  function itemMeshes(item) {
+    const out = [];
+    state.root?.traverse((o) => {
+      if (!o.isMesh || !o.geometry?.attributes?.position) return;
+      let f = null;
+      for (let p = o; p && !f; p = p.parent) f = p.userData?.vrmxaFit || null;
+      if (f?.item === item) out.push(o);
+    });
+    return out;
+  }
+  // per vertex its weight on the left, right and middle bones (the item's skin); `tally` sums each bone's weight
+  function sidesOf(mesh, bones, tally) {
+    const n = mesh.geometry.attributes.position.count;
+    const out = new Float32Array(n * 3);
+    const si = mesh.geometry.attributes.skinIndex, sw = mesh.geometry.attributes.skinWeight;
+    const humanOf = (b) => { for (let p = b; p; p = p.parent) if (bones.has(p)) return bones.get(p); return null; };
+    if (!mesh.isSkinnedMesh || !si || !sw) { for (let v = 0; v < n; v++) out[v * 3 + 2] = 1; return out; }
+    const hb = mesh.skeleton.bones.map(humanOf);
+    for (let v = 0; v < n; v++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = sw.getComponent(v, k);
+        if (!(w > 0)) continue;
+        const j = si.getComponent(v, k);
+        const h = hb[j];
+        out[v * 3 + (h ? h.side : 2)] += w;
+        sum += w;
+        const key = `${mesh.uuid}:${j}`;
+        const t = tally.get(key) || { mesh, j, w: 0, side: h ? h.side : 2 };
+        t.w += w;
+        tally.set(key, t);
+      }
+      if (sum > 0) for (let s = 0; s < 3; s++) out[v * 3 + s] /= sum; else out[v * 3 + 2] = 1;
+    }
+    return out;
+  }
+  // the item's meshes as they are drawn now, with their sides, and the matrix that takes its model space (the skinned
+  // mesh's bind space, where the item is written) to the world as one bone draws it now: the item's bone with the most
+  // weight (for a pair, the most of those in the middle, else of all). false without them
+  function holdPlace() {
+    const meshes = itemMeshes(place.item);
+    if (!meshes.length || !place.info) return false;
+    const bones = boneSides();
+    const tally = new Map();
+    place.base = meshes.map((m) => ({ mesh: m, pos: m.geometry.attributes.position.array.slice(), sides: sidesOf(m, bones, tally) }));
+    const all = [...tally.values()].sort((a, b) => b.w - a.w);
+    const pick = (place.info.pair && all.find((t) => t.side === 2)) || all[0];
+    state.root.updateMatrixWorld(true);
+    if (pick) {
+      const { mesh, j } = pick;
+      const bone = mesh.skeleton.bones[j];
+      place.M = mesh.matrixWorld.clone().multiply(mesh.bindMatrixInverse).multiply(bone.matrixWorld).multiply(mesh.skeleton.boneInverses[j]).multiply(mesh.bindMatrix);
+    } else {
+      // a mesh on a node (a pinned item): its model space is the model's, drawn by the model's root
+      place.M = state.root.matrixWorld.clone();
+    }
+    place.Minv = place.M.clone().invert();
+    const p = new THREE.Vector3(), s = new THREE.Vector3();
+    place.q = new THREE.Quaternion();
+    place.M.decompose(p, place.q, s);
+    return true;
+  }
+  const toWorld = (v) => new THREE.Vector3(...v).applyMatrix4(place.M);
+  function previewPlace(change) {
+    const fn = change ? changeFunction(change, place.info, place.eachSide) : null;
+    for (const b of place.base) {
+      const attr = b.mesh.geometry.attributes.position;
+      if (!fn) attr.array.set(b.pos);
+      else for (let v = 0; v < attr.count; v++) {
+        const t = fn([b.pos[v * 3], b.pos[v * 3 + 1], b.pos[v * 3 + 2]], [b.sides[v * 3], b.sides[v * 3 + 1], b.sides[v * 3 + 2]]);
+        attr.array[v * 3] = t[0]; attr.array[v * 3 + 1] = t[1]; attr.array[v * 3 + 2] = t[2];
+      }
+      attr.needsUpdate = true;
+      b.mesh.geometry.computeBoundingSphere();
+    }
+  }
+  function clearPoints() {
+    if (!place.points) return;
+    place.points.removeFromParent();
+    place.points.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+    place.points = null;
+  }
+  const POINT_COLOUR = 0xff8800, POINT_PICKED = 0xffffff; // the reference studio's lattice colours
+  function showPoints() {
+    clearPoints();
+    const g = new THREE.Group();
+    g.name = 'place-lattice';
+    const pts = latticePoints(place.info, place.grid, place.eachSide);
+    const r = Math.max(0.003, Math.min(0.008, Math.max(...place.info.box.size) / 60));
+    for (const p of pts) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), new THREE.MeshBasicMaterial({ color: POINT_COLOUR, depthTest: false, transparent: true, opacity: 0.95 }));
+      m.position.copy(toWorld(p.position));
+      m.renderOrder = 998;
+      m.userData.at = p.at;
+      m.userData.rest = p.position;
+      g.add(m);
+    }
+    rh.scene.add(g);
+    place.points = g;
+  }
+  function pickPoint(at) {
+    place.picked = at;
+    let hit = null;
+    for (const m of place.points?.children || []) {
+      const on = !!at && m.userData.at.join() === at.join();
+      m.material.color.setHex(on ? POINT_PICKED : POINT_COLOUR);
+      if (on) hit = m;
+    }
+    if (!hit) { place.tc?.detach(); return false; }
+    place.pointRest = hit.userData.rest;
+    place.proxy.position.copy(hit.position);
+    place.proxy.quaternion.copy(place.q);
+    place.proxy.scale.setScalar(1);
+    place.proxy.updateMatrixWorld(true);
+    place.tc?.attach(place.proxy);
+    return true;
+  }
+  // the proxy where the item's middle is now, unturned and unsized (a change is always from where it is)
+  function setPlaceProxy() {
+    place.proxy.position.copy(toWorld(place.info.box.centre));
+    place.proxy.quaternion.copy(place.q);
+    place.proxy.scale.setScalar(1);
+    place.proxy.updateMatrixWorld(true);
+  }
+  function readPlace() {
+    if (place.mode === 'shape') {
+      const p = place.proxy.position.clone().applyMatrix4(place.Minv);
+      const move = [p.x - place.pointRest[0], p.y - place.pointRest[1], p.z - place.pointRest[2]].map((v) => Math.round(v * 1e5) / 1e5);
+      return { shape: { grid: [...place.grid], points: [{ at: [...place.picked], move }] } };
+    }
+    if (place.mode === 'translate') {
+      const p = place.proxy.position.clone().applyMatrix4(place.Minv);
+      const c = place.info.box.centre;
+      return { place: { move: [p.x - c[0], p.y - c[1], p.z - c[2]].map((v) => Math.round(v * 1e5) / 1e5) } };
+    }
+    if (place.mode === 'rotate') {
+      const e = new THREE.Euler().setFromQuaternion(place.q.clone().invert().multiply(place.proxy.quaternion), 'XYZ');
+      return { place: { turn: [e.x, e.y, e.z].map((r) => Math.round((r * 180) / Math.PI * 100) / 100) } };
+    }
+    // one size: the axis dragged furthest, at a quarter of the handle's own rate (fine changes are the usual ones)
+    const s = place.proxy.scale;
+    const v = [s.x, s.y, s.z].reduce((best, x) => (Math.abs(x - 1) > Math.abs(best - 1) ? x : best), 1);
+    return { place: { size: Math.round(Math.min(2, Math.max(0.5, 1 + (v - 1) / 4)) * 1e4) / 1e4 } };
+  }
+  function onPlacePointer(e) {
+    if (place.mode !== 'shape' || !place.points || place.tc?.axis) return;
+    const r = rh.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.intersectObjects(place.points.children, false)[0];
+    if (hit) { pickPoint(hit.object.userData.at); place.on.onPick?.(hit.object.userData.at); }
+  }
+  function resyncPlace() {
+    if (!place.item) return;
+    if (!holdPlace()) { api.endPlace(); return; }
+    if (place.mode === 'shape') { showPoints(); if (place.picked) pickPoint(place.picked); else place.tc?.detach(); }
+    else { clearPoints(); setPlaceProxy(); place.tc?.attach(place.proxy); }
+  }
+
   const api = {
     get renderer() { return rh.renderer; },
     get scene() { return rh.scene; },
@@ -593,6 +769,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
         dropLeaving();
         refreshSkins();
         resyncFit();
+        resyncPlace();
         r?.play();
         r?.finished.then(() => { if (state.reveal === r) state.reveal = null; });
         return { compileMs, revealCompileMs, reveal: r };
@@ -641,6 +818,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
      */
     startFit({ item, adjust = {}, mode = 'translate', onChange = () => {}, onCommit = () => {}, onEnd = () => {} }) {
       api.endFit();
+      api.endPlace();
       if (!fit.proxy) { fit.proxy = new THREE.Object3D(); fit.proxy.name = 'fit-gizmo-proxy'; }
       Object.assign(fit, { item, adjust: cleanAdjust(adjust), mode, on: { onChange, onCommit, onEnd } });
       stage.add(fit.proxy);
@@ -685,6 +863,82 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
     get fitting() { return fit.item ? { item: fit.item, mode: fit.mode, adjust: fit.adjust } : null; },
 
     /**
+     * The place gizmo on a worn item (clothes/place.js): `mode` 'translate', 'rotate' or 'scale' (Move, Turn, Size on
+     * its middle) or 'shape' (the lattice's points: one picked, then moved). `info` is the item's placeInfo; `eachSide`
+     * a pair's halves each on their own (its default: on for a pair); `grid` the lattice's points ([3, 3, 3]).
+     * onChange(change) on every move of a drag (shown live here), onCommit(change) when a drag ends (the caller writes
+     * it), onPick(at) when a lattice point is picked, onEnd() when it ends. → false when the item can't be placed here
+     */
+    startPlace({ item, info, mode = 'translate', eachSide = undefined, grid = [3, 3, 3], onChange = () => {}, onCommit = () => {}, onPick = () => {}, onEnd = () => {} }) {
+      api.endPlace();
+      api.endFit();
+      Object.assign(place, { item, info, mode, eachSide, grid: [...grid], picked: null, on: { onChange, onCommit, onPick, onEnd } });
+      if (!place.proxy) { place.proxy = new THREE.Object3D(); place.proxy.name = 'place-gizmo-proxy'; }
+      stage.add(place.proxy);
+      if (!holdPlace()) { place.proxy.removeFromParent(); place.item = null; return false; }
+      const tc = new TransformControls(camera, rh.renderer.domElement);
+      tc.setSpace('local');
+      tc.setMode(mode === 'shape' ? 'translate' : mode);
+      tc.setSize(0.8);
+      tc.addEventListener('dragging-changed', (e) => {
+        controls.enabled = !e.value;
+        if (e.value) { holdPlace(); return; }
+        const change = readPlace();
+        place.on.onCommit?.(change);
+      });
+      tc.addEventListener('objectChange', () => {
+        if (!tc.dragging) return;
+        const change = readPlace();
+        if (change.place?.size != null && place.mode === 'scale') place.proxy.scale.setScalar(1 + (change.place.size - 1) * 4);
+        previewPlace(change);
+        place.on.onChange?.(change);
+      });
+      place.tc = tc;
+      rh.scene.add(tc.getHelper());
+      rh.renderer.domElement.addEventListener('pointerdown', onPlacePointer);
+      resyncPlace();
+      return true;
+    },
+    /** Move, Turn, Size or Shape, on the item being placed. */
+    setPlaceMode(mode) {
+      if (!place.item) return false;
+      place.mode = mode;
+      place.tc?.setMode(mode === 'shape' ? 'translate' : mode);
+      resyncPlace();
+      return true;
+    },
+    /** The item was written (or undone, or the model loaded again): the gizmo goes where it is now. */
+    syncPlace({ info = null, eachSide = place.eachSide, grid = place.grid } = {}) {
+      if (!place.item || place.tc?.dragging) return;
+      if (info) place.info = info;
+      place.eachSide = eachSide;
+      place.grid = [...grid];
+      resyncPlace();
+    },
+    /** Pick a lattice point (Shape) by [a, b, c]; null picks none. → whether one is picked */
+    pickPlacePoint(at) { return place.mode === 'shape' && place.points ? pickPoint(at) : false; },
+    /** Show a change on the stage without writing it (null: as it is). */
+    previewPlace(change) { if (place.item) previewPlace(change); },
+    endPlace() {
+      if (!place.item) return;
+      const onEnd = place.on.onEnd;
+      if (!place.tc?.dragging) previewPlace(null);
+      place.tc?.detach();
+      place.tc?.getHelper().removeFromParent();
+      place.tc?.dispose();
+      place.tc = null;
+      rh.renderer.domElement.removeEventListener('pointerdown', onPlacePointer);
+      clearPoints();
+      place.proxy?.removeFromParent();
+      place.item = null;
+      place.base = [];
+      place.on = {};
+      controls.enabled = true;
+      onEnd?.();
+    },
+    get placing() { return place.item ? { item: place.item, mode: place.mode, eachSide: place.eachSide ?? !!place.info?.pair, grid: [...place.grid], picked: place.picked } : null; },
+
+    /**
      * Mark points on the character (Float32Array of xyz in model space at rest, as the clearance check gives them; at most
      * 3000), or clear the marks (null). → whether any are shown
      */
@@ -720,7 +974,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
       if (disposed || rh.lost || hidden() || !state.root || !state.box || state.reveal) return null;
       const em = state.vrm?.expressionManager;
       const was = { pos: camera.position.clone(), target: controls.target.clone(), near: camera.near, far: camera.far, expression: state.expression, blink: em?.getValue('blink') ?? 0 };
-      const hide = [rings, fit.tc?.getHelper(), marks.mesh].filter(Boolean).map((o) => [o, o.visible]);
+      const hide = [rings, fit.tc?.getHelper(), place.tc?.getHelper(), place.points, marks.mesh].filter(Boolean).map((o) => [o, o.visible]);
       try {
         for (const [o] of hide) o.visible = false;
         setExpression('neutral');
@@ -939,6 +1193,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
 
     dispose() {
       api.endFit();
+      api.endPlace();
       clearTimeout(remeasureTimer);
       disposed = true;
       cancelAnimationFrame(raf);
