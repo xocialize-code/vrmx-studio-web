@@ -128,7 +128,7 @@ describe('wearing the Item Designer\'s items', () => {
     const w = await store.wearItems(out.map((r) => r.bytes), { source: 'the Item Designer' });
     expect(w.left.map((l) => [l.name, l.by.name])).toEqual([[out[0].name, out[1].name], [out[1].name, out[2].name]]);
     expect(closet(store).worn.items).toEqual([idOf(out[2]), idOf(out[3])]);
-    expect(leftOffText(w.left)).toBe(`“${out[0].name}” (“${out[1].name}” takes its place) and “${out[1].name}” (“${out[2].name}” takes its place) were left off. A character wears one item in a slot, a dress takes the place of a top and of a skirt or trousers, and trousers and leggings take each other's place. They are in the closet as spares.`);
+    expect(leftOffText(w.left)).toBe(`“${out[0].name}” (“${out[1].name}” takes its place) and “${out[1].name}” (“${out[2].name}” takes its place) were left off. A character wears one item in a slot, a dress takes the place of a top and of a skirt or trousers (a top made to go over another is worn over it), and trousers and leggings take each other's place. They are in the closet as spares.`);
     // put on by hand, the dress takes the skirt off: what was said of the dress no longer holds and goes; the T-shirt
     // is still off, for the dress
     await store.putOnItem(idOf(out[1]));
