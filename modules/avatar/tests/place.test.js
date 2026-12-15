@@ -8,7 +8,7 @@ import { readItem } from '@vrmxa-core/vrmxw.js';
 import { checkItem } from '@vrmxa-core/checker.js';
 import { outfitBody, recipeOfItem } from '@vrmxa-core/outfit/index.js';
 import { createCharacterStore } from '../src/character/store.js';
-import { placeInfo, changeItem, cleanShape } from '../src/clothes/place.js';
+import { placeInfo, changeItem, changeFunction, cleanShape } from '../src/clothes/place.js';
 import { createOutfit } from '../../item/src/outfit/doc.js';
 import { exportItems } from '../../item/src/outfit/export.js';
 
@@ -86,6 +86,18 @@ describe('the placement of an item, in the item', () => {
 });
 
 describe('placing a worn item in the Avatar Editor', () => {
+  it('shows a recipe garment\'s change as it is then made: bands on both arms or legs each side on its own, a belt whole', async () => {
+    const outfit = createOutfit();
+    outfit.commands.newOutfit({ presets: ['armcovers', 'belt', 'garter'] });
+    const made = await exportItems(specVrm, outfit.state.garments, { meta: META, body: outfitBody(specVrm) });
+    const pairs = {};
+    for (const r of made) pairs[r.item.manifest.name] = (await placeInfo(r.bytes)).pair;
+    expect(pairs).toEqual({ 'Arm covers': true, Belt: false, Garter: false });
+    const covers = made.find((r) => r.item.manifest.name === 'Arm covers'), was = await placeInfo(covers.bytes);
+    const change = { place: { move: [0.01, 0, 0] } }, after = (await changeItem(covers.bytes, change, { spec: specVrm })).info, fn = changeFunction(change, was);
+    for (const [half, w] of [['left', [1, 0, 0]], ['right', [0, 1, 0]]]) expect(after[half].centre[0]).toBeCloseTo(fn(was[half].centre, w)[0], 2);
+  });
+
   it('is one undo step that updates the item worn in place, and undo puts the old revision back', async () => {
     const store = newStore();
     await store.newCharacter({ name: 'Place' });

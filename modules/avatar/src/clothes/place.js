@@ -23,7 +23,7 @@ import { parseGlb, buildGlb, readAccessor } from '@vrmxa-core/glb.js';
 import { invert, multiply, parents, worldMatrix, transformPoint, IDENTITY } from '@vrmxa-core/math.js';
 import { placeMatrix, cleanPlace, placeEdited } from '@vrmxa-core/import/onSpec.js';
 import { readItem, writeItem, touchItem } from '@vrmxa-core/vrmxw.js';
-import { placedItem, recipeOfItem } from '@vrmxa-core/outfit/index.js';
+import { isPlacedPair, placedItem, recipeOfItem } from '@vrmxa-core/outfit/index.js';
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -333,6 +333,11 @@ export async function placeInfo(input) {
   // a garment made from a recipe: how many changes its placement keeps (VRMX-W W48)
   const doc = await recipeOfItem(item);
   const recipe = doc?.recipe ? { placed: Array.isArray(doc.recipe.place) ? doc.recipe.place.length : 0 } : null;
+  // and whether it is a pair is core's to say, as it builds it, so what is shown while placing is what is made
+  if (doc?.recipe && isPlacedPair(doc.recipe) !== f.pair) {
+    const meshes = meshesOf(json, bin, m.rig?.humanBones);
+    f.left = isPlacedPair(doc.recipe) ? boxOf(meshes, 0) : null; f.right = isPlacedPair(doc.recipe) ? boxOf(meshes, 1) : null; f.pair = !!(f.left && f.right);
+  }
   return { id: m.id, name: m.name, slot: m.slot, type: m.type, revision: m.revision ?? 1, ...f, lift: finite(m.fit?.lift) ? m.fit.lift : null, recipe };
 }
 
