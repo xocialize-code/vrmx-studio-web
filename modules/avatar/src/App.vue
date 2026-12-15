@@ -508,7 +508,7 @@ async function startPlace(id: string, mode = 'translate', o: { eachSide?: boolea
     onPick: (at: number[]) => { if (placing.value) placing.value = { ...placing.value, picked: at }; },
     onEnd: () => { placing.value = null; },
   });
-  if (ok) placing.value = { id, name: info.name, mode, eachSide, pair: info.pair, grid, picked: null, revision: info.revision, lift: info.lift };
+  if (ok) placing.value = { id, name: info.name, mode, eachSide, pair: info.pair, grid, picked: null, revision: info.revision, lift: info.lift, placed: info.recipe ? info.recipe.placed : null };
   else ch.error = `${info.name} can't be placed on the stage: its meshes weren't found.`;
   return ok;
 }
@@ -519,7 +519,7 @@ async function placeChange(id: string, change: any, o: { eachSide?: boolean; lab
     const r = await store.changeItemPlace(id, change, o);
     if (!r.changed) { quietLoad = false; stage.value?.previewPlace(null); }
     if (placing.value?.id === id) {
-      placing.value = { ...placing.value, revision: r.revision, lift: r.lift };
+      placing.value = { ...placing.value, revision: r.revision, lift: r.lift, placed: r.info?.recipe ? r.info.recipe.placed : null };
       stage.value?.syncPlace({ info: r.info });
     }
     return r;
@@ -554,7 +554,7 @@ watch(() => { const p = placing.value; const c = p ? ch.clothes.find((x: any) =>
   try {
     const info = await store.placeInfoOf(p.id);
     if (placing.value?.id !== p.id) return;
-    placing.value = { ...placing.value, revision: info.revision, lift: info.lift };
+    placing.value = { ...placing.value, revision: info.revision, lift: info.lift, placed: info.recipe ? info.recipe.placed : null };
     stage.value?.syncPlace({ info });
   } catch { endPlace(); }
 });
@@ -563,6 +563,7 @@ const clothesAct = {
   placeEachSide,
   nudge: (change: any) => { const p = placing.value; return p ? clothesStep('Placing it…', () => placeChange(p.id, change, { eachSide: p.eachSide })) : null; },
   exportItem: (id: string) => { try { ch.error = ''; return exportItem(id); } catch (e) { return failed(e); } },
+  clearPlace: (id: string) => clothesStep('Clearing the placement…', () => store.clearItemPlace(id)),
   fromDesigner: () => clothesStep('Bringing the Item Designer\'s outfit…', outfitFromDesigner),
   wearFile: (bytes: Uint8Array, name: string) => clothesStep(`Putting on ${name}…`, () => store.wearItems([bytes], { source: name })),
   takeOff: (id: string) => clothesStep('Taking it off…', () => store.takeOffItem(id)),
@@ -899,6 +900,7 @@ onMounted(() => {
       placeInfo: async (id: string) => { await ready; return store.placeInfoOf(id); },
       placeItem: async (id: string, place: any, o: { eachSide?: boolean; label?: string } = {}) => { await ready; return placeChange(id, { place }, o); },
       shapeItem: async (id: string, shape: any, o: { eachSide?: boolean; label?: string } = {}) => { await ready; return placeChange(id, { shape }, o); },
+      clearPlace: async (id: string) => { await ready; return store.clearItemPlace(id); },
       startPlace: async (id: string, mode = 'translate', o: { eachSide?: boolean; grid?: number[] } = {}) => { await ready; return startPlace(id, mode, o); },
       pickPlacePoint: (at: number[] | null) => { const ok = stage.value?.pickPlacePoint(at) || false; if (placing.value) placing.value = { ...placing.value, picked: ok ? at : null }; return ok; },
       endPlace: () => endPlace(),

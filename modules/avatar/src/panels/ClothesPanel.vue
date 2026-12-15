@@ -28,7 +28,7 @@ const props = defineProps<{
   /** how long the last fit of the clothes to this body took, ms (null: nothing to fit) */
   fitMs?: number | null;
   /** the item being placed on Spec (Move, Turn, Size, Shape written into the item), or null */
-  placing?: { id: string; name: string; mode: string; eachSide: boolean; pair: boolean; grid: number[]; picked: number[] | null; revision: number; lift: number | null } | null;
+  placing?: { id: string; name: string; mode: string; eachSide: boolean; pair: boolean; grid: number[]; picked: number[] | null; revision: number; lift: number | null; placed?: number | null } | null;
   act: {
     fromDesigner: () => void;
     wearFile: (bytes: Uint8Array, name: string) => void;
@@ -42,6 +42,7 @@ const props = defineProps<{
     placeEachSide: (on: boolean) => void;
     nudge: (change: any) => void;
     exportItem: (id: string) => void;
+    clearPlace: (id: string) => void;
   };
 }>();
 
@@ -174,7 +175,9 @@ async function onFile(e: Event) {
       </template>
       <div class="av-fit-modes">
         <Btn id="av-place-export" size="xs" icon="download" title="Save this item as it is now, as a .vrmxw file" @click="act.exportItem(placing.id)">Export Item…</Btn>
+        <Btn v-if="placing.placed" id="av-place-clear" size="xs" :disabled="off" title="Put the garment back as its values build it (one undo step)" @click="act.clearPlace(placing.id)">Clear Placement</Btn>
       </div>
+      <p v-if="placing.placed != null" id="av-place-recipe" class="caption">{{ placing.placed ? `Placed: ${placing.placed} ${placing.placed === 1 ? 'change' : 'changes'}, kept with the garment's recipe, so it still fits every body.` : 'Made from a recipe: a change is kept with it, so it still fits every body.' }}</p>
       <p class="caption">Revision {{ placing.revision }}{{ placing.lift != null ? ` · raises the figure ${(placing.lift * 1000).toFixed(1)} mm` : '' }}. These change the item itself, wherever it is worn; undo takes each one back.</p>
     </template>
     <p v-if="left?.length" id="av-clothes-left" class="hs-note" role="status">{{ leftOffText(left) }}</p>

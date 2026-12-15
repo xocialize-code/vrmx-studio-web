@@ -2,7 +2,7 @@
 // change one named undo step, quick changes of one value joined, the outfit file round trip, and a table that shows
 // each style exactly the values it takes.
 import { describe, it, expect } from 'vitest';
-import { FAMILIES, PRESETS, PRESET_IDS, FIELDS } from '@vrmxa-core/outfit/index.js';
+import { FAMILIES, PRESETS, PRESET_IDS, FIELDS, newRecipe } from '@vrmxa-core/outfit/index.js';
 import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, BANDS, detailColour, bandColour, bandsOn, edgesFor, laceEdgesFor, borderEdgesFor, closuresFor, takes } from '../src/outfit/doc.js';
 import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS, CHOICE_NAMES, tuckedReason } from '../src/outfit/tailor.js';
 import { keptPicture } from '../src/outfit/pictures.js';
@@ -1257,4 +1257,23 @@ describe('what a character can wear together', () => {
     expect(wearOf(o, trousers)).toEqual([]);
   });
 
+});
+
+describe('a garment placed in the Avatar Editor (VRMX-W W48)', () => {
+  it('keeps its placement through a value change, and clears it as one undo step', () => {
+    const outfit = createOutfit();
+    const r = newRecipe('skirt');
+    r.place = [{ move: [0, 0.01, 0] }];
+    const [id] = outfit.commands.open(JSON.stringify({ format: 'vrmx-outfit', version: 1, name: 'Placed', garments: [r] }));
+    outfit.commands.setValue(id, 'length', 0.6);
+    const g = () => outfit.state.garments.find((x) => x.id === id).recipe;
+    expect(g().values.length).toBe(0.6);
+    expect(g().place).toEqual([{ move: [0, 0.01, 0] }]);
+    const steps = outfit.state.undoLabel;
+    outfit.commands.clearPlace(id);
+    expect(g().place).toBe(undefined);
+    expect(outfit.state.undoLabel).not.toBe(steps);
+    outfit.commands.undo();
+    expect(g().place).toEqual([{ move: [0, 0.01, 0] }]);
+  });
 });

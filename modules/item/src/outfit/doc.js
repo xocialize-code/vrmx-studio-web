@@ -274,6 +274,12 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       }, coalesce ? `${id}:${field}` : null);
       return v;
     },
+    /** Take a garment's placement away (VRMX-W W48d): it is built as its values build it. One undo step */
+    clearPlace(id) {
+      const g = garment(id);
+      if (!Array.isArray(g.recipe.place) || !g.recipe.place.length) return;
+      change(`${labelOf(g)} placement cleared`, () => { delete g.recipe.place; });
+    },
     setStyle(id, style) {
       const g = garment(id);
       if (g.recipe.style === style) return;

@@ -101,7 +101,7 @@ const laceSig = (r) => JSON.stringify(r.look?.lace?.at?.length ? r.look.lace : n
 const ownSig = (r, under) => { const { swing: _swing, ...values } = r.values || {}; return JSON.stringify([r.family, r.style, values, under]); };
 // a garment's shape: its own values, the flare it clears, what is built under it (each inner garment's build count)
 // and the swing it is built with (its own, or the dress's or skirt's it is worn over)
-const shapeSig = (r, under, inner, swing) => JSON.stringify([r.family, r.style, r.values, under, inner, swing ?? null]);
+const shapeSig = (r, under, inner, swing) => JSON.stringify([r.family, r.style, r.values, under, inner, swing ?? null, r.place ?? null]);
 
 /**
  * A garment's own bones on a body's skeleton (vrmx-core rigRest says where each stands at rest; the item's model is

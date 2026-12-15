@@ -41,6 +41,8 @@ const changedIn = (g: any) => g.rows.filter((r: any) => changed(r.field)).length
           @update:value="(v: number) => act.setValue(garment.id, r.field, v)" />
       </template>
     </Group>
+    <p v-if="recipe.place?.length" id="it-placed" class="caption it-note">Placed in the Avatar Editor: {{ recipe.place.length }} {{ recipe.place.length === 1 ? 'change' : 'changes' }}, kept with the garment and made again with it on every body.
+      <button id="it-placed-clear" type="button" class="hs-btn xs" :disabled="disabled" title="Build it as its values build it (one undo step)" @click="act.clearPlace(garment.id)">Clear</button></p>
     <ul v-if="findings.length" class="av-findings it-findings">
       <li v-for="(f, i) in findings" :key="i" :class="f.severity"><b>{{ f.severity }}</b> {{ f.message }}</li>
     </ul>

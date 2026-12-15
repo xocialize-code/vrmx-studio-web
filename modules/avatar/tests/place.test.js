@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readItem } from '@vrmxa-core/vrmxw.js';
 import { checkItem } from '@vrmxa-core/checker.js';
-import { outfitBody } from '@vrmxa-core/outfit/index.js';
+import { outfitBody, recipeOfItem } from '@vrmxa-core/outfit/index.js';
 import { createCharacterStore } from '../src/character/store.js';
 import { placeInfo, changeItem, cleanShape } from '../src/clothes/place.js';
 import { createOutfit } from '../../item/src/outfit/doc.js';
@@ -112,6 +112,34 @@ describe('placing a worn item in the Avatar Editor', () => {
     expect((await readItem(store.itemBytes(id))).manifest.revision).toBe(shoes.item.manifest.revision ?? 1);
     await store.shownModel();
     expect(store.state.lift).toBeCloseTo(liftBefore, 4);
+  });
+
+  it('keeps a recipe garment\'s change in its recipe (VRMX-W W48), remakes what was built over it, and clears it, each one undo step', async () => {
+    const outfit = createOutfit();
+    outfit.commands.newOutfit({ presets: ['socks', 'boots'] });
+    const made = await exportItems(specVrm, outfit.state.garments, { meta: META, body: outfitBody(specVrm) });
+    const socks = made.find((r) => r.item.manifest.slot === 'socks'), boots = made.find((r) => r.item.manifest.slot === 'shoes');
+    expect((await recipeOfItem(boots.bytes)).build.over.length).toBe(1);
+    const store = newStore();
+    await store.newCharacter({ name: 'Recipe' });
+    await store.wearItems(made.map((r) => r.bytes), { source: 'the Item Designer' });
+    const id = socks.item.manifest.id, over = boots.item.manifest.id;
+    const steps = store.state.history.undo.length;
+    const r = await store.changeItemPlace(id, { place: { move: [0, 0.005, 0] } });
+    expect(r.changed).toBe(true);
+    expect(r.remade).toEqual([over]);
+    expect(store.state.history.undo.length).toBe(steps + 1);
+    const place = (await recipeOfItem(store.itemBytes(id))).recipe.place;
+    expect(place).toEqual([{ move: [0, 0.005, 0], turn: [0, 0, 0], size: 1 }]);
+    expect((await recipeOfItem(store.itemBytes(over))).build.over[0].place).toEqual(place);
+    expect((await store.placeInfoOf(id)).recipe).toEqual({ placed: 1 });
+    const c = await store.clearItemPlace(id);
+    expect(c.remade).toEqual([over]);
+    expect((await recipeOfItem(store.itemBytes(id))).recipe.place).toBe(undefined);
+    expect((await recipeOfItem(store.itemBytes(over))).build.over[0].place).toBe(undefined);
+    store.undo();
+    expect((await recipeOfItem(store.itemBytes(id))).recipe.place).toEqual(place);
+    expect((await recipeOfItem(store.itemBytes(over))).build.over[0].place).toEqual(place);
   });
 
   it('a change that moves nothing is no step; the hair and an item not in the closet are refused', async () => {

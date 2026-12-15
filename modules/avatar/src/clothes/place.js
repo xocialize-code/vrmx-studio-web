@@ -15,10 +15,15 @@
 //
 // Shoes' lift (VRMX-W §7 fit.lift: how far they raise the figure) follows the soles: moved up 3 mm, they raise her 3 mm
 // less.
+//
+// A garment made from a recipe is not changed in its model: the change is added to its recipe's placement and the
+// garment made again (vrmx-core placedItem, VRMX-W W48), so it is still built again for every body. Changing its model
+// left a recipe that no longer built it, and it was Spec-fit from then on.
 import { parseGlb, buildGlb, readAccessor } from '@vrmxa-core/glb.js';
 import { invert, multiply, parents, worldMatrix, transformPoint, IDENTITY } from '@vrmxa-core/math.js';
 import { placeMatrix, cleanPlace, placeEdited } from '@vrmxa-core/import/onSpec.js';
 import { readItem, writeItem, touchItem } from '@vrmxa-core/vrmxw.js';
+import { placedItem, recipeOfItem } from '@vrmxa-core/outfit/index.js';
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -325,7 +330,10 @@ export async function placeInfo(input) {
   const { json, bin } = parseGlb(item.entries.get(modelPath(item)));
   const f = frameOf(meshesOf(json, bin, item.manifest.rig?.humanBones));
   const m = item.manifest;
-  return { id: m.id, name: m.name, slot: m.slot, type: m.type, revision: m.revision ?? 1, ...f, lift: finite(m.fit?.lift) ? m.fit.lift : null };
+  // a garment made from a recipe: how many changes its placement keeps (VRMX-W W48)
+  const doc = await recipeOfItem(item);
+  const recipe = doc?.recipe ? { placed: Array.isArray(doc.recipe.place) ? doc.recipe.place.length : 0 } : null;
+  return { id: m.id, name: m.name, slot: m.slot, type: m.type, revision: m.revision ?? 1, ...f, lift: finite(m.fit?.lift) ? m.fit.lift : null, recipe };
 }
 
 /**
@@ -333,8 +341,15 @@ export async function placeInfo(input) {
  * or { shape: { grid, offsets | points } }; `eachSide` (a pair only; on by default for one) changes each half about
  * its own middle, mirrored. → { item, bytes, travel (metres), lift (the new one, or null), info (placeInfo's, after) }
  */
-export async function changeItem(input, change, { eachSide = undefined } = {}) {
+export async function changeItem(input, change, { eachSide = undefined, spec = null } = {}) {
   const item = await itemOf(input);
+  // a garment made from a recipe: the change goes into its recipe (VRMX-W W48d)
+  if (spec && (change?.place || change?.shape) && (await recipeOfItem(item))?.recipe) {
+    let c;
+    if (change.place) { if (!placeEdited(change.place)) return { item, bytes: null, travel: 0, lift: item.manifest.fit?.lift ?? null, info: await placeInfo(item) }; c = cleanPlace(change.place); }
+    else { const sh = cleanShape(change.shape); if (sh.offsets.every((v) => v === 0)) return { item, bytes: null, travel: 0, lift: item.manifest.fit?.lift ?? null, info: await placeInfo(item) }; c = { shape: sh }; }
+    return placedResult(item, await placedItem(spec, item, c, { eachSide }));
+  }
   const path = modelPath(item);
   const parsed = parseGlb(item.entries.get(path));
   const json = JSON.parse(JSON.stringify(parsed.json));
@@ -365,4 +380,21 @@ export async function changeItem(input, change, { eachSide = undefined } = {}) {
   touchItem(next);
   const bytes = await writeItem(next);
   return { item: next, bytes, travel: r5(travel), lift, info: await placeInfo(next) };
+}
+
+// what placedItem made, in changeItem's shape, with the recipes before and after (for the garments built over it)
+async function placedResult(item, made) {
+  const before = await placeInfo(item), info = await placeInfo(made.item);
+  let travel = 0;
+  for (const k of ['min', 'max']) for (let a = 0; a < 3; a++) travel = Math.max(travel, Math.abs(info.box[k][a] - before.box[k][a]));
+  return { item: made.item, bytes: made.bytes, travel: r5(travel), lift: info.lift, info, was: made.was, recipe: made.recipe };
+}
+
+/** A garment made from a recipe with its placement taken away (VRMX-W W48d). → as changeItem, or null for an item with no recipe */
+export async function clearPlacement(input, { spec }) {
+  const item = await itemOf(input);
+  const doc = await recipeOfItem(item);
+  if (!doc?.recipe) return null;
+  if (!Array.isArray(doc.recipe.place) || !doc.recipe.place.length) return { item, bytes: null, travel: 0, lift: item.manifest.fit?.lift ?? null, info: await placeInfo(item) };
+  return placedResult(item, await placedItem(spec, item, null, { clear: true }));
 }

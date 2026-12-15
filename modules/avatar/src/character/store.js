@@ -31,7 +31,7 @@ import { baseEyes, presetState, withPresetState, readEyes, withSideSettings, pre
 import { newEdits, readEdits, editsForSave, editsHash, editsChangeLook, changedPaths, bakeAvatar, setEdit as setDocEdit, setEdits as setDocEdits, editLabel, faceInfo } from '@vrmxa-core/edit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { fitWorn, wornApart, specContext, specModelFor } from '@vrmxa-core/fit/index.js';
-import { recipeOfItem } from '@vrmxa-core/outfit/index.js';
+import { recipeOfItem, remadeOver } from '@vrmxa-core/outfit/index.js';
 import * as closetOps from '@vrmxa-core/closet/index.js';
 import { newCharacterMeta, writeShownPermissions, exportVrm as exportVrmOf, copyBundle, vrmLeavesOut } from '@vrmxa-core/character/index.js';
 import { drawThumbnail } from '@vrmxa-core/character/thumbnail.js';
@@ -1458,13 +1458,42 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     canChangeCloset();
     const e = placeable(id);
     const { changeItem } = await import('../clothes/place.js');
-    const r = await changeItem(closetOps.copyOut(raw.bundle, id), change, { eachSide });
-    if (!r.bytes) return { changed: false, revision: r.item.manifest.revision ?? 1, travel: 0, lift: r.lift, info: r.info };
     const s = await specBytes();
+    const r = await changeItem(closetOps.copyOut(raw.bundle, id), change, { eachSide, spec: s });
+    if (!r.bytes) return { changed: false, revision: r.item.manifest.revision ?? 1, travel: 0, lift: r.lift, info: r.info };
     const pl = change?.place || {};
     const kind = [Array.isArray(pl.move) && pl.move.some((v) => +v) && 'move', Array.isArray(pl.turn) && pl.turn.some((v) => +v) && 'turn', pl.size != null && +pl.size !== 1 && 'size', change?.shape && 'shape'].filter(Boolean).join(', ') || 'place';
-    const { changed } = await closetStep(label || `Place ${e.name}: ${kind}`, (b) => closetOps.updateItem(b, r.bytes, { source: e.source ?? null, spec: s }));
-    return { changed, revision: r.item.manifest.revision, travel: r.travel, lift: r.lift, info: r.info };
+    const { changed } = await closetStep(label || `Place ${e.name}: ${kind}`, (b) => placedStep(b, e, r, s));
+    return { changed, revision: r.item.manifest.revision, travel: r.travel, lift: r.lift, info: r.info, remade: r.remade || [] };
+  }
+  // a placed item into the closet, and with a garment made from a recipe, the closet's garments built over it made
+  // again over it as placed (vrmx-core remadeOver, VRMX-W W48d): one step
+  async function placedStep(b, e, r, s) {
+    await closetOps.updateItem(b, r.bytes, { source: e.source ?? null, spec: s });
+    r.remade = [];
+    if (!r.was) return;
+    for (const other of closetOps.closetOf(b).items) {
+      if (other.id === e.id || other.slot === 'hair') continue;
+      const again = await remadeOver(s, closetOps.copyOut(b, other.id), r.was, r.recipe);
+      if (!again) continue;
+      await closetOps.updateItem(b, again.bytes, { source: other.source ?? null, spec: s });
+      r.remade.push(other.id);
+    }
+  }
+  /**
+   * Take a garment's placement away (one made from a recipe: it is made again as its values build it, VRMX-W W48d), as
+   * one undo step. → { changed, revision, info, remade } | null for an item with no recipe
+   */
+  async function clearItemPlace(id) {
+    canChangeCloset();
+    const e = placeable(id);
+    const s = await specBytes();
+    const { clearPlacement } = await import('../clothes/place.js');
+    const r = await clearPlacement(closetOps.copyOut(raw.bundle, id), { spec: s });
+    if (!r) return null;
+    if (!r.bytes) return { changed: false, revision: r.item.manifest.revision ?? 1, info: r.info, remade: [] };
+    const { changed } = await closetStep(`Clear the placement of ${e.name}`, (b) => placedStep(b, e, r, s));
+    return { changed, revision: r.item.manifest.revision, info: r.info, remade: r.remade || [] };
   }
   /** A closet item's file as it stands (.vrmxw bytes), placed changes and all. */
   function itemBytes(id) {
@@ -1542,7 +1571,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     mouthDoc: () => raw.bundle?.docs?.mouth || null,
     /** The base's eye targets ({ [target]: { material } }), for a state's own eye art when the eyes are Spec's own. */
     baseEyeTargets: async () => (await base()).targets,
-    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, wearItems, takeOffItem, putOnItem, placeInfoOf, changeItemPlace, itemBytes, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
+    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, wearItems, takeOffItem, putOnItem, placeInfoOf, changeItemPlace, clearItemPlace, itemBytes, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
     /** A closet entry's thumbnail (PNG bytes), by its path in the bundle. */
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),
     /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */
