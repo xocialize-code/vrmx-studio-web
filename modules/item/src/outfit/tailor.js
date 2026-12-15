@@ -84,6 +84,10 @@ export const TAILOR_ROWS = Object.freeze({
   lens: { group: 'shape', name: 'Lenses' },
   sway: { group: 'shape', name: 'Sway', show: (v) => (Math.abs(v) < 0.005 ? 'none' : `${Math.round(Math.abs(v) * 100)} % ${v > 0 ? 'left' : 'right'}`) },
   pleats: { group: 'shape', name: 'Pleats', show: (v) => (v ? String(v) : 'none') },
+  // knife pleats stand out across each pleat and fold back at a crease; soft is what a skirt made before has
+  pleatShape: { group: 'shape', name: 'Pleat shape' },
+  // a band round a skirt's top, 2 to 5 cm tall (vrmx-core sweepSkirt)
+  waistband: { group: 'shape', name: 'Waistband', show: (v) => (v > 0 ? cm(2 + v * 3) : 'none') },
   open: { group: 'shape', name: 'Opening', show: pct },
   neckline: { group: 'neck', name: 'Neckline' },
   neckDepth: { group: 'neck', name: 'Depth', show: pct },
@@ -128,6 +132,7 @@ export const CHOICE_NAMES = Object.freeze({
   hood: Object.freeze({ none: 'None', down: 'Down' }),
   cuff: Object.freeze({ none: 'None', band: 'Band', turned: 'Turned back' }),
   side: Object.freeze({ both: 'Both', left: 'Left', right: 'Right' }),
+  pleatShape: Object.freeze({ soft: 'Soft', knife: 'Knife' }),
   lens: Object.freeze({ none: 'None', solid: 'Solid' }),
   slit: Object.freeze({ none: 'None', back: 'Back', left: 'Left side', right: 'Right side', sides: 'Both sides' }),
   tuck: Object.freeze({ in: 'Tucked in', out: 'Worn out' }),
