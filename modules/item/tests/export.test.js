@@ -55,6 +55,20 @@ describe('export', () => {
     expect(whole.cleared.moved).toBeGreaterThan(0);
   });
 
+  it('a cardigan over a shirt exports clean, written to go over it, its front open in the model and its buttons painted', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['cardigan', 'shirt', 'skirt'] });
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    for (const r of out) expect(r.findings, r.fileName).toEqual([]);
+    const docs = await Promise.all(out.map((r) => recipeOfItem(r.item)));
+    expect(docs[0].build.over.map((x) => x.preset).sort()).toEqual(['shirt', 'skirt']);
+    expect(out.map((r) => r.item.manifest.layer ?? 0)).toEqual([1, 0, 0]);
+    const built = buildOutfit(body, o.state.garments.map((g) => g.recipe))[0];
+    expect(Object.keys(built.parts[0].edges)).toContain('front');
+    expect(rebuildFromDocument(body, docs[0]).parts[0].position).toEqual(built.parts[0].position);
+    expect(partLooks(o.state.garments[0].recipe.look, built.parts).map(needsBake)[0]).toBe(true);
+  });
+
   it('a dress with a collar and cuffs exports clean: the bands parts of their own, in their own colour', async () => {
     const o = createOutfit();
     o.commands.newOutfit({ presets: ['dress', 'shirt'] });

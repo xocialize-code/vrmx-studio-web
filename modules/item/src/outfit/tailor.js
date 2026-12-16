@@ -88,7 +88,8 @@ export const TAILOR_ROWS = Object.freeze({
   pleatShape: { group: 'shape', name: 'Pleat shape' },
   // a band round a skirt's top, 2 to 5 cm tall (vrmx-core sweepSkirt)
   waistband: { group: 'shape', name: 'Waistband', show: (v) => (v > 0 ? cm(2 + v * 3) : 'none') },
-  open: { group: 'shape', name: 'Opening', show: pct },
+  // (a cardigan at 2 % or less is buttoned up: vrmx-core opensFront)
+  open: { group: 'shape', name: 'Opening', show: pct, as: { 'top/cardigan': { name: 'Opening', show: (v) => (v <= 0.02 ? 'shut' : pct(v)), means: 'how wide the front opening is; at 2 % or less the front is shut, buttoned up' } } },
   neckline: { group: 'neck', name: 'Neckline' },
   neckDepth: { group: 'neck', name: 'Depth', show: pct },
   collar: { group: 'neck', name: 'Collar', when: (v, fields) => !hooded(v, fields), names: (recipe) => (opensFront(recipe.family, recipe.values) ? LAPEL_NAMES : null) },
@@ -181,7 +182,7 @@ export function groupsFor(recipe, lies = null) {
 }
 
 export const STYLE_NAMES = Object.freeze({
-  regular: 'Regular', straps: 'Straps', loose: 'Loose', jacket: 'Jacket', robe: 'Robe', basic: 'Basic', trousers: 'Trousers',
+  regular: 'Regular', straps: 'Straps', loose: 'Loose', cardigan: 'Cardigan', jacket: 'Jacket', robe: 'Robe', basic: 'Basic', trousers: 'Trousers',
   leggings: 'Leggings', shoe: 'Shoe', boot: 'Boot', beanie: 'Beanie', witchHat: 'Witch hat', headband: 'Headband',
   catEars: 'Cat ears', rabbitEars: 'Rabbit ears', cat: 'Cat', fox: 'Fox', puff: 'Puff', round: 'Round', square: 'Square',
   choker: 'Choker', tie: 'Tie', bow: 'Bow', arm: 'Arm', leg: 'Leg', waist: 'Waist',

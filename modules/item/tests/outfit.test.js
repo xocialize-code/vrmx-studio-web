@@ -718,6 +718,35 @@ describe('a top over a top (VRMX-A D49)', () => {
   });
 });
 
+describe('a cardigan: a top with an open front', () => {
+  it('is a preset and a style: added beside a shirt it is worn over it, with an Opening that can be shut', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['shirt', 'skirt', 'cardigan'] });
+    const [shirt, , cardigan] = o.state.garments;
+    for (const g of o.state.garments) expect(o.findings(g.id), g.recipe.preset).toEqual([]);
+    expect(o.liesOf(cardigan.id)).toMatchObject({ lies: 'out', by: 'tuck' });
+    const row = () => rowsFor(cardigan.recipe).find((r) => r.field === 'open');
+    expect([row().name, row().group, row().percent, row().show(0.2), row().show(0)]).toEqual(['Opening', 'shape', true, '20 %', 'shut']);
+    for (const preset of ['tshirt', 'tank', 'hoodie', 'dress']) expect(rowsFor(PRESETS[preset]).some((r) => r.field === 'open'), preset).toBe(false);
+    expect(rowsFor(PRESETS.jacket).find((r) => r.field === 'open').show(0)).toBe('0 %');
+    expect(stylesOf('top').map((s) => s.name)).toEqual(['Regular', 'Straps', 'Loose', 'Cardigan']);
+    // open: trim and stripes can follow the front, lace cannot, and there is no cloth for a bow; shut, there is
+    expect(edgesFor(cardigan.recipe)).toEqual(['neck', 'cuff', 'front', 'hem']);
+    expect(laceEdgesFor(cardigan.recipe)).toEqual(['cuff', 'hem']);
+    expect(() => o.commands.setBow(cardigan.id, '#ff0000')).toThrow('takes no bow');
+    o.commands.setValue(cardigan.id, 'open', 0);
+    expect(edgesFor(cardigan.recipe)).toEqual(['neck', 'cuff', 'hem']);
+    o.commands.setBow(cardigan.id, '#ff0000');
+    expect(cardigan.recipe.look.bow).toBe('#ff0000');
+    // a shirt made a cardigan takes the value, and a shirt again has none
+    o.commands.setStyle(shirt.id, 'cardigan');
+    expect(shirt.recipe.values.open).toBe(0);
+    o.commands.setStyle(shirt.id, 'regular');
+    expect('open' in shirt.recipe.values).toBe(false);
+    expect(o.findings(shirt.id).filter((f) => f.severity === 'error')).toEqual([]);
+  });
+});
+
 describe('a top worn tucked in or out', () => {
   const worn = (o, id) => rowsFor(o.state.garments.find((g) => g.id === id).recipe, o.liesOf(id)).find((r) => r.field === 'tuck');
 
