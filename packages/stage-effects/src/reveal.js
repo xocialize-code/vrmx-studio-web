@@ -143,6 +143,18 @@ export function reveal(root, opts = {}) {
     m.add(twin); // as a child with no offset, so it sits exactly on the mesh
     return twin;
   });
+  // A mesh may be bound to another skeleton while this runs (a garment fitted to the body mid-reveal takes its new bone
+  // numbers in the geometry its twin shares): the twin is bound to it too, or its vertices name bones it doesn't have.
+  // The wire's material is made again for it: WebGPU sizes a skinned material's bones when it is built.
+  function follow() {
+    if (done) return;
+    twins.forEach((twin, i) => {
+      const m = meshes[i];
+      if (!m.isSkinnedMesh || twin.skeleton === m.skeleton) return;
+      twin.bind(m.skeleton, m.bindMatrix);
+      wireMat.needsUpdate = true;
+    });
+  }
 
   // the ring that rides up with the band
   let ring = null;
@@ -170,6 +182,7 @@ export function reveal(root, opts = {}) {
   const finished = new Promise((res) => { resolveFinished = res; });
 
   function apply(t) {
+    follow();
     const s = stateAt(t, o.direction);
     const h = revealHeights(s, minY, maxY);
     uniforms.uWireTop.value = h.wireTop;
@@ -228,6 +241,8 @@ export function reveal(root, opts = {}) {
     finished,
     /** Jump to time t (0 to 1). Reaching 1 cleans up, as finishing does. */
     seek(t) { if (done) return; apply(t); if (t >= 1) cleanup(); },
+    /** Bind the wire to the skeletons its meshes have now. Each frame does; call it right after changing one. */
+    follow,
     /** Stop now and jump to the end: whole for 'in', hidden for 'out'. */
     cancel: cleanup,
     /** Start its own clock now (with autoplay: false: after the caller compiled its materials, say). */
@@ -296,7 +311,7 @@ function makeWireNodeMaterial(N, color, u, blending) {
 }
 
 function finishedHandle() {
-  return { finished: Promise.resolve(), seek() {}, cancel() {}, done: true };
+  return { finished: Promise.resolve(), seek() {}, follow() {}, cancel() {}, done: true };
 }
 
 const requestAnimationFrameSafe = (f) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(f) : setTimeout(() => f(performanceNow()), 16));

@@ -95,3 +95,43 @@ test('node materials: a material with no mask of its own is left with none', () 
   r.cancel();
   assert.equal(mesh.material.maskNode, null);
 });
+
+// A garment fitted to the body while the reveal runs: its geometry's bone numbers are of a longer skeleton the mesh is
+// bound to, and the wire shares that geometry. Left on the old skeleton, measuring it threw (bones it doesn't have).
+const skinnedScene = () => {
+  const bones = (n) => Array.from({ length: n }, () => new THREE.Bone());
+  const geometry = new THREE.BoxGeometry(0.4, 1.6, 0.3);
+  const n = geometry.attributes.position.count;
+  const weigh = (bone) => {
+    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : bone)), 4));
+    geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : 1)), 4));
+  };
+  weigh(0);
+  const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshBasicMaterial());
+  const own = new THREE.Skeleton(bones(2)), wide = new THREE.Skeleton(bones(7));
+  mesh.bind(own, new THREE.Matrix4());
+  const root = new THREE.Group();
+  root.add(mesh, ...own.bones, ...wide.bones);
+  return { root, mesh, own, fit() { weigh(6); mesh.bind(wide, mesh.bindMatrix); }, unfit() { weigh(0); mesh.bind(own, mesh.bindMatrix); } };
+};
+const measure = (root) => { root.updateMatrixWorld(true); root.traverse((o) => { if (o.isSkinnedMesh) o.computeBoundingBox(); }); return new THREE.Box3().setFromObject(root); };
+
+for (const how of ['follow', 'seek']) test(`the wire takes the skeleton its mesh is bound to mid-reveal (${how})`, () => {
+  const { root, mesh, own, fit, unfit } = skinnedScene();
+  const r = reveal(root, { autoplay: false, ring: false });
+  r.seek(0.3);
+  const twin = mesh.children.find((c) => c.userData.revealWire), made = twin.material.version;
+  const next = () => (how === 'follow' ? r.follow() : r.seek(0.4));
+  next();
+  assert.equal(twin.material.version, made, 'nothing is made again while the skeleton is the same');
+  fit(); next();
+  assert.ok(twin.skeleton === mesh.skeleton, 'bound to the longer one');
+  assert.equal(twin.material.version, made + 1);
+  assert.ok(Math.abs(measure(root).max.y - 0.8) < 1e-6, 'measured as the model is');
+  unfit(); next();
+  assert.ok(twin.skeleton === own, 'and back to its own');
+  measure(root);
+  r.seek(1);
+  assert.equal(mesh.children.length, 0);
+  r.follow(); // after the end: nothing to do
+});

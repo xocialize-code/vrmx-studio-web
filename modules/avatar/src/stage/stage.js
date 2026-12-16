@@ -353,6 +353,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
   const skinKey = (o) => ({ skeleton: o.skeleton, bones: o.skeleton?.bones.length ?? 0, skinIndex: o.geometry.attributes.skinIndex, skinWeight: o.geometry.attributes.skinWeight });
   function noteSkins(root) { root?.traverse((o) => { if (o.isSkinnedMesh) skins.set(o, skinKey(o)); }); }
   function refreshSkins() {
+    state.reveal?.follow?.(); // the reveal's wire shares each mesh's geometry: it takes the new skeleton at once
     if (!rh.renderer.isWebGPURenderer || !state.root) return;
     state.root.traverse((o) => {
       if (!o.isSkinnedMesh || !skins.has(o)) return;
