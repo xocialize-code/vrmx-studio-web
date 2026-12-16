@@ -12,6 +12,7 @@ import { parseGlb } from '@vrmxa-core/glb.js';
 import { decodePng } from '@vrmxa-core/edit/png.js';
 import { BODY_PRESETS, presetChanges } from '../src/character/look.js';
 import { createCharacterStore } from '../src/character/store.js';
+import { askToKeep } from '../src/host.js';
 import { createPresetLibrary } from '../src/eyes/presets.js';
 
 const spec = fileURLToPath(new URL('../../../../vrmx-specification/', import.meta.url));
@@ -78,6 +79,108 @@ describe('Save', () => {
     expect([...a.keys()].filter((k) => a.get(k).crc !== b.get(k).crc)).toEqual([]);
     expect(Buffer.from(made[0]).equals(Buffer.from(made[1]))).toBe(true);
   }, 120000);
+});
+
+describe('Save to a host that says what became of the file', () => {
+  const withHost = (answers, seen = []) => ({ seen, store: createCharacterStore({ spec: async () => specVrm, now: () => 1000, presets: library(),
+    download: async (bytes, name, type) => { seen.push({ bytes, name, type }); const a = answers.shift(); return typeof a === 'function' ? a() : a; } }) });
+
+  it('a cancelled or failed Save leaves the character as it was, and the next Save gives the same file', async () => {
+    const { store, seen } = withHost([{ cancelled: true }, { failed: 'the disk is full' }, { saved: true, name: 'Mira 2.vrmxa' }]);
+    await store.newCharacter({ name: 'Mira' });
+    await dress(store);
+    store.editState('angry', { face: { expressions: { angry: 0.5 } } });
+    const b = store.bundle(), before = { revision: b.manifest.revision, updated: b.manifest.updated, paths: [...b.entries.keys()], docs: JSON.stringify(b.docs) };
+    const asItWas = () => {
+      expect(store.state).toMatchObject({ dirty: true, revision: 0 });
+      expect(store.state.lastSave).toBe(null);
+      expect({ revision: b.manifest.revision, updated: b.manifest.updated, paths: [...b.entries.keys()], docs: JSON.stringify(b.docs) }).toEqual(before);
+    };
+    expect(await store.saveCharacter()).toEqual({ cancelled: true });
+    asItWas();
+    expect(store.state.error).toBe('');
+    await expect(store.saveCharacter()).rejects.toThrow('the disk is full');
+    asItWas();
+    expect(store.state.error).toContain('the disk is full');
+    const r = await store.saveCharacter();
+    expect(r).toMatchObject({ fileName: 'Mira 2.vrmxa', problems: [] });
+    expect(store.state).toMatchObject({ dirty: false, revision: 1, fileName: 'Mira 2.vrmxa', error: '' });
+    expect(seen[1].bytes).toEqual(seen[0].bytes);
+    expect(seen[2].bytes).toEqual(seen[0].bytes);
+    // and the same as a store that was never refused
+    const plain = newStore();
+    await plain.openCharacter(r.bytes, 'x.vrmxa');
+    expect(plain.state.edits.body).toEqual(store.state.edits.body);
+  });
+
+  it('an opened character keeps its revision through a cancelled Save, and can be undone after it', async () => {
+    const first = newStore();
+    await first.newCharacter({ name: 'Ada' });
+    await dress(first);
+    const { bytes } = await first.saveCharacter({ download: false });
+    const { store } = withHost([{ cancelled: true }, { saved: true }]);
+    await store.openCharacter(bytes, 'Ada.vrmxa');
+    store.setEdit('body.height', -0.3);
+    await store.setEyePreset('both', 'preset-1');
+    await store.takeOffHair();
+    await store.saveCharacter();
+    expect(store.state).toMatchObject({ dirty: true, revision: 1 });
+    while (store.undo());
+    expect(store.state.dirty).toBe(false);
+    expect(store.state.hair).toBeTruthy();
+    store.setEdit('body.height', 0.1);
+    await store.saveCharacter();
+    expect(store.state).toMatchObject({ dirty: false, revision: 2 });
+  });
+
+  it('a change made while the person chooses a place is still unsaved', async () => {
+    let store; // eslint-disable-line prefer-const
+    const host = withHost([() => { store.setEdit('body.height', 0.2); return { saved: true }; }]);
+    store = host.store;
+    await store.newCharacter({ name: 'Ada' });
+    store.setEdit('body.height', 0.5);
+    const r = await store.saveCharacter();
+    expect(store.state.dirty).toBe(true);
+    const again = newStore();
+    await again.openCharacter(r.bytes, r.fileName);
+    expect(again.state.edits.body.height).toBe(0.5);
+  });
+
+  it('a closet changed while the person chooses, then cancels: the bundle is as before with that change on it', async () => {
+    let store; // eslint-disable-line prefer-const
+    const host = withHost([async () => { await store.wearHair(preset('long-bangs')); return { cancelled: true }; }, { saved: true }]);
+    store = host.store;
+    await store.newCharacter({ name: 'Ada' });
+    await store.saveCharacter({ download: false });
+    store.setEdit('body.height', 0.5);
+    expect(await store.saveCharacter()).toEqual({ cancelled: true });
+    expect(store.state).toMatchObject({ dirty: true, revision: 1 });
+    expect(store.state.hair).toBeTruthy();
+    // back to the saved height, and saved: the cancelled height must not be in the file
+    store.setEdit('body.height', null);
+    const r = await store.saveCharacter();
+    expect(r.problems).toEqual([]);
+    const again = newStore();
+    await again.openCharacter(r.bytes, r.fileName);
+    expect(again.state.edits.body?.height ?? 0).toBe(0);
+    expect(again.state.hair).toBeTruthy();
+  });
+
+  it('only a clear yes from the host is a save', async () => {
+    const file = { name: 'a.vrmxa', base64: '', type: 'application/zip' };
+    expect(await askToKeep(async () => ({ saved: true, name: 'b.vrmxa' }), file)).toEqual({ saved: true, name: 'b.vrmxa' });
+    expect(await askToKeep(async () => ({ cancelled: true }), file)).toEqual({ cancelled: true });
+    expect(await askToKeep(async () => { throw new Error('gone'); }, file)).toEqual({ failed: 'gone' });
+    for (const a of [undefined, null, {}, { taken: false }, { saved: false }, 'ok']) expect(await askToKeep(async () => a, file)).toEqual({ failed: 'the app gave no answer' });
+  });
+
+  it('a cancelled Export VRM says nothing was exported', async () => {
+    const { store } = withHost([{ cancelled: true }]);
+    await store.newCharacter({ name: 'Ada' });
+    expect(await store.exportVrm()).toEqual({ cancelled: true });
+    expect(store.state.lastExport).toBe(null);
+    expect(store.state.notice).toBe('');
+  });
 });
 
 describe('Export VRM', () => {

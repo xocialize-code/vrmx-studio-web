@@ -220,7 +220,9 @@ export const UNDO_LIMIT = 200;
 /**
  * @param {{ spec: () => Promise<Uint8Array>, download?: (bytes: Uint8Array, name: string, type?: string) => void, now?: () => number, presets?: any, thumbnail?: ((avatarVrm: Uint8Array) => Promise<Uint8Array | null>) | null }} io
  *   spec: Spec's bytes (the browser fetches models/spec.vrm; the tests read the specification's copy);
- *   download: hands a saved file to the person (the browser's download), skipped when absent;
+ *   download: hands a saved file to the person, skipped when absent: (bytes, fileName, type) → nothing (the browser's
+ *   download, which never says how it ended), or what became of it, awaited: { saved: true, name? } (kept, under the
+ *   name the person chose), { cancelled: true } or { failed: why } (the character stays as it was, not saved);
  *   now: the clock the undo list joins drags by (the tests give their own);
  *   presets: the eye presets (eyes/presets.js createPresetLibrary), none when absent;
  *   thumbnail: draws the saved character's picture (the stage's, in the browser): async (avatarVrm bytes) → PNG bytes,
@@ -544,8 +546,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     if (!state.open) throw new Error('no character is open');
     state.error = '';
     state.busy = 'Saving…';
+    const b = raw.bundle;
+    const start = { bundle: copyBundle(b), doc: raw.doc, eyes: raw.eyesDoc, states: raw.statesDoc, closet: raw.closet };
     try {
-      const b = raw.bundle;
       const { lookChanged, eyesChanged } = await writeLook(b);
       // the thumbnail, when the look changed or the file has none (VRMX-A §3.3): the stage's picture where it shows the
       // saved look, else vrmx-core's own drawing of avatar.vrm; a picture that can't be made never stops the Save
@@ -570,27 +573,49 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       touchBundle(b, { now: new Date(now()).toISOString() });
       const bytes = await writeBundle(b);
       const problems = await checkBundle(bytes);
-      const fileName = fileNameFor(state.name, state.fileName);
+      let fileName = fileNameFor(state.name, state.fileName);
+      const kept = give && download ? answerOf(await download(bytes, fileName)) : null;
+      if (kept && !kept.saved) {
+        putBack(b, start);
+        if (kept.failed) throw new Error(kept.failed);
+        state.notice = '';
+        return { cancelled: true };
+      }
+      if (kept?.name) fileName = kept.name;
       const result = {
         bytes, fileName, size: bytes.length, sha256: await sha256(bytes), redrawn: lookChanged,
         problems: problems.map(({ severity, code, message, where }) => ({ severity, code, message, where })),
       };
-      raw.savedDoc = raw.doc;
-      raw.savedStates = raw.statesDoc;
+      // what was saved is what it was when Save began: a change made while the person chose a place is still unsaved
+      raw.savedDoc = start.doc;
+      raw.savedStates = start.states;
       // Save may change what the closet's snapshot holds (corrections moved into the clips' fields): the closet as
       // saved is the bundle's now, and the steps before keep theirs
-      raw.closet = raw.savedCloset = closetOps.closetSnapshot(b);
-      if (eyesChanged) { raw.savedEyesDoc = b.docs.eyes || null; takeEyes(raw.savedEyesDoc); }
-      Object.assign(state, { revision: b.manifest.revision, dirty: false, fileName, notice: `Saved ${fileName} (revision ${b.manifest.revision}).` });
+      if (raw.closet === start.closet) raw.closet = raw.savedCloset = closetOps.closetSnapshot(b);
+      else raw.savedCloset = start.closet;
+      if (eyesChanged) { raw.savedEyesDoc = b.docs.eyes || null; if (raw.eyesDoc === start.eyes) takeEyes(raw.savedEyesDoc); }
+      Object.assign(state, { revision: b.manifest.revision, fileName, notice: `Saved ${fileName} (revision ${b.manifest.revision}).` });
+      showDirty();
       state.lastSave = { fileName, size: result.size, sha256: result.sha256, problems: result.problems };
-      if (give && download) download(bytes, fileName);
       return result;
     } catch (e) {
+      putBack(b, start);
       state.error = `Not saved: ${e?.message || e}`;
       throw e;
     } finally {
       state.busy = '';
     }
+  }
+
+  // what a download said became of the file; null when it said nothing (a browser's download)
+  const answerOf = (a) => (a && typeof a === 'object' && (a.saved || a.cancelled || a.failed) ? a : null);
+
+  // A Save that was not kept: the bundle as it was before (its documents, pictures, avatar.vrm and revision), so the
+  // next Save does all of it again; a closet changed meanwhile is put on it, as an undo puts one back.
+  function putBack(b, { bundle: was, closet }) {
+    if (raw.bundle !== b) return;
+    Object.assign(b, { manifest: was.manifest, entries: was.entries, docs: was.docs, database: was.database });
+    if (raw.closet !== closet) closetOps.restoreCloset(b, raw.closet);
   }
 
   /**
@@ -607,12 +632,15 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       const work = copyBundle(raw.bundle);
       await writeLook(work);
       const r = await exportVrmOf(work, { spec: await specBytes(), forSharing });
-      const fileName = fileNameFor(state.name, state.fileName).replace(/\.vrmxa$/i, '.vrm');
+      let fileName = fileNameFor(state.name, state.fileName).replace(/\.vrmxa$/i, '.vrm');
       const leavesOut = vrmLeavesOut(work);
       const notes = [...r.notes, ...r.leftOut.map((x) => `Left out: ${x.name} (${x.why}).`)];
+      const kept = give && download ? answerOf(await download(r.bytes, fileName, 'model/gltf-binary')) : null;
+      if (kept?.failed) throw new Error(kept.failed);
+      if (kept && !kept.saved) { state.notice = ''; return { cancelled: true }; }
+      if (kept?.name) fileName = kept.name;
       state.lastExport = { fileName, size: r.bytes.length, notes, leavesOut };
       state.notice = `Exported ${fileName}.${notes.length ? ` ${notes.join(' ')}` : ''}`;
-      if (give && download) download(r.bytes, fileName, 'model/gltf-binary');
       return { bytes: r.bytes, fileName, size: r.bytes.length, notes, leavesOut };
     } catch (e) {
       state.error = `Not exported: ${e?.message || e}`;

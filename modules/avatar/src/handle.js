@@ -19,10 +19,13 @@
 //                   setStateDoc(name, doc | null), editFor(state | null), stateEyePreset(name, side, presetId | null,
 //                   { band }), stateEyeSettings(name, side, changes, { band }), resetStateEyes(name, { band }),
 //                   stateMouth(name, morphs, { band }), resetStateMouth(name, { band })
+//   host            for a host (docs/avatar/HOST.md): state() → { module, name, fileName, unsaved, busy }, onState(fn),
+//                   save() → { saved, name }, { cancelled } or { failed },
+//                   setHost({ saveFile }), parts()
 /**
- * @param {{ store: any, stage: () => any, commands: Record<string, Function>, look?: any, panel?: () => string | null, ready?: Promise<void> }} o
+ * @param {{ host?: any, store: any, stage: () => any, commands: Record<string, Function>, look?: any, panel?: () => string | null, ready?: Promise<void> }} o
  */
-export function installHandle({ store, stage, commands, look = null, panel = () => null, ready = Promise.resolve() }) {
+export function installHandle({ store, stage, commands, host = null, look = null, panel = () => null, ready = Promise.resolve() }) {
   if (typeof window === 'undefined') return null;
   const handle = {
     ready,
@@ -44,6 +47,7 @@ export function installHandle({ store, stage, commands, look = null, panel = () 
     get stage() { return stage(); },
     store,
     commands,
+    host,
   };
   window.__avatarEditor = handle;
   return handle;

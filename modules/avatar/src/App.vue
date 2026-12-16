@@ -16,6 +16,8 @@ import EyesPanel from './panels/EyesPanel.vue';
 import HairPanel from './panels/HairPanel.vue';
 import ClothesPanel from './panels/ClothesPanel.vue';
 import StatesPanel from './panels/StatesPanel.vue';
+import { toBase64 } from '@hair/host.js';
+import { askToKeep } from './host.js';
 import { stateShow, restBlush, createStateEyes, stateKeyOf, DEFAULT_INTENSITY, STATES, STATE_NAMES, bandOf } from './states/show.js';
 import { stateKind } from '@vrmxa-core/layers/documents.js';
 import { browserPresets, thumbOf } from './eyes/presets-browser.js';
@@ -60,7 +62,18 @@ async function stageThumbnail() {
   if (ch.refusal || ch.base?.known === false || (b.docs.skin as any)?.layers?.length) return null;
   return s.thumbnail({ size: 512 });
 }
-const store = createCharacterStore({ spec: fetchSpec, download: offerDownload, presets: browserPresets(), thumbnail: stageThumbnail });
+// the host (VRMX Studio on the Mac; docs/avatar/HOST.md): `saveFile` puts a file where the person chooses and says what
+// became of it, so a cancelled save is not taken for a save. With none, the browser's download, which never says.
+const host = reactive<{ saveFile: null | ((file: { name: string; base64: string; type: string }) => any) }>({ saveFile: null });
+function setHost(parts: Partial<typeof host>) {
+  const before = { ...host };
+  for (const k of Object.keys(parts) as (keyof typeof host)[]) if (k in host) (host as any)[k] = parts[k] ?? null;
+  return () => Object.assign(host, before);
+}
+async function handOver(bytes: Uint8Array, name: string, type = 'application/zip') {
+  return host.saveFile ? askToKeep(host.saveFile, { name, base64: toBase64(bytes), type }) : offerDownload(bytes, name, type);
+}
+const store = createCharacterStore({ spec: fetchSpec, download: handOver, presets: browserPresets(), thumbnail: stageThumbnail });
 const ch = store.state;
 
 // ---- the stage -----------------------------------------------------------------------------------------------------
@@ -542,7 +555,7 @@ function exportItem(id: string, { download = true } = {}) {
   if (!e) throw new Error('that item is not in the closet');
   const bytes = store.itemBytes(id);
   const fileName = `${e.name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'item'}.vrmxw`;
-  if (download) offerDownload(bytes, fileName);
+  if (download) void Promise.resolve(handOver(bytes, fileName)).then((r: any) => { if (r?.failed) failed(new Error(`The item wasn't exported: ${r.failed}`)); });
   return { bytes, fileName };
 }
 // the item placed changed elsewhere (undo, redo): the gizmo goes where it is now; taken off, the placing ends
@@ -860,8 +873,19 @@ function onKey(e: KeyboardEvent) {
   if (n >= 0) { e.preventDefault(); setView(VIEWS[n]); }
 }
 
+// what a host shows and asks about: the character's name, and whether closing would lose work
+const hostState = computed(() => ({ module: MODULE_ID, name: ch.name, fileName: ch.fileName, unsaved: !!unsaved(), busy: ch.busy || null }));
+/** Save for a host that asks (closing the app): what became of it, in plain values (the bytes stay here). */
+async function saveForHost() {
+  const r: any = await save();
+  if (!r) return { failed: ch.error || (ch.busy ? `the editor is busy: ${ch.busy}` : 'no character is open') };
+  return r.cancelled ? { cancelled: true } : { saved: true, name: r.fileName };
+}
+function onHostState(fn: (s: any) => void) { return watch(() => JSON.stringify(hostState.value), (text) => fn(JSON.parse(text)), { flush: 'sync' }); }
+
 onMounted(() => {
   installHandle({
+    host: { state: () => hostState.value, onState: onHostState, save: saveForHost, setHost, parts: () => Object.keys(host).filter((k) => (host as any)[k]) },
     store,
     look: lookTable,
     panel: () => panel.value,
