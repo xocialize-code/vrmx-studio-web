@@ -209,7 +209,7 @@ function setPreviewLight(o: any) {
 // the average colour of the generated hair's texture: its locks are made in it
 function hairColourOf(g: any) {
   try {
-    const img = g.meshes[0]?.userData.original?.map?.image;
+    const img = g.picture;
     if (!img) return '#6b4a3a';
     const c = document.createElement('canvas'); c.width = c.height = 16;
     const x = c.getContext('2d')!; x.drawImage(img, 0, 0, 16, 16);

@@ -46,7 +46,9 @@ export function describeGlb(bytes) {
 export async function loadGenerated(bytes, name = 'Generated hair') {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const info = describeGlb(u8);
+  const { exactPictures, drawable } = await import('@vrmxg/pictures'); // here: the checks read this file in plain Node, without the engine
   const loader = new GLTFLoader();
+  loader.register(exactPictures);
   const gltf = await loader.parseAsync(u8.slice().buffer, '');
   const object = gltf.scene;
   object.name = 'generated-hair';
@@ -111,6 +113,8 @@ export async function loadGenerated(bytes, name = 'Generated hair') {
     name, object, meshes, info, bytes: u8,
     look: { mode: 'ghost', opacity: 0.45, visible: true, tint: false },
     edited: false,
+    /** The hair's texture as a 2D canvas draws it, or null. */
+    get picture() { return drawable(meshes[0]?.userData.original?.map?.image ?? null); },
     get vertCount() { return meshes.reduce((s, m) => s + m.geometry.attributes.position.count, 0); },
     get triCount() { return meshes.reduce((s, m) => s + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0); },
     setLook(o = {}) {

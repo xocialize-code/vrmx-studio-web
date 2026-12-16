@@ -19,6 +19,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, MToonMaterialLoaderPlugin, VRMUtils, VRMExpression, VRMExpressionMorphTargetBind } from '@vrmxg/three-vrm';
+import { exactPictures } from '@vrmxg/pictures';
 import { RenderHost } from '@vrmxg/render';
 import { SceneTree } from '@vrmxg/core';
 import { m0Registry } from '@vrmxg/registry/m0';
@@ -701,6 +702,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
       lift = liftNow || 0;
       const seq = ++loadSeq;
       const loader = new GLTFLoader();
+      loader.register(exactPictures);
       // MToon as the engine loads it: the render host's material class (MToonNodeMaterial on WebGPU), else three-vrm's
       const mt = rh.mtoonMaterial;
       loader.register((parser) => new VRMLoaderPlugin(parser, mt ? { mtoonMaterialPlugin: new MToonMaterialLoaderPlugin(parser, { materialType: mt }) } : undefined));

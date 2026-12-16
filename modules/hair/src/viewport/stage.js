@@ -19,6 +19,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, MToonMaterialLoaderPlugin, VRMSpringBoneLoaderPlugin, VRMSpringBoneColliderHelper, VRMUtils } from '@vrmxg/three-vrm';
 import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from '@pixiv/three-vrm-animation';
+import { exactPictures } from '@vrmxg/pictures';
 import { RenderHost } from '@vrmxg/render';
 import { SceneTree } from '@vrmxg/core';
 import { m0Registry } from '@vrmxg/registry/m0';
@@ -348,6 +349,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
   // and where it sits against the head bone (they coincide for hair made on this head). → { root, manager, headNode, offset }
   async function loadItem(bytes, { springs = true, name = 'hair-item' } = {}) {
     const loader = new GLTFLoader();
+    loader.register(exactPictures);
     const mt = rh.mtoonMaterial;
     loader.register((parser) => new MToonMaterialLoaderPlugin(parser, mt ? { materialType: mt } : undefined));
     if (springs) loader.register((parser) => new VRMSpringBoneLoaderPlugin(parser));
@@ -442,6 +444,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     /** A .vrm (or a .glb with a head bone) from its bytes, shown on the stage, MToon as the engine loads it. */
     async load(bytes) {
       const loader = new GLTFLoader();
+      loader.register(exactPictures);
       const mt = rh.mtoonMaterial;
       loader.register((parser) => new VRMLoaderPlugin(parser, mt ? { mtoonMaterialPlugin: new MToonMaterialLoaderPlugin(parser, { materialType: mt }) } : undefined));
       const buf = bytes instanceof ArrayBuffer ? bytes : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
