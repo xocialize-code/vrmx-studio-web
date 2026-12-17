@@ -99,6 +99,11 @@ export const TAILOR_ROWS = Object.freeze({
   waistband: { group: 'shape', name: 'Waistband', show: (v) => (v > 0 ? cm(2 + v * 3) : 'none') },
   // (a cardigan at 2 % or less is buttoned up: vrmx-core opensFront)
   open: { group: 'shape', name: 'Opening', show: pct, as: { 'top/cardigan': { name: 'Opening', show: (v) => (v <= 0.02 ? 'shut' : pct(v)), means: 'how wide the front opening is; at 2 % or less the front is shut, buttoned up' } } },
+  // where a robe's skirt starts, its front opening widening toward the hem, and its flare going behind (vrmx-core
+// robeTopY, sweepSkirt `vee`, `back`)
+  drop: { group: 'shape', name: 'Skirt starts', show: (v) => (v <= 0.02 ? 'at the waist' : v >= 0.98 ? 'at the hip' : pct(v)) },
+  vee: { group: 'shape', name: 'V opening', show: (v) => (v <= 0.02 ? 'straight' : pct(v)) },
+  backFlare: { group: 'shape', name: 'Flare behind', show: (v) => (v <= 0.02 ? 'even' : pct(v)) },
   neckline: { group: 'neck', name: 'Neckline' },
   neckDepth: { group: 'neck', name: 'Depth', show: pct },
   collar: { group: 'neck', name: 'Collar', when: (v, fields) => !hooded(v, fields), names: (recipe) => (opensFront(recipe.family, recipe.values) ? LAPEL_NAMES : null) },
