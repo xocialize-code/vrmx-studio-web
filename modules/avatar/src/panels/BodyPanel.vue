@@ -30,7 +30,7 @@ const changedIn = (g: { sliders: any[] }) => g.sliders.filter((s) => isChanged(p
       </button>
     </div>
     <Group v-for="g in BODY_GROUPS" :key="g.id" :k="`body-${g.id}`" :title="g.name" :open="g.open" :count="g.sliders.length" :changed="changedIn(g)">
-      <Slider v-for="s in g.sliders" :id="`av-${s.path.replace(/\./g, '-')}`" :key="s.key" :name="s.label" :value="valueOf(edits, s.path, s.def)" :min="s.min" :max="s.max" :centred="s.centred" :reset-to="s.def"
+      <Slider v-for="s in g.sliders" :id="`av-${s.path.replace(/\./g, '-')}`" :key="s.key" :name="s.label" :value="valueOf(edits, s.path, s.def)" :min="s.min" :max="s.max" :centred="s.centred" :origin="s.origin" :reset-to="s.def"
         :changed="isChanged(edits, s)" :display="valueOf(edits, s.path, s.def).toFixed(2)" @update:value="(v: number) => act.edit(s.path, sliderValue(s, v))" />
     </Group>
     <h3>Measurements</h3>

@@ -1,5 +1,6 @@
 <!-- A slider with its number and a reset that shows once it has changed.
-     `centred` marks the middle and fills from it (either way); otherwise it fills from the left.
+     `centred` marks the middle and fills from it (either way); otherwise it fills from the left. `origin`, with
+     `centred`, is the value marked and filled from where it isn't the middle (0 on a range of -1 to 1.5).
      Two real inputs (TST-3): a range over the drawn track, and the number field, which tests type
      into. Ids: slider-<name> and slider-<name>-value, unless an id is given. Changing either moves
      the knob here and emits update:value; letting go of the knob, a typed number or a reset emits
@@ -15,6 +16,7 @@ const props = defineProps({
   max: { type: Number, default: 1 },
   step: { type: Number, default: 0.01 },
   centred: Boolean,
+  origin: { type: Number, default: undefined },
   display: String, // the number as shown, with its unit
   changed: Boolean,
   noFill: Boolean,
@@ -30,10 +32,12 @@ const typed = ref(null); // what the person typed, shown until the value comes f
 watch(() => props.value, (v) => { current.value = v; typed.value = null; });
 const base = computed(() => props.id || `slider-${slug(props.name)}`);
 const at = computed(() => Math.min(1, Math.max(0, (current.value - props.min) / (props.max - props.min || 1))));
+// where a centred slider's mark is, 0…1 along the track: its origin, else the middle
+const mid = computed(() => (props.origin === undefined ? 0.5 : Math.min(1, Math.max(0, (props.origin - props.min) / (props.max - props.min || 1)))));
 const fill = computed(() => {
   if (props.noFill) return null;
-  const from = props.centred ? Math.min(0.5, at.value) : 0;
-  const width = props.centred ? Math.abs(at.value - 0.5) : at.value;
+  const from = props.centred ? Math.min(mid.value, at.value) : 0;
+  const width = props.centred ? Math.abs(at.value - mid.value) : at.value;
   return width > 0 ? { left: `${+(from * 100).toFixed(3)}%`, width: `${+(width * 100).toFixed(3)}%` } : null;
 });
 const moved = computed(() => current.value !== props.value);
@@ -63,7 +67,7 @@ function reset() { typed.value = null; current.value = props.resetTo ?? props.va
   <div :class="['slider', { changed: changed || moved }]">
     <div class="name"><label :for="`${base}-value`">{{ name }}</label><button :id="`${base}-reset`" type="button" class="reset small" :aria-label="`Reset ${name}`" @click="reset">Reset</button></div>
     <div class="track">
-      <div v-if="centred" class="mid"></div>
+      <div v-if="centred" class="mid" :style="origin === undefined ? null : { left: `${+(mid * 100).toFixed(3)}%` }"></div>
       <div v-if="fill" class="fill" :style="fill"></div>
       <div class="knob" :style="{ left: `${+(at * 100).toFixed(3)}%` }"></div>
       <input :id="base" class="track-input" type="range" :min="min" :max="max" :step="step" :value="current" :aria-label="name" :aria-valuetext="shown" @input="onRange" @change="onRelease" />

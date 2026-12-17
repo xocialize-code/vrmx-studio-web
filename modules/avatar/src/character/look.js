@@ -12,7 +12,8 @@ const shape = (key, label) => {
   const s = FACE_SHAPES[key];
   return { key, path: `face.shapes.${key}`, label, min: s.min, max: s.max, def: s.def ?? 0, centred: s.min < 0 };
 };
-const body = (key, label) => ({ key, path: `body.${key}`, label: label || BODY_SLIDERS[key].label, min: -1, max: 1, def: 0, centred: true });
+// each slider's range is vrmx-core's (Bust Size goes on to 1.5, EDITS.md §4); the mark is at 0, the body as it came
+const body = (key, label) => ({ key, path: `body.${key}`, label: label || BODY_SLIDERS[key].label, min: BODY_SLIDERS[key].min, max: BODY_SLIDERS[key].max, def: 0, centred: true, origin: 0 });
 const colour = (role, label, caption) => ({ role, path: `face.colors.${role}`, label, caption, def: [1, 1, 1] });
 
 /** Body: the 17 sliders in five groups; the first two open. */
