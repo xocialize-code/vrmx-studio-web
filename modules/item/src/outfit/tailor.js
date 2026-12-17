@@ -51,6 +51,8 @@ export const TAILOR_ROWS = Object.freeze({
     'tail/puff': { name: 'Size', show: pct },
     // a lens's width (vrmx-core outfit/pins.js glassesOf, on Spec)
     eyewear: { name: 'Lens', show: (v) => `${Math.round(48 + v * 17)} mm wide` },
+    // underwear's or swimwear's top: its band's lower edge, from under the bust to the waist (vrmx-core levels.js)
+    inner: { name: 'Band', show: pct },
   } },
   sleeve: { group: 'shape', name: 'Sleeve', show: (v) => (v <= 0.02 ? 'none' : pct(v)) },
   // how a top is worn with a skirt or trousers (vrmx-core `tuck`): tucked in, with the skirt built over it, or out,
@@ -72,6 +74,11 @@ export const TAILOR_ROWS = Object.freeze({
     eyewear: { name: 'Sits', show: (v) => (Math.abs(v - 0.5) < 0.005 ? 'at the eyes' : `${Math.round(Math.abs(v - 0.5) * 16)} mm ${v > 0.5 ? 'higher' : 'lower'}`) },
   } },
   side: { group: 'shape', name: 'Side' },
+  // underwear and swimwear (vrmx-core family `inner`): how high the cups come, how far down the cloth between them
+  // does, and how high a bottom's leg openings reach at the side
+  cover: { group: 'shape', name: 'Cover', show: pct },
+  gore: { group: 'shape', name: 'Between the cups', show: (v) => (v < 0.02 ? 'one front' : pct(v)) },
+  cut: { group: 'shape', name: 'Leg cut', show: pct },
   flare: { group: 'shape', name: 'Flare', show: pct, as: {
     'headwear/catEars': { name: 'Apart', show: (v) => `${Math.round(22 + v * 20)}°` },
     'headwear/rabbitEars': { name: 'Apart', show: (v) => `${Math.round(8 + v * 16)}°` },
@@ -186,6 +193,7 @@ export const STYLE_NAMES = Object.freeze({
   leggings: 'Leggings', shoe: 'Shoe', boot: 'Boot', beanie: 'Beanie', witchHat: 'Witch hat', headband: 'Headband',
   catEars: 'Cat ears', rabbitEars: 'Rabbit ears', cat: 'Cat', fox: 'Fox', puff: 'Puff', round: 'Round', square: 'Square',
   choker: 'Choker', tie: 'Tie', bow: 'Bow', arm: 'Arm', leg: 'Leg', waist: 'Waist',
+  top: 'Top', bandeau: 'Bandeau', brief: 'Bottom', suit: 'One piece',
 });
 
 /** A family's styles as the Style choice shows them. */
