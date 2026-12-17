@@ -34,8 +34,8 @@ export async function exportItems(spec, garments, { meta, body, ids = null, refs
     const pic = (!ids || ids.includes(g.id)) && pictureOf(g.recipe);
     if (pic && !(pictures[pic] instanceof Uint8Array)) throw new Error(`${g.recipe.name || PRESETS[g.recipe.preset]?.label || FAMILIES[g.recipe.family].label} names a picture this outfit doesn't hold: choose it again (Look, Pattern)`);
   }
-  // a garment VRMX-W has no item type for yet (underwear and swimwear: VRMX-A D51, proposed) stops the export before
-  // anything is built, naming it, so the others can be exported on their own (Export Selected)
+  // a garment VRMX-W has no item type for (vrmx-core ITEM_TYPE_OF `open` with no type; none today) stops the export
+  // before anything is built, naming it, so the others can be exported on their own (Export Selected)
   for (const g of garments) {
     const map = (!ids || ids.includes(g.id)) && itemTypeOf(g.recipe.family, g.recipe.style, g.recipe.values);
     if (map && !map.type) throw new Error(`${g.recipe.name || PRESETS[g.recipe.preset]?.label || FAMILIES[g.recipe.family].label} can't be made an item yet: ${map.open}`);

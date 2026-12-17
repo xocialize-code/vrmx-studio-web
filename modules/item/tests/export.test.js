@@ -40,13 +40,16 @@ describe('export', () => {
     expect(both.map((r) => r.fileName)).toEqual(['skirt.vrmxw', 'skirt-2.vrmxw']);
   });
 
-  it('underwear and swimwear: not an item yet (VRMX-A D51, proposed), said before anything is built; what is worn over them exports alone', async () => {
+  it('underwear and swimwear export clean in the slot inner, a top and a bottom under a tank top (VRMX-A D51, VRMX-W W51)', async () => {
     const o = createOutfit();
-    o.commands.newOutfit({ presets: ['tank', 'bra'] });
-    await expect(exportItems(specVrm, o.state.garments, { meta: META, body })).rejects.toThrow(/Bra or bikini top can't be made an item yet: VRMX-A D51/);
-    const out = await exportItems(specVrm, o.state.garments, { meta: META, body, ids: [o.state.garments[0].id] });
-    expect(out.map((r) => r.fileName)).toEqual(['tank-top.vrmxw']);
-    expect(out[0].findings).toEqual([]);
+    o.commands.newOutfit({ presets: ['tank', 'bra', 'briefs', 'swimsuit'] });
+    o.commands.setValue(o.state.garments[3].id, 'straps', 'halter');
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body });
+    expect(out.map((r) => r.fileName)).toEqual(['tank-top.vrmxw', 'bra-or-bikini-top.vrmxw', 'briefs-or-bikini-bottoms.vrmxw', 'swimsuit.vrmxw']);
+    for (const r of out) expect(r.findings, r.fileName).toEqual([]);
+    expect(out.map((r) => [r.item.manifest.slot, r.item.manifest.type])).toEqual([['tops', 'top'], ['inner', 'innerTop'], ['inner', 'innerBottom'], ['inner', 'innerSuit']]);
+    const kept = await recipeOfItem(out[3].item);
+    expect(JSON.stringify(kept)).toContain('"straps":"halter"');
   });
 
   it('builds each garment over the ones it is worn over and keeps their recipes', async () => {

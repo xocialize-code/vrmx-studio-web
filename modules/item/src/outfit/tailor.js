@@ -79,6 +79,8 @@ export const TAILOR_ROWS = Object.freeze({
   cover: { group: 'shape', name: 'Cover', show: pct },
   gore: { group: 'shape', name: 'Between the cups', show: (v) => (v < 0.02 ? 'one front' : pct(v)) },
   cut: { group: 'shape', name: 'Leg cut', show: pct },
+  straps: { group: 'shape', name: 'Straps' },
+  strapWidth: { group: 'shape', name: 'Strap width', show: (v) => `${Math.round(10 + v * 30)} mm` },
   flare: { group: 'shape', name: 'Flare', show: pct, as: {
     'headwear/catEars': { name: 'Apart', show: (v) => `${Math.round(22 + v * 20)}°` },
     'headwear/rabbitEars': { name: 'Apart', show: (v) => `${Math.round(8 + v * 16)}°` },
@@ -146,6 +148,7 @@ export const CHOICE_NAMES = Object.freeze({
   tuck: Object.freeze({ in: 'Tucked in', out: 'Worn out' }),
   overTop: Object.freeze({ no: 'No', yes: 'Yes, over the other top' }),
   legTuck: Object.freeze({ auto: 'By how loose each is', out: 'Over them' }),
+  straps: Object.freeze({ over: 'Over the shoulders', halter: 'Halter, round the neck' }),
 });
 
 /** Why a top that lies over trousers by the outfit's order cannot be tucked in where it is (`name`: what it lies over). */
