@@ -10,7 +10,7 @@
 //         item it was made into before); others get a new one
 //   pictures: { id: PNG bytes }: the pictures the garments' looks name as their pattern (the outfit's pictures()); each
 //         item keeps its own beside its recipe
-import { outfitItem, outfitBody, underOf, wornOver, buildOutfit, pictureOf, PRESETS, FAMILIES } from '@vrmxa-core/outfit/index.js';
+import { outfitItem, outfitBody, underOf, wornOver, buildOutfit, pictureOf, itemTypeOf, PRESETS, FAMILIES } from '@vrmxa-core/outfit/index.js';
 import { checkItem } from '@vrmxa-core/checker.js';
 
 /** A file name from a garment's name: lower case, words joined by hyphens. */
@@ -33,6 +33,12 @@ export async function exportItems(spec, garments, { meta, body, ids = null, refs
   for (const g of garments) {
     const pic = (!ids || ids.includes(g.id)) && pictureOf(g.recipe);
     if (pic && !(pictures[pic] instanceof Uint8Array)) throw new Error(`${g.recipe.name || PRESETS[g.recipe.preset]?.label || FAMILIES[g.recipe.family].label} names a picture this outfit doesn't hold: choose it again (Look, Pattern)`);
+  }
+  // a garment VRMX-W has no item type for yet (underwear and swimwear: VRMX-A D51, proposed) stops the export before
+  // anything is built, naming it, so the others can be exported on their own (Export Selected)
+  for (const g of garments) {
+    const map = (!ids || ids.includes(g.id)) && itemTypeOf(g.recipe.family, g.recipe.style, g.recipe.values);
+    if (map && !map.type) throw new Error(`${g.recipe.name || PRESETS[g.recipe.preset]?.label || FAMILIES[g.recipe.family].label} can't be made an item yet: ${map.open}`);
   }
   const unders = underOf(recipes), over = wornOver(recipes);
   // the whole outfit built once, in layer order, when any garment is worn over another

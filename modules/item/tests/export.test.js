@@ -40,6 +40,15 @@ describe('export', () => {
     expect(both.map((r) => r.fileName)).toEqual(['skirt.vrmxw', 'skirt-2.vrmxw']);
   });
 
+  it('underwear and swimwear: not an item yet (VRMX-A D51, proposed), said before anything is built; what is worn over them exports alone', async () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['tank', 'bra'] });
+    await expect(exportItems(specVrm, o.state.garments, { meta: META, body })).rejects.toThrow(/Bra or bikini top can't be made an item yet: VRMX-A D51/);
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body, ids: [o.state.garments[0].id] });
+    expect(out.map((r) => r.fileName)).toEqual(['tank-top.vrmxw']);
+    expect(out[0].findings).toEqual([]);
+  });
+
   it('builds each garment over the ones it is worn over and keeps their recipes', async () => {
     const o = createOutfit();
     // (over a sweatshirt: over a T-shirt the jacket is not pushed, the edge rule keeping it off the sleeves' ends, VRMX-A D49)
