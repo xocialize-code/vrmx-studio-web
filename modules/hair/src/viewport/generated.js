@@ -252,6 +252,9 @@ export async function loadGenerated(bytes, name = 'Generated hair') {
  * A GLB with new vertex positions and normals written over its own (Float32 VEC3 accessors of the same count only), the
  * POSITION min/max updated, and nothing else touched: bones, spring chains, materials, textures and the licence record
  * stay as they were. edits: [{ mesh, primitive, position: Float32Array, normal?: Float32Array, index? }].
+ * A normal of no length isn't written: worked out again, a vertex has none when no triangle with an area uses it (a card
+ * HairDeck made with no size, a deleted card), and glTF allows only unit ones. The file's own stays there, or up if that
+ * has no length either.
  * `index` (gap plan B15, cards deleted): triangle indices no more than the file's, written over the start of its own
  * index accessor, whose count (and min/max) change to match; the bytes after stay, unused.
  */
@@ -273,6 +276,11 @@ export function patchGlb(bytes, edits) {
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
       for (let i = 0; i < acc.count; i++) {
         const at = range.start + (acc.byteOffset || 0) + i * stride;
+        if (name === 'NORMAL' && !(Math.hypot(data[i * 3], data[i * 3 + 1], data[i * 3 + 2]) > 0)) {
+          const own = [0, 4, 8].map((k) => dv.getFloat32(at + k, true));
+          if (!(Math.hypot(...own) > 0)) [0, 1, 0].forEach((val, k) => dv.setFloat32(at + k * 4, val, true));
+          continue;
+        }
         for (let k = 0; k < 3; k++) {
           const val = data[i * 3 + k];
           dv.setFloat32(at + k * 4, val, true);

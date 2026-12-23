@@ -3837,10 +3837,33 @@ Undo work as before. The guide on the stage keeps them too, so its triangle coun
 
 **Seen on the way, not from this change.** The Khronos validator gives 12 errors on that fitted file, walls or not: normals
 of no length. HairDeck left one card of three rings with no size at all; Fit to Head works the normals out again, and a
-triangle without an area gives none. The file as HairDeck made it has a normal there, and no errors.
+triangle without an area gives none. The file as HairDeck made it has a normal there, and no errors. (Fixed: next entry.)
 
 **Not done.** The file isn't smaller by the walls' bytes: the shorter index is written over the old one, and the rest of
 its room stays unused (`patchGlb`). Skin hidden inside other locks still goes out with both exports.
+
+### No empty normals in an edited hair (2026-12-22)
+
+**The finding.** glTF allows only normals of length 1. When a generated hair's normals are worked out again (Fit to Head,
+Fit to Scalp, the brushes, shortening cards), a vertex that no triangle with an area uses gets one of no length, and the
+Khronos validator refuses the file. Two things leave such vertices: a card HairDeck made with no size (12 of the 16
+corpus hairs have some, 4 to 28 vertices), and deleted cards, whose vertices stay in the file. Nothing looks wrong, since
+nothing is drawn there.
+
+**The fix.** `patchGlb` (`viewport/generated.js`), which every edited hair is written through, doesn't write a normal of no
+length: the file's own stays, or up if that has none either. So a project saved earlier is mended when its hair is written again.
+
+**Checked.**
+- From `modules/hair`: vitest 586 passed (1 new, `tests/cards.test.js`, which fails without the fix); vue-tsc 4, as before;
+  `npm run check` exit 0, no check false.
+- **21 hairs (16 HairDeck, 4 TRELLIS sculpts, the example),** reshaped, once whole and once with every fourth card
+  deleted: HairDeck's had up to 28 empty normals whole and 1,100 to 4,936 with cards deleted, now none. No other byte of
+  the 42 files changed. The validator's errors on the HairDeck and example files went from 50,244 to 0.
+- **In the built page** (a copy on its own port): the ponytail (seed 42), Fit to Head, two cards deleted, one shortened,
+  Export GLB: 0 errors, with 188 empty normals on the stage.
+
+**Not done.** The stage's own copy keeps its empty normals until the hair is written. Deleted cards' vertices still go
+out with the file, unused.
 
 ### Running the challenge
 

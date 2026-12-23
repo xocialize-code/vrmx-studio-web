@@ -3,10 +3,11 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import * as THREE from 'three';
 import { cardTable, withoutCards, withoutInnerWalls, cardsDrawn, trianglesOf, shortenCards, cardLength } from '../src/core/cards.js';
 import { patchGlb } from '../src/viewport/generated.js';
 import { chainsFromGlb } from '../src/core/fromGenerated.js';
-import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
+import { parseGlb, buildGlb, readAccessor } from '@vrmxa-core/glb.js';
 
 // a strand of `n` rings of four vertices, root first, hanging from `root` along a quarter circle of radius R in the
 // x–y plane (so it bends), `w` wide at the root narrowing to w/4 at the tip; v from 0.94 at the root to 0.06 at the tip
@@ -174,5 +175,30 @@ describe('the cards of a generated hair', () => {
     for (const k of Object.keys(prim.attributes)) expect(Buffer.from(read(now, k).buffer).equals(Buffer.from(read(was, k).buffer))).toBe(true);
     for (const k of ['nodes', 'skins', 'materials', 'extensions']) expect(now.json[k]).toEqual(was.json[k]);
     expect(now.json.asset.extras).toMatchObject(was.json.asset.extras); // the licence record
+  });
+
+  it('writes no empty normals: a deleted card keeps the file\'s own, and the rest are the new ones', () => {
+    const bytes = sample(), was = parseGlb(bytes), prim = was.json.meshes[0].primitives[0];
+    const read = (g, k) => readAccessor(g.json, g.bin, k === 'I' ? prim.indices : prim.attributes[k]);
+    const I = read(was, 'I'), own = read(was, 'NORMAL'), t = cardTable(read(was, 'POSITION'), I, read(was, 'TEXCOORD_0'));
+    const index = withoutCards(I, t, new Set([0, 5]));
+    // the hair reshaped, and its normals worked out again as the fit and the brushes do
+    const position = Float32Array.from(read(was, 'POSITION'), (x, i) => x * [1.1, 0.9, 1][i % 3]);
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(position, 3)).setIndex(new THREE.BufferAttribute(index, 1));
+    g.computeVertexNormals();
+    const normal = g.attributes.normal.array, at = (a, v) => [...a.slice(v * 3, v * 3 + 3)];
+    const gone = [...t.card.keys()].filter((v) => t.card[v] === 0 || t.card[v] === 5);
+    expect(gone.length).toBeGreaterThan(0);
+    expect(gone.every((v) => Math.hypot(...at(normal, v)) === 0)).toBe(true); // three.js leaves them empty
+    const first = patchGlb(bytes, [{ mesh: 0, primitive: 0, position, normal, index }]), now = read(parseGlb(first), 'NORMAL');
+    const kept = new Set(gone);
+    const wrong = [...t.card.keys()].filter((v) => String(at(now, v)) !== String(at(kept.has(v) ? own : normal, v)));
+    expect(wrong).toEqual([]);
+    // a file that already has empty ones, as an older project's copy may: up, so it is mended when it is written again
+    const bad = parseGlb(bytes), acc = bad.json.accessors[prim.attributes.NORMAL], from = (bad.json.bufferViews[acc.bufferView].byteOffset || 0) + (acc.byteOffset || 0);
+    const step = bad.json.bufferViews[acc.bufferView].byteStride || 12, bin = new Uint8Array(bad.bin);
+    for (const v of gone) bin.fill(0, from + v * step, from + v * step + 12);
+    const mended = read(parseGlb(patchGlb(buildGlb(bad.json, bin), [{ mesh: 0, primitive: 0, position, normal, index }])), 'NORMAL');
+    expect(gone.every((v) => String(at(mended, v)) === '0,1,0')).toBe(true);
   });
 });
