@@ -59,7 +59,7 @@ import { serializeDocument, getCurve, getWall, getGroup, getGuide, GROUP_COLORS,
 import { chainsFromGlb, strandsFromGlb, addChainsToDocument } from './core/fromGenerated.js';
 import * as THREE from 'three';
 import { curlWay, createEditor } from './editor.js';
-import { loadGenerated, fitToScalp, warpGuide, unwarpGuide, peelWarp } from './viewport/generated.js';
+import { loadGenerated, describeGlb, fitToScalp, warpGuide, unwarpGuide, peelWarp } from './viewport/generated.js';
 import { SIDES } from './viewport/references.js';
 import { SKETCH, SKETCH_SIDES, makeStroke, readSketches } from './core/sketch.js';
 import { SPEC_HEAD_BONE } from './viewport/stage.js';
@@ -496,9 +496,11 @@ function exportGuide() {
   if (!guide.value) return;
   // where it is shown, fit and all: the file then fits the head without the editor
   const placed = guide.value.placed;
-  const bytes = guide.value.exportGlb({ bake: true });
+  const bytes = guide.value.exportGlb({ bake: true, walls: false });
+  const hidden = guide.value.triCount - describeGlb(bytes).tris;
   download(bytes, `${fileName(guide.value.name.replace(/\.(glb|vrm).*$/i, ''))}-${placed ? 'fitted' : 'edited'}.glb`, 'model/gltf-binary');
-  ed.ui.message = placed ? 'Exported with its fit baked in: the file sits where it is shown here.' : 'Exported with its brush and scalp edits.';
+  ed.ui.message = (placed ? 'Exported with its fit baked in: the file sits where it is shown here.' : 'Exported with its brush and scalp edits.')
+    + (hidden > 0 ? ` ${fmt(hidden)} triangles hidden inside its cards were left out.` : '');
 }
 const guideInfo = computed<any>(() => { guideRev.value; return guide.value ? guide.value.info : null; });
 

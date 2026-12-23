@@ -3810,6 +3810,38 @@ could pass 1.
   same height).
 - Edge lines treat an open sheet's cut like any other free edge. Exported with them, not looked at.
 
+### Export Edited Hair leaves out HairDeck's inner walls (2026-12-22)
+
+**What.** HairDeck builds a card as a closed tube of four-cornered rings with a wall across the inside at every ring.
+Nobody sees them, and they are 19 to 20 % of its triangles. File › Export Edited Hair (GLB) now leaves them out
+(`core/cards.js` `withoutInnerWalls`, `exportGlb({ walls: false })`) and says how many went. The rule: a triangle with
+all its corners on one ring, neither the card's first nor its last, goes only if the card is closed without it, every
+edge between exactly two triangles.
+
+**Where it applies.** Only where HairDeck's own mesh is written out to be used. Export Hair Item never had the walls: its
+mesh is made from the editor's locks. The project's own copy (`Design/edited.glb`) keeps them, so the cards' numbers and
+Undo work as before. The guide on the stage keeps them too, so its triangle count is higher than the exported file's.
+
+**Checked.**
+- From `modules/hair`: vitest 585 passed (3 new, `tests/cards.test.js`); vue-tsc 4, as before; `npm run check` exit 0, no
+  check false.
+- **On all 16 HairDeck corpus hairs and the example hair:** 19 to 20 % fewer triangles, and every edge left has exactly
+  two (before, three in ten had three). A second time takes nothing. The eight TRELLIS sculpts keep every triangle; a
+  rule that went by the rings alone would have taken 36 real ones from the bob's.
+- **Can a wall be seen?** Painted red on those 17: no pixel at rest from 12 directions. With every joint bent 12 or 20
+  degrees the same way, which folds the strands over themselves, 242 pixels of 409,600 in the worst view. No hole opens
+  there, as the card is closed.
+- **In the built page** (a copy on its own port): the ponytail (seed 42), Fit to Head, Export GLB: 12,936 to 10,464
+  triangles. Against the same export with its walls, the bones, springs, positions, normals and licence record are the
+  same, and so are the 34 locks made from it.
+
+**Seen on the way, not from this change.** The Khronos validator gives 12 errors on that fitted file, walls or not: normals
+of no length. HairDeck left one card of three rings with no size at all; Fit to Head works the normals out again, and a
+triangle without an area gives none. The file as HairDeck made it has a normal there, and no errors.
+
+**Not done.** The file isn't smaller by the walls' bytes: the shorter index is written over the old one, and the rest of
+its room stays unused (`patchGlb`). Skin hidden inside other locks still goes out with both exports.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or

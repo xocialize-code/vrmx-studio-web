@@ -514,6 +514,9 @@ How to add a note:
 
 - **Export Edited Hair writes the hair where it's shown.** It bakes the fit into the file and keeps the head bone,
   because the head bone is what merges onto the wearer. *Measured (`check-bake.mjs`).*
+- **A HairDeck file is a fifth lighter after Export Edited Hair.** It has a wall inside every card at every ring, which
+  the export leaves out. Budget with the exported file's count, not the stage's. Locks made from its chains never had
+  them. *Measured (17 hairs, 19 to 20 %).*
 - **Shape freely before exporting.** The chain bones follow the mesh where it was reshaped (the fit's lengths, Fit to
   scalp, the brushes), so the springs still sit inside their locks. Each spring's radius grows with its own piece of
   lock, so a length the fit kept keeps its spring's size. *Measured (`check-bake.mjs`); brushes not tested

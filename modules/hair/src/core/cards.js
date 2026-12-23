@@ -58,6 +58,34 @@ export function withoutCards(index, table, cards) {
   return out;
 }
 
+/**
+ * The index without the walls inside the cards, of the same type; the same index if there are none. HairDeck builds a
+ * card as a closed tube with a wall across the inside at every ring: a fifth of its triangles, never seen. A wall is a
+ * triangle with all its corners on one ring, neither the card's first nor its last (those are its ends). They go only
+ * from a card that is closed without them (every edge between exactly two triangles) and when they reach across from side
+ * to side, so a sculpt, a card that is open anywhere and a loose flap keep all they have. The vertices stay: the sides
+ * use them.
+ */
+export function withoutInnerWalls(index, table) {
+  const n = table.card.length, ring = new Int32Array(n).fill(-1);
+  for (const rings of table.rings) rings?.forEach((r, k) => { for (const v of r) ring[v] = k; });
+  const wall = new Uint8Array(index.length / 3), sides = new Map(), across = new Map(); // edge → how many triangles
+  let walls = 0;
+  for (let t = 0; t < wall.length; t++) {
+    const v = [index[t * 3], index[t * 3 + 1], index[t * 3 + 2]], k = ring[v[0]];
+    if (k > 0 && k < table.rings[table.card[v[0]]].length - 1 && ring[v[1]] === k && ring[v[2]] === k) { wall[t] = 1; walls++; }
+    const to = wall[t] ? across : sides;
+    for (let q = 0; q < 3; q++) { const a = v[q], b = v[(q + 1) % 3], e = Math.min(a, b) * n + Math.max(a, b); to.set(e, (to.get(e) || 0) + 1); }
+  }
+  if (!walls) return index;
+  const open = new Set();
+  for (const [e, faces] of sides) if (faces !== 2) open.add(table.card[e % n]);
+  for (const [e, faces] of across) if (faces === 1 && !sides.has(e)) open.add(table.card[e % n]);
+  const keep = [];
+  for (let t = 0; t < wall.length; t++) if (!wall[t] || open.has(table.card[index[t * 3]])) keep.push(index[t * 3], index[t * 3 + 1], index[t * 3 + 2]);
+  return keep.length === index.length ? index : index.constructor.from(keep);
+}
+
 /** The cards still drawn by `index`: → Set of card numbers. */
 export function cardsDrawn(index, table) {
   const s = new Set();

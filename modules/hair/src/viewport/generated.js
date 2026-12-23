@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { parseGlb, buildGlb, bufferViewRange, readAccessor } from '../../../../../vrmx-core/src/glb.js';
 import { radiusAt, warpFit } from '../core/fitAround.js';
-import { cardTable, withoutCards, trianglesOf, shortenCards as shortenCardPoints } from '../core/cards.js';
+import { cardTable, withoutCards, withoutInnerWalls, trianglesOf, shortenCards as shortenCardPoints } from '../core/cards.js';
 
 /** What a GLB says about itself, read from its JSON: meshes, size, bones, spring chains and its licence record. */
 export function describeGlb(bytes) {
@@ -154,14 +154,19 @@ export async function loadGenerated(bytes, name = 'Generated hair') {
     /**
      * The GLB it came from with its positions and normals as they are now (min/max updated); nothing else changes.
      * With `bake`, its placement (Fit to head, the handles, the sliders) is baked in too: the file then sits where the
-     * guide is shown (bakePlacement).
+     * guide is shown (bakePlacement). With `walls: false`, HairDeck's walls inside the cards are left out (core/cards.js
+     * withoutInnerWalls): for a file that is finished. The project's own copy keeps them, as the file it came from does.
      */
-    exportGlb({ bake = false } = {}) {
-      const edits = meshes.filter((m) => m.userData.source).map((m) => ({
-        mesh: m.userData.source.mesh, primitive: m.userData.source.primitive,
-        position: m.geometry.attributes.position?.array, normal: m.geometry.attributes.normal?.array,
-        index: m.userData.cards && m.geometry.index && m.geometry.index.count !== m.userData.cards.indexCount ? m.geometry.index.array : null,
-      }));
+    exportGlb({ bake = false, walls = true } = {}) {
+      const edits = meshes.filter((m) => m.userData.source).map((m) => {
+        const now = m.geometry.index?.array, cards = m.userData.cards;
+        const index = now && cards && !walls ? withoutInnerWalls(now, cards.table) : now;
+        return {
+          mesh: m.userData.source.mesh, primitive: m.userData.source.primitive,
+          position: m.geometry.attributes.position?.array, normal: m.geometry.attributes.normal?.array,
+          index: cards && index && index.length !== cards.indexCount ? index : null,
+        };
+      });
       const patched = patchGlb(u8, edits);
       return bake && guide.placed ? bakePlacement(patched, object.matrix.toArray(), { original: u8 }) : patched;
     },

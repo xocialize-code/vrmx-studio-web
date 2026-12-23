@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { cardTable, withoutCards, cardsDrawn, trianglesOf, shortenCards, cardLength } from '../src/core/cards.js';
+import { cardTable, withoutCards, withoutInnerWalls, cardsDrawn, trianglesOf, shortenCards, cardLength } from '../src/core/cards.js';
 import { patchGlb } from '../src/viewport/generated.js';
 import { chainsFromGlb } from '../src/core/fromGenerated.js';
 import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
@@ -35,6 +35,11 @@ function hair(roots, opts) {
 const centre = (P, ring) => [0, 1, 2].map((d) => ring.reduce((s, i) => s + P[i * 3 + d], 0) / ring.length);
 const spread = (P, ring) => { const c = centre(P, ring); return Math.max(...ring.map((i) => Math.hypot(P[i * 3] - c[0], P[i * 3 + 1] - c[1], P[i * 3 + 2] - c[2]))); };
 const sample = () => new Uint8Array(readFileSync(path.resolve(__dirname, '../public/samples/hair-mesh.glb')));
+// the same hair as HairDeck builds it: a wall (two triangles) across every ring, the ends' among them
+const across = (base, k) => { const a = base + k * 4; return [a, a + 2, a + 1, a, a + 3, a + 2]; };
+const walled = (roots, n = 12) => { const h = hair(roots, { n }); return { ...h, index: Uint16Array.from([...h.index, ...roots.flatMap((_, s) => Array.from({ length: n }, (_x, k) => across(s * n * 4, k)).flat())]) }; };
+// how many triangles meet at each edge: → the different counts
+const facesPerEdge = (I) => { const e = new Map(); for (let t = 0; t < I.length; t += 3) for (let q = 0; q < 3; q++) { const k = [I[t + q], I[t + (q + 1) % 3]].sort((x, y) => x - y).join(); e.set(k, (e.get(k) || 0) + 1); } return [...new Set(e.values())].sort(); };
 
 describe('the cards of a generated hair', () => {
   it('reads each card\'s rings, root first: by the skin, else by the texture rows', () => {
@@ -126,5 +131,48 @@ describe('the cards of a generated hair', () => {
     // one card of a chain that has more: the chain stays
     const one = new Set([[...cardsOfChain[shared]][0]]);
     expect(chainsFromGlb(patchGlb(bytes, [{ mesh: 0, primitive: 0, index: withoutCards(I, t, one) }])).chains.length).toBe(before.length);
+  });
+
+  it('leaves out the walls inside each card, and keeps its ends: closed, every edge between two triangles', () => {
+    const h = walled([[0, 1.6, 0], [0.05, 1.6, 0]]);
+    const t = cardTable(h.pos, h.index, h.uv, h.rank);
+    expect(facesPerEdge(h.index)).toEqual([2, 3]); // a wall's edge has a side above it and one below
+    const next = withoutInnerWalls(h.index, t);
+    expect(next).toBeInstanceOf(Uint16Array);
+    expect(h.index.length - next.length).toBe(2 * 10 * 2 * 3); // two cards, ten inner rings, two triangles
+    expect(facesPerEdge(next)).toEqual([2]);
+    expect(new Set(next).size).toBe(h.pos.length / 3); // every vertex still used
+    expect(withoutInnerWalls(next, t)).toBe(next); // nothing more to take
+    // after a card is deleted, the other's walls still go
+    expect(withoutInnerWalls(withoutCards(h.index, t, new Set([0])), t).length).toBe(next.length / 2);
+  });
+
+  it('keeps every triangle of a card that is not closed without them, as in a sculpt', () => {
+    const h = walled([[0, 1.6, 0], [0.05, 1.6, 0]]);
+    const open = Uint16Array.from(h.index.slice(0, -6)); // the second card without its tip: its last wall can be seen
+    const t = cardTable(h.pos, open, h.uv, h.rank);
+    const next = withoutInnerWalls(open, t);
+    expect(open.length - next.length).toBe(10 * 2 * 3); // the first card's only
+    expect(trianglesOf(next, t, new Set([1]))).toEqual(trianglesOf(open, t, new Set([1])));
+    // a loose flap lying on one ring isn't a wall
+    const flap = hair([[0, 1.6, 0]]), i = flap.pos.length / 3;
+    const pos = Float32Array.from([...flap.pos, flap.pos[20 * 3] + 0.02, flap.pos[20 * 3 + 1], flap.pos[20 * 3 + 2]]), uv = Float32Array.from([...flap.uv, 0.1, flap.uv[20 * 2 + 1]]);
+    const index = Uint16Array.from([...flap.index, ...across(0, 0), ...across(0, 11), 20, 21, i]);
+    expect(withoutInnerWalls(index, cardTable(pos, index, uv))).toBe(index);
+    // without texture rows there are no rings to go by
+    expect(withoutInnerWalls(h.index, cardTable(h.pos, h.index))).toBe(h.index);
+  });
+
+  it('takes a fifth off a HairDeck file, and nothing else in it changes', () => {
+    const bytes = sample(), was = parseGlb(bytes), prim = was.json.meshes[0].primitives[0];
+    const read = (g, k) => readAccessor(g.json, g.bin, k === 'I' ? prim.indices : prim.attributes[k]);
+    const I = read(was, 'I'), next = withoutInnerWalls(I, cardTable(read(was, 'POSITION'), I, read(was, 'TEXCOORD_0')));
+    expect([I.length / 3, next.length / 3]).toEqual([49744, 40112]);
+    expect(facesPerEdge(next)).toEqual([2]);
+    const now = parseGlb(patchGlb(bytes, [{ mesh: 0, primitive: 0, index: next }]));
+    expect([...read(now, 'I')]).toEqual([...next]);
+    for (const k of Object.keys(prim.attributes)) expect(Buffer.from(read(now, k).buffer).equals(Buffer.from(read(was, k).buffer))).toBe(true);
+    for (const k of ['nodes', 'skins', 'materials', 'extensions']) expect(now.json[k]).toEqual(was.json[k]);
+    expect(now.json.asset.extras).toMatchObject(was.json.asset.extras); // the licence record
   });
 });
