@@ -6,7 +6,7 @@
 // The world is a SceneTree that never steps: an Environment (transparent background, the engine's room environment and
 // ambient, Neutral tone mapping) and a DirectionalLight, the key light, aimed from the camera each frame. The model and
 // the floor rings hang under the tree's `stage` node. WebGPU where the page has it, else WebGL (`?renderer=webgpu|webgl`);
-// on WebGPU characters load with the engine's patched MToonNodeMaterial (host.mtoonMaterial), and the reveal takes its
+// on WebGPU characters load with the engine's MToonNodeMaterial (host.mtoonMaterial), and the reveal takes its
 // TSL path.
 //
 //   createStage(host, { onFrame, beforeStep, afterStep, renderer, onLost, look }) →
@@ -96,7 +96,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
   adopt(rh);
   rh.onLost = (lost) => recover(lost);
 
-  // A colour as it should show: WebGLRenderer draws a material marked toneMapped: false as it is; three r187's
+  // A colour as it should show: WebGLRenderer draws a material marked toneMapped: false as it is; three r188's
   // WebGPURenderer tone-maps the whole frame, so there the colour goes in pre-compensated (tonemap.js).
   const shown = (c) => { const color = new THREE.Color(c); return rh.renderer.isWebGPURenderer ? untone(color) : color; };
   // the reveal on this stage. Drawn normally (the light look) its colours go in as they should show; the dark look's
@@ -156,7 +156,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
     const height = state.box.max[1] - state.box.min[1];
     for (const r of ringRadii(height)) {
       const pts = [];
-      // a closed Line, not a LineLoop: r187's WebGPURenderer draws no LineLoop
+      // a closed Line, not a LineLoop: three r188's WebGPURenderer draws no LineLoop
       for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); }
       rings.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMaterial));
     }

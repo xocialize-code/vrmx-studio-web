@@ -1,6 +1,6 @@
 // VRMXA Hair Editor 2.0 (web), built on the VRMXG engine as 1.0 was (vrmxg.json pins it by commit):
-// - fromEngine: three, three/*, @pixiv/* and @vrmxg/* resolve in the engine's workspace (three r187, three-vrm 3.5.5 with
-//   the engine's MToonNodeMaterial patch), from every importer, so there is one copy of each.
+// - fromEngine: three, three/*, @pixiv/* and @vrmxg/* resolve in the engine's workspace (three r188, three-vrm 3.7.0),
+//   from every importer, so there is one copy of each.
 // - oneCopy: after a build, checks that, and writes engine.json into dist/.
 // - specModel: Spec, the head the editor draws on, goes into dist/models/spec.vrm from $VRMXA_SPEC_VRM, else the
 //   specification's copy (VRMX/vrmx-specification), else public/models.

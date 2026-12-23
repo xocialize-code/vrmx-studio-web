@@ -1,6 +1,6 @@
 // The 3D stage, on the VRMXG engine's render host as 1.0's was (the studio's stage/engine.js), so a hair is seen in the
 // light and materials of the apps it will be used in: WebGPU where the page has it, else WebGL (`?renderer=webgpu|webgl|
-// auto`); on WebGPU characters load with the engine's patched MToonNodeMaterial (host.mtoonMaterial). The world is a
+// auto`); on WebGPU characters load with the engine's MToonNodeMaterial (host.mtoonMaterial). The world is a
 // SceneTree that never steps: an Environment (transparent background, the engine's room environment and ambient,
 // Neutral tone mapping) and a DirectionalLight, the key light, aimed from the camera each frame, or held in one direction
 // as a scene's sun is (setPreviewLight, B25). The model, the guides and the gizmo hang under the tree's `stage` node. It

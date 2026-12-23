@@ -8,7 +8,7 @@
 // Overlays live under the head bone (`parent`), so their points are in the head bone's space, in metres: the space the
 // hair is stored in (plan §6.1) and the space the studio's stage.pointOnHead returns.
 //
-// Colours: WebGLRenderer draws a material with toneMapped: false as it is; r187's WebGPURenderer tone-maps the whole
+// Colours: WebGLRenderer draws a material with toneMapped: false as it is; three r188's WebGPURenderer tone-maps the whole
 // frame, so there a colour goes in pre-compensated (the studio's stage/tonemap.js). `shown` does that.
 import * as THREE from 'three';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';

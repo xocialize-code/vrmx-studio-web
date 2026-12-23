@@ -37,7 +37,7 @@ Two sets of checks run without a browser:
 ## The engine
 
 The 3D view draws through the **VRMXG engine's render host**, as 1.0 did: its room environment and Neutral tone mapping,
-a key light that follows the camera, WebGPU where the browser has it (with the engine's patched MToonNodeMaterial), else
+a key light that follows the camera, WebGPU where the browser has it (with the engine's MToonNodeMaterial), else
 WebGL. `?renderer=webgpu` or `?renderer=webgl` forces one (Display › Renderer). The engine is pinned by commit in
 `vrmxg.json`; `node scripts/engine.mjs fetch` clones it into `.engine/` (git-ignored) and installs it, and `npm run
 build` does that by itself when it's missing. Set `VRMXG_ENGINE` to use your own checkout. The build takes three.js,

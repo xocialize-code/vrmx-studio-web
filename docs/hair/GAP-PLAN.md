@@ -3865,6 +3865,30 @@ length: the file's own stays, or up if that has none either. So a project saved 
 **Not done.** The stage's own copy keeps its empty normals until the hair is written. Deleted cards' vertices still go
 out with the file, unused.
 
+### three.js r188 and three-vrm 3.7.0 (2026-12-22)
+
+**What.** The three modules and the engine they are built on moved together: three 0.187.0 to 0.188.0, `@pixiv/three-vrm`
+3.5.5 to 3.7.0, the engine from `8ab19b8` to `f229050` (`vrmxg.json`). The engine's own MToon patch is gone, since 3.7.0
+has our fixes. So `scripts/engine.mjs` no longer looks for the patch: it checks that the engine's installed three and
+three-vrm are the versions this module's `package.json` names, and refuses an engine with others.
+
+**What it looks like.** Pictures of the built app, old and new, in headless Chromium at 1280 x 860, on WebGL and WebGPU:
+- The avatar: the same but for 2 levels of 255 on WebGPU. Try On: the same but for the frame counter.
+- The hair in Mesh mode, and a generated hair on the head: 5 and 10 % of the picture's pixels moved, by at most 8 levels.
+  On WebGPU some 80 pixels moved by more: the frame counter's digits, and a few on the hair's edges.
+- The garments: no more than between two pictures of the same version.
+- Metal is brighter on r188 (the engine's trial measured it, AB-R-1319). The materials the hair designer draws and
+  writes have a metalness of 0.
+
+**Checked.**
+- Tests, all passing: hair 586, avatar 126, item 104, stage effects 15, the same counts as before. vue-tsc 4 in the hair
+  module and 16 at the root, as before. `npm run check` exit 0, no check false.
+- vrmx-core at `3f88d2a` (three 0.188.0, no other change) passes its own 734.
+- The engine: its suite passes, and its acceptance matrix is re-blessed on r188 in all six cells (AB-R-1320).
+
+**Not done.** The engine reads characters with its own copy of three-vrm, which stays at 3.5.5 (AB-T-0715), so what this
+plan and BEST-PRACTICES say of its spring bones still holds.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or

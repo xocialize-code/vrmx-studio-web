@@ -8,11 +8,11 @@
 //
 // The app's builds (vite.config.js, vite.viewer.config.js, vitest) resolve `three`, `three/*`, `@pixiv/*`, `@vrmxg/*`
 // and `three.quarks` from there and nowhere else, so every bundle has one copy of three and three-vrm: the engine's
-// pinned versions, with its three-vrm patch for MToonNodeMaterial applied by the engine's own postinstall.
+// pinned versions.
 //
 //   node app/scripts/engine.mjs path                print where it is
-//   node app/scripts/engine.mjs check [--strict]    the engine is there, its three-vrm is patched (the engine's own
-//                                                   check, --require-patched), three is 0.187.0; --strict also fails
+//   node app/scripts/engine.mjs check [--strict]    the engine is there, with the versions of three and three-vrm this
+//                                                   repository's packages name (VERSIONS); --strict also fails
 //                                                   when its HEAD isn't the pinned commit or its tracked files changed
 //   node app/scripts/engine.mjs fetch               clone or move <repo>/.engine to the pinned commit and npm ci there
 //   node app/scripts/engine.mjs commit              the pinned commit
@@ -22,6 +22,9 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** The engine's packages this repository is written for: the hair module's own exact dependencies. */
+export const VERSIONS = (({ three, '@pixiv/three-vrm': vrm }) => ({ three, '@pixiv/three-vrm': vrm }))(JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8')).dependencies);
 
 /** vrmxg.json: { repository, commit }. */
 export function enginePin() {
@@ -53,13 +56,12 @@ const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'u
 export function engineProblems(dir = enginePath(), { strict = false } = {}) {
   const problems = [];
   if (!fs.existsSync(path.join(dir, 'package.json'))) return [`no engine at ${dir} (node app/scripts/engine.mjs fetch, or set VRMXG_ENGINE)`];
-  const three = path.join(dir, 'node_modules/three/package.json');
-  if (!fs.existsSync(three)) return [`the engine at ${dir} has no node_modules (npm ci there)`];
-  const v = JSON.parse(fs.readFileSync(three, 'utf8')).version;
-  if (v !== '0.187.0') problems.push(`the engine's three is ${v}, not 0.187.0`);
-  try {
-    execFileSync(process.execPath, [path.join(dir, 'scripts/patch-three-vrm.mjs'), '--check', '--require-patched'], { cwd: dir, stdio: 'pipe' });
-  } catch (e) { problems.push(`the engine's three-vrm isn't patched: ${String(e.stderr || e.stdout || e.message).trim()}`); }
+  for (const [name, want] of Object.entries(VERSIONS)) {
+    const file = path.join(dir, 'node_modules', name, 'package.json');
+    if (!fs.existsSync(file)) return [`the engine at ${dir} has no ${name} (npm ci there)`];
+    const v = JSON.parse(fs.readFileSync(file, 'utf8')).version;
+    if (v !== want) problems.push(`the engine's ${name} is ${v}, not ${want}`);
+  }
   if (strict) {
     const want = enginePin().commit;
     let head = null;
@@ -98,6 +100,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   else if (cmd === 'check') {
     const dir = enginePath(), problems = engineProblems(dir, { strict: rest.includes('--strict') });
     if (problems.length) { console.error(`engine check (${dir}):\n- ${problems.join('\n- ')}`); process.exit(1); }
-    console.log(`engine check: ${dir} at ${(engineCommit(dir) || '?').slice(0, 12)}, three 0.187.0, three-vrm patched${rest.includes('--strict') ? ', the pinned commit' : ''}`);
+    console.log(`engine check: ${dir} at ${(engineCommit(dir) || '?').slice(0, 12)}${Object.entries(VERSIONS).map(([n, v]) => `, ${n} ${v}`).join('')}${rest.includes('--strict') ? ', the pinned commit' : ''}`);
   } else { console.error(`unknown command ${cmd}`); process.exit(2); }
 }

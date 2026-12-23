@@ -1,5 +1,5 @@
 // Colours that must show as they are (the heat map's legend, the lines drawn over the model) under the stage's Neutral
-// tone mapping. WebGLRenderer honours a material's `toneMapped: false`; three r187's WebGPURenderer doesn't: with tone
+// tone mapping. WebGLRenderer honours a material's `toneMapped: false`; three r188's WebGPURenderer doesn't: with tone
 // mapping or an output colour space it draws into a framebuffer target and maps the whole frame in one output pass
 // (Renderer.needsFrameBufferTarget), so a material's flag changes nothing there. On that renderer such colours are given
 // pre-compensated: the linear colour that three's Neutral curve (Khronos PBR Neutral, ToneMappingFunctions.js) maps onto

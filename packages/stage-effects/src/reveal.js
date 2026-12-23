@@ -6,7 +6,7 @@
 // with three's own clipping planes, and the wireframe is a MeshBasicMaterial extended through
 // onBeforeCompile. On node materials (three's WebGPURenderer, and its WebGL2 fallback, which draws the
 // same materials: the VRMXG engine's stage) the same look is built from TSL nodes: the cut is each
-// material's maskNode (r187's WebGPURenderer ignores per-material clipping planes; it clips only by
+// material's maskNode (three's WebGPURenderer, r188, ignores per-material clipping planes; it clips only by
 // ClippingGroup), and the wireframe is a MeshBasicNodeMaterial with its colour, opacity and mask as nodes.
 // The caller hands TSL in (`nodes`), so this package never imports three/webgpu itself.
 //

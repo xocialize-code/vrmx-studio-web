@@ -2,8 +2,8 @@
 //
 // fromEngine(): `three`, `three/*`, `three.quarks`, `@pixiv/*` and `@vrmxg/*` imported from anywhere outside the engine
 // (the app, the viewer, packages/stage-effects and packages/vrmxa-core read as source, the tests) resolve as if the
-// engine had imported them, from its workspace, so there is one copy of each: the engine's pinned three 0.187.0, its
-// vendored @vrmxg/three-vrm and its patched @pixiv/three-vrm (MToonNodeMaterial). Imports inside the engine resolve as
+// engine had imported them, from its workspace, so there is one copy of each: the engine's pinned three 0.188.0, its
+// vendored @vrmxg/three-vrm and @pixiv/three-vrm (MToonNodeMaterial). Imports inside the engine resolve as
 // usual. A shared package the engine doesn't have fails the build rather than coming from anywhere else.
 // `without`: modules the studio never loads, built as a stand-in that throws if it ever is: '@vrmxg/post', the post
 // stack the render host imports only when RenderHost.create is given `post` (AB-A-0335), whose lazy chunks (pmndrs

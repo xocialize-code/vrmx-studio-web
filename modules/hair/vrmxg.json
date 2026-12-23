@@ -1,5 +1,5 @@
 {
   "about": "The VRMX Engine (VRMXG) the hair module's stage runs on, pinned by commit: the same commit as vrmx-studio's engine submodule. scripts/engine.mjs fetch clones it into .engine/ (git-ignored) and installs it; VRMXG_ENGINE points at another checkout.",
   "repository": "xocialize-code/vrmx-engine",
-  "commit": "8ab19b848018123b9956b3a02613446e0198b6f3"
+  "commit": "f2290501de1d9af784479ced582f1af7aede8d11"
 }
