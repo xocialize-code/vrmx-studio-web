@@ -38,6 +38,7 @@ import { PROFILES, LIFT_LIMITS } from './core/tube.js';
 import { withOwnProfile, withoutOwnProfile, ownProfileNameProblem } from './core/profiles.js';
 import { ownProfiles, saveOwnProfiles } from './ownProfiles.js';
 import { tubesOn, tubesOfGroup, tipsOf } from './core/tips.js';
+import { cutReach, suggestCut, CUT_SLOPE } from './core/straightCut.js';
 import { pointsAround, curvedEdges, stepOf, segmentsOf, SEG_LIMITS } from './core/segments.js';
 import { wavesOf } from './core/waves.js';
 import { lengthsOf, LENGTH_DEFAULTS, LENGTH_LIMITS } from './core/length.js';
@@ -1468,6 +1469,13 @@ const groupTips = computed<any>(() => {
   // its locks differ from the group's Tips when some were set on their own, or in a document from before B19
   return { ...t, differ: t.pointed !== (group.value.conv?.tip === 'open' ? 0 : t.count) };
 });
+// the selected group's straight cut (core/straightCut.js) and how far it goes; null where there is nothing to cut (a crown, a scalp cover alone)
+const groupCut = computed<any>(() => {
+  const d = live(), g = group.value;
+  if (!g || (d.crowns || []).some((k: any) => k.group === g.id)) return null;
+  const samples = sampleCurves(d), reach = cutReach(d, g, samples);
+  return reach.count ? { cut: g.cut || null, reach, start: suggestCut(d, g.id, samples) } : null;
+});
 const guideLine = computed<any>(() => { const d = live(); const g = ed.sel.guides.length === 1 ? getGuide(d, ed.sel.guides[0]) : null; return g && { ...g }; });
 const guidesAll = computed<any[]>(() => live().guides || []);
 const crownsAll = computed<any[]>(() => live().crowns || []);
@@ -2472,7 +2480,29 @@ function groupMainRows(): any[] {
   if (gt?.count) rows.push({ kind: 'caption', gap: 4, text: `Sets its ${gt.count} profile lock${gt.count === 1 ? '' : 's'} too: Open cuts them off, Point and Gradual narrow them to a point, each keeping its own tip length.${gt.differ ? ` Now ${gt.pointed} of ${gt.count} narrow to a point.` : ''}` });
   if (gt?.differ) rows.push({ kind: 'buttons', gap: 6, items: [btn('group-apply-tips', `Apply ${tips.find((x) => x.value === cv.tip)?.label || cv.tip} to its ${gt.count} profile lock${gt.count === 1 ? '' : 's'}`, () => ed.setGroupTips(g.id, cv.tip), { icon: 'check' })] });
   if (gt?.count) rows.push({ kind: 'buttons', gap: 6, items: [btn('group-select-locks', 'Select its locks', () => ed.selectGroupLocks(g.id), { icon: 'mouse-pointer-2', help: 'Select every curve of this group, to set their tips and widths together' })] });
+  rows.push(...groupCutRows(g));
   rows.push({ kind: 'caption', gap: 12, text: 'Colour is in Materials.' });
+  return rows;
+}
+function groupCutRows(g: any): any[] {
+  const c = groupCut.value;
+  if (!c) return [];
+  const { cut, reach, start } = c;
+  const rows: any[] = [
+    { kind: 'heading', level: 3, text: 'Straight hem' },
+    { kind: 'toggle', id: 'cut-on', label: 'Cut the ends straight', help: 'Every lock of the group ends on one line, as scissors would leave it, and its end is closed. The locks themselves stay whole: change or remove the cut at any time', value: !!cut, set: (v: boolean) => ed.setCut(g.id, v ? {} : false, v ? 'Straight hem' : 'Remove straight hem') },
+  ];
+  if (!cut) return rows;
+  const step = 0.001, low = Math.floor(Math.min(reach.low, cut.y) / step) * step, high = Math.ceil(Math.max(reach.high, cut.y) / step) * step;
+  const one = groupTips.value?.count === reach.count ? 'lock' : 'curve'; // a walled lock is several curves
+  const many = (n: number) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  rows.push(
+    { kind: 'slider', id: 'cut-y', mt: true, label: 'Height', value: cut.y, min: low, max: high, step: 0.0005, reset: start?.y ?? cut.y, display: mm(cut.y), unit: 'mm', help: 'How high the line is at the middle of the head: 0 is the base of the skull, below it is negative', set: (v: number) => ed.setCut(g.id, { y: v }), release: () => ed.commitProps('Hem height') },
+    { kind: 'slider', id: 'cut-back', label: 'Higher at the back', value: cut.back, min: -CUT_SLOPE, max: CUT_SLOPE, step: 1, centred: true, reset: 0, display: deg(cut.back), unit: 'deg', set: (v: number) => ed.setCut(g.id, { back: v }), release: () => ed.commitProps('Hem slope') },
+    { kind: 'slider', id: 'cut-side', label: g.sym ? 'Higher at the sides' : 'Higher at the left', value: cut.side, min: -CUT_SLOPE, max: CUT_SLOPE, step: 1, centred: true, reset: 0, display: deg(cut.side), unit: 'deg', help: g.sym ? 'Both sides rise from the middle alike; below 0 the middle is the highest' : 'The character’s left; below 0 their right is higher', set: (v: number) => ed.setCut(g.id, { side: v }), release: () => ed.commitProps('Hem slope') },
+    { kind: 'caption', gap: 4, text: `Cuts ${reach.reached} of its ${many(reach.count)}${reach.reached + reach.gone < reach.count ? '; the others end above the line' : ''}.${reach.gone ? ` ${many(reach.gone)} start${reach.gone === 1 ? 's' : ''} under the line, so nothing of ${reach.gone === 1 ? 'it' : 'them'} is left.` : ''}` },
+    ...(mode.value === 'mesh' ? [] : [{ kind: 'caption', gap: 4, text: 'Shown cut in Mesh mode, in Try On and in the item. Here the locks stay whole, to go on shaping them.' }]),
+  );
   return rows;
 }
 function guideLineMainRows(): any[] {

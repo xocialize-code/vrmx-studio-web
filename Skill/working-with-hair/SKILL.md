@@ -55,6 +55,9 @@ finding goes into BEST-PRACTICES, not into this file:
    - **Length:** Longer by adds (or takes off) the same length on each, from From (a third of each lock); the tip
      carries on along its own direction.
 
+   - **A straight hem:** in the group's properties, Straight hem › Cut the ends straight, for a bob or a blunt fringe. Set
+     the tips blunt first. It is a setting, so it can be moved or taken off later, and it shows in Mesh mode and Try On.
+
    Shape one lock's end with a proportional drag of its tip (B13). Dead space between strands is not a gap; tufts and
    strands standing off the head are.
 6. **Colour:** set the base and shade from the picture's hair, on every hair group, the cover and any extra lock. Then
@@ -151,6 +154,8 @@ page load, and anything you added to `window` is lost on a reload.
     undo step "Lengthen N locks");
   - single locks: `addWaveTo`, `setWave`, `addCurlTo`, `addTwistTo`, `makeDrill`, `makeBraid` / `setBraid` /
     `removeBraid`, `setProfilePreset`;
+  - a group's straight hem: `setCut(groupId, { y, back, side }, name)`, `y` in metres from the head bone and the slopes in
+    degrees. `{}` starts one where the long locks end; `false` takes it off;
   - groups and look: `setGroupColour`, `setLook`, `setSprings`, `newGroup`, `moveToGroup`;
   - scalp: `addScalp`, `makeCurtain`;
   - history and files: `undo`, `redo`, `saveText`, `open`.

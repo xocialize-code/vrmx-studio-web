@@ -311,8 +311,12 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
       mesh: (k, ki) => meshChain(k, ki),
       mirror: (a) => ({ ...a, w: a.w.map(([k, w]) => [mirrorKey(k), w]) }),
       merge: (list) => ({ w: mergeWeights(list.map((a) => a.w)), uv: list[0].uv, ...(list.some((a) => a.split) ? { split: true } : {}) }),
+      // a vertex a straight cut makes on an edge (straightCut.js): the edge's own weights and texture place there
+      mix: (a, b, t) => ({ w: blend(a.w, b.w, t), uv: a.uv.map((v, q) => v + (b.uv[q] - v) * t), ...(a.split && b.split ? { split: true } : {}) }),
     },
   });
+
+  shortenCutChains(chains, converted);
 
   // ---- the skeleton: the head, then each chain under its parent, within the bone budget -------------------------
   const joints = [{ name: null, parent: -1, position: [0, 0, 0] }];
@@ -321,7 +325,8 @@ export function rigDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc)
   const dropped = new Map(); // chain key → its parent's key (the chain had no room: its hair follows the parent)
   const resolve = (key) => {
     if (index.has(key)) return index.get(key);
-    const ck = key.split(':')[0];
+    const [ck, k] = key.split(':');
+    if (index.has(`${ck}:0`)) return resolve(`${ck}:${k - 1}`); // past a cut chain's end: its last joint
     return dropped.has(ck) ? resolve(dropped.get(ck)) : 0;
   };
   let fixedForBudget = 0;
@@ -443,6 +448,27 @@ function withHem(mesh, g, count) {
   out.indices = indices;
   count.edges += edges.length; count.vertices += R; count.triangles += tris.length / 3;
   return out;
+}
+
+/**
+ * The chains of groups cut straight, ended where their hair now does: an unseen bone hanging below the cut would still
+ * touch the shoulders and push the hair above it about. A chain keeps each joint its hair (or a fork from it) uses and
+ * one more, the end its last joint points at; a chain whose locks are cut off whole goes.
+ */
+function shortenCutChains(chains, converted) {
+  const cut = new Map(converted.filter((g) => g.cut).map((g) => [g.group, g]));
+  if (!cut.size) return;
+  const last = new Map(); // chain key → its last joint in use
+  const use = (key) => { const [ck, k] = key.split(':'); if (k !== undefined) last.set(ck, Math.max(last.get(ck) ?? -1, Number(k))); };
+  for (const g of converted) for (const a of g.attrs) for (const [key] of a.w) use(key);
+  for (let i = chains.length - 1; i >= 0; i--) { // a fork comes after the lock it grows from
+    const c = chains[i], n = last.get(c.key);
+    if (cut.has(c.group)) {
+      if (n === undefined) { chains.splice(i, 1); continue; }
+      c.joints = c.joints.slice(0, n + 2);
+    }
+    use(c.parent);
+  }
 }
 
 // the last moving joint (not the tail) at or before `a` along a planned chain; else the chain's parent

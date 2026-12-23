@@ -3761,6 +3761,55 @@ the same line for line; the sample hash `39ad51481be06810`. In the shell's build
 - The window's pointer and blur listeners (`onPointerTrack`, `onPointerDownAnywhere`, `onBlurAll`, `closeFlyout`) are
   not gated. They only track the pointer and close this module's own pop-ups, which is harmless while it is hidden.
 
+### A straight hem (2026-12-22)
+
+**What.** A group's ends can be cut on one straight line: **Straight hem › Cut the ends straight** in the group's
+properties, below Tips. Height sets the line; Higher at the back slopes it front to back, and Higher at the left (or at
+the sides, in a mirrored group) slopes it across, 60° each way. An orange grid shows the line while the group is
+selected.
+- **It is a setting, not an edit.** The document keeps `group.cut = { y, back, side }` (metres and degrees, head-bone
+  space); the curves stay whole, so the line can be moved or switched off later. A group without one has no `cut`, and
+  converts as before.
+- **`core/straightCut.js`** cuts the converted mesh, last in `convertDocument`, after stitching and mirroring. New
+  corners take their weights and UVs from the edge they lie on. A closed lock gets a flat cap that shares its rim's
+  corners, and an open sheet stays open. Pieces no longer joined to a root fall off. A scalp cover is never cut.
+- **`shortenCutChains` (`core/rig.js`)** ends a lock's spring chain one joint past the last one its hair still uses.
+  Otherwise unseen joints would go on hitting the shoulders.
+- **A new cut starts** at the highest of the long locks' ends, those within 3 cm of the longest (`suggestCut`).
+
+**The finding.** HairDeck's locks end at different heights, each in a point; evening them out by hand was one of the jobs
+left after generating. Trimming the curves can't do it: a lock is cut square to its own direction, so a leaning lock ends
+on a slant. The 3D engine's hair trial (AB-R-1316) made a clean hem with a boolean kernel. The editor doesn't need one: a
+flat cut is a clip and a cap.
+
+**Checked.**
+- From `modules/hair`: vitest 581 passed (15 new, `tests/straightCut.test.js`; 566 before); vue-tsc 4, as before the
+  change; `npm run check` exit 0, no check false.
+- **Without a cut, nothing changes:** mesh, bones and saved document hash the same as the committed code on 24 hairs (the
+  library's four, the sample, two older hair tests, the sixteen HairDeck corpus hairs and the example hair).
+- **Cut a little above their tips, those 24:** nothing left below the line, and every closed lock closed again, but for
+  one open edge in the example hair, at a sliver missing from its uncut mesh too. Under 0.1 s more per conversion.
+- **Exported** (`hairItem`, on Spec): vrmx-core's `checkItem` finds nothing in the bob, the long sweep and the sample, cut
+  or not. The sweep cut to the chin goes from 172 joints to 109 and 13,747 triangles to 8,178.
+- **In the built page** (a copy on its own port): switching it on, the Height slider, one undo step a drag, redo, the
+  cut in Mesh mode, and Try On in Still and Sway. On the sample, a sloped hem on the back and one on the mirrored sides,
+  which rises towards both ears. No console errors.
+
+**Seen on the way, older than the hem, mended the same day.** The Khronos validator gave two errors on each of the seven
+hair GLBs checked, cut or not: the upper arms' collider nodes had a rotation whose w was 1.0000002, and glTF allows no
+number past 1. Each rotation in Spec's file is up to 6e-8 off length 1, and they add up from bone to bone.
+`core/colliders.js` now makes them unit length before it rounds them. The same seven, made again: 0 errors, the geometry
+the same byte for byte, and only four numbers changed, all in the seventh decimal (the arms, the neck and the upper chest).
+One test more, so 582 pass. The head's own rotation is added up the same way in `hair-locks/body.js` and is left as it was:
+it stays under 1 in the seven VRM 1.0 files tried (five different bodies), but on a body whose head doesn't lean at all it
+could pass 1.
+
+**Not done.**
+- In Walls mode the locks are drawn whole; only the grid shows the line.
+- One flat line per group: no curved, stepped or feathered hem, and none across several groups at once (give each the
+  same height).
+- Edge lines treat an open sheet's cut like any other free edge. Exported with them, not looked at.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or

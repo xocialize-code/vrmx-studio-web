@@ -66,6 +66,15 @@ export const HELP_TOPICS = [
     show: 'outliner', tab: 'locks',
   },
   {
+    id: 'hem', title: 'A straight hem', words: 'cut ends straight blunt fringe bangs bob hem trim even ragged tips line height slope',
+    body: [
+      'A fringe or a bob often ends on one clean line. Select its group in the outliner and turn on Cut the ends straight: every lock in it that reaches the line ends there, with its end closed.',
+      'Height moves the line; Higher at the back and Higher at the sides slope it. The locks stay whole underneath, so you can go on shaping them, and turning the cut off brings their own tips back.',
+      'A fringe, the sides and the back usually want lines of their own: keep each in its own group. Mesh mode shows the hair as it is cut.',
+    ],
+    show: 'outliner', tab: 'locks',
+  },
+  {
     id: 'crown', title: 'The crown', words: 'crown parting top of head part line connector',
     body: [
       'Crown adds the top of the head as a surface: a parting line and curves from it down to a lower connector. Locks drawn from any of its anchors root there.',

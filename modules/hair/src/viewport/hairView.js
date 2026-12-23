@@ -9,11 +9,12 @@ import { ribbonMesh } from '../core/ribbon.js';
 import { litEdges, triangleFaces, sourceMatches } from '../core/sources.js';
 import { SAMPLES_PER_SPAN } from '../core/wall.js';
 import { LAYERS } from '../core/document.js';
+import { cutReach, cutGrid } from '../core/straightCut.js';
 import { accessoryMeshes } from '../core/accessory.js';
 import { placeOf, copyPlaceOf } from '../core/accessoryFollow.js';
 const LAYER_COLOR = Object.fromEntries(LAYERS.filter((l) => l.id !== 'mid').map((l) => [l.id, l.color]));
 
-const CURVE = '#e8e8e8', CURVE_SEL = null, ANCHOR = '#ffffff', GHOST = '#ffaa33', GUIDE = '#5fe39a', CAGE = '#ffb347', ROOTS = '#7ee081', OUTLINE = '#ffd166';
+const CURVE = '#e8e8e8', CURVE_SEL = null, ANCHOR = '#ffffff', GHOST = '#ffaa33', GUIDE = '#5fe39a', CAGE = '#ffb347', ROOTS = '#7ee081', OUTLINE = '#ffd166', CUT = '#ff8a5c';
 // twist weights shown along a curve (V1's colours): clockwise green, anticlockwise pink
 const TWIST_CW = '#5fe39a', TWIST_CCW = '#ff6fb1';
 const mirrorPts = (pts) => pts.map((p) => [-p[0], p[1], p[2]]);
@@ -152,6 +153,12 @@ export function createHairView(overlay, { accent = '#2f6fed', head = SPEC_HEAD }
         if (a.mirror) m.object.userData.accessoryCopy = a.id; else m.object.userData.accessory = a.id;
         if (a.lock) m.object.userData.onLock = a.lock;
         parts.push(m);
+      }
+      // the selected group's straight cut, as a grid over its locks, in both modes
+      const cutGroup = doc.groups.find((g) => g.id === selection.group && g.cut);
+      if (cutGroup) {
+        const reach = cutReach(doc, cutGroup, samples);
+        if (reach.count) parts.push(overlay.segments(cutGrid(cutGroup.cut, !!cutGroup.sym, reach.box), { color: CUT, opacity: 0.6 }));
       }
       if (mode === 'mesh') {
         const color = new Map(doc.groups.map((g) => [g.id, g.color]));

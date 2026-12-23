@@ -11,6 +11,7 @@ import { locksOf, getGroup } from './document.js';
 import { lockRows, CONV_DEFAULTS } from './rows.js';
 import { wallMesh, sampleCurves, SPEC_HEAD, SAMPLES_PER_SPAN } from './wall.js';
 import { polylineLength, resample } from './curve.js';
+import { cutMesh } from './straightCut.js';
 import { crownMesh } from './crown.js';
 import { scalpMesh } from './scalp.js';
 import { tubeMesh } from './tube.js';
@@ -326,14 +327,16 @@ export function dedupeKept(faces, enclosed = () => false) {
 
 /**
  * Convert a document: one mesh per group that has walls.
- * → [{ group, pos, faces, src, quads, tris, locks, step, attrs? }]
+ * → [{ group, pos, faces, src, quads, tris, locks, step, attrs?, cut? }]
+ * `cut`: in a group cut straight (straightCut.js), what the cut did { faces, caps, fell }.
  * `src`: one per face, what made it: { wall } (a walled lock's wall), { curve } (a profile or flat lock's curve),
  * { crown } or { scalp }; a mirrored face names its original. Mesh mode picks and lights by it (core/sources.js).
  * `attr` (optional): per-vertex data carried through the same welds, for the rig (rig.js):
  *   { lock(lock, index, parts) → one per vertex of the parts in order, crown(crown, mesh) → one per vertex,
  *     tube(tube, index, mesh) → one per vertex of the tube's rings in order, ribbon(ribbon, index, mesh) → likewise,
  *     mesh(item, index) → one per vertex of a mesh item (H2-29),
- *     mirror(a) → the attr of a vertex's mirror image, merge([a, …]) → the attr of a welded vertex }
+ *     mirror(a) → the attr of a vertex's mirror image, merge([a, …]) → the attr of a welded vertex,
+ *     mix(a, b, t) → the attr of a vertex a straight cut makes on an edge, t of the way from a to b }
  */
 export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(doc), attr = null } = {}) {
   const byGroup = new Map();
@@ -341,14 +344,23 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     if (!byGroup.has(id)) byGroup.set(id, { group: id, pos: [], faces: [], vol: [], src: [], locks: 0, step, ...(attr ? { attrs: [] } : {}) });
     return byGroup.get(id);
   };
+  // a group cut straight (straightCut.js) keeps which of its vertices are on a lock's root: `n` vertices about to be
+  // added to it, welded by `map`, `is(i)` saying which were on one
+  const cutOf = (g) => getGroup(doc, g.group)?.cut || null;
+  const addRoots = (g, n, is, map = null) => {
+    if (!cutOf(g)) return;
+    const o = g.pos.length;
+    for (let i = 0; i < n; i++) if (is(i)) (g.roots ||= new Set()).add(o + (map ? map[i] : i));
+  };
   const tables = lockTables(doc, { samples });
   const join = { facing: facingWalls(doc), samples };
   tables.forEach((lock, li) => {
     const parts = lockWalls(lock, head, join);
-    const pos = [], faces = [], src = [];
-    for (const p of parts) { const o = pos.length, s = { wall: p.wall }; pos.push(...p.pos); faces.push(...p.faces.map((f) => f.map((i) => i + o))); src.push(...p.faces.map(() => s)); }
+    const pos = [], faces = [], src = [], first = [];
+    for (const p of parts) { const o = pos.length, s = { wall: p.wall }; for (let j = 0; j < p.cols; j++) first.push(o + j); pos.push(...p.pos); faces.push(...p.faces.map((f) => f.map((i) => i + o))); src.push(...p.faces.map(() => s)); }
     const welded = weld(pos, faces, lock.conv.step * 0.04, attr ? attr.lock(lock, li, parts) : null, attr?.merge);
     const g = groupOf(lock.group, lock.conv.step), o = g.pos.length;
+    addRoots(g, first.length, () => true, first.map((i) => welded.map[i]));
     g.pos.push(...welded.pos);
     g.faces.push(...welded.faces.map((f) => f.map((i) => i + o)));
     g.src.push(...welded.kept.map((i) => src[i]));
@@ -365,6 +377,7 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     // the points that meet (a tip narrowed to a point) are welded
     const w = weld(m.pos, m.faces, u.seg ? 1e-6 : conv.step * 0.04, attr ? attr.tube(u, ti, m) : null, attr?.merge);
     const g = groupOf(u.group, conv.step), o = g.pos.length, s = { curve: u.curve };
+    addRoots(g, m.pos.length, (i) => m.closed || i < m.cols, w.map); // a loop hangs from no end: all of it holds
     g.pos.push(...w.pos);
     g.faces.push(...w.faces.map((f) => f.map((i) => i + o)));
     g.src.push(...w.faces.map(() => s));
@@ -382,6 +395,7 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     if (!m) return;
     const w = weld(m.pos, m.faces, conv.step * 0.04, attr ? attr.ribbon(r, ri, m) : null, attr?.merge);
     const g = groupOf(r.group, conv.step), o = g.pos.length, s = { curve: r.curve };
+    addRoots(g, m.pos.length, (i) => (m.vrow ? m.vrow[i] === 0 : i < m.cols), w.map);
     g.pos.push(...w.pos);
     g.faces.push(...w.faces.map((f) => f.map((i) => i + o)));
     g.src.push(...w.faces.map(() => s));
@@ -392,6 +406,7 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
   (doc.meshes || []).forEach((k, ki) => {
     const conv = convOf(getGroup(doc, k.group));
     const g = groupOf(k.group, conv.step), o = g.pos.length, s = { mesh: k.id };
+    addRoots(g, k.pos.length, (i) => k.vrow[i] === 0);
     g.pos.push(...k.pos.map((p) => p.slice()));
     g.faces.push(...k.faces.map((f) => f.map((i) => i + o)));
     g.src.push(...k.faces.map(() => s));
@@ -405,6 +420,7 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     const m = crownMesh(doc, k, samples, { step: conv.step, perSpan: SAMPLES_PER_SPAN });
     if (!m) continue;
     const g = groupOf(k.group, conv.step), o = g.pos.length;
+    addRoots(g, m.pos.length, () => true);
     g.pos.push(...m.pos);
     if (attr) g.attrs.push(...attr.crown(k, m));
     g.faces.push(...m.faces.map((f) => f.map((i) => i + o)));
@@ -418,6 +434,7 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     const m = scalpMesh(s, { half: !!grp?.sym });
     if (!m) continue;
     const g = groupOf(s.group, conv.step), o = g.pos.length;
+    addRoots(g, m.pos.length, () => true);
     g.pos.push(...m.pos);
     if (attr) g.attrs.push(...(attr.scalp ? attr.scalp(s, m) : attr.crown(s, m)));
     g.faces.push(...m.faces.map((f) => f.map((i) => i + o)));
@@ -438,6 +455,7 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     const vol = w.kept.map((i) => g.vol[i]), src = w.kept.map((i) => g.src[i]);
     const keep = dedupeKept(w.faces, (i) => vol[i]);
     g.pos = w.pos; g.faces = keep.map((i) => w.faces[i]); g.src = keep.map((i) => src[i]);
+    if (g.roots) g.roots = new Set([...g.roots].map((i) => w.map[i]));
     if (attr) g.attrs = w.attrs;
   }
   // a mirrored group: its mesh again, reflected across x = 0 (faces turned so they still face out), welded on the plane
@@ -451,8 +469,16 @@ export function convertDocument(doc, { head = SPEC_HEAD, samples = sampleCurves(
     const src = [...g.src, ...g.src];
     g.pos = w.pos; g.faces = w.faces; g.src = w.kept.map((i) => src[i]); g.locks *= 2; g.mirrored = true;
     if (attr) g.attrs = w.attrs;
+    if (g.roots) g.roots = new Set([...g.roots].flatMap((i) => [w.map[i], w.map[i + n]]));
   }
-  return [...byGroup.values()].map(({ vol, solo, soloAfter, ...g }) => ({ ...g, quads: g.faces.filter((f) => f.length === 4).length, tris: g.faces.filter((f) => f.length === 3).length }));
+  // a straight cut, last: a mirrored group's locks are whole by now, so a lock closed by its mirror half is closed again
+  for (const g of byGroup.values()) {
+    const cut = cutOf(g);
+    if (!cut) continue;
+    const roots = g.roots || new Set();
+    Object.assign(g, cutMesh(g, cut, { sym: !!g.mirrored, roots: (i) => roots.has(i), spare: (s) => !!s.scalp, mix: attr?.mix }));
+  }
+  return [...byGroup.values()].map(({ vol, solo, soloAfter, roots, ...g }) => ({ ...g, quads: g.faces.filter((f) => f.length === 4).length, tris: g.faces.filter((f) => f.length === 3).length }));
 }
 
 /**

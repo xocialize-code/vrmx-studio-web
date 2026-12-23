@@ -434,6 +434,15 @@ How to add a note:
 - **Cut a bob's strands blunt by group:** the group's Tips to Open, then Select its locks and Tip width 100 %. Tip
   width is a share of each lock's own middle, so wide and narrow strands keep their sizes. Leave the fringe's points
   if the picture's fringe is wispy. *Seen (run 2's bob, B19).*
+- **For one straight edge, use the group's Straight hem as well as blunt tips.** Open tips alone end each lock square to
+  its own direction, so leaning locks end on slants and at different heights. Do both: Tips to Open with Tip width 100 %
+  closes the gaps between the points, then the hem puts the ends on one line. With pointed tips left on, the hem gives a
+  row of narrow, flat ends. *Seen (the bob corpus hair s42, 2026-12-22).*
+- **Leave a new hem where it starts, then adjust.** It starts where the long locks end: 12–21 mm off the back of the four
+  bob corpus hairs (about 390 mm long), reaching 17–19 of their 18–20 locks. In a Sides group it reaches only about a
+  third; the short locks framing the face stay as they are. *Measured (`suggestCut`, 2026-12-22).*
+- **Cut the hem before judging how the hair swings.** A cut lock's spring chain stops where the hair does: the long sweep
+  cut to the chin went from 172 joints to 109. *Measured (corpus sweep s42, 2026-12-22).*
 - **A wide profile lock starting near the crown needs Lie flat on the head.** With V1's frames its wide side stands up
   out of the head like a fin, and stays that way all the way down; half the strands of each generated hair did (median
   27–47°, against 89–90° lying flat). Locks made from a generated hair lie flat by themselves since B20; switch it on

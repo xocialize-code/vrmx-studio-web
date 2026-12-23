@@ -3,11 +3,13 @@
 //   { format: 'vrmxa-hair-editor', version: 1, editorVersion,
 //     head: 'spec',                                     the head the points were drawn on
 //     anchors: { [id]: [x, y, z] },                     head-bone space of that head, metres; curves share anchors by id
-//     groups:  [{ id, name, color, root?, shade?, conv, sym }],  a group becomes one hair mesh; color: its tip colour
+//     groups:  [{ id, name, color, root?, shade?, conv, sym, cut? }],  a group becomes one hair mesh; color: its tip colour
 //                                                       (root and shade worked out from it), root and shade: colours
 //                                                       of their own (B6); conv: how it
 //                                                       converts { step (m), dev, loopOrient, tip: 'point' | 'gradual' |
-//                                                       'open' }; sym: mirrored across the head's middle (x = 0)
+//                                                       'open' }; sym: mirrored across the head's middle (x = 0);
+//                                                       cut: { y (m), back, side (degrees) }, its locks cut along one
+//                                                       straight line (straightCut.js), absent without
 //     curves:  [{ id, group, name, anchors: [id…], round, fair, closed }],
 //     walls:   [{ id, group, name, a, b, bulge, segs, flip }],   a wall between curves a and b
 //     crowns:  [{ id, group, name, part, low }],        the top of the head: the parting line and the lower connector
@@ -66,6 +68,7 @@ import { SPRING_LIMITS } from './springs.js';
 import { graphProblem } from './along.js';
 import { BRAID_LIMITS } from './braid.js';
 import { segProblem } from './segments.js';
+import { CUT_DEFAULTS, cutProblems, mirrorCut } from './straightCut.js';
 
 export const FORMAT = 'vrmxa-hair-editor';
 export const VERSION = 1;
@@ -355,6 +358,12 @@ export function bakeMirror(doc, groupId) {
   Object.assign(m, groupColours(g));
   if (g.line !== undefined) m.line = g.line; // its line weight (H2-27)
   m.conv = { ...(g.conv || CONV_DEFAULTS) };
+  if (g.cut) { // higher towards both sides becomes higher at each half's own side
+    const x = doc.curves.filter((c) => c.group === g.id).flatMap((c) => c.anchors).reduce((t, id) => t + doc.anchors[id][0], 0);
+    const other = mirrorCut(g.cut);
+    m.cut = x >= 0 ? other : { ...g.cut };
+    if (x < 0) g.cut = other;
+  }
   doc.groups.splice(doc.groups.indexOf(m), 1);
   doc.groups.splice(doc.groups.indexOf(g) + 1, 0, m);
   const amap = new Map();
@@ -605,7 +614,7 @@ export function fillDefaults(doc) {
   out.head ??= 'spec';
   out.curves = out.curves.map((c) => ({ ...CURVE_DEFAULTS, ...c }));
   out.walls = out.walls.map((w) => ({ ...WALL_DEFAULTS, ...w }));
-  out.groups = out.groups.map((g) => ({ sym: false, ...g, conv: { ...CONV_DEFAULTS, ...(g.conv || {}) } }));
+  out.groups = out.groups.map((g) => ({ sym: false, ...g, conv: { ...CONV_DEFAULTS, ...(g.conv || {}) }, ...(g.cut ? { cut: { ...CUT_DEFAULTS, ...g.cut } } : {}) }));
   out.guides = (out.guides || []).map((u) => ({ ...GUIDE_DEFAULTS, ...u }));
   out.crowns = out.crowns || [];
   if (out.scalps?.length) out.scalps = out.scalps.map((k) => ({ ...SCALP_DEFAULTS, ...k })); else delete out.scalps;
@@ -674,6 +683,7 @@ export function validateDocument(doc) {
     for (const k of ['root', 'shade']) if (g[k] !== undefined && (typeof g[k] !== 'string' || !/^#[0-9a-f]{6}$/i.test(g[k]))) err(`${p}.${k}`, 'is not #rrggbb');
     if (g.sym !== undefined && typeof g.sym !== 'boolean') err(`${p}.sym`, 'is not true or false');
     if (g.line !== undefined && !(isNum(g.line) && g.line >= LINE_LIMITS[0] && g.line <= LINE_LIMITS[1])) err(`${p}.line`, `is not a number from ${LINE_LIMITS[0]} to ${LINE_LIMITS[1]}`);
+    if (g.cut !== undefined) for (const [k, why] of cutProblems(g.cut, LIMITS.coordinate)) err(`${p}.cut${k}`, why);
     if (g.conv !== undefined) {
       const c = g.conv;
       if (!c || typeof c !== 'object') err(`${p}.conv`, 'is not an object');

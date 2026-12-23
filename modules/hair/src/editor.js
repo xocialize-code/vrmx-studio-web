@@ -17,6 +17,7 @@ import { polylineLength } from './core/curve.js';
 import { wallMiddle, pointAt, shareAt } from './core/convert.js';
 import { createHistory } from './core/history.js';
 import { tubesOn, setTips, setGroupTips } from './core/tips.js';
+import { suggestCut } from './core/straightCut.js';
 import { setSegments } from './core/segments.js';
 import { addWaves, setWaves, removeWaves } from './core/waves.js';
 import { lengthPlan, lengthenMoves, LENGTH_DEFAULTS } from './core/length.js';
@@ -1086,6 +1087,22 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       sel.meshes = r.meshes;
       commit(`Add ${name}`);
       return r;
+    },
+    /**
+     * A group's straight cut (core/straightCut.js): `props` any of y, back and side, or false to take it away; live, or
+     * one undo step when named. One that has none starts where its long locks end (suggestCut). → the cut, or null
+     */
+    setCut(groupId, props, name = null) {
+      const d = doc.value, g = getGroup(d, groupId);
+      if (!g) return null;
+      if (props === false) delete g.cut;
+      else {
+        const from = g.cut || suggestCut(d, groupId, sampleCurves(d));
+        if (!from) return null;
+        g.cut = { ...from, ...props };
+      }
+      if (name) commit(name); else changed();
+      return g.cut || null;
     },
     /** Change a group's conversion settings live; `name` makes it an undo step. */
     setConv(groupId, props, name = null) {
