@@ -38,6 +38,8 @@ const qrot = (q, v) => {
 };
 const qinv = (q) => [-q[0], -q[1], -q[2], q[3]];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+// unit length: a body's rotations are 32-bit, so they add up to a hair over 1, and glTF takes no number past 1
+const unit = (q) => { const l = Math.hypot(...q) || 1; return q.map((x) => x / l); };
 const r4 = (v) => v.map((x) => Math.round(x * 1e4) / 1e4);
 
 // Spec's head, measured the way the viewport measures any head (see App.vue): the reference the sizes scale from
@@ -79,7 +81,7 @@ export function fitColliders(json, { headBox = SPEC_HEAD_BOX, eyes = true } = {}
   const size = Math.min(...ext) / Math.min(...[0, 1, 2].map((k) => SPEC_HEAD_BOX.max[k] - SPEC_HEAD_BOX.min[k])); // ~1 on Spec
   const local = (role, p) => qrot(qinv(B[role].r), sub(p, B[role].t)); // a body point in a bone's space
   const out = [];
-  const add = (role, shapes) => { if (B[role]) out.push({ role, name: B[role].name, t: r4(B[role].t), r: B[role].r.map((x) => Math.round(x * 1e7) / 1e7), shapes }); };
+  const add = (role, shapes) => { if (B[role]) out.push({ role, name: B[role].name, t: r4(B[role].t), r: unit(B[role].r).map((x) => Math.round(x * 1e7) / 1e7), shapes }); };
 
   // the head: the cranium (inside the scalp, so roots aren't pushed off it) and the jaw
   const minE = Math.min(...ext);

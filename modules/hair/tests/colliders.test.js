@@ -45,6 +45,20 @@ describe('the colliders', () => {
     expect(torso(turned).b[2] - torso(turned).a[2]).toBeCloseTo(0.042, 3);
   });
 
+  it('writes rotations no number of which passes 1, though a body\'s own are a hair too long', () => {
+    // a VRM keeps 32-bit numbers, so each rotation can be about 1e-7 over length 1, and they add up from bone to bone;
+    // glTF allows -1 to 1, and Spec's upper arms came out as 1.0000002
+    const long = bonesOnly();
+    for (const n of long.nodes) if (n.rotation) n.rotation = n.rotation.map((x) => x * (1 + 1.5e-7));
+    for (const body of [long, ...(existsSync(specPath) ? [spec()] : [])]) {
+      const set = fitColliders(body);
+      expect(set.map((c) => c.role)).toContain('leftUpperArm');
+      for (const c of set) for (const x of c.r) expect(Math.abs(x)).toBeLessThanOrEqual(1);
+    }
+    // and they still turn the same way
+    fitColliders(long).forEach((c, i) => c.r.forEach((x, k) => expect(x).toBeCloseTo(fitColliders(bonesOnly())[i].r[k], 6)));
+  });
+
   it.skipIf(!existsSync(specPath))('sits inside Spec as measured: the neck, torso, shoulders and arms', () => {
     const s = colliderShapes(fitColliders(spec()));
     const by = (r) => s.filter((x) => Math.abs(x.r - r) < 1e-9);
