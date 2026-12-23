@@ -99,7 +99,7 @@ gizmo (section 6).
 
 | Panel | Icon | What it holds (plan §6; the groups are `look.js`'s) |
 |---|---|---|
-| Body | `person-standing` | presets (Neutral, Female, Male, Slender, Tall, Petite). Groups: Height and build; Head and neck; Shoulders and arms; Chest and waist; Hips and legs. Then measurements (`measureEdits`) |
+| Body | `person-standing` | starting figures (Spec, Spec-F, Spec-M, Slender, Tall, Petite; until 2026-12-23 Neutral, Female and Male in place of the first three). Groups: Height and build; Head and neck; Shoulders and arms; Chest and waist; Hips and legs. Then measurements (`measureEdits`) |
 | Face | `scan-face` | head shape tiles (Spec, Blank egg, Round, Oval, Heart, Square). Groups: Head; Lower face; Nose; Cheeks. Then the resting face |
 | Skin | `droplet` | skin tone; blush colour and strength; the colours of eyebrows, eyeline and mouth |
 | Eyes | `eye` | "Same preset for both eyes" (off by default: each eye its own, as decided). A preset for each eye, the iris colour for each, and the strength of the shading and highlight |
@@ -126,6 +126,8 @@ gizmo (section 6).
 - **Groups** fold away under their headings, as the hair designer's do, rather than as cards. Each heading counts its
   controls ("5", or "1 of 5 changed"). Each fold is remembered on this computer.
 - **Body:** six tiles of the starting figures (a plain figure, drawn wider or taller per figure), then the five groups.
+  The first three are the published figures (VRMX-A D52), read from vrmx-core's list. The older Female and Male get a
+  seventh tile only while the character stands on one (`offeredPresets`), so an older character still shows its figure.
   Then the measurements (built in step 7): a table of the character's figures beside Spec's in cm (stature, bust,
   underbust, waist, hip, shoulder breadth, crotch height), changed ones in the accent colour, and "Measuring…" while
   they are taken.

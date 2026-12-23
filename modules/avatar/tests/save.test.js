@@ -10,7 +10,7 @@ import { checkModel } from '@vrmxa-core/checker.js';
 import { editsHash } from '@vrmxa-core/edit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { decodePng } from '@vrmxa-core/edit/png.js';
-import { BODY_PRESETS, presetChanges } from '../src/character/look.js';
+import { BODY_PRESETS, presetChanges, presetOf } from '../src/character/look.js';
 import { createCharacterStore } from '../src/character/store.js';
 import { askToKeep } from '../src/host.js';
 import { createPresetLibrary } from '../src/eyes/presets.js';
@@ -61,6 +61,27 @@ describe('Save', () => {
     const e1 = entries(r.bytes), e2 = entries(r2.bytes);
     expect([...e2.keys()].sort()).toEqual([...e1.keys()].sort());
     expect([...e2.keys()].filter((k) => e2.get(k).crc !== e1.get(k).crc)).toEqual(['vrmxa.json']);
+  }, 120000);
+
+  it.each(['spec-f', 'spec-m'])('saves a character on %s and opens it again the same, with the figure\'s published measurements', async (id) => {
+    const figure = BODY_PRESETS.find((p) => p.id === id);
+    const published = JSON.parse(readFileSync(`${spec}assets/spec/${id}.measurements.json`, 'utf8'));
+    const store = newStore();
+    await store.newCharacter({ name: figure.name });
+    store.setEdits(presetChanges(figure), `Body: ${figure.name}`);
+    await store.wearHair(preset('long-bangs'));
+    const r = await store.saveCharacter({ download: false });
+    expect(r.problems).toEqual([]);
+    expect(await checkBundle(r.bytes)).toEqual([]);
+    const m = (await readBundle(r.bytes)).docs.measurements;
+    for (const [k, v] of Object.entries(published.lengths)) expect(m.lengths[k], k).toBeCloseTo(v, 3);
+    const again = newStore();
+    await again.openCharacter(r.bytes, r.fileName);
+    expect(again.state.edits.body).toEqual(figure.values);
+    expect(presetOf(again.state.edits.body)).toBe(id);
+    expect(again.state.hair.name).toBe(store.state.hair.name);
+    const e1 = entries(r.bytes), e2 = entries((await again.saveCharacter({ download: false })).bytes);
+    expect([...e2.keys()].filter((k) => e2.get(k).crc !== e1.get(k)?.crc)).toEqual(['vrmxa.json']);
   }, 120000);
 
   it('gives the same bytes for the same inputs', async () => {

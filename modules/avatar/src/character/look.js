@@ -6,37 +6,48 @@
 // BODY_PRESETS), split into the design's panels: Body; Face (head shape, the face's shapes, the resting face but the
 // mouth); Skin (skin tone, blush, the colours of eyebrows and eyeline); Mouth (the resting mouth and teeth, its colour); Eyes (the iris size here; the presets and their colours are
 // the eyes document's, eyes/eyes.js). The measurements go to Save (step 7).
-import { FACE_SHAPES, BODY_SLIDERS, BONE_ROLES } from '@vrmxa-core/edit/index.js';
+import { FACE_SHAPES, BODY_SLIDERS, BONE_ROLES, FIGURES } from '@vrmxa-core/edit/index.js';
 
 const shape = (key, label) => {
   const s = FACE_SHAPES[key];
   return { key, path: `face.shapes.${key}`, label, min: s.min, max: s.max, def: s.def ?? 0, centred: s.min < 0 };
 };
-// each slider's range is vrmx-core's (Bust Size goes on to 1.5, EDITS.md §4); the mark is at 0, the body as it came
+// each slider's range is vrmx-core's (Bust Size goes on to 1.5, Waist Size to 2, EDITS.md §4); the mark is at 0, the body as it came
 const body = (key, label) => ({ key, path: `body.${key}`, label: label || BODY_SLIDERS[key].label, min: BODY_SLIDERS[key].min, max: BODY_SLIDERS[key].max, def: 0, centred: true, origin: 0 });
 const colour = (role, label, caption) => ({ role, path: `face.colors.${role}`, label, caption, def: [1, 1, 1] });
 
-/** Body: the 17 sliders in five groups; the first two open. */
+/** Body: the 20 sliders in five groups; the first two open. */
 export const BODY_GROUPS = [
   { id: 'build', name: 'Height and build', open: true, sliders: [body('height', 'Height'), body('physique', 'Female / male physique'), body('slender', 'Slender')] },
   { id: 'head', name: 'Head and neck', open: true, sliders: [body('headSize', 'Head size'), body('headWidth', 'Head narrow / wide'), body('neckLength', 'Neck length'), body('neckWidth', 'Neck width')] },
   { id: 'arms', name: 'Shoulders and arms', sliders: [body('shoulderWidth', 'Shoulder width'), body('armLength', 'Arm length'), body('handSize', 'Hand size')] },
-  { id: 'chest', name: 'Chest and waist', sliders: [body('bustSize', 'Bust size'), body('bustY', 'Bust up / down'), body('bustOpen', 'Bust open / close'), body('waistLength', 'Waist length'), body('waistSize', 'Waist size')] },
-  { id: 'legs', name: 'Hips and legs', sliders: [body('legLength', 'Leg length'), body('footSize', 'Foot size')] },
+  { id: 'chest', name: 'Chest and waist', sliders: [body('chestLength', 'Upper body length'), body('chestSize', 'Chest size'), body('bustSize', 'Bust size'), body('bustY', 'Bust up / down'), body('bustOpen', 'Bust open / close'), body('waistLength', 'Waist length'), body('waistSize', 'Waist size')] },
+  { id: 'legs', name: 'Hips and legs', sliders: [body('hipSize', 'Hip size'), body('legLength', 'Leg length'), body('footSize', 'Foot size')] },
 ];
 
+// what a published figure's tile says and how it is drawn (`scale`: wider, taller); its name and values are vrmx-core's
+const PUBLISHED = {
+  spec: { id: 'neutral', about: 'The android: Spec\'s own body', scale: [1, 1] },
+  'spec-f': { about: 'Female: the proportions sewing patterns are drawn for, with Spec\'s long legs', scale: [0.94, 1.04] },
+  'spec-m': { about: 'Male, provisional: the lengths of his upper body are an estimate', scale: [1.14, 1.05] },
+};
+
 /**
- * Starting figures (the old studio's, phase 1 decision 6): Spec is neutral; the others are values of the body sliders,
- * this app's own choice. `scale` draws the tile's figure.
+ * Starting figures: first the published ones (VRMX-A §5.1, D52), read from vrmx-core's list, then this app's own, values
+ * of the body sliders. Spec keeps the id `neutral` it has always had here. Female and Male are from before Spec-F and
+ * Spec-M: a character made on one is still known by it, but they are no longer offered (`old`).
  */
 export const BODY_PRESETS = [
-  { id: 'neutral', name: 'Neutral', caption: 'Spec', scale: [1, 1], values: {} },
-  { id: 'female', name: 'Female', scale: [0.9, 0.97], values: { physique: -0.6, bustSize: 0.7, shoulderWidth: -0.3, waistSize: -0.3, height: -0.1 } },
-  { id: 'male', name: 'Male', scale: [1.1, 1.04], values: { physique: 1, bustSize: -1, shoulderWidth: 0.6, height: 0.5, neckWidth: 0.4, handSize: 0.3, footSize: 0.3, waistSize: 0.3 } },
-  { id: 'slender', name: 'Slender', scale: [0.82, 1], values: { slender: 0.6 } },
-  { id: 'tall', name: 'Tall', scale: [0.95, 1.1], values: { height: 0.7, legLength: 0.4 } },
-  { id: 'petite', name: 'Petite', scale: [0.88, 0.86], values: { height: -0.7, headSize: 0.3, legLength: -0.2 } },
+  ...FIGURES.map((f) => ({ id: f.id, name: f.name, about: f.note, scale: [1, 1], ...PUBLISHED[f.id], values: f.body, published: true })),
+  { id: 'slender', name: 'Slender', about: 'Slimmer all over', scale: [0.82, 1], values: { slender: 0.6 } },
+  { id: 'tall', name: 'Tall', about: 'Taller, with longer legs', scale: [0.95, 1.1], values: { height: 0.7, legLength: 0.4 } },
+  { id: 'petite', name: 'Petite', about: 'Smaller, with shorter legs', scale: [0.88, 0.86], values: { height: -0.7, headSize: 0.3, legLength: -0.2 } },
+  { id: 'female', name: 'Female', old: true, about: 'Fuller bust, narrower waist. From before Spec-F', scale: [0.9, 0.97], values: { physique: -0.6, bustSize: 0.7, shoulderWidth: -0.3, waistSize: -0.3, height: -0.1 } },
+  { id: 'male', name: 'Male', old: true, about: 'Broader and taller. From before Spec-M', scale: [1.1, 1.04], values: { physique: 1, bustSize: -1, shoulderWidth: 0.6, height: 0.5, neckWidth: 0.4, handSize: 0.3, footSize: 0.3, waistSize: 0.3 } },
 ];
+
+/** The figures to choose from: an old one only while the character stands on it (its id, from presetOf). */
+export const offeredPresets = (now = null) => BODY_PRESETS.filter((p) => !p.old || p.id === now);
 
 /** A preset as one step of changes: its values, and every other body slider back to Spec's. */
 export const presetChanges = (p) => Object.keys(BODY_SLIDERS).map((k) => [`body.${k}`, p.values[k] ?? null]);

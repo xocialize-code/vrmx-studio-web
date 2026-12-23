@@ -5,11 +5,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readZip } from '@vrmxa-core/zip.js';
 import { readBundle, writeBundle, setDocument } from '@vrmxa-core/index.js';
-import { editProblem, BODY_SLIDERS, FACE_SHAPES } from '@vrmxa-core/edit/index.js';
+import { editProblem, BODY_SLIDERS, FACE_SHAPES, FIGURES } from '@vrmxa-core/edit/index.js';
 import { createCharacterStore, COALESCE_MS, UNDO_LIMIT } from '../src/character/store.js';
 import {
   BODY_GROUPS, BODY_PRESETS, FACE_GROUPS, HEAD_PICKS, SKIN_COLOURS, BLUSH, FACE_COLOURS, MOUTH_COLOUR, LOOK_PANELS,
-  presetChanges, presetOf, panelPaths, morphGroups, valueOf, sliderValue, toHex, fromHex,
+  offeredPresets, presetChanges, presetOf, panelPaths, morphGroups, valueOf, sliderValue, toHex, fromHex,
 } from '../src/character/look.js';
 
 const spec = fileURLToPath(new URL('../../../../vrmx-specification/', import.meta.url));
@@ -46,7 +46,18 @@ describe('the look table', () => {
     expect(face.sort()).toEqual(Object.keys(FACE_SHAPES).sort());
   });
 
-  it('knows each starting figure again, and Spec as Neutral', () => {
+  it('offers the published figures with vrmx-core\'s values, and an old one only to a character that stands on it', () => {
+    expect(BODY_PRESETS.filter((p) => p.published).map((p) => [p.name, p.values])).toEqual(FIGURES.map((f) => [f.name, f.body]));
+    const ids = (now) => offeredPresets(now).map((p) => p.id);
+    expect(ids()).toEqual(['neutral', 'spec-f', 'spec-m', 'slender', 'tall', 'petite']);
+    expect(ids('spec-f')).toEqual(ids());
+    expect(ids('male')).toEqual([...ids(), 'male']);
+    // every value of a figure is one its slider can show
+    const range = Object.fromEntries(BODY_GROUPS.flatMap((g) => g.sliders.map((s) => [s.key, s])));
+    for (const p of BODY_PRESETS) for (const [k, v] of Object.entries(p.values)) { expect(v, `${p.id} ${k}`).toBeGreaterThanOrEqual(range[k].min); expect(v, `${p.id} ${k}`).toBeLessThanOrEqual(range[k].max); }
+  });
+
+  it('knows each starting figure again, and Spec as neutral', () => {
     expect(presetOf({})).toBe('neutral');
     for (const p of BODY_PRESETS) {
       const body = Object.fromEntries(presetChanges(p).filter(([, v]) => v != null).map(([path, v]) => [path.slice(5), v]));
