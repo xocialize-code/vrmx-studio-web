@@ -7,9 +7,10 @@ import { computed, inject, markRaw, onBeforeUnmount, onMounted, reactive, ref, s
 import MenuBar from '@hair/components/MenuBar.vue';
 import Icon from '@/components/Icon.vue';
 import { createStage } from '@avatar/stage/stage.js';
+import { createRest } from '@avatar/stage/rest.js';
 import { VIEWS, VIEW_NAMES, revealLook } from '@avatar/stage/views.js';
 import { LICENCES } from '@hair/core/export.js';
-import { outfitBody, PRESET_IDS, FAMILY_NAMES } from '@vrmxa-core/outfit/index.js';
+import { outfitBody, itemTypeOf, buildValues, PRESET_IDS, FAMILY_NAMES } from '@vrmxa-core/outfit/index.js';
 import { createOutfit, OUTFIT_FILE_SUFFIX } from './outfit/doc.js';
 import { createOutfitPreview } from './outfit/preview.js';
 import * as spring from './outfit/springs.js';
@@ -130,6 +131,7 @@ function beforeStep(dt: number, vrm: any) {
   applyPose(vrm.humanoid, poseOf(motion.n));
 }
 function afterStep(_dt: number, vrm: any) {
+  gray?.place();
   const posed = !motion.done && !!vrm?.humanoid;
   for (let k = frameSteps - 1; k >= 0; k--) {
     // (a frame of one step: the model's own update has the bones in that step's pose already)
@@ -453,7 +455,7 @@ async function useOnAvatar() {
 // into the next revision of the same items, with the maker and the licence they had, and the character puts them on;
 // Cancel leaves her clothes alone. Either way the outfit comes back, with the same change where it has the same garment.
 type Kept = { id: string; revision: number; created: string; name: string; recipe: any; was: string; meta: any; type?: string; slot?: string };
-type Visit = { name: string; note: string; of: Record<string, Kept>; changes: number; aside: { file: any; name: string; dirty: boolean; back: () => void } };
+type Visit = { name: string; note: string; slots: string[]; of: Record<string, Kept>; changes: number; aside: { file: any; name: string; dirty: boolean; back: () => void } };
 const visitState = reactive({ busy: '', error: '' });
 const finishFirst = computed(() => (visit.value ? `Finish editing ${visit.value.name} first: Done puts the change on the character, Cancel drops it` : ''));
 const visitChanges = () => (visit.value ? changesOf(visit.value, plainGarments()) : null);
@@ -464,10 +466,28 @@ function leaveVisit(changed: any[] = []) {
   if (!v) return;
   v.aside.back();
   visit.value = null; visitState.error = '';
+  showRest();
   if (changed.length) outfit.commands.takeOver(changed);
   keepNow();
 }
-async function editFromAvatar({ items, id }: { items: { id: string; bytes: Uint8Array }[]; id: string }) {
+// what else she wears, in gray beside the garment that is edited; on Spec's own body, as everything is here
+let gray: ReturnType<typeof createRest> | null = null;
+const rest = reactive({ names: [] as string[], shown: true });
+async function showRest(shapes?: (o: object) => Promise<any[]>) {
+  const v = visit.value;
+  rest.names = []; gray?.clear();
+  if (!v || !shapes || !stage.value) return;
+  try {
+    const list = await shapes({ body: {} });
+    if (visit.value !== v) return; // done or cancelled meanwhile
+    gray ||= createRest(() => stage.value?.model);
+    gray.visible = rest.shown;
+    gray.show(list, v.slots);
+    rest.names = list.map((x) => x.name);
+  } catch (e) { console.error('[item] the rest of the outfit', e); } // (the garment can be edited without it)
+}
+function setRestShown(on: boolean) { rest.shown = on; if (gray) gray.visible = on; }
+async function editFromAvatar({ items, id, rest: shapes }: { items: { id: string; bytes: Uint8Array }[]; id: string; rest?: (o: object) => Promise<any[]> }) {
   await ready;
   if (!specBytes) return { ok: false, message: 'Spec is not loaded' };
   try {
@@ -486,7 +506,7 @@ async function editFromAvatar({ items, id }: { items: { id: string; bytes: Uint8
     keepNow();
     let ids: string[];
     // (the kept outfit must stay the one put aside: `visit` is set before another is opened)
-    const v: Visit = { name: kept[at].name, note: '', of: {}, changes: 0, aside: outfit.commands.setAside() };
+    const v: Visit = { name: kept[at].name, note: '', slots: [kept[at].slot || itemTypeOf(kept[at].recipe.family, kept[at].recipe.style, buildValues(kept[at].recipe)).slot], of: {}, changes: 0, aside: outfit.commands.setAside() };
     visit.value = v;
     try { ids = outfit.commands.open(file); } catch (e) { leaveVisit(); throw e; }
     const { meta } = kept[at], free = /^allowModification/.test(meta?.modification || '');
@@ -494,6 +514,7 @@ async function editFromAvatar({ items, id }: { items: { id: string; bytes: Uint8
     act.select(ids[at]);
     fromPicture.value = null; error.value = ''; notice.value = ''; visitState.error = '';
     ui.panel = 'tailor';
+    showRest(shapes);
     return { ok: true };
   } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
 }
@@ -631,7 +652,7 @@ const savedState = computed(() => (host.save
 // ---- what a host reads: the state, the menus and the commands, as data (docs/item/HOST.md) -----------------------------
 const hostState = computed(() => ({
   module: MODULE_ID, name: (visit.value?.aside ?? os).name, project: { id: project.id, name: (visit.value?.aside ?? os).name }, unsaved: (visit.value?.aside ?? os).dirty,
-  editing: visit.value ? { name: visit.value.name, changed: visitChanged.value } : null,
+  editing: visit.value ? { name: visit.value.name, changed: visitChanged.value, rest: [...rest.names] } : null,
   garments: os.garments.length,
   selected: selected.value ? { id: selected.value.id, name: outfit.labelOf(selected.value), family: selected.value.recipe.family } : null,
   undo: os.undoLabel || null, redo: os.redoLabel || null, panel: ui.panel, view: ui.view, motion: ui.motion,
@@ -743,6 +764,7 @@ onBeforeUnmount(() => {
   takeBack?.();
   window.removeEventListener('keydown', onKey);
   preview.value?.dispose();
+  gray?.dispose();
   stage.value?.dispose();
 });
 </script>
@@ -778,7 +800,7 @@ onBeforeUnmount(() => {
       <section class="hs-stage av-stage" aria-label="Stage">
         <div ref="stageHost" class="stage-canvas"></div>
         <div class="av-view-name">{{ (VIEW_NAMES as any)[ui.view] }}</div>
-        <component :is="shell.visitBar" v-if="visit && shell?.visitBar" what="Shape of" :name="visit.name" :note="visit.note" :busy="visitState.busy" :error="visitState.error" :changed="visitChanged" @done="finishVisit" @cancel="cancelVisit" />
+        <component :is="shell.visitBar" v-if="visit && shell?.visitBar" what="Shape of" :name="visit.name" :note="visit.note" :busy="visitState.busy" :error="visitState.error" :changed="visitChanged" :rest="rest.names" :rest-shown="rest.shown" @rest="setRestShown" @done="finishVisit" @cancel="cancelVisit" />
         <div v-if="ui.loading" class="stage-message">{{ ui.loading }}</div>
         <div v-else-if="ui.failed" class="stage-message warn">{{ ui.failed }}</div>
       </section>

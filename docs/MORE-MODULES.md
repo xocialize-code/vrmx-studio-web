@@ -63,12 +63,22 @@ export default {
 - `make` answers with the finished garment, a `.vrmxw` for the figure that `body` describes, called `name`. What somebody wears of the module's own making comes in `worn`; those that lie otherwise under or over the new garment go back with it, each as its next revision. The panel puts them on together, as one step of Undo.
 - The garment's manifest says which cut it is, so that the panel knows it again: `origin.wardrobe` is `"notes:long"`, the module's id and the cut's.
 
-Four more parts are optional:
+Five more parts are optional:
 
 - **`outfits`**: ready-made outfits, `{ id, name, wear, picture, words }`. `wear` names the cuts, of the wardrobe's own (`"socks/knee"`) and of the module's (`"notes:long"`).
 - **`makeAll(some, { body })`** makes several of its garments at once, for an outfit. Without it `make` is asked for one after another.
 - **`again(worn, { body })`** is asked when items of its making are about to be worn together: it answers with the next revision of those that lie otherwise then, or with none.
 - **`yours`**: for a module whose projects the host keeps in its Library (`docs/avatar/HOST.md`, `clothes`). The garments in them stand on cards of their own, above the ready-made ones, and a project of several is an outfit too. `format` is what its project files say, `read(files)` lists a project's garments, `make(files, …)` makes new items from it, and `madeOf(bytes)` gives an item's print, by which the panel tells a garment that was changed since. A project is only ever read.
+- **`change`** lets somebody change a worn garment of its making in the Clothes panel, without opening the module:
+
+  ```js
+  change: {
+    async choices(bytes) { return { parts, cloths, prints, length, size }; },
+    async make(id, set, { body, worn, spec }) { return { items: [bytes] }; },
+  }
+  ```
+
+  `choices` says what there is to change and how it is now (`GarmentChoices` in `src/modules.ts`). `parts` are the cloths the garment is made of, the main one first, each with its cloth, its print and its colors. `length` and `size` are sliders in per cent or in centimetres, or null. The panel shows a row for each and nothing for what isn't there. `make` gets only what somebody changed (`{ part, cloth, print, color: { id, hex }, length, size }`) and answers with the garment's next revision first, then that of each other one in `worn` that lies otherwise now. Keep its id, and keep `origin.wardrobe`, by which the panel knows its card. A slider asks once, when it is let go; while one change is made, later ones wait and are asked for together.
 
 Calls can come while another is still running: a picture may be drawn for a card while somebody puts something on. Let them wait for each other when they share anything.
 
@@ -79,7 +89,8 @@ A build stops and says what is wrong when a folder has no such file, a path lead
 - **The packages of this repository.** `vue`, the icons, `fflate` and the rest are looked up here, so the folder needs no `node_modules` and there is one copy of each.
 - **Workers.** They are built as ES modules: `new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })`. Let a worker's file load its code with `await import(…)` and hold only the message handler. If a build puts shared code into the worker's own file, other files import that file, and WebKit (the Mac app) then runs it a second time, with a new handler that knows nothing of what the first was told.
 - **The Avatar Editor's clothes,** as the Item Designer has them: `(await shell.handle('avatar')).wearOutfitItems({ items, drop, follow, source, outfit })`, where `source` is the module's title, and `follow` the ids of items that nobody changed and that come only because they lie by one that was: a ready-made garment among them stays ready-made. `outfit: true` says that this is everything she is to wear, as "Use on Avatar" means it: two garments or more, none of which she has on, take the place of all her clothes; otherwise those she has on are brought up to date and the rest stays. An item with a new revision takes the place of the one that is worn; one with the same or an older revision is left out, so ask `itemRevisions()` first: `{ id: revision }`, of the whole closet.
-- **A way in and back.** Edit calls the module's handle: `editFromAvatar({ id, items })`, with every worn item of its making (`{ id, bytes }`) and the chosen one's id. It opens them, keeps aside what was open, and answers `{ ok }`, or `{ ok: false, message }`. While somebody edits, it shows `shell.visitBar` over its stage: `<component :is="shell.visitBar" what="Notes of" :name="…" :changed="…" @done="…" @cancel="…" />`, with `busy`, `note` and `error` as lines of text. Done puts on what changed (`wearOutfitItems`), Cancel nothing; both bring back what was kept aside and go to `shell.go('clothes')`. `modules/item/src/App.vue` does all of this.
+- **A way in and back.** Edit calls the module's handle: `editFromAvatar({ id, items, rest })`, with every worn item of its making (`{ id, bytes }`) and the chosen one's id. It opens them, keeps aside what was open, and answers `{ ok }`, or `{ ok: false, message }`. While somebody edits, it shows `shell.visitBar` over its stage: `<component :is="shell.visitBar" what="Notes of" :name="…" :changed="…" @done="…" @cancel="…" />`, with `busy`, `note` and `error` as lines of text. Done puts on what changed (`wearOutfitItems`), Cancel nothing; both bring back what was kept aside and go to `shell.go('clothes')`. `modules/item/src/App.vue` does all of this.
+- **What else she wears, in gray.** `await rest({ body })` gives the shapes of the clothes that aren't among `items`, fitted to the figure your stage shows (`body`: its body values, `{}` for Spec). On the Avatar Editor's stage, `createRest(() => stage.model)` from `@avatar/stage/rest.js` draws them: `show(shapes, slots)` with the slots of what is being edited, so that a coat over it is see-through; `place()` once a frame; `clear()` at the end. Give the bar their names (`:rest`), whether they are shown (`:rest-shown`), and hide or show them at its `rest` event.
 
 The build writes `more-modules.json` beside `index.html`: the added rows, for a host that lists the modules before the page is up. `window.__studio.modules` has them all, and `window.__studio.places` the selector's entries.
 

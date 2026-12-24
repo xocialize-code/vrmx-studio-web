@@ -13,8 +13,11 @@ defineProps<{
   error?: string;
   /** Whether there is anything to put on her yet. */
   changed?: boolean;
+  /** What else she wears, shown in gray (avatar src/stage/rest.js): their names, and whether they are shown. */
+  rest?: string[];
+  restShown?: boolean;
 }>();
-defineEmits<{ (e: 'done'): void; (e: 'cancel'): void }>();
+defineEmits<{ (e: 'done'): void; (e: 'cancel'): void; (e: 'rest', shown: boolean): void }>();
 </script>
 
 <template>
@@ -23,6 +26,7 @@ defineEmits<{ (e: 'done'): void; (e: 'cancel'): void }>();
     <span v-if="error" id="visit-error" class="vs-visit-note warn" role="alert">{{ error }}</span>
     <span v-else-if="busy" id="visit-busy" class="vs-visit-note" role="status">{{ busy }}</span>
     <span v-else-if="note" id="visit-note" class="vs-visit-note">{{ note }}</span>
+    <button v-if="rest?.length" id="visit-rest" type="button" :class="['btn', 'xs', { on: restShown }]" :aria-pressed="restShown" :title="`Also worn, in gray: ${rest.join(', ')}. ${restShown ? 'Click to hide' : 'Click to show'}.`" @click="$emit('rest', !restShown)">Rest of Outfit</button>
     <button id="visit-cancel" type="button" class="btn xs" :disabled="!!busy" title="Back to Clothes; what the character wears stays as it was" @click="$emit('cancel')">Cancel</button>
     <button id="visit-done" type="button" class="btn xs primary" :disabled="!!busy" :title="changed ? 'Put the change on the character, and back to Clothes' : 'Back to Clothes; nothing has changed'" @click="$emit('done')">Done</button>
   </div>
@@ -35,5 +39,6 @@ defineEmits<{ (e: 'done'): void; (e: 'cancel'): void }>();
 .vs-visit-note { flex: 0 1 auto; min-width: 0; color: var(--c-muted); font-size: 12px; }
 .vs-visit-note.warn { color: var(--c-warn-text); }
 .vs-visit .btn { flex: none; }
+.vs-visit .btn.on { border-color: var(--c-accent); background: var(--hs-tool-on, var(--c-hover)); color: var(--hs-tool-on-text, var(--c-text)); }
 .vs-visit .btn:first-of-type { margin-left: 8px; }
 </style>

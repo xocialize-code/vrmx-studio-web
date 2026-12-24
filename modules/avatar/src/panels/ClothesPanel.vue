@@ -1,5 +1,6 @@
 <!-- The Clothes panel in the dock, beside the wardrobe (WardrobeShelf.vue): what the character wears besides its hair
-     (clothes, shoes, hats, accessories); the chosen one with its cuts, Edit (in the module that made it), Place and Take
+     (clothes, shoes, hats, accessories); the chosen one with its cuts, its fabric, colour,
+     length and size (GarmentRows.vue), Edit (in the module that made it), Place and Take
      Off; and the outfit: which one it is, and keeping what is worn as one. Each change is one undo step through
      vrmx-core's closet. The stage shows what is worn as a save draws it: Spec-fitted garments fitted
      to the edited body, shoes lifting the figure. -->
@@ -7,6 +8,7 @@
 import { computed, ref, watch } from 'vue';
 import Btn from '@/components/Btn.vue';
 import Icon from '@/components/Icon.vue';
+import GarmentRows from './GarmentRows.vue';
 import { leftOffText } from '../character/wearing.js';
 
 type Outfit = { key: string; id: string | null; name: string; worn: boolean; changed: boolean };
@@ -26,6 +28,9 @@ const props = defineProps<{
   outfits?: { own: Outfit[]; ready: Outfit[] };
   /** which of the clothes are the person's own, and what each says of itself (wardrobe/yours.js) */
   own?: { list: { key: string; word: string }[]; of: Record<string, string> };
+  /** what can be changed about the chosen one beside her (wardrobe/clothes.js), and the one a change is being made to */
+  choices?: any;
+  changing?: string | null;
   lock: string | null;
   /** the clothes' small pictures, by id */
   thumbs: Record<string, string>;
@@ -40,6 +45,7 @@ const props = defineProps<{
   placing?: { id: string; name: string; mode: string; eachSide: boolean; pair: boolean; grid: number[]; picked: number[] | null; revision: number; lift: number | null; placed?: number | null } | null;
   act: {
     edit: (id: string) => void;
+    change: (id: string, set: any) => any;
     choose: (id: string) => void;
     wear: (key: string) => void;
     takeOff: (id: string) => void;
@@ -61,8 +67,9 @@ const cutName = (c: Piece) => { const o = props.ofCard?.[c.id]; return o?.cut &&
 const ownWord = (c: Piece) => { const key = props.own?.of[c.id]; return key ? props.own!.list.find((g) => g.key === key)?.word || '' : ''; };
 const sub = (c: Piece) => ownWord(c) || cutName(c) || [TYPE_NAMES[c.type] || c.type, c.source && !props.ofCard?.[c.id]?.cut ? `from ${c.source}` : ''].filter(Boolean).join(' · ');
 const picked = computed(() => worn.value.find((c) => c.id === props.chosen) || null);
-// (another cut would take the place of a garment of the person's own, not change it)
-const card = computed(() => (picked.value && !props.own?.of[picked.value.id] ? props.ofCard?.[picked.value.id]?.card || null : null));
+// (another cut would take the place of a garment of the person's own, not change it. One that was only changed beside her has
+// its cuts still: it stays in her closet when another is put on)
+const card = computed(() => (picked.value && (!props.own?.of[picked.value.id] || props.ofCard?.[picked.value.id]?.cut && props.own.of[picked.value.id].startsWith('closet:')) ? props.ofCard?.[picked.value.id]?.card || null : null));
 const cut = computed(() => (picked.value ? props.ofCard?.[picked.value.id]?.cut || null : null));
 const makerOf = (id: string) => props.makers?.find((m) => m.id === props.madeIn?.[id]?.module)?.title || 'Its module';
 
@@ -142,6 +149,7 @@ const placeCaption = computed(() => {
           <button v-for="k in card!.cuts" :id="`av-cut-${k.key.replace(/[^a-z0-9-]+/gi, '-')}`" :key="k.key" type="button" :class="['av-cut', { on: k.key === cut }]" :aria-pressed="k.key === cut" :disabled="off" :title="k.key === cut ? 'Worn now' : `Wear the ${card!.name.toLowerCase()} in this cut instead (one undo step)`" @click="k.key !== cut && act.wear(k.key)">{{ k.name }}</button>
         </span>
       </div>
+      <GarmentRows v-if="choices?.id === picked.id" :key="picked.id" :choices="choices" :name="picked.name" :disabled="!!lock || (disabled && !changing)" :busy="!!changing" :act="(set: any) => act.change(picked!.id, set)" />
       <div class="av-picked-acts">
         <Btn v-if="madeIn?.[picked.id]" :id="`av-clothes-edit-${picked.id}`" variant="primary" :disabled="off" @click="act.edit(picked.id)">{{ madeIn[picked.id].verb }}…</Btn>
         <Btn :id="`av-clothes-place-${picked.id}`" icon-only icon="move-3d" :class="{ on: placing?.id === picked.id }" :aria-pressed="placing?.id === picked.id" :disabled="off" :title="placing?.id === picked.id ? 'Stop placing it' : 'Place: move, turn, size or bend it, written into the item'" @click="act.place(placing?.id === picked.id ? null : picked.id)" />

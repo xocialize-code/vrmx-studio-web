@@ -143,6 +143,53 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
     });
   }
 
+  // ---- changing what she wears --------------------------------------------------------------------------------------
+  // Fabric, colour, length and size, beside her: the module that made the garment says what there is to change and makes its
+  // next revision, with those of its making that lie otherwise then (docs/MORE-MODULES.md `change`). One undo step each.
+  /** What can be changed about the chosen garment, and how it is now: { id, model, … the module's }; null while there is nothing. */
+  const choices = shallowRef(/** @type {any} */ (null));
+  /** A change is being made: { id, count }. */
+  const changing = ref(/** @type {string | null} */ (null));
+  const changerOf = (id) => wardrobe.value?.more?.[madeIn.value[id]?.module]?.change || null;
+  let asked = 0;
+  watch(() => { const c = ch.clothes.find((x) => x.id === chosen.value && x.worn); return c && changerOf(c.id) ? `${c.id}|${c.model}` : ''; }, async (key) => {
+    const n = ++asked, id = key.split('|')[0];
+    // (the rows of the same garment stay while its next revision is read)
+    if (choices.value?.id !== id) choices.value = null;
+    if (!key) return;
+    try { const of = await changerOf(id).choices(store.itemBytes(id)); if (n === asked) choices.value = { id, ...of }; } catch (e) { if (n === asked) choices.value = null; console.error('[avatar] what can be changed', e); }
+  }, { immediate: true });
+  const WORDS = { cloth: 'fabric', print: 'fabric', color: 'color', length: 'length', size: 'size' };
+  async function changeOnce(id, set) {
+    await open();
+    const c = ch.clothes.find((x) => x.id === id), change = c?.worn && changerOf(id);
+    if (!change) throw new Error('That garment can’t be changed here.');
+    const worn = await wornOf(madeIn.value[id].module), { items } = await change.make(id, set, { body: body(), worn, spec: store.specBytes });
+    if (!items.length) return { changed: false, ids: [] };
+    const what = [...new Set(Object.keys(set).map((k) => WORDS[k]).filter(Boolean))].join(' and ');
+    // changed, it is the person's own: it stays when it comes off. Those that only hang with it are what they were
+    return store.wearItems(items, { source: c.asMade ? `${c.source}, changed` : c.source, follow: worn.map((w) => w.id).filter((x) => x !== id), label: `Change ${c.name}: ${what}` });
+  }
+  let waiting = null, turning = null;
+  /**
+   * Changes a garment she wears. set: { part, cloth, print, color: { id, hex }, length, size }, what is changed only. Asked again while one is
+   * being made, the latest is made next, together with whatever else was asked for meanwhile of the same part.
+   */
+  function changeGarment(id, set) {
+    const joins = waiting && waiting.id === id && (waiting.set.part ?? null) === (set.part ?? null) && (!waiting.set.color || !set.color || waiting.set.color.id === set.color.id);
+    if (joins) { Object.assign(waiting.set, set); return waiting.done; }
+    const mine = { id, set: { ...set }, done: null };
+    const before = turning;
+    mine.done = turning = (async () => {
+      await before?.catch(() => {});
+      if (waiting === mine) waiting = null;
+      changing.value = id;
+      try { return await changeOnce(id, mine.set); } finally { if (turning === mine.done) { changing.value = null; turning = null; } }
+    })();
+    waiting = mine;
+    return mine.done;
+  }
+
   // ---- the pictures ------------------------------------------------------------------------------------------------
   // The person's own clothes have none until somebody looks: they are made then, a project at a time, and kept (./pictures.js)
   const modelOf = (id) => ch.clothes.find((c) => c.id === id)?.model;
@@ -170,5 +217,5 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
     }
     pictures.want([...jobs.values()]);
   }
-  return { open, wardrobe, library, madeIn, ofCard, own, wornCards, outfits, chosen, making, wearCut, wearOwn, wearOutfit, putOn, pictureOf, seen };
+  return { open, wardrobe, library, madeIn, ofCard, own, wornCards, outfits, chosen, making, choices, changing, changeGarment, wearCut, wearOwn, wearOutfit, putOn, pictureOf, seen };
 }

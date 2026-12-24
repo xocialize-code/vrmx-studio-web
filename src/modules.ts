@@ -18,6 +18,13 @@ export interface ModuleWardrobe {
   makeAll?(some: { id: string; name: string }[], o: { body: Record<string, number> }): Promise<{ items: Uint8Array[] }>;
   /** Items of its making that are about to be worn together. → the next revision of those that lie otherwise then; none when they are as they should be */
   again?(worn: WornItem[], o: { body: Record<string, number> }): Promise<{ items: Uint8Array[] }>;
+  /** What the Clothes panel changes about a garment of its making while she wears it, without opening the module. */
+  change?: {
+    /** What there is to change, and how it is now. */
+    choices(bytes: Uint8Array): Promise<GarmentChoices>;
+    /** set: what is changed, and nothing else; worn: the garments of its making she wears, this one among them. → its next revision first, then that of each other one that lies otherwise now; none when nothing is different */
+    make(id: string, set: GarmentChange, o: { body: Record<string, number>; worn: WornItem[]; spec: () => Promise<Uint8Array> }): Promise<{ items: Uint8Array[] }>;
+  };
   /** Ready-made outfits. wear: the keys of the cuts, of the wardrobe's own ("socks/knee") and of this module's ("notes:long"). */
   outfits?: { id: string; name: string; wear: string[]; picture?: string | null; words?: string }[];
   /** For a module whose projects a host keeps in its Library: the garments in them, as the Clothes panel lists them under Yours. */
@@ -34,6 +41,20 @@ export interface ModuleWardrobe {
     make(files: Record<string, string>, o: { only?: (string | number)[] | null; body: Record<string, number>; worn: WornItem[]; author?: string | null; spec: () => Promise<Uint8Array> }): Promise<{ items: Uint8Array[] }>;
   };
 }
+/** A garment as the Clothes panel changes it. */
+export interface GarmentChoices {
+  /** The cloths it is made of, the main one first: a skirt has one, a jacket with its shirt front two or three. cloth and print: the ids of what it has now, of the lists below (cloth null: there is none to choose). */
+  parts: { id: string; name: string; cloth: string | null; print: string; colors: { id: string; name: string; hex: string }[] }[];
+  cloths: { id: string; name: string }[];
+  prints: { id: string; name: string }[];
+  /** Null where it has none to change. */
+  length: GarmentSlider | null;
+  size: GarmentSlider | null;
+}
+/** unit '%': 0 to 1; 'cm': centimetres more or less than it is made with. start: where it began, which Reset goes back to; name: what it is called here, if not Length or Size. */
+export interface GarmentSlider { min: number; max: number; step: number; value: number; start: number; unit: '%' | 'cm'; name?: string }
+/** part: which of its cloths (the first when left out), for cloth, print and color. */
+export interface GarmentChange { part?: string; cloth?: string; print?: string; color?: { id: string; hex: string }; length?: number; size?: number }
 /** An item that the character wears. */
 export interface WornItem { id: string; bytes: Uint8Array }
 

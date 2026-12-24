@@ -92,6 +92,16 @@ browser. A figure in such a picture that isn't dressed above and below is drawn 
 Library, so Yours holds the closet's only. What the module's own "From the Item Designer" button did is now the designer's
 Use on Avatar.
 
+**Changes beside her (2026-12-24, stage 4):** under the chosen garment's cuts are its fabric, color, length and size, so that
+a small change needs no editor (`src/panels/GarmentRows.vue`; the module that made the garment does the work,
+`docs/MORE-MODULES.md` `change`). A row that a garment has no use for isn't shown. Fabric has the cloth and the print it has
+now, then the prints most asked for, and the rest under More…; a garment of several cloths, such as a jacket with its shirt
+front, says first which one. Color has ten swatches and any other through the system's picker, which counts only where it
+comes to rest. A slider changes the garment when it is let go. Each change is one undo step; asked faster than they can be
+made, the latest is made next. A changed ready-made garment is the person's own from then on, and stays in the closet when it
+comes off. **While a garment is edited in its module,** the clothes that aren't that module's hang on her in gray
+(`src/stage/rest.js`), see-through where they would hide it, and Rest of Outfit in the bar hides them.
+
 **Built (step 4):** undo and redo are in the module's Edit menu, with the next step's name (⌘Z, ⇧⌘Z), and the status
 bar names the step undo would take back. The undo and redo buttons at the right of the top row aren't drawn yet: that
 end of the row is the shell's, and comes with the shell's buttons.

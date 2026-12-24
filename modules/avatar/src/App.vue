@@ -508,7 +508,9 @@ async function editItem(id: string) {
   if (placing.value) endPlace();
   const h = await shell!.handle!(m.id);
   if (!h?.editFromAvatar) throw new Error(`The ${m.title} isn’t ready. Try again.`);
-  const r = await h.editFromAvatar({ id, items: all.filter((c: any) => c.worn && c.holds.includes(m.holds)).map((c: any) => ({ id: c.id, bytes: store.itemBytes(c.id) })) });
+  const items = all.filter((c: any) => c.worn && c.holds.includes(m.holds)).map((c: any) => ({ id: c.id, bytes: store.itemBytes(c.id) }));
+  // (the rest of what she wears is shown in gray there)
+  const r = await h.editFromAvatar({ id, items, rest: (o: { body?: Record<string, number> } = {}) => store.restShapes({ ...o, without: items.map((x: any) => x.id) }) });
   if (r?.cancelled) return false;
   if (!r?.ok) throw new Error(r?.message || `The ${m.title} couldn’t open it.`);
   shell!.open!(m.id);
@@ -534,7 +536,7 @@ async function outfitFromDesigner() {
 const clothesBusy = ref('');
 const clothesPictures = createPictures({ figure: figureInWorker, busy: () => !!clothesBusy.value || !!ch.busy });
 const clothes = createClothes({ store, modules: shell?.modules as any || [], makers, host: () => host, author: () => { try { return localStorage.getItem('vrmxa-hair-editor:author'); } catch { return null; } }, pictures: clothesPictures });
-const { madeIn, ofCard, own: ownClothes, wornCards, outfits: allTheOutfits, chosen: chosenItem, making, wardrobe } = clothes;
+const { madeIn, ofCard, own: ownClothes, wornCards, outfits: allTheOutfits, chosen: chosenItem, making, wardrobe, choices: garmentChoices, changing: garmentChanging } = clothes;
 const closetPictures = closetThumbs(() => ch.clothes, store.closetPicture);
 async function clothesSeen() { if (panel.value === 'clothes' && inFront()) await clothes.open(); }
 const onWindowFocus = () => { void clothesSeen(); };
@@ -628,6 +630,13 @@ const clothesAct = {
   removeOwn: (id: string) => clothesStep('Removing it…', () => store.removeSpare(id)),
   seen: (list: any[]) => clothes.seen(list),
   edit: (id: string) => clothesStep('Opening it…', () => editItem(id)),
+  // (one asked for while another is being made waits its turn; the last one ends the wait)
+  change: async (id: string, set: any) => {
+    const name = ch.clothes.find((c: any) => c.id === id)?.name || 'it';
+    ch.error = '';
+    clothesBusy.value = `Changing: ${name}…`;
+    try { return await clothes.changeGarment(id, set); } catch (e) { return failed(e); } finally { if (!garmentChanging.value) clothesBusy.value = ''; }
+  },
   make: (module: string) => shell?.open?.(module),
   place: (id: string | null, mode = 'translate') => (id ? startPlace(id, mode) : endPlace()),
   placeEachSide,
@@ -1000,6 +1009,9 @@ onMounted(() => {
       editItem: async (id: string) => { await ready; return editItem(id); },
       wardrobe: async () => (await clothes.open()).cards.map((c: any) => ({ id: c.id, name: c.name, place: c.place, chosen: c.chosen, cuts: c.cuts.map((k: any) => ({ key: k.key, name: k.name })), worn: wornCards.value[c.id] || null })),
       wearCut: async (key: string) => { await ready; return clothes.wearCut(key); },
+      chooseGarment: (id: string) => { chosenItem.value = id; },
+      garmentChoices: () => (garmentChoices.value ? JSON.parse(JSON.stringify(garmentChoices.value)) : null),
+      changeGarment: async (id: string, set: any) => { await ready; const r = await clothes.changeGarment(id, set); return { changed: r.changed, ids: r.ids }; },
       ownClothes: async () => { await clothes.open(); return ownClothes.value.list.map((g: any) => ({ key: g.key, name: g.name, place: g.place, type: g.type, word: g.word, sub: g.sub, item: g.item, worn: g.worn, picture: !!clothes.pictureOf(g, closetPictures.value) })); },
       wearOwn: async (key: string) => { await ready; return clothes.wearOwn(key); },
       outfits: async () => { await clothes.open(); const plain = (o: any) => ({ key: o.key, name: o.name, sub: o.sub, names: [...o.names], worn: o.worn, changed: o.changed, picture: !!clothes.pictureOf(o) }); return { own: allTheOutfits.value.own.map(plain), ready: allTheOutfits.value.ready.map(plain) }; },
@@ -1102,7 +1114,7 @@ onBeforeUnmount(() => {
             <MouthPanel v-else-if="panel === 'mouth'" :edits="ch.edits" :morphs="ch.morphs" :mouth-shapes="ch.mouthShapes" :context="mouthContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="mouthAct" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :context="skinContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="skinAct" />
             <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :designer-icon="designerIcon" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
-            <ClothesPanel v-else-if="panel === 'clothes'" :clothes="ch.clothes" :outfits="allTheOutfits" :own="(ownClothes as any)" :made-in="madeIn" :makers="makers" :of-card="ofCard" :chosen="chosenItem" :lock="ch.closetLock" :thumbs="closetPictures" :left="ch.left" :disabled="!ch.open || !!ch.busy || !!clothesBusy" :lift="ch.lift" :fit-ms="ui.fitMs" :placing="placing" :act="clothesAct" />
+            <ClothesPanel v-else-if="panel === 'clothes'" :clothes="ch.clothes" :outfits="allTheOutfits" :own="(ownClothes as any)" :made-in="madeIn" :makers="makers" :of-card="ofCard" :chosen="chosenItem" :choices="garmentChoices" :changing="garmentChanging" :lock="ch.closetLock" :thumbs="closetPictures" :left="ch.left" :disabled="!ch.open || !!ch.busy || !!clothesBusy" :lift="ch.lift" :fit-ms="ui.fitMs" :placing="placing" :act="clothesAct" />
             <StatesPanel v-else-if="panel === 'states'" :states="ch.states" :pick="shownStateName || ui.statePick" :intensity="ui.intensity" :band="ui.stateBand" :expressions="ui.expressions" :morphs="ch.morphs" :eye-states="eyeStates" :mouth-states="mouthStates" :shown="moodShown" :lock="ch.statesLock" :disabled="!ch.open || !!ch.busy" :act="statesAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ui.editFor ? (stateEyesView || ch.eyes) : ch.eyes" :lock="ch.eyesLock || (ui.editFor ? ch.statesLock : null)" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :context="eyesContext" :act="ui.editFor ? stateEyeAct : eyeAct" />
             <template v-else>

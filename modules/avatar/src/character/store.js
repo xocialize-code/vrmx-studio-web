@@ -30,8 +30,9 @@ import { refreshBakedEyes } from '@vrmxa-core/layers/index.js';
 import { baseEyes, presetState, withPresetState, readEyes, withSideSettings, presetDefaults, presetProblem, picturesNamed, SIDES, stateEyesFile, stateEyesStart, intoStateFolder } from '../eyes/eyes.js';
 import { newEdits, readEdits, editsForSave, editsHash, editsChangeLook, changedPaths, bakeAvatar, setEdit as setDocEdit, setEdits as setDocEdits, editLabel, faceInfo } from '@vrmxa-core/edit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
-import { fitWorn, wornApart, specContext, specModelFor } from '@vrmxa-core/fit/index.js';
-import { recipeOfItem, remadeOver } from '@vrmxa-core/outfit/index.js';
+import { parents } from '@vrmxa-core/math.js';
+import { fitWorn, wornApart, specContext, specContextFor, specModelFor, itemGeometry, fitMerged } from '@vrmxa-core/fit/index.js';
+import { recipeOfItem, remadeOver, outfitBody } from '@vrmxa-core/outfit/index.js';
 import * as closetOps from '@vrmxa-core/closet/index.js';
 import { newCharacterMeta, writeShownPermissions, exportVrm as exportVrmOf, copyBundle, vrmLeavesOut } from '@vrmxa-core/character/index.js';
 import { drawThumbnail } from '@vrmxa-core/character/thumbnail.js';
@@ -1440,6 +1441,31 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   }
 
   /**
+   * The clothes worn beside those that are being edited in another module, as plain shapes for its stage (stage/rest.js):
+   * without: the ids left out; body: the body values its figure has there ({}: Spec's), which they are fitted to.
+   * → [{ id, name, type, slot, piece: 'mesh/primitive' of Spec's body, whose skeleton the joints count, position, normal | null,
+   *      index, joint, weight (4 a point) }], in Spec's bind space
+   * @param {{ without?: string[], body?: Record<string, number> }} [o]
+   */
+  async function restShapes({ without = [], body = {} } = {}) {
+    if (!raw.bundle) return [];
+    const spec = await specBytes(), w = await closetOps.wornPieces(raw.bundle, { spec }), left = w.items.filter((x) => !without.includes(x.id) && isClothes(x.entry));
+    if (!left.length) return [];
+    const { json, bin } = parseGlb(closetOps.mergeWorn(spec, w)), items = [];
+    for (const x of w.items) items.push({ id: x.id, manifest: x.item.manifest, fitting: x.entry?.fitting || null, recipe: x.recipe === undefined ? await recipeOfItem(x.item) : x.recipe, order: x.order });
+    const adjusts = Object.fromEntries(w.items.filter((x) => x.specFit && x.entry?.fitting?.adjust).map((x) => [x.id, x.entry.fitting.adjust]));
+    const fitted = fitMerged(json, bin, items, { body, lift: 0 }, { spec: specContextFor(spec), specModel: specModelFor(spec), adjusts }).bin;
+    // a joint of the body's own skin for every node: an item's own bones hang from one of those
+    raw.specBody ||= markRaw(outfitBody(spec));
+    const { mesh, primitive, skinIndex } = raw.specBody, up = parents(json.nodes), jointOf = new Map(json.skins[skinIndex].joints.map((n, j) => [n, j]));
+    const joint = (node) => { for (let n = node; n != null; n = up.get(n)) if (jointOf.has(n)) return jointOf.get(n); return 0; };
+    return left.flatMap(({ id, item: { manifest: m } }) => {
+      const g = itemGeometry(json, fitted, id);
+      return g ? [{ id, name: m.name, type: m.type, slot: m.slot, piece: `${mesh}/${primitive}`, position: g.pos, normal: g.normals, index: Uint32Array.from(g.tris), joint: Uint16Array.from(g.nodes, joint), weight: g.weights }] : [];
+    });
+  }
+
+  /**
    * Wear items (.vrmxw bytes, from the Item Designer or a file), as one undo step: each added to the closet (or, there
    * already, updated by a newer revision) and put on, displacing what shares its slot. `drop`: items this source made
    * before that it no longer wears (a garment since taken out of its outfit): taken off, and gone when this session
@@ -1696,7 +1722,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     mouthDoc: () => raw.bundle?.docs?.mouth || null,
     /** The base's eye targets ({ [target]: { material } }), for a state's own eye art when the eyes are Spec's own. */
     baseEyeTargets: async () => (await base()).targets,
-    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, wearItems, takeOffItem, putOnItem, wornWith, wearOnly, removeSpare, setMakesAgain, placeInfoOf, changeItemPlace, clearItemPlace, itemBytes, clothesAsItems, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
+    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, restShapes, wearItems, takeOffItem, putOnItem, wornWith, wearOnly, removeSpare, setMakesAgain, placeInfoOf, changeItemPlace, clearItemPlace, itemBytes, clothesAsItems, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
     /** A closet entry's thumbnail (PNG bytes), by its path in the bundle. */
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),
     /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */

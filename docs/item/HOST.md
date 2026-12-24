@@ -66,11 +66,11 @@ front (the command `useOnAvatar()` answers `{ ok, ids, removed, left }`: `left`,
 `{ id, name, by: { id, name } }`, which the Avatar Editor's Clothes panel says in words). A new outfit of two garments or more takes the place of all the clothes she wears; one she already wears part of is brought up to date, and what else she wears stays. Each garment keeps the identity of the item it was made
 into (`items` and `worn` in the outfit file), so wearing again after a change updates the same items.
 
-**Edit, from the Clothes panel.** `editFromAvatar({ id, items })` opens every worn garment that was made here (`{ id, bytes }`
+**Edit, from the Clothes panel.** `editFromAvatar({ id, items, rest })` opens every worn garment that was made here (`{ id, bytes }`
 each) with the chosen one selected, and puts the open outfit aside, its undo steps with it. A bar over the stage names the
 garment. **Done** makes the garments that changed anew, each the next revision of its own item with its own maker and
 terms, and what lies over one of them too; it puts them on the character, brings the outfit back, and makes the same change
-in it where it holds the same garment. **Cancel** drops the change. Meanwhile `state().editing` is `{ name, changed }` (else null), `name`, `project` and `unsaved` are those of the outfit put aside (so a host that asks before closing asks about
+in it where it holds the same garment. **Cancel** drops the change. What else she wears, which wasn't made here, hangs on her in gray, and Rest of Outfit in the bar hides it. Meanwhile `state().editing` is `{ name, changed, rest }` (else null; `rest`: the names of what is gray), `name`, `project` and `unsaved` are those of the outfit put aside (so a host that asks before closing asks about
 `editing.changed` too), and New, Open, Save, Export and Use on Avatar
 wait: they are off in the menus and the catalog, with the reason. A project that a host saves then is the one put aside.
 
