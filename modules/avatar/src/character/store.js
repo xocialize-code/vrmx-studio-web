@@ -1523,6 +1523,20 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     const { changed } = await closetStep(`Clear the placement of ${e.name}`, (b) => placedStep(b, e, r, s));
     return { changed, revision: r.item.manifest.revision, info: r.info, remade: r.remade || [] };
   }
+  /**
+   * What the closet's clothes are as items: each one's revision, and the extensions it holds, by which the module that
+   * made it is known (the shell's `edits.holds`). In the closet's order, which an item keeps when it is updated.
+   * → [{ id, revision, holds: [extension names], worn }]
+   */
+  async function clothesAsItems() {
+    if (!raw.bundle) return [];
+    const b = raw.bundle, { items, worn } = closetOps.closetOf(b), out = [];
+    for (const e of items.filter(isClothes)) {
+      const m = (await closetOps.itemOf(b, e.id)).manifest;
+      out.push({ id: e.id, revision: m.revision ?? 1, holds: Object.keys(m.extensions || {}), worn: worn.items.includes(e.id) });
+    }
+    return out;
+  }
   /** A closet item's file as it stands (.vrmxw bytes), placed changes and all. */
   function itemBytes(id) {
     if (!raw.bundle) throw new Error('no character is open');
@@ -1599,7 +1613,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     mouthDoc: () => raw.bundle?.docs?.mouth || null,
     /** The base's eye targets ({ [target]: { material } }), for a state's own eye art when the eyes are Spec's own. */
     baseEyeTargets: async () => (await base()).targets,
-    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, wearItems, takeOffItem, putOnItem, placeInfoOf, changeItemPlace, clearItemPlace, itemBytes, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
+    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, wearItems, takeOffItem, putOnItem, placeInfoOf, changeItemPlace, clearItemPlace, itemBytes, clothesAsItems, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
     /** A closet entry's thumbnail (PNG bytes), by its path in the bundle. */
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),
     /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */

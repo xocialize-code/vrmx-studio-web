@@ -5,7 +5,9 @@ import { computed } from 'vue';
 import Icon from '@/components/Icon.vue';
 import { FAMILIES, FAMILY_NAMES, PRESETS, PRESET_IDS } from '@vrmxa-core/outfit/index.js';
 
-const props = defineProps<{ state: any; labelOf: (g: any) => string; findings: (id: string) => any[]; disabled?: boolean; act: Record<string, any>;
+const props = defineProps<{ state: any; labelOf: (g: any) => string; findings: (id: string) => any[]; disabled?: boolean;
+  /** What is open are clothes the character wears, edited for the Clothes panel: they have no name of their own. */
+  wornNow?: boolean; act: Record<string, any>;
   /** What a picture's reading set aside or did not understand, while the outfit is the one it gave. */
   fromPicture?: null | { aside: { name: string; said: string; with: string[] }[]; notes: string[] } }>();
 const byFamily = computed(() => FAMILY_NAMES.map((f: string) => ({ family: f, label: (FAMILIES as any)[f].label, presets: PRESET_IDS.filter((p: string) => (PRESETS as any)[p].family === f) })).filter((x: any) => x.presets.length));
@@ -21,9 +23,9 @@ function addPicked(e: Event) {
 
 <template>
   <section class="hs-section it-outfit">
-    <label class="it-label" for="it-outfit-name">Outfit</label>
-    <input id="it-outfit-name" class="hs-field" :value="state.name" :disabled="disabled" @change="act.setName(($event.target as HTMLInputElement).value)" />
-    <h3>Garments</h3>
+    <label v-if="!wornNow" class="it-label" for="it-outfit-name">Outfit</label>
+    <input v-if="!wornNow" id="it-outfit-name" class="hs-field" :value="state.name" :disabled="disabled" @change="act.setName(($event.target as HTMLInputElement).value)" />
+    <h3>{{ wornNow ? 'Clothes on the character' : 'Garments' }}</h3>
     <ul id="it-garments" class="it-garments" aria-label="Garments">
       <li v-for="(g, i) in state.garments" :key="g.id" :class="{ on: state.selected === g.id }">
         <button :id="`it-garment-${g.id}`" type="button" class="it-garment" :aria-pressed="state.selected === g.id" :title="`Tailor ${labelOf(g)}`" @click="act.select(g.id)">

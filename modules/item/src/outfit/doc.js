@@ -18,7 +18,10 @@
 //                null for the cloth's), rename(id, name), setName(name),
 //                undo(), redo(), setItems(refs, worn) (not an undo step: which items the garments were made into, and
 //                which were last worn on the Avatar Editor's character),
-//                toFile() → the outfit file's object, open(object | text), markSaved(mark?), kept(), restore(kept)
+//                toFile() → the outfit file's object, open(object | text), markSaved(mark?), kept(), restore(kept),
+//                setAside() → { file, name, dirty, back() }: the outfit as it is now, which back() opens again, its undo
+//                steps too, in place of what was opened since (./visit.js), and takeOver(changes) for what was changed
+//                in the meantime
 //     recipes()  the garments' recipes in order;  unders()  how far each one's under-garment flares (vrmx-core underOf)
 //     findings(id)  vrmx-core checkRecipe's findings for one garment, and a picture the outfit doesn't hold; and a warning on a
 //                   garment a character can't wear with one later in the list (Use on Avatar leaves it off)
@@ -625,6 +628,39 @@ export function createOutfit({ now = () => Date.now() } = {}) {
      * @param {number | null} [mark]
      */
     markSaved(mark = null) { if (mark == null || mark === state.changes) state.dirty = false; },
+    /**
+     * The open outfit is put aside, its undo steps with it, so that another can be open for a while. → { file (what a
+     * save of it writes), name, dirty (to be cleared when it is saved meanwhile), back() }: back() opens it again in
+     * place of that other one.
+     */
+    setAside() {
+      const held = { ...snapshot(), items: copy(state.items), worn: [...state.worn], pictures: { ...state.pictures }, undo: [...undoList], redo: [...redoList] };
+      const aside = {
+        file: commands.toFile(), name: state.name, dirty: state.dirty,
+        back() {
+          restore(held);
+          Object.assign(state, { name: aside.name, dirty: aside.dirty, items: held.items, worn: held.worn, pictures: held.pictures });
+          undoList.splice(0, Infinity, ...held.undo); redoList.splice(0, Infinity, ...held.redo); last = null;
+          state.changes++; // (a save that was being written when it was put aside is of another count)
+          labels();
+        },
+      };
+      return aside;
+    },
+    /**
+     * Garments of this outfit that were changed elsewhere, as items on a character: [{ id: the item's, was: its recipe
+     * before, recipe, ref: { id, revision, created }, pictures }]. A garment that was made into that item, and is still
+     * the recipe it was then, becomes the changed one; one changed here since stays. One undo step. → how many
+     */
+    takeOver(changes) {
+      const found = changes.flatMap((c) => state.garments.filter((g) => state.items[g.id]?.id === c.id && JSON.stringify(g.recipe) === JSON.stringify(c.was)).map((g) => ({ g, c })));
+      if (!found.length) return 0;
+      if (found.some(({ c }) => JSON.stringify(c.was) !== JSON.stringify(c.recipe))) change(found.length === 1 ? `${labelOf(found[0].g)}, changed on the character` : 'Garments changed on the character', () => {
+        for (const { g, c } of found) { g.recipe = copy(c.recipe); Object.assign(state.pictures, c.pictures || {}); }
+      });
+      commands.setItems(Object.fromEntries(found.map(({ g, c }) => [g.id, c.ref])), state.worn);
+      return found.length;
+    },
     /** What is kept on this computer between visits: the outfit file and whether it has changed since it was saved. */
     kept() { return { outfit: commands.toFile(), dirty: state.dirty }; },
     /** Opens what kept() gave, unsaved changes still marked as unsaved. */

@@ -66,6 +66,12 @@ is drawn for a module that doesn't exist yet: no greyed-out or "coming soon" ico
 were built, so a person's habits keep. ⌥1, ⌥2 and so on switch modules, in that order. Switching keeps each module's
 work as it was.
 
+**Changed on 2026-12-23 (the operator's design review of the clothes):** the selector's entries are words, not icons, and
+they are places, not modules: Hair, Avatar and Clothes. Clothes is the Avatar Editor with its Clothes panel; the Item
+Designer, and any other module that makes clothes, stands behind it and is opened from there, to make something new or to
+edit what is worn. So ⌥3 is Clothes. A module that doesn't make clothes still gets an entry of its own on the day it is
+built (`src/places.js`).
+
 **Built (step 4):** undo and redo are in the module's Edit menu, with the next step's name (⌘Z, ⇧⌘Z), and the status
 bar names the step undo would take back. The undo and redo buttons at the right of the top row aren't drawn yet: that
 end of the row is the shell's, and comes with the shell's buttons.

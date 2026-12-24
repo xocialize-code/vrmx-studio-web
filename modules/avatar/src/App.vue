@@ -31,7 +31,7 @@ import { installHandle } from './handle.js';
 import { HAIR_PRESETS, readHairPreset } from './hair/presets-browser.js';
 
 const MODULE_ID = 'avatar';
-const shell = inject<{ switcher: Component; active?: { value: string }; open?: (id: string) => void; provide?: (id: string, h: object) => () => void; handle?: (id: string) => Promise<any> } | null>('vrmx-studio-shell', null);
+const shell = inject<{ switcher: Component; modules?: { id: string; title: string; icon: string; edits?: { holds: string; verb: string; make: string; about: string } }[]; active?: { value: string }; open?: (id: string) => void; provide?: (id: string, h: object) => () => void; handle?: (id: string) => Promise<any> } | null>('vrmx-studio-shell', null);
 // inside the shell, the keys are this module's only while it is in front
 const inFront = () => !shell?.active || shell.active.value === MODULE_ID;
 
@@ -470,20 +470,49 @@ async function wearHairItems({ hair, accessories = null, source = 'the hair desi
 // what the Item Designer's Use on Avatar calls (and that of a module added to the shell): its garments as items, worn by the open character as one undo step;
 // `drop` the items it made before from garments since taken out of the outfit → { ok, message, ids, removed, left }
 // (left: of the items given, those the wearing rules left off, each with what took its place; the Clothes panel says so)
-async function wearOutfitItems({ items, drop = [], source = 'the Item Designer' }: { items: Uint8Array[]; drop?: string[]; source?: string }) {
+async function wearOutfitItems({ items, drop = [], source = 'the Item Designer', label = null }: { items: Uint8Array[]; drop?: string[]; source?: string; label?: string | null }) {
   await ready;
   try {
     if (!ch.open) { await store.newCharacter(); await showCharacter(); }
-    const r = await store.wearItems(items, { source, drop, label: source === 'the Item Designer' ? 'Wear the Item Designer\'s outfit' : `Wear the outfit from ${source}` });
+    const r = await store.wearItems(items, { source, drop, label: label ? label : source === 'the Item Designer' ? 'Wear the Item Designer\'s outfit' : `Wear the outfit from ${source}` });
     showPanel('clothes');
     return { ok: true, ids: r.ids, removed: r.removed, left: r.left };
   } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
 }
+// ---- the modules that make clothes ---------------------------------------------------------------------------------
+// A module of the shell with an `edits` row makes garments, and what it makes holds what it needs to open them again (an
+// extension of the item, `edits.holds`). The Clothes panel's Edit sends it every garment of its making that is worn, so
+// that they are seen over each other there, with the one to edit; its Done brings them back (wearOutfitItems, above).
+const makers = (shell?.modules || []).filter((m) => m.edits).map((m) => ({ id: m.id, title: m.title, icon: m.icon, ...m.edits! }));
+/** For each of the closet's clothes that one of them can open again, which one. */
+const madeIn = ref<Record<string, { module: string; verb: string }>>({});
+let madeRead = 0;
+watch(() => ch.clothes.map((c: any) => `${c.id}:${c.model}`).join(), async () => {
+  const n = ++madeRead, all = makers.length ? await store.clothesAsItems().catch(() => []) : [];
+  if (n !== madeRead) return; // a newer read is under way
+  madeIn.value = Object.fromEntries(all.flatMap((c: any) => { const m = makers.find((x) => c.holds.includes(x.holds)); return m ? [[c.id, { module: m.id, verb: m.verb }]] : []; }));
+}, { immediate: true });
+async function editItem(id: string) {
+  const all = await store.clothesAsItems(), it = all.find((c: any) => c.id === id);
+  const m = it && makers.find((x) => it.holds.includes(x.holds));
+  if (!m) throw new Error('This item can’t be edited: it doesn’t hold what it was made from');
+  if (!it.worn) throw new Error('Put it on first, then edit it');
+  if (placing.value) endPlace();
+  const h = await shell!.handle!(m.id);
+  if (!h?.editFromAvatar) throw new Error(`The ${m.title} isn’t ready. Try again.`);
+  const r = await h.editFromAvatar({ id, items: all.filter((c: any) => c.worn && c.holds.includes(m.holds)).map((c: any) => ({ id: c.id, bytes: store.itemBytes(c.id) })) });
+  if (r?.cancelled) return false;
+  if (!r?.ok) throw new Error(r?.message || `The ${m.title} couldn’t open it.`);
+  shell!.open!(m.id);
+  return true;
+}
+/** The revision each of the closet's clothes is at: what a module writes over one has to be above it. */
+async function itemRevisions() { await ready; return Object.fromEntries((await store.clothesAsItems()).map((c: any) => [c.id, c.revision])); }
 // the Clothes panel's Wear the Item Designer's Outfit: asks the Item Designer for its items (it may ask for the author)
 async function outfitFromDesigner() {
   const h = await shell?.handle?.('item');
   if (!h?.itemsForAvatar) throw new Error('the Item Designer isn\'t ready');
-  const r = await h.itemsForAvatar();
+  const r = await h.itemsForAvatar({ above: await itemRevisions() });
   if (r.needsAuthor) { shell?.open?.('item'); h.askAuthor?.(); return false; }
   if (!r.ok) throw new Error(r.message);
   const w = await store.wearItems(r.items, { source: 'the Item Designer', drop: r.drop || [], label: 'Wear the Item Designer\'s outfit' });
@@ -572,6 +601,8 @@ watch(() => { const p = placing.value; const c = p ? ch.clothes.find((x: any) =>
   } catch { endPlace(); }
 });
 const clothesAct = {
+  edit: (id: string) => clothesStep('Opening it…', () => editItem(id)),
+  make: (module: string) => shell?.open?.(module),
   place: (id: string | null, mode = 'translate') => (id ? startPlace(id, mode) : endPlace()),
   placeEachSide,
   nudge: (change: any) => { const p = placing.value; return p ? clothesStep('Placing it…', () => placeChange(p.id, change, { eachSide: p.eachSide })) : null; },
@@ -773,7 +804,7 @@ const panelEdited = (id: string) => {
 
 // ---- the rail's panels ---------------------------------------------------------------------------------------------
 const PANELS = [...LOOK_PANELS,
-  { id: 'clothes', name: 'Clothes', icon: 'shirt', view: 'front', title: 'Clothes: what is worn besides the hair, from the closet, a file or the Item Designer' },
+  { id: 'clothes', name: 'Clothes', icon: 'shirt', view: 'front', title: 'Clothes: what is worn besides the hair, each to edit or take off, and new ones' },
   { id: 'states', name: 'States', icon: 'smile', view: 'face', title: 'States: the seven expression states, each shown on the stage and set for this character' },
   { id: 'character', name: 'Character', icon: 'id-card', view: null, title: 'Character: the file, its name and what it holds' }];
 const panel = ref('body');
@@ -797,6 +828,12 @@ function showPanel(id: string) {
   else if (id === 'states' && shownStateName.value) ui.statePick = shownStateName.value;
   return true;
 }
+// The selector's Avatar and Clothes are both this module (src/places.js): Clothes is its Clothes panel, Avatar any other,
+// the one last open.
+let otherPanel = panel.value;
+watch(panel, (p) => { if (p !== 'clothes') otherPanel = p; });
+const place = () => (panel.value === 'clothes' ? 'clothes' : 'avatar');
+function showPlace(id: string) { if (id !== place()) showPanel(id === 'clothes' ? 'clothes' : otherPanel); }
 const undoLabel = computed(() => ch.history.undo[ch.history.undo.length - 1] || '');
 const redoLabel = computed(() => ch.history.redo[ch.history.redo.length - 1] || '');
 
@@ -936,6 +973,7 @@ onMounted(() => {
       renameOutfit: async (id: string, name: string) => { await ready; return store.renameOutfit(id, name); },
       deleteOutfit: async (id: string) => { await ready; return store.deleteOutfit(id); },
       outfitFromDesigner: async () => { await ready; return outfitFromDesigner(); },
+      editItem: async (id: string) => { await ready; return editItem(id); },
       refit: async () => { await ready; clearTimeout(refitTimer); await refit(); return ui.fitMs; },
       hairColour: async () => { await ready; return store.hairColour(); },
       recolourHair: async (hex: string) => { await ready; return recolourNow(hex); },
@@ -966,7 +1004,7 @@ onMounted(() => {
     },
   });
   window.addEventListener('keydown', onKey);
-  takeBack = shell?.provide?.(MODULE_ID, { wearHairItems, wearOutfitItems }) || null;
+  takeBack = shell?.provide?.(MODULE_ID, { wearHairItems, wearOutfitItems, itemRevisions, place, showPlace }) || null;
   startStage();
 });
 let takeBack: (() => void) | null = null;
@@ -1031,7 +1069,7 @@ onBeforeUnmount(() => {
             <MouthPanel v-else-if="panel === 'mouth'" :edits="ch.edits" :morphs="ch.morphs" :mouth-shapes="ch.mouthShapes" :context="mouthContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="mouthAct" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :context="skinContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="skinAct" />
             <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :designer-icon="designerIcon" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
-            <ClothesPanel v-else-if="panel === 'clothes'" :clothes="ch.clothes" :outfits="ch.outfits" :lock="ch.closetLock" :picture="store.closetPicture" :busy="clothesBusy" :left="ch.left" :disabled="!ch.open || !!ch.busy || !!clothesBusy" :designer="designer" :lift="ch.lift" :fit-ms="ui.fitMs" :placing="placing" :act="clothesAct" />
+            <ClothesPanel v-else-if="panel === 'clothes'" :clothes="ch.clothes" :outfits="ch.outfits" :made-in="madeIn" :makers="makers" :lock="ch.closetLock" :picture="store.closetPicture" :busy="clothesBusy" :left="ch.left" :disabled="!ch.open || !!ch.busy || !!clothesBusy" :designer="designer" :lift="ch.lift" :fit-ms="ui.fitMs" :placing="placing" :act="clothesAct" />
             <StatesPanel v-else-if="panel === 'states'" :states="ch.states" :pick="shownStateName || ui.statePick" :intensity="ui.intensity" :band="ui.stateBand" :expressions="ui.expressions" :morphs="ch.morphs" :eye-states="eyeStates" :mouth-states="mouthStates" :shown="moodShown" :lock="ch.statesLock" :disabled="!ch.open || !!ch.busy" :act="statesAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ui.editFor ? (stateEyesView || ch.eyes) : ch.eyes" :lock="ch.eyesLock || (ui.editFor ? ch.statesLock : null)" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :context="eyesContext" :act="ui.editFor ? stateEyeAct : eyeAct" />
             <template v-else>

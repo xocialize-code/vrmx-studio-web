@@ -196,10 +196,14 @@ applies to every module. A host should leave a part out only when its own replac
 
 ## The shell's handle
 
-`window.__studio` is `{ modules, active, open(id), onModule(fn), hosted, setHosted(parts), handle(id) }`
+`window.__studio` is `{ modules, active, open(id), onModule(fn), places, place, go(id), onPlace(fn), hosted, setHosted(parts), handle(id) }`
 (`handle(id)`: what a module offers the others, mounting it hidden first if it has not been opened; null if it offers
 nothing). A host shows its own module selector with it: `open(id)` brings a module to the front without a reload, and
 `onModule` hears every switch, including those made with ⌥1 and ⌥2.
+
+The selector's entries are `places` (`{ id, name, title, module }`: Hair, Avatar, Clothes and what a host adds), not
+modules: a module that makes clothes stands behind Clothes. `go(id)` goes to one, `place` is the one that is lit, and
+`onPlace` hears it change.
 
 ## Not yet
 

@@ -16,6 +16,7 @@ import * as spring from './outfit/springs.js';
 import { MOTIONS, MOTION_NAMES, MOTION_HELP, MOTION_BLEND, MOTION_STEP, createStepper, poseAt, mixPose, applyPose, ease } from './outfit/motion.js';
 import { toonMaterial } from './outfit/material.js';
 import { exportItems } from './outfit/export.js';
+import { changesOf, openVisit } from './outfit/visit.js';
 import * as tailor from './outfit/tailor.js';
 import { installHandle } from './handle.js';
 import { readingQuestion, readReply, openReply } from './outfit/reading.js';
@@ -28,7 +29,7 @@ import LookPanel from './panels/LookPanel.vue';
 import ExportPanel from './panels/ExportPanel.vue';
 
 const MODULE_ID = 'item';
-const shell = inject<{ switcher: Component; active?: { value: string }; hosted?: { value: string[] }; open?: (id: string) => void; provide?: (id: string, h: object) => () => void; handle?: (id: string) => Promise<any> } | null>('vrmx-studio-shell', null);
+const shell = inject<{ switcher: Component; visitBar?: Component; active?: { value: string }; hosted?: { value: string[] }; open?: (id: string) => void; go?: (id: string) => void; provide?: (id: string, h: object) => () => void; handle?: (id: string) => Promise<any> } | null>('vrmx-studio-shell', null);
 const inFront = () => !shell?.active || shell.active.value === MODULE_ID;
 
 // ---- the outfit ----------------------------------------------------------------------------------------------------
@@ -54,7 +55,11 @@ function restoreKept() {
 if (!restoreKept()) outfit.commands.newOutfit();
 // (an outfit with pictures can outgrow what a browser keeps for a site: the status line says when it isn't kept)
 const keepFails = ref(false);
-watch(() => [os.name, os.garments, os.dirty, os.items, os.worn, os.pictures, project.id], () => {
+// (while a character's garment is edited for the Clothes panel, what was put aside for it stays the one that is kept)
+const visit = shallowRef<Visit | null>(null);
+/** Whether something would be lost: of the outfit that is open, or of the one put aside and what is being edited now. */
+const unsaved = computed(() => (visit.value ? visit.value.aside.dirty || visitChanged.value : os.dirty && !!os.garments.length));
+function keepNow() {
   try {
     localStorage.setItem(KEEP_KEY, JSON.stringify({ ...outfit.commands.kept(), project: { ...project } }));
     keepFails.value = false;
@@ -62,7 +67,8 @@ watch(() => [os.name, os.garments, os.dirty, os.items, os.worn, os.pictures, pro
     if (!keepFails.value) console.info('[item] the outfit could not be kept on this computer:', (e as Error)?.message || e);
     keepFails.value = true;
   }
-}, { deep: true });
+}
+watch(() => [os.name, os.garments, os.dirty, os.items, os.worn, os.pictures, project.id], () => { if (!visit.value) keepNow(); }, { deep: true });
 const selected = computed(() => os.garments.find((g: any) => g.id === os.selected) || null);
 const findings = (id: string) => { try { return outfit.findings(id); } catch { return []; } };
 // the garments as plain objects (not Vue's proxies) for vrmx-core, which copies and keeps them
@@ -211,7 +217,8 @@ async function openGiven(f: File) {
 // where unsaved work is: on the web, only in this browser; with a host that keeps projects, not yet in its Library
 const unsavedWhere = () => (host.save ? 'not saved in the Library' : 'only kept on this computer, not in a file');
 async function openText(text: string, name = 'outfit') {
-  if (os.dirty && os.garments.length && !(await askHost(`Open another outfit? This one has changes ${unsavedWhere()}.`))) return false;
+  if (unsaved.value && !(await askHost(`Open another outfit? This one has changes ${unsavedWhere()}.`))) return false;
+  leaveVisit();
   try { outfit.commands.open(text); freshProject(); fromPicture.value = null; error.value = ''; notice.value = `Opened ${name}.`; return true; }
   catch (e: any) { error.value = e?.message || String(e); return false; }
 }
@@ -227,10 +234,11 @@ function saveFile({ download = true } = {}) {
   return file;
 }
 async function newOutfit() {
-  if (os.dirty && os.garments.length && !(await askHost(`Start a new outfit? This one has changes ${unsavedWhere()}.`))) return;
+  if (unsaved.value && !(await askHost(`Start a new outfit? This one has changes ${unsavedWhere()}.`))) return;
   startOutfit();
 }
 function startOutfit(o: { name?: string; presets?: string[] } = {}) {
+  leaveVisit();
   const ids = outfit.commands.newOutfit({ ...(o.name ? { name: o.name } : {}), ...(o.presets ? { presets: o.presets } : {}) });
   freshProject(); fromPicture.value = null;
   return ids;
@@ -253,6 +261,7 @@ async function askHost(text: string) {
 }
 /** Save (and Save As…): into the host's Library through its `save`; on the web, the outfit file. */
 async function saveProject(asNew = false) {
+  if (visit.value) { visitState.error = finishFirst.value; return { failed: finishFirst.value }; } // what is open is not the outfit
   if (!host.save) { saveFile(); return { saved: true, file: true }; }
   let answer: any;
   try { answer = await host.save({ asNew }); } catch (e: any) { answer = { failed: e?.message || String(e) }; }
@@ -263,8 +272,8 @@ async function saveProject(asNew = false) {
 // the snapshot a save writes, and what the open project becomes once the host says it is kept
 let pendingSave: { mark: number; id: string; name: string; created: string } | null = null;
 function projectSnapshot({ name = null as string | null, asNew = false } = {}) {
-  const id = asNew ? newProjectId() : project.id;
-  const file = { ...outfit.commands.toFile(), name: (name && String(name).trim()) || os.name };
+  const id = asNew ? newProjectId() : project.id, aside = visit.value?.aside; // (the outfit, wherever it is)
+  const file = { ...(aside?.file ?? outfit.commands.toFile()), name: (name && String(name).trim()) || (aside ?? os).name };
   const { files, record } = projectFiles({ project: { id, created: asNew ? null : project.created }, file });
   pendingSave = { mark: os.changes, id, name: file.name, created: record.created };
   return { id, name: file.name, mark: os.changes, files };
@@ -273,8 +282,10 @@ function markProjectSaved(mark: number) {
   if (pendingSave && pendingSave.mark === mark) {
     project.id = pendingSave.id;
     project.created = pendingSave.created;
-    if (os.name !== pendingSave.name) os.name = pendingSave.name;
+    const { name } = pendingSave, aside = visit.value?.aside;
     pendingSave = null;
+    if (aside) { aside.name = name; aside.dirty = false; visit.value = { ...visit.value! }; keepNow(); return; }
+    if (os.name !== name) os.name = name;
   }
   outfit.commands.markSaved(mark);
 }
@@ -282,6 +293,7 @@ function markProjectSaved(mark: number) {
 function openProjectFiles(files: Record<string, string>, { copy = false } = {}) {
   try {
     const { record, file } = readProjectFiles(files);
+    leaveVisit();
     outfit.commands.open(file);
     if (copy) { freshProject(); os.dirty = true; } else { project.id = record.id; project.created = record.created || null; }
     fromPicture.value = null;
@@ -298,6 +310,7 @@ function openProjectFiles(files: Record<string, string>, { copy = false } = {}) 
  * { ok: false, message, … } with the open outfit untouched.
  */
 function openReading(reply: any, o: { name?: string } = {}) {
+  leaveVisit();
   const r: any = openReply(outfit, reply, o);
   if (!r.ok) return r;
   freshProject();
@@ -388,9 +401,12 @@ async function runExport({ ids = null as string[] | null, download = true, meta 
 // Its Clothes panel and File › Use on Avatar wear the outfit's garments as items. Each garment keeps the identity of the
 // item it was made into (os.items: id, revision, created), so wearing again after a change gives the same items a newer
 // revision; `drop` names the items last worn there (os.worn) whose garments have since been taken out.
+// `above`: { item id: revision } as the character has them, which may have been placed or edited there since: a changed
+// garment is a revision above both, else the character would keep the one it has.
 let forAvatar: { key: string; result: any } | null = null;
-async function itemsForAvatar() {
+async function itemsForAvatar({ above = {} }: { above?: Record<string, number> } = {}) {
   await ready;
+  if (visit.value) return { ok: false, message: finishFirst.value };
   const spec = specBytes;
   if (!spec) return { ok: false, message: 'Spec is not loaded' };
   if (!os.garments.length) return { ok: false, message: 'The outfit has no garments' };
@@ -400,7 +416,7 @@ async function itemsForAvatar() {
   const key = JSON.stringify([garments.map((g: any) => g.recipe), author, exportForm.licence]);
   const ids = () => garments.map((g: any) => os.items[g.id]?.id).filter(Boolean);
   if (forAvatar?.key === key && garments.every((g: any) => os.items[g.id])) return { ...forAvatar.result, drop: os.worn.filter((id: string) => !ids().includes(id)) };
-  const refs = Object.fromEntries(garments.filter((g: any) => os.items[g.id]).map((g: any) => [g.id, { ...os.items[g.id], revision: (os.items[g.id]?.revision ?? 0) + 1 }]));
+  const refs = Object.fromEntries(garments.filter((g: any) => os.items[g.id]).map((g: any) => [g.id, { ...os.items[g.id], revision: Math.max(os.items[g.id]?.revision ?? 0, above[os.items[g.id]?.id ?? ''] ?? 0) + 1 }]));
   const out = await exportItems(spec, garments, { meta: { authors: [author], licenseUrl: exportForm.licence }, body, refs, thumbnails: await garmentPictures(), pictures: outfit.pictures() });
   const made = Object.fromEntries(out.map((r) => [r.id, { id: r.item.manifest.id, revision: r.item.manifest.revision ?? 1, created: String(r.item.manifest.created || '') }]));
   // garments taken out of the outfit lose their entries; their items are dropped from the character below
@@ -419,10 +435,10 @@ async function useOnAvatar() {
   if (!shell?.handle) return;
   avatarBusy.value = true; error.value = '';
   try {
-    const r: any = await itemsForAvatar();
+    const avatar = await shell.handle('avatar');
+    const r: any = await itemsForAvatar({ above: await avatar?.itemRevisions?.() });
     if (r.needsAuthor) { showPanel('export'); error.value = r.message; return; }
     if (!r.ok) { error.value = r.message; return; }
-    const avatar = await shell.handle('avatar');
     if (!avatar?.wearOutfitItems) { error.value = 'The Avatar Editor isn\'t ready'; return; }
     const w = await avatar.wearOutfitItems({ items: r.items, drop: r.drop, source: 'the Item Designer' });
     if (!w?.ok) { error.value = w?.message || 'The Avatar Editor couldn\'t wear it'; return; }
@@ -430,6 +446,86 @@ async function useOnAvatar() {
     shell.open?.('avatar');
     return { ok: true, ids: w.ids, removed: w.removed, left: w.left || [] };
   } catch (e: any) { error.value = e?.message || String(e); } finally { avatarBusy.value = false; }
+}
+// ---- a garment the character wears, edited here and put back -----------------------------------------------------------
+// The Clothes panel's Edit (src/outfit/visit.js): every garment the character wears that was made here is opened, the
+// chosen one selected, and the outfit that was open is put aside, its undo steps with it. Done makes what was changed
+// into the next revision of the same items, with the maker and the licence they had, and the character puts them on;
+// Cancel leaves her clothes alone. Either way the outfit comes back, with the same change where it has the same garment.
+type Kept = { id: string; revision: number; created: string; name: string; recipe: any; was: string; meta: any; type?: string; slot?: string };
+type Visit = { name: string; note: string; of: Record<string, Kept>; changes: number; aside: { file: any; name: string; dirty: boolean; back: () => void } };
+const visitState = reactive({ busy: '', error: '' });
+const finishFirst = computed(() => (visit.value ? `Finish editing ${visit.value.name} first: Done puts the change on the character, Cancel drops it` : ''));
+const visitChanges = () => (visit.value ? changesOf(visit.value, plainGarments()) : null);
+const visitChanged = computed(() => { const c = visit.value && os.changes !== visit.value.changes ? visitChanges() : null; return !!c && c.ids.length + c.drop.length > 0; });
+/** The outfit that was put aside is open again, and nothing of the visit is kept. */
+function leaveVisit(changed: any[] = []) {
+  const v = visit.value;
+  if (!v) return;
+  v.aside.back();
+  visit.value = null; visitState.error = '';
+  if (changed.length) outfit.commands.takeOver(changed);
+  keepNow();
+}
+async function editFromAvatar({ items, id }: { items: { id: string; bytes: Uint8Array }[]; id: string }) {
+  await ready;
+  if (!specBytes) return { ok: false, message: 'Spec is not loaded' };
+  try {
+    const { file, kept, at } = await openVisit(items, id);
+    if (visit.value) {
+      // still at it, and she wears what she wore: on with it
+      const open = visit.value.of, same = Object.values(open);
+      if (same.length === kept.length && kept.every((k) => same.some((x) => x.id === k.id && x.revision === k.revision))) {
+        const gid = Object.keys(open).find((g) => open[g].id === id && os.garments.some((x: any) => x.id === g));
+        if (gid) { act.select(gid); return { ok: true }; }
+      }
+      if (visitChanged.value && !(await askHost(`The change to ${visit.value.name} isn’t finished. Drop it?`))) return { ok: false, cancelled: true };
+      leaveVisit();
+    }
+    const author = exportForm.author.trim();
+    keepNow();
+    let ids: string[];
+    // (the kept outfit must stay the one put aside: `visit` is set before another is opened)
+    const v: Visit = { name: kept[at].name, note: '', of: {}, changes: 0, aside: outfit.commands.setAside() };
+    visit.value = v;
+    try { ids = outfit.commands.open(file); } catch (e) { leaveVisit(); throw e; }
+    const { meta } = kept[at], free = /^allowModification/.test(meta?.modification || '');
+    visit.value = { ...v, of: Object.fromEntries(ids.map((g, i) => [g, kept[i]])), changes: os.changes, note: !free && meta?.authors?.length && !meta.authors.includes(author) ? `Made by ${meta.authors.join(', ')}, who hasn’t said others may change it` : '' };
+    act.select(ids[at]);
+    fromPicture.value = null; error.value = ''; notice.value = ''; visitState.error = '';
+    ui.panel = 'tailor';
+    return { ok: true };
+  } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
+}
+async function finishVisit() {
+  const v = visit.value;
+  if (!v || visitState.busy) return { ok: false };
+  visitState.error = '';
+  const c = visitChanges()!, author = exportForm.author.trim();
+  if (!c.ids.length && !c.drop.length) { leaveVisit(); shell?.go?.('clothes'); return { ok: true, ids: [] }; }
+  if (c.fresh.length && !author) { showPanel('export'); visitState.error = 'A new garment names who made it: add your name'; return { ok: false }; }
+  visitState.busy = 'Putting it on…';
+  try {
+    const avatar = await shell!.handle!('avatar');
+    if (!avatar?.wearOutfitItems) throw new Error('The Avatar Editor isn’t ready');
+    const garments = plainGarments(), above = (await avatar.itemRevisions?.()) || {}, mine = c.ids.filter((g: string) => v.of[g]);
+    const refs = Object.fromEntries(mine.map((g: string) => [g, { id: v.of[g].id, created: v.of[g].created, revision: Math.max(v.of[g].revision, above[v.of[g].id] ?? 0) + 1 }]));
+    const keep = Object.fromEntries(mine.map((g: string) => { const { meta, type, slot } = v.of[g]; return [g, { meta, ...(type ? { type } : {}), ...(slot ? { slot } : {}) }]; }));
+    const out = c.ids.length ? await exportItems(specBytes!, garments, { meta: { authors: [author], licenseUrl: exportForm.licence }, body, ids: c.ids, refs, keep, thumbnails: await garmentPictures(c.ids), pictures: outfit.pictures() }) : [];
+    const w = await avatar.wearOutfitItems({ items: out.map((r) => r.bytes), drop: c.drop, source: 'the Item Designer', label: `Edit ${v.name}` });
+    if (!w?.ok) throw new Error(w?.message || 'The Avatar Editor couldn’t put it on');
+    const recipes = Object.fromEntries(garments.map((g: any) => [g.id, g.recipe])), held = outfit.pictures();
+    const changed = mine.map((g: string) => { const { id, revision, created } = refs[g], pic = recipes[g].look?.pattern?.image; return { id, was: v.of[g].recipe, recipe: recipes[g], ref: { id, revision, created }, pictures: pic && held[pic] ? { [pic]: toBase64(held[pic]) } : {} }; });
+    leaveVisit(changed);
+    shell?.go?.('clothes');
+    return { ok: true, ids: w.ids, removed: w.removed, left: w.left || [] };
+  } catch (e: any) { visitState.error = e?.message || String(e); return { ok: false }; } finally { visitState.busy = ''; }
+}
+async function cancelVisit() {
+  if (!visit.value || visitState.busy) return;
+  if (visitChanged.value && !(await askHost(`Drop the change to ${visit.value.name}?`))) return;
+  leaveVisit();
+  shell?.go?.('clothes');
 }
 let takeBack: (() => void) | null = null;
 
@@ -459,28 +555,30 @@ function setView(v: string) {
 const act = outfit.commands;
 
 // ---- menus, keys and the dock ------------------------------------------------------------------------------------------
+// (what is about the outfit waits while a garment of the character is edited)
+const waits = computed(() => (visit.value ? { disabled: true, why: finishFirst.value } : {}));
 const menus = computed(() => [
   { id: 'itFile', label: 'File', items: [
-    { id: 'it-new', label: 'New Outfit', action: newOutfit },
+    { id: 'it-new', label: 'New Outfit', action: newOutfit, ...waits.value },
     ...(host.save ? [
-      { id: 'it-open', label: 'Open Outfit File…', action: chooseFile },
+      { id: 'it-open', label: 'Open Outfit File…', action: chooseFile, ...waits.value },
       { sep: true },
-      { id: 'it-save', label: 'Save', key: '⌘S', action: () => saveProject(false) },
-      { id: 'it-save-as', label: 'Save As…', key: '⇧⌘S', action: () => saveProject(true) },
-      { id: 'it-save-file', label: 'Save Outfit File…', action: () => saveFile() },
+      { id: 'it-save', label: 'Save', key: '⌘S', action: () => saveProject(false), ...waits.value },
+      { id: 'it-save-as', label: 'Save As…', key: '⇧⌘S', action: () => saveProject(true), ...waits.value },
+      { id: 'it-save-file', label: 'Save Outfit File…', action: () => saveFile(), ...waits.value },
     ] : [
-      { id: 'it-open', label: 'Open Outfit…', key: '⌘O', action: chooseFile },
-      { id: 'it-save', label: 'Save Outfit', key: '⌘S', action: () => saveFile() },
+      { id: 'it-open', label: 'Open Outfit…', key: '⌘O', action: chooseFile, ...waits.value },
+      { id: 'it-save', label: 'Save Outfit', key: '⌘S', action: () => saveFile(), ...waits.value },
     ]),
     { sep: true },
     { id: 'it-export-sel', label: 'Export Selected Item…', action: exportAct.exportSelected, disabled: !selected.value || !exportForm.author.trim(),
-      why: !exportForm.author.trim() ? noAuthor : !selected.value ? 'no garment is selected' : null },
+      why: !exportForm.author.trim() ? noAuthor : !selected.value ? 'no garment is selected' : null, ...waits.value },
     { id: 'it-export-all', label: 'Export All Items…', key: '⇧⌘E', action: exportAct.exportAll, disabled: !os.garments.length || !exportForm.author.trim(),
-      why: !exportForm.author.trim() ? noAuthor : !os.garments.length ? 'the outfit has no garments' : null },
+      why: !exportForm.author.trim() ? noAuthor : !os.garments.length ? 'the outfit has no garments' : null, ...waits.value },
     ...(shell?.handle ? [
       { sep: true },
       { id: 'it-use-avatar', label: 'Use on Avatar', action: () => useOnAvatar(), disabled: !os.garments.length || !exportForm.author.trim() || avatarBusy.value,
-        why: !exportForm.author.trim() ? noAuthor : !os.garments.length ? 'the outfit has no garments' : avatarBusy.value ? 'already wearing it' : null },
+        why: !exportForm.author.trim() ? noAuthor : !os.garments.length ? 'the outfit has no garments' : avatarBusy.value ? 'already wearing it' : null, ...waits.value },
     ] : []),
   ] },
   { id: 'itEdit', label: 'Edit', items: [
@@ -504,8 +602,8 @@ function onKey(e: KeyboardEvent) {
   const k = e.key.toLowerCase();
   if (mod && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); saveProject(false); return; }
   if (mod && e.shiftKey && !e.altKey && k === 's' && host.save) { e.preventDefault(); saveProject(true); return; }
-  if (mod && !e.shiftKey && !e.altKey && k === 'o' && !host.save) { e.preventDefault(); chooseFile(); return; }
-  if (mod && e.shiftKey && !e.altKey && k === 'e') { e.preventDefault(); exportAct.exportAll(); return; }
+  if (mod && !e.shiftKey && !e.altKey && k === 'o' && !host.save) { e.preventDefault(); runMenu('it-open'); return; }
+  if (mod && e.shiftKey && !e.altKey && k === 'e') { e.preventDefault(); if (!visit.value) exportAct.exportAll(); return; }
   const typing = (e.target as HTMLElement)?.closest?.('textarea, select, input:not([type=range]):not([type=color]):not([type=checkbox]):not([type=radio])');
   if (mod && !e.altKey && k === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) act.redo(); else act.undo(); return; }
   if (mod && !e.shiftKey && !e.altKey && k === 'y' && !typing) { e.preventDefault(); act.redo(); return; }
@@ -532,7 +630,8 @@ const savedState = computed(() => (host.save
 
 // ---- what a host reads: the state, the menus and the commands, as data (docs/item/HOST.md) -----------------------------
 const hostState = computed(() => ({
-  module: MODULE_ID, name: os.name, project: { id: project.id, name: os.name }, unsaved: os.dirty,
+  module: MODULE_ID, name: (visit.value?.aside ?? os).name, project: { id: project.id, name: (visit.value?.aside ?? os).name }, unsaved: visit.value ? unsaved.value : os.dirty,
+  editing: visit.value ? { name: visit.value.name, changed: visitChanged.value } : null,
   garments: os.garments.length,
   selected: selected.value ? { id: selected.value.id, name: outfit.labelOf(selected.value), family: selected.value.recipe.family } : null,
   undo: os.undoLabel || null, redo: os.redoLabel || null, panel: ui.panel, view: ui.view, motion: ui.motion,
@@ -605,6 +704,9 @@ onMounted(() => {
       pictures: wait((o: { ids?: string[]; size?: number } = {}) => garmentPictures(o.ids ?? null, o.size ?? 256)),
       setPicture: wait((id: string, source: any, o: { scale?: number } = {}) => setPicture(id, source, o)),
       useOnAvatar: () => useOnAvatar(),
+      editing: () => hostState.value.editing,
+      finishEditing: () => finishVisit(),
+      cancelEditing: () => cancelVisit(),
       setView: wait(setView),
       setMotion: wait(setMotion),
       motion: () => ({ name: motion.name, steps: motion.n, t: +(motion.n * MOTION_STEP).toFixed(4) }),
@@ -632,7 +734,7 @@ onMounted(() => {
   window.addEventListener('keydown', onKey);
   startStage();
   takeBack = shell?.provide?.(MODULE_ID, {
-    itemsForAvatar, askAuthor: () => { showPanel('export'); error.value = noAuthor; }, worn: wornOnAvatar,
+    itemsForAvatar, editFromAvatar, askAuthor: () => { showPanel('export'); error.value = noAuthor; }, worn: wornOnAvatar,
     // for a host with a picture reader, with the designer in front or not (docs/item/HOST.md, "A reading")
     readingQuestion, reading: hostActions.reading, openReading: hostActions.openReading,
   }) || null;
@@ -665,6 +767,8 @@ onBeforeUnmount(() => {
         </div>
         <button id="it-undo-btn" type="button" class="hs-btn" :disabled="!os.undoLabel" :title="os.undoLabel ? `Undo ${os.undoLabel} (⌘Z)` : 'Undo (⌘Z)'" @click="act.undo()"><Icon name="undo-2" /></button>
         <button id="it-redo-btn" type="button" class="hs-btn" :disabled="!os.redoLabel" :title="os.redoLabel ? `Redo ${os.redoLabel} (⇧⌘Z)` : 'Redo (⇧⌘Z)'" @click="act.redo()"><Icon name="redo-2" /></button>
+        <span class="grow"></span>
+        <button v-if="shell?.handle && !visit" id="it-wear-btn" type="button" class="hs-btn primary" :disabled="!os.garments.length || avatarBusy" title="The character wears this outfit, and you are back in Clothes (File › Use on Avatar)" @click="useOnAvatar"><Icon name="user-round" />Use on Avatar</button>
       </div>
 
       <nav class="hs-rail" aria-label="Panels">
@@ -674,6 +778,7 @@ onBeforeUnmount(() => {
       <section class="hs-stage av-stage" aria-label="Stage">
         <div ref="stageHost" class="stage-canvas"></div>
         <div class="av-view-name">{{ (VIEW_NAMES as any)[ui.view] }}</div>
+        <component :is="shell.visitBar" v-if="visit && shell?.visitBar" what="Shape of" :name="visit.name" :note="visit.note" :busy="visitState.busy" :error="visitState.error" :changed="visitChanged" @done="finishVisit" @cancel="cancelVisit" />
         <div v-if="ui.loading" class="stage-message">{{ ui.loading }}</div>
         <div v-else-if="ui.failed" class="stage-message warn">{{ ui.failed }}</div>
       </section>
@@ -684,7 +789,7 @@ onBeforeUnmount(() => {
         <div class="hs-panel hs-right">
           <div class="hs-tabs av-dock-head"><button type="button" class="on">{{ panelName }}</button></div>
           <div class="hs-panel-body">
-            <OutfitPanel v-if="ui.panel === 'outfit'" :state="os" :label-of="outfit.labelOf" :findings="findings" :from-picture="fromPicture" :act="act" />
+            <OutfitPanel v-if="ui.panel === 'outfit'" :state="os" :worn-now="!!visit" :label-of="outfit.labelOf" :findings="findings" :from-picture="fromPicture" :act="act" />
             <TailorPanel v-else-if="ui.panel === 'tailor'" :garment="selected" :label="selected ? outfit.labelOf(selected) : ''" :findings="selected ? findings(selected.id) : []" :lies="selected ? outfit.liesOf(selected.id) : null" :act="act" />
             <LookPanel v-else-if="ui.panel === 'look'" :garment="selected" :act="act" :picture="pictureTools" :picture-error="pictureError" :held="os.pictures" />
             <ExportPanel v-else :form="exportForm" :licences="LICENCES" :results="exportState.results" :busy="exportState.busy" :error="exportState.error || error" :has-selected="!!selected" :has-any="!!os.garments.length" :act="exportAct" />
@@ -694,7 +799,7 @@ onBeforeUnmount(() => {
       </aside>
 
       <footer class="hs-status">
-        <span id="it-saved">{{ savedState }}</span>
+        <span id="it-saved">{{ visit ? `${visit.aside.name} is put aside until you are done` : savedState }}</span>
         <span id="it-count">{{ os.garments.length }} garment{{ os.garments.length === 1 ? '' : 's' }}</span>
         <span v-if="os.undoLabel" id="it-undo-label" title="⌘Z">Undo: {{ os.undoLabel }}</span>
         <span v-if="ui.buildMs" id="it-build">built in {{ ui.buildMs }} ms</span>

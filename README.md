@@ -39,9 +39,10 @@ python3 -m http.server 5180 --bind 127.0.0.1 --directory dist   # or any static 
 ```
 
 - **The shell** (`src/`) shows one module at a time, each drawing the whole window, with the **module selector** in
-  the module's top row (one icon per module; ⌥1, ⌥2 … switch). A module is mounted when it is first opened and kept
-  as it was while another is in front, and stops drawing and taking keys while hidden. `?module=hair`,
-  `?module=avatar` or `?module=item` opens one directly. The modules are listed in `src/modules.ts`,
+  the module's top row: **Hair**, **Avatar** and **Clothes** (⌥1, ⌥2 … switch). Clothes is what the character wears, in
+  the Avatar Editor; the modules that make clothes, such as the Item Designer, are reached from there (`src/places.js`).
+  A module is mounted when it is first opened and kept as it was while another is in front, and stops drawing and taking
+  keys while hidden. `?module=hair`, `?module=avatar`, `?module=clothes` or `?module=item` opens one directly. The modules are listed in `src/modules.ts`,
   each on the day it is built (no placeholders). The design: `docs/avatar/DESIGN.md`. A host can build in more of its
   own, from outside this repository: [docs/MORE-MODULES.md](docs/MORE-MODULES.md).
 - **One origin.** The modules share the browser's storage, so the Avatar Editor can reach the hair designer's project.

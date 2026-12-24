@@ -7,16 +7,22 @@
 //   { "id": "notes", "name": "Notes", "title": "Notes", "icon": "file-text",
 //     "entry": "src/module.ts", "alias": { "@notes": "src" } }
 //
-// id, name, title and icon are a row of src/modules.ts; entry's default export is the module's root component, as in
+// A module that makes clothes adds two fields, and stands behind the selector's Clothes entry instead of having its own:
+//
+//   "place": "clothes",
+//   "edits": { "holds": "x-example.notes", "verb": "Edit Notes", "make": "From Notes", "about": "What for, in one line." }
+//
+// id, name, title and icon (and those two) are a row of src/modules.ts; entry's default export is the module's root component, as in
 // modules/*/src/module.ts; alias (optional) are the names its own files use for its folders. The packages its files name
 // (vue, the icons, fflate …) are this repository's, so it needs no node_modules of its own, and there is one copy of each.
 import fs from 'node:fs';
 import path from 'node:path';
+import { PLACES } from '../src/places.js';
 
 const LIST = 'virtual:vrmx-studio/more-modules';
-const OWN = ['hair', 'avatar', 'item'];
+const OWN = ['hair', 'avatar', 'item'], EDITS = ['holds', 'verb', 'make', 'about'];
 
-/** Reads the folders' studio-module.json files. → [{ id, name, title, icon, folder, entry, alias }], or throws saying what is wrong */
+/** Reads the folders' studio-module.json files. → [{ id, name, title, icon, place?, edits?, folder, entry, alias }], or throws saying what is wrong */
 export function readModules(list, { own = OWN } = {}) {
   const taken = new Set(own), out = [];
   for (const given of String(list || '').split(':').map((x) => x.trim()).filter(Boolean)) {
@@ -27,20 +33,22 @@ export function readModules(list, { own = OWN } = {}) {
     if (!/^[a-z][a-z0-9-]*$/.test(m.id)) throw new Error(`${file}: "${m.id}" isn't an id (small letters, digits and -)`);
     if (taken.has(m.id)) throw new Error(`${file}: there is a module "${m.id}" already`);
     taken.add(m.id);
+    if (m.place !== undefined && !Object.hasOwn(PLACES, m.place)) throw new Error(`${file}: there is no place "${m.place}"; there is: ${Object.keys(PLACES).join(', ')}`);
+    if (m.edits !== undefined) for (const k of EDITS) if (typeof m.edits?.[k] !== 'string' || !m.edits[k]) throw new Error(`${file}: edits names no ${k}`);
     const folder = fs.realpathSync(path.dirname(file)), inside = (p) => {
       const at = path.resolve(folder, p);
       if (!at.startsWith(folder + path.sep) || !fs.existsSync(at)) throw new Error(`${file}: there is no "${p}" in its folder`);
       return at;
     };
     const alias = Object.fromEntries(Object.entries(m.alias || {}).map(([k, p]) => [k, inside(p)]));
-    out.push({ id: m.id, name: m.name, title: m.title, icon: m.icon, folder, entry: inside(m.entry), alias });
+    out.push({ id: m.id, name: m.name, title: m.title, icon: m.icon, ...(m.place ? { place: m.place } : {}), ...(m.edits ? { edits: Object.fromEntries(EDITS.map((k) => [k, m.edits[k]])) } : {}), folder, entry: inside(m.entry), alias });
   }
   return out;
 }
 
 /** For vite.config.ts: the plugin, and what resolve.alias and server.fs.allow need. root: this repository's folder. */
 export function moreModules({ root, list = process.env.VRMX_STUDIO_MODULES }) {
-  const modules = readModules(list), rows = modules.map(({ id, name, title, icon }) => ({ id, name, title, icon }));
+  const modules = readModules(list), rows = modules.map(({ id, name, title, icon, place, edits }) => ({ id, name, title, icon, ...(place ? { place } : {}), ...(edits ? { edits } : {}) }));
   const theirs = (file) => { const f = String(file).replace(/^\0+/, '').split('?')[0]; return modules.some((m) => f.startsWith(m.folder + path.sep)); };
   return {
     modules,

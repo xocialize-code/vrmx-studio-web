@@ -8,6 +8,8 @@
 //   thumbnails: { garmentId: PNG bytes }: each item's picture for closet lists (VRMX-W §8), the stage's (App.vue)
 //   refs: { garmentId: { id, revision, created } }: the identity to give each garment's item (a newer revision of the
 //         item it was made into before); others get a new one
+//   keep: { garmentId: { meta, type?, slot? } }: what stays as it is on the item a garment came from: who made it and its
+//         licence, and a type of its own if it has one (./visit.js)
 //   pictures: { id: PNG bytes }: the pictures the garments' looks name as their pattern (the outfit's pictures()); each
 //         item keeps its own beside its recipe
 import { outfitItem, outfitBody, underOf, wornOver, buildOutfit, pictureOf, itemTypeOf, PRESETS, FAMILIES } from '@vrmxa-core/outfit/index.js';
@@ -22,11 +24,12 @@ export function itemFileName(name) {
 /**
  * @param {Uint8Array | { json: any, bin: Uint8Array }} spec
  * @param {{ id: string, recipe: any }[]} garments
- * @param {{ meta?: { authors: string[], licenseUrl: string }, body?: any, ids?: string[] | null, refs?: Record<string, any>, thumbnails?: Record<string, Uint8Array>, pictures?: Record<string, Uint8Array> }} [o]
+ * @param {{ meta?: { authors: string[], licenseUrl: string }, body?: any, ids?: string[] | null, refs?: Record<string, any>, keep?: Record<string, { meta: any, type?: string, slot?: string }>, thumbnails?: Record<string, Uint8Array>, pictures?: Record<string, Uint8Array> }} [o]
  * @returns {Promise<{ id: string, name: string, fileName: string, bytes: Uint8Array, item: any, findings: any[] }[]>}
  */
-export async function exportItems(spec, garments, { meta, body, ids = null, refs = {}, thumbnails = {}, pictures = {} } = {}) {
-  if (!meta?.authors?.length || !meta.authors.every((a) => String(a).trim()) || !meta.licenseUrl) throw new Error('an item names its authors and a licence');
+export async function exportItems(spec, garments, { meta, body, ids = null, refs = {}, keep = {}, thumbnails = {}, pictures = {} } = {}) {
+  const named = (m) => m?.authors?.length && m.authors.every((a) => String(a).trim()) && m.licenseUrl;
+  if (garments.some((g) => (!ids || ids.includes(g.id)) && !named(keep[g.id]?.meta ?? meta))) throw new Error('an item names its authors and a licence');
   body = body || outfitBody(spec);
   const recipes = garments.map((g) => g.recipe);
   // a picture pattern without its picture stops the export before anything is built, naming the garment
@@ -50,7 +53,7 @@ export async function exportItems(spec, garments, { meta, body, ids = null, refs
     if (ids && !ids.includes(g.id)) continue;
     const name = g.recipe.name || PRESETS[g.recipe.preset]?.label || FAMILIES[g.recipe.family].label;
     const ref = refs[g.id] || null;
-    const { bytes, item } = await outfitItem(spec, g.recipe, { meta, body, name, under: unders[i], over: over[i].map((j) => recipes[j]), built: built?.[i], pictures, ...(thumbnails[g.id] ? { thumbnail: thumbnails[g.id] } : {}), ...(ref ? { id: ref.id, revision: ref.revision, created: ref.created } : {}) });
+    const { bytes, item } = await outfitItem(spec, g.recipe, { meta, ...keep[g.id], body, name, under: unders[i], over: over[i].map((j) => recipes[j]), built: built?.[i], pictures, ...(thumbnails[g.id] ? { thumbnail: thumbnails[g.id] } : {}), ...(ref ? { id: ref.id, revision: ref.revision, created: ref.created } : {}) });
     let fileName = itemFileName(name);
     for (let n = 2; used.has(fileName); n++) fileName = itemFileName(`${name} ${n}`);
     used.add(fileName);

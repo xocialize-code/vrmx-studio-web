@@ -13,6 +13,7 @@ import { createCharacterStore, editsReshape } from '../src/character/store.js';
 import { leftOffText } from '../src/character/wearing.js';
 import { createOutfit } from '../../item/src/outfit/doc.js';
 import { exportItems } from '../../item/src/outfit/export.js';
+import { changesOf, openVisit } from '../../item/src/outfit/visit.js';
 
 const spec = fileURLToPath(new URL('../../../../vrmx-specification/', import.meta.url));
 const full = new Uint8Array(readFileSync(`${spec}fixtures/characters/full.vrmxa`));
@@ -31,6 +32,33 @@ beforeAll(async () => {
   outfit = createOutfit();
   outfit.commands.newOutfit({ presets: ['tshirt', 'skirt', 'shoes'] });
   first = await exportItems(specVrm, outfit.state.garments, { meta: META, body });
+});
+
+describe('editing what is worn, where it was made', () => {
+  it('says what the clothes hold and at which revision, in an order that a change keeps', async () => {
+    const store = newStore();
+    await store.newCharacter();
+    expect(await store.clothesAsItems()).toEqual([]);
+    const w = await store.wearItems(first.map((r) => r.bytes), { source: 'the Item Designer' });
+    const before = await store.clothesAsItems();
+    expect(before.map((c) => [c.id, c.revision, c.worn])).toEqual(w.ids.map((id) => [id, 1, true]));
+    for (const c of before) expect(c.holds).toContain('x-xocialize.outfit-recipe');
+    await store.takeOffItem(w.ids[2]);
+    expect((await store.clothesAsItems()).map((c) => c.worn)).toEqual([true, true, false]);
+
+    // the skirt opened with the shirt, changed and put back: the shirt as it was, both where they were in the list
+    const items = (await store.clothesAsItems()).filter((c) => c.worn).map((c) => ({ id: c.id, bytes: store.itemBytes(c.id) }));
+    const v = await openVisit(items, w.ids[1]), o = createOutfit(), ids = o.commands.open(v.file), visit = { of: Object.fromEntries(ids.map((g, i) => [g, v.kept[i]])) };
+    o.commands.setValue(ids[1], 'flare', 0.6);
+    const c = changesOf(visit, o.state.garments);
+    expect(c.ids).toEqual([ids[1]]);
+    const out = await exportItems(specVrm, o.state.garments, { meta: META, body, ids: c.ids, keep: { [ids[1]]: { meta: v.kept[1].meta } }, refs: { [ids[1]]: { ...v.kept[1], revision: 2 } } });
+    await store.wearItems(out.map((r) => r.bytes), { source: 'the Item Designer', drop: c.drop, label: 'Edit Skirt' });
+    expect((await store.clothesAsItems()).map((x) => [x.id, x.revision, x.worn])).toEqual([[w.ids[0], 1, true], [w.ids[1], 2, true], [w.ids[2], 1, false]]);
+    expect(store.state.history.undo.at(-1)).toBe('Edit Skirt');
+    await store.undo();
+    expect((await store.clothesAsItems())[1].revision).toBe(1);
+  });
 });
 
 describe('wearing the Item Designer\'s items', () => {

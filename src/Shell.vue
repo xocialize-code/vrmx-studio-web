@@ -1,13 +1,16 @@
 <script setup lang="ts">
 // The shell: one module in front, the others kept as they were (mounted once, then only hidden). Each module draws the
 // whole window, its own menus and tools included, and shows the shell's selector in its top row (docs/avatar/DESIGN.md §2).
-import { defineAsyncComponent, markRaw, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, markRaw, onBeforeUnmount, onMounted, provide, ref, shallowReactive, watch } from 'vue';
 import { MODULES } from './modules';
 import { SHELL_KEY, type StudioShell } from './shell';
+import { placeAt, placesOf } from './places.js';
 import ModuleSwitch from './ModuleSwitch.vue';
+import VisitBar from './VisitBar.vue';
 
 const asked = new URLSearchParams(location.search).get('module');
-const active = ref(MODULES.find((m) => m.id === asked)?.id ?? MODULES[0].id);
+const places = placesOf(MODULES);
+const active = ref(MODULES.find((m) => m.id === asked)?.id ?? places.find((p) => p.id === asked)?.module ?? MODULES[0].id);
 const opened = ref(new Set([active.value]));
 // A module starts once the page has drawn its first frame, its own dark. On a very first start, asking for the graphics
 // card holds the page for about 2 seconds, and until something is drawn the window stays white. The timer is for a page
@@ -22,19 +25,29 @@ function setTitle() {
   const m = MODULES.find((x) => x.id === active.value);
   document.title = m ? `${m.title} · VRMX Studio` : 'VRMX Studio';
 }
+// where one is, in the address, so that a reload comes back to it: the module, or the entry when that says more
+function setAddress() {
+  const url = new URL(location.href), at = places.find((p) => p.id === place.value);
+  url.searchParams.set('module', at && at.module === active.value ? at.id : active.value);
+  history.replaceState(history.state, '', url);
+}
 
 function open(id: string) {
   if (!MODULES.some((m) => m.id === id) || id === active.value) return;
   active.value = id;
   opened.value = new Set([...opened.value, id]);
-  const url = new URL(location.href);
-  url.searchParams.set('module', id);
-  history.replaceState(history.state, '', url);
   setTitle();
+}
+/** To one of the selector's entries: its module in front, showing what the entry is for. */
+async function go(id: string) {
+  const p = places.find((x) => x.id === id);
+  if (!p) return;
+  open(p.module);
+  (await handle(p.module))?.showPlace?.(id);
 }
 
 // the modules' handles (shell.ts): offered once a module is mounted; asking mounts it hidden and waits for its offer
-const handles = new Map<string, object>();
+const handles = shallowReactive(new Map<string, any>());
 const waiting = new Map<string, ((h: object | null) => void)[]>();
 function offer(id: string, handle: object) {
   handles.set(id, handle);
@@ -53,17 +66,28 @@ function handle<T = any>(id: string): Promise<T | null> {
   });
 }
 
-provide<StudioShell>(SHELL_KEY, { modules: MODULES, active, open, switcher: markRaw(ModuleSwitch), provide: offer, handle, hosted });
+// the entry that is lit; a module behind two of them says which (its handle's place())
+const place = computed(() => placeAt(places, active.value, handles.get(active.value)?.place?.() ?? null));
+watch([active, place], setAddress);
+
+provide<StudioShell>(SHELL_KEY, { modules: MODULES, active, open, places, place, go, switcher: markRaw(ModuleSwitch), visitBar: markRaw(VisitBar), provide: offer, handle, hosted });
 
 // window.__studio: the shell's handle for a host (VRMX Studio on the Mac shows its own module selector) and sessions.
 // onModule(fn) hears fn(id) whenever another module comes to the front; never reload the page to switch.
-const moduleListeners = new Set<(id: string) => void>();
-watch(active, (id) => { for (const fn of [...moduleListeners]) { try { fn(id); } catch (e) { console.error(e); } } });
+// places, place, go(id) and onPlace(fn) are the same for the selector's entries, which is what a host's own selector shows.
+const moduleListeners = new Set<(id: string) => void>(), placeListeners = new Set<(id: string | null) => void>();
+const tell = <T,>(to: Set<(v: T) => void>, v: T) => { for (const fn of [...to]) { try { fn(v); } catch (e) { console.error(e); } } };
+watch(active, (id) => tell(moduleListeners, id));
+watch(place, (id) => tell(placeListeners, id));
 (window as any).__studio = {
   modules: MODULES.map(({ id, name, title, icon }) => ({ id, name, title, icon })),
   get active() { return active.value; },
   open,
   onModule(fn: (id: string) => void) { moduleListeners.add(fn); return () => moduleListeners.delete(fn); },
+  places: places.map(({ id, name, title, icon, module }) => ({ id, name, title, icon, module })),
+  get place() { return place.value; },
+  go,
+  onPlace(fn: (id: string | null) => void) { placeListeners.add(fn); return () => placeListeners.delete(fn); },
   get hosted() { return [...hosted.value]; },
   setHosted(parts: string[]) { hosted.value = listOf(parts); },
   // what a module offers the others (shell.ts handle): for a host, which reaches a module that is not in front
@@ -71,15 +95,15 @@ watch(active, (id) => { for (const fn of [...moduleListeners]) { try { fn(id); }
   handle,
 };
 
-// ⌥1, ⌥2 … bring the modules to the front, in the selector's order (e.code: ⌥ changes e.key on a Mac)
+// ⌥1, ⌥2 … go to the selector's entries, in its order (e.code: ⌥ changes e.key on a Mac)
 function onKey(e: KeyboardEvent) {
   if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.repeat) return;
   const n = /^Digit([1-9])$/.exec(e.code);
-  if (!n || !MODULES[Number(n[1]) - 1]) return;
+  if (!n || !places[Number(n[1]) - 1]) return;
   e.preventDefault();
-  open(MODULES[Number(n[1]) - 1].id);
+  go(places[Number(n[1]) - 1].id);
 }
-onMounted(() => { setTitle(); window.addEventListener('keydown', onKey, true); });
+onMounted(() => { setTitle(); window.addEventListener('keydown', onKey, true); if (asked && asked !== active.value && places.some((p) => p.id === asked)) go(asked); });
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 </script>
 

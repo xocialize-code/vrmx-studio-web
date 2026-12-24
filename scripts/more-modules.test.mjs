@@ -34,6 +34,13 @@ test('a folder becomes a row, with its names and its entry', () => {
   assert.deepEqual(JSON.parse(said[0].source), [{ id: 'notes', name: 'Notes', title: 'The Notes', icon: 'file-text' }]);
 });
 
+test('a module that makes clothes says so', () => {
+  const edits = { holds: 'x-example.notes', verb: 'Edit Notes', make: 'From Notes', about: 'Shirts with writing on them.' };
+  const at = folder({ ...good, place: 'clothes', edits: { ...edits, more: 1 } }), more = moreModules({ root, list: at }), said = [];
+  more.plugin.generateBundle.call({ emitFile: (f) => said.push(f) });
+  assert.deepEqual(JSON.parse(said[0].source), [{ id: 'notes', name: 'Notes', title: 'The Notes', icon: 'file-text', place: 'clothes', edits }]);
+});
+
 test('its packages are this repository\'s; its own files and everybody else\'s are left alone', () => {
   const at = folder(good), { plugin } = moreModules({ root, list: at }), asked = [];
   const ask = (id, importer) => plugin.resolveId.call({ resolve: (x, from) => { asked.push([x, from]); return x; } }, id, importer, {});
@@ -52,6 +59,9 @@ test('what is wrong is said', () => {
   says({ ...good, entry: 'src/none.ts' }, /no "src\/none.ts"/);
   says({ ...good, entry: '../../etc/hosts' }, /in its folder/);
   says({ ...good, alias: { '@x': '..' } }, /in its folder/);
+  says({ ...good, place: 'attic' }, /no place "attic"; there is: clothes/);
+  says({ ...good, place: 'toString' }, /no place/);
+  says({ ...good, edits: { holds: 'x-example.notes' } }, /edits names no verb/);
   const at = folder(good);
   says(null, /already/, `${at}:${at}`);
 });
