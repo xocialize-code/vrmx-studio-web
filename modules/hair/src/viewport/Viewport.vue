@@ -939,6 +939,8 @@ onBeforeUnmount(() => {
     <slot />
     <div ref="host" class="stage-canvas" @pointerdown.capture="onDownCapture" @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp" @dblclick="onDouble" @contextmenu.prevent></div>
     <div v-if="status" class="stage-message caption" role="status">{{ status }}</div>
+    <!-- seen only when the start takes long, as the very first one does (studio.css) -->
+    <div v-if="status" class="stage-message late" role="status"><i class="hs-spin" aria-hidden="true"></i>Getting ready. This takes a few seconds the first time.</div>
     <div v-if="failed" class="stage-message warn" role="alert">{{ failed }}</div>
   </section>
 </template>

@@ -185,6 +185,12 @@ body { font-family: var(--font); font-size: 12px; color: var(--c-text); -webkit-
 .hs-stage.sculpting .stage-canvas { cursor: none; }
 .hs-stage .stage-message { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 10px 14px; border-radius: 6px; background: #262626e0; color: #dadada; font-size: 12px; }
 .hs-stage .stage-message.warn { color: var(--c-warn-text); }
+/* a second line, faded in when the start takes long. The very first start does: the shaders are compiled then, which
+   holds the page's own thread for seconds, so no script could bring this up. It is there from the start instead, and only
+   its opacity and the wheel's turn change, which the browser goes on drawing without that thread */
+.hs-stage .stage-message.late { top: calc(50% + 48px); animation: hs-late 2s linear both; }
+.hs-stage .stage-message.late i { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #ffffff2e; border-top-color: #dadada; }
+@keyframes hs-late { 0%, 85% { opacity: 0; } 100% { opacity: 1; } }
 
 /* the tool options bar, across the top (Studio's tool headers): the tool's name, its settings, then the view's */
 .hs-options { grid-area: opts; display: flex; align-items: center; gap: 10px; padding: 0 10px; background: var(--hs-bar); border-bottom: 1px solid var(--hs-divider); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; white-space: nowrap; min-width: 0; z-index: 30; }
