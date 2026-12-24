@@ -467,14 +467,14 @@ async function wearHairItems({ hair, accessories = null, source = 'the hair desi
     return { ok: true };
   } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
 }
-// what the Item Designer's Use on Avatar calls: its garments as items, worn by the open character as one undo step;
+// what the Item Designer's Use on Avatar calls (and that of a module added to the shell): its garments as items, worn by the open character as one undo step;
 // `drop` the items it made before from garments since taken out of the outfit → { ok, message, ids, removed, left }
 // (left: of the items given, those the wearing rules left off, each with what took its place; the Clothes panel says so)
 async function wearOutfitItems({ items, drop = [], source = 'the Item Designer' }: { items: Uint8Array[]; drop?: string[]; source?: string }) {
   await ready;
   try {
     if (!ch.open) { await store.newCharacter(); await showCharacter(); }
-    const r = await store.wearItems(items, { source, drop, label: 'Wear the Item Designer\'s outfit' });
+    const r = await store.wearItems(items, { source, drop, label: source === 'the Item Designer' ? 'Wear the Item Designer\'s outfit' : `Wear the outfit from ${source}` });
     showPanel('clothes');
     return { ok: true, ids: r.ids, removed: r.removed, left: r.left };
   } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }

@@ -42,13 +42,14 @@ python3 -m http.server 5180 --bind 127.0.0.1 --directory dist   # or any static 
   the module's top row (one icon per module; ⌥1, ⌥2 … switch). A module is mounted when it is first opened and kept
   as it was while another is in front, and stops drawing and taking keys while hidden. `?module=hair`,
   `?module=avatar` or `?module=item` opens one directly. The modules are listed in `src/modules.ts`,
-  each on the day it is built (no placeholders). The design: `docs/avatar/DESIGN.md`.
+  each on the day it is built (no placeholders). The design: `docs/avatar/DESIGN.md`. A host can build in more of its
+  own, from outside this repository: [docs/MORE-MODULES.md](docs/MORE-MODULES.md).
 - **One origin.** The modules share the browser's storage, so the Avatar Editor can reach the hair designer's project.
   The hair designer's storage names are unchanged, so a project kept by its old page on the same address (host and
   port) is still there.
 - **Beside this repository** the build reads `VRMX/vrmx-specification` (Spec), `VRMX/vrmx-core` (read by path, never
   copied) and the engine (`modules/hair/vrmxg.json` pins it).
-- `npm test` runs the tests of `packages/stage-effects`, the Avatar Editor, the Item Designer and the hair module; `npm run check` runs the
+- `npm test` runs the tests of the shell's build, `packages/stage-effects`, the Avatar Editor, the Item Designer and the hair module; `npm run check` runs the
   hair module's checks; `npm run typecheck` checks the shell and what it loads (the hair module's 13 known errors
   included). The hair module can still be built on its own from its folder; the Avatar Editor and the Item Designer are built only here.
 
