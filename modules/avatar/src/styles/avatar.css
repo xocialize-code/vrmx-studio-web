@@ -32,9 +32,11 @@
 .av-look .colour-row { padding: 4px 0; }
 /* the Clothes panel's saved outfits: a name and Save Outfit on one line; a row being renamed shows a field for its name */
 /* a saved outfit: its name on a line of its own, its buttons beneath, or the name was cut to a letter */
-.av-clothes [id^="av-outfit-"].list-row { flex-wrap: wrap; row-gap: 5px; column-gap: 6px; }
-.av-clothes [id^="av-outfit-"].list-row > .grow { flex: 1 0 calc(100% - 34px); min-width: 0; }
-.av-clothes [id^="av-outfit-"].list-row > .grow + .hs-btn { margin-left: 24px; }
+.av-clothes .av-outfit-now { display: flex; gap: 6px; align-items: center; min-height: 30px; }
+.av-clothes .av-outfit-now .grow { flex: 1; min-width: 0; }
+.av-clothes .av-outfit-now .name { display: block; font-size: 13px; font-weight: 600; color: var(--hs-heading); }
+.av-clothes .av-outfit-now .sub { display: block; font-size: 11px; color: var(--hs-para); }
+.av-clothes .av-outfit-now .hs-field { flex: 1; min-width: 0; height: 26px; }
 .av-clothes .av-outfit-save { display: flex; gap: 6px; align-items: center; margin: 6px 0 4px; }
 .av-clothes .av-outfit-save .hs-field { flex: 1; min-width: 0; }
 .av-clothes .list-row .hs-field { flex: 1; min-width: 0; height: 26px; }
@@ -105,6 +107,8 @@
 .av-places button.on { background: var(--hs-tool-on); color: var(--hs-tool-on-text); }
 .av-places button:disabled { opacity: .45; cursor: default; }
 .av-places button .ico { width: 14px; height: 14px; flex: none; opacity: .75; }
+.av-places .av-places-outfits { margin-bottom: 7px; position: relative; font-weight: 650; }
+.av-places .av-places-outfits::after { content: ''; position: absolute; left: 0; right: 0; bottom: -5px; border-bottom: 1px solid var(--hs-divider); }
 .av-places .count { font-size: 11px; font-variant-numeric: tabular-nums; opacity: .65; }
 .av-places-new { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding-top: 2px; border-top: 1px solid var(--hs-divider); }
 .av-places-new h3 { margin: 8px 8px 4px; }
@@ -119,7 +123,18 @@
 .av-card:disabled { cursor: default; }
 .av-card.on { border-color: var(--c-accent); }
 .av-card.chosen { background: var(--hs-tool-on); }
-.av-card .pic { display: grid; place-items: center; width: 100%; height: 92px; margin-bottom: 6px; }
+.av-card .pic { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; width: 100%; height: 92px; margin-bottom: 6px; }
+.av-shelf-first { margin-top: 12px; }
+.av-card-box { position: relative; display: flex; min-width: 0; }
+.av-card-box > .av-card { flex: 1; }
+/* a card's own small button: seen when the pointer is on the card, or with the keyboard */
+.av-card-x { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: #000000a0; color: #ffffff; opacity: 0; }
+.av-card-box:hover .av-card-x, .av-card-x:focus-visible { opacity: 1; }
+.av-card-x .ico { width: 13px; height: 13px; }
+@media (hover: none) { .av-card-x { opacity: .8; } }
+.av-cards.tall { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.av-cards.tall .av-card .pic { height: 196px; }
+.av-cards.tall .av-card .pic .ico { width: 44px; height: 44px; }
 /* (a thin light rim: a black garment would vanish into the card) */
 .av-card .pic img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 .7px #ffffff70); }
 .av-card .pic .ico { width: 34px; height: 34px; opacity: .4; }
@@ -152,6 +167,8 @@
   .av-shelf { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); border-right: 0; border-top: 1px solid var(--hs-divider); }
   .av-places { flex-direction: row; padding: 6px; border-right: 0; border-bottom: 1px solid var(--hs-divider); }
   .av-places button > span:first-child, .av-places-new button > span { white-space: nowrap; overflow: visible; }
+  .av-places .av-places-outfits { margin: 0 7px 0 0; }
+  .av-places .av-places-outfits::after { left: auto; right: -5px; top: 0; bottom: 0; border-bottom: 0; border-right: 1px solid var(--hs-divider); }
   .av-places-new { flex-direction: row; margin: 0; padding: 0 0 0 6px; border-top: 0; border-left: 1px solid var(--hs-divider); }
   .av-places-new h3 { display: none; }
 }

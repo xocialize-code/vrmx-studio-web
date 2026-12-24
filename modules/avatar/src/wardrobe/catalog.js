@@ -127,6 +127,27 @@ const CARDS = [
   card('tail', 'Tail', 'neck', [cut('cat', 'Cat', 'cattail'), cut('fox', 'Fox', 'foxtail'), cut('rabbit', 'Rabbit', 'rabbittail')], { words: 'animal neko kitsune bunny' }),
 ];
 
+/** The place of a garment that is on no card, by VRMX-W's type and slot. */
+const PLACE_OF = { top: 'tops', coat: 'jackets', dress: 'dresses', skirt: 'skirts', pants: 'skirts', shorts: 'skirts', legwear: 'legs', socks: 'legs', shoes: 'legs', gloves: 'gloves', innerTop: 'underwear', innerBottom: 'underwear', innerSuit: 'underwear', hat: 'head', glasses: 'head', earrings: 'head' };
+export const placeOf = (type) => PLACE_OF[type] || 'neck';
+
+/**
+ * The ready-made outfits. wear: the cuts, from the skin outwards, each by its key. They are the same in every build, so
+ * they name only cuts of this list; a module may bring outfits with its own.
+ */
+export const OUTFITS = Object.freeze([
+  { id: 'school', name: 'School uniform', wear: ['shirt/close', 'pleated/plain', 'ribbon/plain', 'socks/knee', 'shoes/plain'], words: 'student blouse' },
+  { id: 'weekend', name: 'Weekend', wear: ['hoodie/close', 'shorts/close', 'socks/striped', 'shoes/plain'], words: 'casual' },
+  { id: 'smart', name: 'Jacket and tie', wear: ['shirt/close', 'trousers/close', 'necktie/plain', 'jacket/open', 'shoes/plain'], words: 'suit office formal' },
+  { id: 'cat', name: 'Cat', wear: ['longsleeve/close', 'skirt/flared', 'choker/plain', 'catears/plain', 'tail/cat', 'socks/over-knee', 'boots/plain'], words: 'animal neko' },
+  { id: 'cafe', name: 'Café', wear: ['longsleeve/close', 'pleated/plain', 'apron/plain', 'headband/plain', 'socks/thigh', 'shoes/plain'], words: 'maid waitress coffee' },
+  { id: 'sporty', name: 'Sporty', wear: ['tank/close', 'shorts/close', 'wristbands/wrists', 'socks/crew', 'shoes/plain'], words: 'sport running gym' },
+  { id: 'robe', name: 'Long robe', wear: ['longsleeve/close', 'trousers/close', 'longrobe/plain', 'shoes/plain'], words: 'wizard hanfu' },
+  { id: 'witch', name: 'Witch', wear: ['dress/close', 'witchhat/plain', 'socks/thigh', 'boots/plain'], words: 'magic halloween' },
+].map(Object.freeze));
+/** The file of a ready-made outfit's picture. */
+export const outfitPicture = (id) => `outfit.${id}.png`;
+
 /** The key a cut is known by in a worn item (`origin.wardrobe`): "socks/knee", or "<module>:<its own id>". */
 export const keyOf = (cardId, c) => (c.module ? `${c.module}:${c.id}` : `${cardId}/${c.id}`);
 /** The file of a cut's picture (scripts/make-wardrobe-pictures.mjs): "socks/knee" → "socks.knee.png". */

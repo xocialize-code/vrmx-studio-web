@@ -113,6 +113,8 @@ export const stateMouthFile = (state, band) => stateMouthPath(state, band ? `mou
 
 /** Who a new character's VRM names as its author, and the bundle's generator (VRMX-A §4.1). */
 export const AUTHOR = 'VRMX Studio';
+/** A closet item's `source` while it is as the wardrobe made it: a ready-made garment, or one of the person's own from their Library. */
+export const WARDROBE = 'the wardrobe', LIBRARY = 'your Library';
 export const GENERATOR = 'VRMX Studio for the web 0.1';
 
 /** The reasons a file was refused, from the checker's problems (as the old studio wrote them, CHR-9). */
@@ -242,8 +244,8 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   // The closet is changed in the bundle itself by vrmx-core's operations (each all or nothing), so an entry keeps the
   // closet's snapshot (closetSnapshot: its documents and files, shared bytes) and undo puts it back (restoreCloset).
   /** @typedef {{ label: string, key: string | null, at: number, doc: any, eyes: any, closet: any, states: any }} Step */
-  /** @type {{ bundle: any, doc: any, savedDoc: any, skippedEdits: string | null, eyesDoc: any, savedEyesDoc: any, eyesPictures: Map<string, Uint8Array>, base: any, spec: Uint8Array | null, specSha: string | null, undo: Step[], redo: Step[], closet: any, savedCloset: any, addedHere: Set<string>, readyMade: Map<string, Set<number>>, statesDoc: Record<string, any>, savedStates: Record<string, any>, specJson: any, shownLift: number, fitParsed: any, specCtx: any, specModel: any, fitCache: Map<any, any> | null }} */
-  const raw = { bundle: null, doc: null, savedDoc: null, spec: null, specSha: null, undo: [], redo: [], skippedEdits: null, eyesDoc: null, savedEyesDoc: null, eyesPictures: new Map(), base: null, closet: null, savedCloset: null, addedHere: new Set(), readyMade: new Map(), statesDoc: {}, savedStates: {}, specJson: null, shownLift: 0, fitParsed: null, specCtx: null, specModel: null, fitCache: null };
+  /** @type {{ bundle: any, doc: any, savedDoc: any, skippedEdits: string | null, eyesDoc: any, savedEyesDoc: any, eyesPictures: Map<string, Uint8Array>, base: any, spec: Uint8Array | null, specSha: string | null, undo: Step[], redo: Step[], closet: any, savedCloset: any, addedHere: Set<string>, makesAgain: (entry: any) => boolean, statesDoc: Record<string, any>, savedStates: Record<string, any>, specJson: any, shownLift: number, fitParsed: any, specCtx: any, specModel: any, fitCache: Map<any, any> | null }} */
+  const raw = { bundle: null, doc: null, savedDoc: null, spec: null, specSha: null, undo: [], redo: [], skippedEdits: null, eyesDoc: null, savedEyesDoc: null, eyesPictures: new Map(), base: null, closet: null, savedCloset: null, addedHere: new Set(), makesAgain: (e) => e.source === WARDROBE, statesDoc: {}, savedStates: {}, specJson: null, shownLift: 0, fitParsed: null, specCtx: null, specModel: null, fitCache: null };
   /** the presets loaded so far (readEyes reads each layer's own strength from them) */
   let loadedPresets = [];
 
@@ -323,7 +325,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     // from the closet each time, so Undo and Redo, and wearing something else, say what is true then
     const left = [...(raw.leftOff?.values() || [])].filter((l) => items.some((x) => x.id === l.id) && !wornIds.has(l.id) && (!l.by || wornIds.has(l.by.id)));
     if (left.length || state.left.length) state.left = left;
-    state.clothes = items.filter(isClothes).map((x) => ({ id: x.id, name: x.name, type: x.type, slot: x.slot, worn: wornIds.has(x.id), thumbnail: x.thumbnail || null, source: x.source ?? null, model: x.model || null, origin: x.origin || null }));
+    state.clothes = items.filter(isClothes).map((x) => ({ id: x.id, name: x.name, type: x.type, slot: x.slot, worn: wornIds.has(x.id), thumbnail: x.thumbnail || null, source: x.source ?? null, model: x.model || null, origin: x.origin || null,
+      // asMade: nobody changed it since the wardrobe made it; kept: an outfit has it
+      asMade: asMade(x), kept: (closet?.outfits || []).some((o) => (o.items || []).includes(x.id)) }));
     // a saved outfit is clothes: the hair and what goes with a hair are not part of one. Whether the look still
     // matches the outfit worn is vrmx-core's to say (the clothes and their states)
     const clothesIds = (ids) => (ids || []).filter((id) => isClothes(items.find((x) => x.id === id))).sort();
@@ -354,7 +358,6 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       });
       raw.closet = raw.savedCloset = closetOps.closetSnapshot(raw.bundle);
       raw.addedHere = new Set();
-      raw.readyMade = new Map();
       state.closetLock = null;
       describe(raw.bundle);
       raw.savedDoc = null;
@@ -398,7 +401,6 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       });
       raw.closet = raw.savedCloset = closetOps.closetSnapshot(bundle);
       raw.addedHere = new Set();
-      raw.readyMade = new Map();
       const skippedCloset = (bundle.skipped || []).find((x) => x.section === 'closet' || x.section === 'animations');
       state.closetLock = skippedCloset ? `${skippedCloset.reason}; what it wears stays in the file as it is` : null;
       describe(bundle);
@@ -1153,16 +1155,38 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     if (!closetOps.closetOf(b).items.some((e) => e.id === m.id)) { await closetOps.addItem(b, item.bytes, { source, spec: await specBytes() }); raw.addedHere.add(m.id); return; }
     if ((await closetOps.itemOf(b, m.id)).manifest.revision < (m.revision ?? 1)) { await loosen(); await closetOps.updateItem(b, item.bytes, { source }); }
   }
-  // The wardrobe's ready-made clothes (wardrobe/catalog.js): one that comes off as it was put on leaves the closet, for the
-  // wardrobe has it still, a click away; else a closet fills with every shirt somebody tried. raw.readyMade has the revisions
-  // of each that are just as the wardrobe made them. One that was edited, placed or saved in an outfit is the person's own.
-  async function sweepReadyMade(b) {
-    for (const [id, revisions] of raw.readyMade) {
-      const c = closetOps.closetOf(b);
-      if (c.worn.items.includes(id) || !c.items.some((e) => e.id === id)) continue;
-      if (revisions.has((await closetOps.itemOf(b, id)).manifest.revision ?? 1)) await dropIfOurs(b, id);
+  // Clothes that can be made again with a click: the wardrobe's ready-made ones (wardrobe/catalog.js) and those made from
+  // the person's own projects (wardrobe/yours.js). Their closet entry's `source` says so, as long as nobody changed them:
+  // an edit, or a placing, makes one the person's own. One that comes off leaves the closet, else it fills with every shirt
+  // somebody tried; one in a saved outfit stays, and so does one that can't be made again here (raw.makesAgain).
+  const asMade = (e) => e?.source === WARDROBE || e?.source === LIBRARY;
+  async function sweepReadyMade(b, ids) {
+    for (const id of new Set(ids)) {
+      const c = closetOps.closetOf(b), e = c.items.find((x) => x.id === id);
+      if (!e || !asMade(e) || c.worn.items.includes(id) || (c.outfits || []).some((o) => (o.items || []).includes(id)) || !raw.makesAgain(e)) continue;
+      await closetOps.removeItem(b, id);
     }
   }
+  // which project an item was made from stays with it when it is made again only because of what is worn with it
+  async function keepsMark(b, it) {
+    const mark = closetOps.closetOf(b).items.find((e) => e.id === it.manifest.id)?.origin?.library;
+    if (!mark || it.manifest.origin?.library) return it;
+    const { writeItem } = await import('@vrmxa-core/vrmxw.js');
+    it.manifest.origin = { ...it.manifest.origin, library: mark };
+    return Object.assign(it, { bytes: await writeItem(it) });
+  }
+  // the next revisions of closet items that nobody changed: they lie otherwise with what is about to be worn with them
+  async function hungAgain(b, items) {
+    for (const it of items) {
+      const id = it.manifest.id, e = closetOps.closetOf(b).items.find((x) => x.id === id);
+      if (!e) continue;
+      const on = closetOps.closetOf(b).worn.items.includes(id);
+      await addOrUpdate(b, await keepsMark(b, it), e.source ?? null, async () => { if (on) await closetOps.takeOff(b, id); });
+      if (on && !closetOps.closetOf(b).worn.items.includes(id)) await closetOps.putOn(b, id);
+    }
+  }
+  const readAll = async (list, source = null) => { const s = await specBytes(), out = []; for (const bytes of list) out.push(await readWearable(bytes, s, source)); return out; };
+  const wornClothes = (b) => { const c = closetOps.closetOf(b); return c.worn.items.filter((id) => isClothes(c.items.find((e) => e.id === id))); };
   // the accessories linked to a hair (VRMX-W §11 withHair) go with it: the old hair's taken off (and dropped when this
   // session brought them), the new hair's put on
   async function swapLinked(b, was, now) {
@@ -1422,22 +1446,26 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
    * brought them. → { ids (every item given), removed (worn before, taken off to make room), left (of the items given,
    * those not worn at the end, each with the item whose putting on took its place: later in the list takes the earlier
    * off; they stay in the closet as spares) }
-   * `readyMade`: they come from the wardrobe, the chosen garment first and then those worn with it that it changed.
+   * `readyMade`: they come from the wardrobe (`source` says which part of it), the chosen garment first and then those worn with it that it changed.
    * `follow`: ids of items nobody changed, made again only because they hang with one that was: a ready-made one stays ready-made.
+   * `replace`: they are an outfit, and take the place of all the clothes worn; the hair stays. 'new': only if it is an outfit
+   * that isn't on her yet, so of several garments none of which she wears: one that she wears is brought up to date instead.
    * @param {Uint8Array[]} list
-   * @param {{ source?: string | null, drop?: string[], label?: string | null, readyMade?: boolean, follow?: string[] }} [o]
+   * @param {{ source?: string | null, drop?: string[], label?: string | null, readyMade?: boolean, follow?: string[], replace?: boolean | 'new' }} [o]
    */
-  async function wearItems(list, { source = null, drop = [], label = null, readyMade = false, follow = [] } = {}) {
+  async function wearItems(list, { source = null, drop = [], label = null, readyMade = false, follow = [], replace = false } = {}) {
     canChangeCloset();
-    const s = await specBytes();
-    const items = [];
-    for (const bytes of list) items.push(await readWearable(bytes, s, source));
+    const items = await readAll(list, source);
     for (const it of items) if (it.manifest.slot === 'hair') throw new Error(`"${it.manifest.name}" is a hair piece: wear it in the Hair panel`);
     const ids = items.map((it) => it.manifest.id);
     const removed = new Set();
     const tookOff = new Map(); // an item taken off → the item whose putting on did it
     let left = [];
     const { changed } = await closetStep(label || (items.length === 1 ? `Wear ${items[0].manifest.name}` : `Wear ${items.length} items`), async (b) => {
+      const before = wornClothes(b);
+      if (replace === true || (replace === 'new' && ids.length > 1 && !before.some((id) => ids.includes(id)))) {
+        for (const id of before) if (!ids.includes(id)) { await closetOps.takeOff(b, id); removed.add(id); }
+      }
       for (const id of drop) {
         if (ids.includes(id)) continue;
         if (closetOps.closetOf(b).worn.items.includes(id)) await closetOps.takeOff(b, id);
@@ -1445,13 +1473,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       }
       for (const it of items) {
         const id = it.manifest.id;
-        if (readyMade || follow.includes(id)) {
-          // (one the person changed stays theirs, also when the cloth of a new garment moves it)
-          const now = closetOps.closetOf(b).items.some((e) => e.id === id) ? (await closetOps.itemOf(b, id)).manifest.revision ?? 1 : null;
-          if (now == null) { if (readyMade) raw.readyMade.set(id, new Set([it.manifest.revision ?? 1])); }
-          else if (raw.readyMade.get(id)?.has(now)) raw.readyMade.get(id).add(it.manifest.revision ?? 1);
-        }
-        await addOrUpdate(b, it, (readyMade || follow.includes(id)) && closetOps.closetOf(b).items.find((e) => e.id === id)?.source || source, async () => { if (closetOps.closetOf(b).worn.items.includes(id)) await closetOps.takeOff(b, id); });
+        // (one the person changed stays theirs, also when the cloth of a new garment moves it)
+        const same = readyMade || follow.includes(id);
+        await addOrUpdate(b, same ? await keepsMark(b, it) : it, same && closetOps.closetOf(b).items.find((e) => e.id === id)?.source || source, async () => { if (closetOps.closetOf(b).worn.items.includes(id)) await closetOps.takeOff(b, id); });
         if (!closetOps.closetOf(b).worn.items.includes(id)) for (const r of (await closetOps.putOn(b, id)).removed || []) { removed.add(r); tookOff.set(r, id); }
       }
       // read from how it ended: every item given that is not on
@@ -1459,7 +1483,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       const named = (id) => ({ id, name: c.items.find((e) => e.id === id)?.name || id });
       left = ids.filter((id, i) => ids.indexOf(id) === i && !c.worn.items.includes(id)).map((id) => ({ ...named(id), by: tookOff.has(id) ? named(tookOff.get(id)) : null }));
       for (const id of ids) removed.delete(id);
-      await sweepReadyMade(b);
+      await sweepReadyMade(b, [...before, ...ids]);
     });
     raw.leftOff ||= new Map();
     for (const l of left) raw.leftOff.set(l.id, l);
@@ -1470,16 +1494,50 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   async function takeOffItem(id) {
     const e = closetOps.closetOf(raw.bundle).items.find((x) => x.id === id);
     if (!e) throw new Error('that item is not in the closet');
-    return (await closetStep(`Take off ${e.name}`, async (b) => { await closetOps.takeOff(b, id); await sweepReadyMade(b); })).changed;
+    return (await closetStep(`Take off ${e.name}`, async (b) => { await closetOps.takeOff(b, id); await sweepReadyMade(b, [id]); })).changed;
   }
-  /** Put a spare from the closet on, displacing what shares its slot. → { removed } */
-  async function putOnItem(id) {
+  /**
+   * Put a spare from the closet on, displacing what shares its slot. again: the next revision of it, and of what is worn,
+   * where they lie otherwise with each other (.vrmxw bytes). → { removed }
+   * @param {string} id @param {{ again?: Uint8Array[] }} [o]
+   */
+  async function putOnItem(id, { again = [] } = {}) {
+    canChangeCloset();
     const e = closetOps.closetOf(raw.bundle).items.find((x) => x.id === id);
     if (!e) throw new Error('that item is not in the closet');
+    const next = await readAll(again);
     let removed = [];
-    await closetStep(`Wear ${e.name}`, async (b) => { removed = (await closetOps.putOn(b, id)).removed || []; await sweepReadyMade(b); });
+    await closetStep(`Wear ${e.name}`, async (b) => { const before = wornClothes(b); removed = (await closetOps.putOn(b, id)).removed || []; await hungAgain(b, next); await sweepReadyMade(b, before); });
     return { removed };
   }
+  /** What would be worn besides the hair with a closet item put on: itself, and what doesn't have to come off for it. → ids */
+  function wornWith(id) {
+    const off = closetOps.displacedBy(closetOps.closetOf(raw.bundle), id);
+    return [...wornClothes(raw.bundle).filter((x) => x !== id && !off.includes(x)), id];
+  }
+  /** Wear just these of the closet's clothes, as an outfit; the hair stays. One undo step. @param {string[]} ids @param {{ again?: Uint8Array[], label?: string | null }} [o] */
+  async function wearOnly(ids, { again = [], label = null } = {}) {
+    canChangeCloset();
+    const next = await readAll(again);
+    return (await closetStep(label || `Wear ${ids.length} items`, async (b) => {
+      const before = wornClothes(b);
+      for (const id of before) if (!ids.includes(id)) await closetOps.takeOff(b, id);
+      await hungAgain(b, next);
+      for (const id of ids) if (!closetOps.closetOf(b).worn.items.includes(id)) await closetOps.putOn(b, id);
+      await sweepReadyMade(b, before);
+    })).changed;
+  }
+  /** Take a spare out of this character's closet. One undo step. */
+  async function removeSpare(id) {
+    const c = closetOps.closetOf(raw.bundle), e = c.items.find((x) => x.id === id);
+    if (!e) throw new Error('that item is not in the closet');
+    if (c.worn.items.includes(id)) throw new Error(`${e.name} is worn: take it off first`);
+    const o = (c.outfits || []).find((x) => (x.items || []).includes(id));
+    if (o) throw new Error(`${e.name} is part of the outfit ${o.name}`);
+    return (await closetStep(`Remove ${e.name}`, (b) => closetOps.removeItem(b, id))).changed;
+  }
+  /** Says which of the clothes that are as they were made (their closet entry given) can be made again here. @param {(entry: any) => boolean} fn */
+  function setMakesAgain(fn) { raw.makesAgain = fn; }
 
   // ---- placing an item on Spec (clothes/place.js: Move, Turn, Size and Shape, written into the item) ------------
   // Each change is the item's next revision (vrmx-core's updateItem): it goes with the item everywhere, unlike the
@@ -1519,7 +1577,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   // a placed item into the closet, and with a garment made from a recipe, the closet's garments built over it made
   // again over it as placed (vrmx-core remadeOver, VRMX-W W48d): one step
   async function placedStep(b, e, r, s) {
-    await closetOps.updateItem(b, r.bytes, { source: e.source ?? null, spec: s });
+    await closetOps.updateItem(b, r.bytes, { source: asMade(e) ? `${e.source}, placed` : e.source ?? null, spec: s });
     r.remade = [];
     if (!r.was) return;
     for (const other of closetOps.closetOf(b).items) {
@@ -1590,15 +1648,18 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   }
   /**
    * Put a saved outfit on: the clothes worn are replaced by its items; the hair and what goes with it stay as they
-   * are. One undo step. → { removed, added } (item ids)
+   * are. One undo step. again: the next revision of its items that lie otherwise with each other now. → { removed, added } (item ids)
+   * @param {string} id @param {{ again?: Uint8Array[] }} [opts]
    */
-  async function applyOutfit(id) {
+  async function applyOutfit(id, { again = [] } = {}) {
     const o = outfitOf(id);
     if (!o) throw new Error('that outfit is not in the closet');
     let r = { removed: [], added: [] };
     // (vrmx-core's rule: what goes with the hair is the hair's, not an outfit's. It stays on, and an older outfit's
     // own is not put on)
-    await closetStep(`Wear the outfit ${o.name}`, async (b) => { r = await closetOps.applyOutfit(b, id, { spec: await specBytes() }); await sweepReadyMade(b); });
+    canChangeCloset();
+    const next = await readAll(again);
+    await closetStep(`Wear the outfit ${o.name}`, async (b) => { const before = wornClothes(b); await hungAgain(b, next); r = await closetOps.applyOutfit(b, id, { spec: await specBytes() }); await sweepReadyMade(b, before); });
     return { removed: r.removed || [], added: r.added || [] };
   }
   /** Rename a saved outfit. One undo step. */
@@ -1635,7 +1696,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     mouthDoc: () => raw.bundle?.docs?.mouth || null,
     /** The base's eye targets ({ [target]: { material } }), for a state's own eye art when the eyes are Spec's own. */
     baseEyeTargets: async () => (await base()).targets,
-    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, wearItems, takeOffItem, putOnItem, placeInfoOf, changeItemPlace, clearItemPlace, itemBytes, clothesAsItems, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
+    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, wearItems, takeOffItem, putOnItem, wornWith, wearOnly, removeSpare, setMakesAgain, placeInfoOf, changeItemPlace, clearItemPlace, itemBytes, clothesAsItems, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
     /** A closet entry's thumbnail (PNG bytes), by its path in the bundle. */
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),
     /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */

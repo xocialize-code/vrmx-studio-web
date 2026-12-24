@@ -1,17 +1,15 @@
 <!-- The Clothes panel in the dock, beside the wardrobe (WardrobeShelf.vue): what the character wears besides its hair
      (clothes, shoes, hats, accessories); the chosen one with its cuts, Edit (in the module that made it), Place and Take
-     Off; the closet's saved outfits (what is worn kept under a name, put on again, renamed, deleted); and the closet's
-     spares to put on. Each change is one undo step through
+     Off; and the outfit: which one it is, and keeping what is worn as one. Each change is one undo step through
      vrmx-core's closet. The stage shows what is worn as a save draws it: Spec-fitted garments fitted
      to the edited body, shoes lifting the figure. -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import Btn from '@/components/Btn.vue';
 import Icon from '@/components/Icon.vue';
-import ListRow from '@/components/ListRow.vue';
 import { leftOffText } from '../character/wearing.js';
 
-type Outfit = { id: string; name: string; items: string[]; names: string[]; missing: number; worn: boolean; changed: boolean };
+type Outfit = { key: string; id: string | null; name: string; worn: boolean; changed: boolean };
 type Piece = { id: string; name: string; type: string; slot: string; worn: boolean; thumbnail: string | null; source: string | null; model?: string | null };
 type Maker = { id: string; title: string; icon: string; verb: string; make: string; about: string };
 type Card = { id: string; name: string; cuts: { key: string; name: string }[] };
@@ -24,15 +22,16 @@ const props = defineProps<{
   /** the modules that make clothes (the shell's), and which of the clothes each can open again */
   makers?: Maker[];
   madeIn?: Record<string, { module: string; verb: string }>;
-  /** the closet's saved outfits */
-  outfits?: Outfit[];
+  /** all the outfits: the person's own (those with an id are in this character's closet) and the ready-made ones */
+  outfits?: { own: Outfit[]; ready: Outfit[] };
+  /** which of the clothes are the person's own, and what each says of itself (wardrobe/yours.js) */
+  own?: { list: { key: string; word: string }[]; of: Record<string, string> };
   lock: string | null;
-  picture: (path: string | null) => Uint8Array | null;
+  /** the clothes' small pictures, by id */
+  thumbs: Record<string, string>;
   /** what the last wear of several items left off (the store's `left`) */
   left?: { id: string; name: string; by: { id: string; name: string } | null }[];
   disabled?: boolean;
-  /** inside the studio's shell, beside the Item Designer */
-  designer?: boolean;
   /** how far worn shoes raise the figure, metres */
   lift?: number;
   /** how long the last fit of the clothes to this body took, ms (null: nothing to fit) */
@@ -43,11 +42,8 @@ const props = defineProps<{
     edit: (id: string) => void;
     choose: (id: string) => void;
     wear: (key: string) => void;
-    fromDesigner: () => void;
     takeOff: (id: string) => void;
-    putOn: (id: string) => void;
     saveOutfit: (name: string, over?: string | null) => void;
-    applyOutfit: (id: string) => void;
     renameOutfit: (id: string, name: string) => void;
     deleteOutfit: (id: string) => void;
     place: (id: string | null, mode?: string) => void;
@@ -60,45 +56,33 @@ const props = defineProps<{
 
 const off = computed(() => props.disabled || !!props.lock);
 const worn = computed(() => props.clothes.filter((c) => c.worn));
-const spares = computed(() => props.clothes.filter((c) => !c.worn));
 const TYPE_NAMES: Record<string, string> = { top: 'Top', coat: 'Coat', dress: 'Dress', skirt: 'Skirt', pants: 'Trousers', shorts: 'Shorts', legwear: 'Legwear', socks: 'Socks', shoes: 'Shoes', gloves: 'Gloves', hat: 'Hat', bodyAccessory: 'Accessory', tail: 'Tail', glasses: 'Glasses' };
 const cutName = (c: Piece) => { const o = props.ofCard?.[c.id]; return o?.cut && o.card.cuts.length > 1 ? o.card.cuts.find((k) => k.key === o.cut)?.name || '' : ''; };
-const sub = (c: Piece) => cutName(c) || [TYPE_NAMES[c.type] || c.type, c.source && !props.ofCard?.[c.id]?.cut ? `from ${c.source}` : ''].filter(Boolean).join(' · ');
+const ownWord = (c: Piece) => { const key = props.own?.of[c.id]; return key ? props.own!.list.find((g) => g.key === key)?.word || '' : ''; };
+const sub = (c: Piece) => ownWord(c) || cutName(c) || [TYPE_NAMES[c.type] || c.type, c.source && !props.ofCard?.[c.id]?.cut ? `from ${c.source}` : ''].filter(Boolean).join(' · ');
 const picked = computed(() => worn.value.find((c) => c.id === props.chosen) || null);
-const card = computed(() => (picked.value ? props.ofCard?.[picked.value.id]?.card || null : null));
+// (another cut would take the place of a garment of the person's own, not change it)
+const card = computed(() => (picked.value && !props.own?.of[picked.value.id] ? props.ofCard?.[picked.value.id]?.card || null : null));
 const cut = computed(() => (picked.value ? props.ofCard?.[picked.value.id]?.cut || null : null));
 const makerOf = (id: string) => props.makers?.find((m) => m.id === props.madeIn?.[id]?.module)?.title || 'Its module';
 
-// thumbnails, as URLs made from the closet's pictures
-const thumbs = ref<Record<string, string>>({});
-// keyed on the model too: an item updated in place keeps its picture's path, with a new picture there
-watch(() => props.clothes.map((c) => `${c.id}:${c.thumbnail}:${c.model}`).join(), () => {
-  for (const u of Object.values(thumbs.value)) URL.revokeObjectURL(u);
-  const next: Record<string, string> = {};
-  for (const c of props.clothes) {
-    const bytes = props.picture(c.thumbnail);
-    if (bytes) next[c.id] = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'image/png' }));
-  }
-  thumbs.value = next;
-}, { immediate: true });
-onBeforeUnmount(() => { for (const u of Object.values(thumbs.value)) URL.revokeObjectURL(u); });
-
-// the saved outfits: a name for a new one; one row at a time being renamed
+// the outfit: the one that is worn as it is, or that was changed since; a name to keep what is worn under
+const outfit = computed(() => { const all = [...(props.outfits?.own || []), ...(props.outfits?.ready || [])]; return all.find((o) => o.worn) || all.find((o) => o.changed) || null; });
 const outfitName = ref('');
-const renaming = ref<string | null>(null);
+const renaming = ref(false);
 const renameTo = ref('');
-const outfitSub = (o: Outfit) => [o.names.length ? `${o.names.length} ${o.names.length === 1 ? 'item' : 'items'}` : 'Nothing in it', o.worn ? (o.changed ? 'worn, changed since' : 'worn now') : '', o.missing ? `${o.missing} no longer in the closet` : ''].filter(Boolean).join(' · ');
+watch(() => outfit.value?.key, () => { renaming.value = false; });
 function saveNew() {
   const name = outfitName.value.trim();
   if (!name) return;
   props.act.saveOutfit(name);
   outfitName.value = '';
 }
-function startRename(o: Outfit) { renaming.value = o.id; renameTo.value = o.name; }
-function doRename(o: Outfit) {
-  const name = renameTo.value.trim();
-  if (name && name !== o.name) props.act.renameOutfit(o.id, name);
-  renaming.value = null;
+function startRename() { renameTo.value = outfit.value!.name; renaming.value = true; }
+function doRename() {
+  const o = outfit.value, name = renameTo.value.trim();
+  if (o?.id && name && name !== o.name) props.act.renameOutfit(o.id, name);
+  renaming.value = false;
 }
 
 // placing an item on Spec: the gizmo's modes on the stage, and the same changes typed in (each one undo step, written
@@ -212,43 +196,24 @@ const placeCaption = computed(() => {
     <p v-if="lift" id="av-clothes-lift" class="caption">The shoes raise the figure {{ (lift * 1000).toFixed(0) }} mm.</p>
     <p v-if="worn.length" class="caption">Clothes made on Spec are fitted to this body as a save fits them{{ fitMs != null ? ` (${fitMs} ms)` : '' }}.</p>
 
-    <h3>Saved Outfits</h3>
-    <div v-if="outfits?.length" class="av-hair-list" role="list" aria-label="Saved outfits">
-      <ListRow v-for="o in outfits" :id="`av-outfit-${o.id}`" :key="o.id" role="listitem" icon="shirt" :on="o.worn && !o.changed" :name="o.name" :sub="outfitSub(o)" :title="o.names.join(', ')">
-        <template v-if="renaming === o.id" #default>
-          <input :id="`av-outfit-name-${o.id}`" v-model="renameTo" class="hs-field grow" :aria-label="`A new name for ${o.name}`" maxlength="80" @keydown.enter.prevent="doRename(o)" @keydown.esc.prevent="renaming = null" />
-        </template>
-        <template #end>
-          <template v-if="renaming === o.id">
-            <Btn :id="`av-outfit-rename-ok-${o.id}`" size="xs" :disabled="off || !renameTo.trim()" @click="doRename(o)">Rename</Btn>
-            <Btn :id="`av-outfit-rename-cancel-${o.id}`" size="xs" @click="renaming = null">Cancel</Btn>
-          </template>
-          <template v-else>
-            <Btn :id="`av-outfit-wear-${o.id}`" size="xs" :disabled="off || (o.worn && !o.changed)" :title="`Wear ${o.name}: the clothes worn are replaced by its items; the hair stays (one undo step)`" @click="act.applyOutfit(o.id)">Wear</Btn>
-            <Btn v-if="o.worn && o.changed" :id="`av-outfit-update-${o.id}`" size="xs" :disabled="off || !worn.length" :title="`Make ${o.name} what is worn now (one undo step)`" @click="act.saveOutfit(o.name, o.id)">Update</Btn>
-            <Btn :id="`av-outfit-rename-${o.id}`" size="xs" icon-only icon="pencil" :disabled="off" :title="`Rename ${o.name}`" :aria-label="`Rename ${o.name}`" @click="startRename(o)" />
-            <Btn :id="`av-outfit-delete-${o.id}`" size="xs" icon-only icon="trash-2" :disabled="off" :title="`Delete ${o.name}; what is worn and the closet's items stay (one undo step)`" :aria-label="`Delete ${o.name}`" @click="act.deleteOutfit(o.id)" />
-          </template>
-        </template>
-      </ListRow>
+    <h3>Outfit</h3>
+    <div id="av-outfit-now" class="av-outfit-now">
+      <template v-if="renaming">
+        <input id="av-outfit-name" v-model="renameTo" class="hs-field grow" :aria-label="`A new name for ${outfit?.name}`" maxlength="80" @keydown.enter.prevent="doRename" @keydown.esc.prevent="renaming = false" />
+        <Btn id="av-outfit-rename-ok" size="xs" :disabled="off || !renameTo.trim()" @click="doRename">Rename</Btn>
+        <Btn id="av-outfit-rename-cancel" size="xs" @click="renaming = false">Cancel</Btn>
+      </template>
+      <template v-else>
+        <span class="grow"><span class="name truncate">{{ outfit?.name || (worn.length ? 'Not saved yet' : 'None') }}</span><span v-if="outfit?.changed" class="sub">changed since it was saved</span></span>
+        <Btn v-if="outfit?.id && outfit.changed" id="av-outfit-update" size="xs" :disabled="off || !worn.length" :title="`Make ${outfit.name} what is worn now (one undo step)`" @click="act.saveOutfit(outfit.name, outfit.id)">Update</Btn>
+        <Btn v-if="outfit?.id" id="av-outfit-rename" size="xs" icon-only icon="pencil" :disabled="off" :title="`Rename ${outfit.name}`" :aria-label="`Rename ${outfit.name}`" @click="startRename" />
+        <Btn v-if="outfit?.id" id="av-outfit-delete" size="xs" icon-only icon="trash-2" :disabled="off" :title="`Delete the outfit ${outfit.name}; the clothes stay (one undo step)`" :aria-label="`Delete the outfit ${outfit.name}`" @click="act.deleteOutfit(outfit.id)" />
+      </template>
     </div>
-    <div class="av-outfit-save">
-      <input id="av-outfit-new" v-model="outfitName" class="hs-field grow" placeholder="A name for what is worn" aria-label="A name for a new outfit" maxlength="80" :disabled="off || !worn.length" @keydown.enter.prevent="saveNew" />
-      <Btn id="av-outfit-save" :disabled="off || !worn.length || !outfitName.trim()" title="Keep what is worn besides the hair as an outfit in this character's closet (one undo step)" @click="saveNew">Save Outfit</Btn>
+    <div v-if="worn.length && !(outfit?.id && outfit.worn)" class="av-outfit-save">
+      <input id="av-outfit-new" v-model="outfitName" class="hs-field grow" placeholder="A name for what is worn" aria-label="A name for a new outfit" maxlength="80" :disabled="off" @keydown.enter.prevent="saveNew" />
+      <Btn id="av-outfit-save" :disabled="off || !outfitName.trim()" title="Keep what is worn besides the hair as an outfit of this character (one undo step)" @click="saveNew">Save Outfit</Btn>
     </div>
-    <p class="caption">An outfit is the clothes worn now, kept under a name in this character's closet. The hair is not part of it.</p>
-
-    <template v-if="spares.length">
-      <h3>In this character's closet</h3>
-      <div class="av-hair-list" role="group" aria-label="The closet's spares">
-        <ListRow v-for="c in spares" :id="`av-clothes-closet-${c.id}`" :key="c.id" as="button" :thumb="thumbs[c.id] || undefined" :icon="thumbs[c.id] ? undefined : 'shirt'" :name="c.name" :sub="sub(c)"
-          :class="{ disabled: off }" :title="`Wear ${c.name}; what shares its place comes off`" @click="!off && act.putOn(c.id)" />
-      </div>
-    </template>
-
-    <template v-if="designer">
-      <h3>From the Item Designer</h3>
-      <Btn id="av-clothes-designer" size="xs" :disabled="off" title="Wear the outfit open in the Item Designer, each garment as the item Export would make. Wearing it again after a change updates the same items" @click="act.fromDesigner()">Wear the Item Designer's Outfit</Btn>
-    </template>
+    <p class="caption">An outfit keeps garments of every kind together. Wearing one swaps all the clothes and leaves the hair.</p>
   </section>
 </template>

@@ -10,6 +10,7 @@ export default defineConfig({
     alias: {
       '@vrmxa-core': here('../../../vrmx-core/src'),
       '@hair-locks': here('../hair/src/hair-locks/index.js'), // the hair designer's code, for tests that make its items
+      '@shell': here('../../src'),
       '@': here('../../src/studio'),
     },
   },

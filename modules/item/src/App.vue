@@ -440,7 +440,7 @@ async function useOnAvatar() {
     if (r.needsAuthor) { showPanel('export'); error.value = r.message; return; }
     if (!r.ok) { error.value = r.message; return; }
     if (!avatar?.wearOutfitItems) { error.value = 'The Avatar Editor isn\'t ready'; return; }
-    const w = await avatar.wearOutfitItems({ items: r.items, drop: r.drop, source: 'the Item Designer' });
+    const w = await avatar.wearOutfitItems({ items: r.items, drop: r.drop, source: 'the Item Designer', outfit: true });
     if (!w?.ok) { error.value = w?.message || 'The Avatar Editor couldn\'t wear it'; return; }
     wornOnAvatar(w.ids);
     shell.open?.('avatar');

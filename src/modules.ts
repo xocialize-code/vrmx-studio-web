@@ -13,8 +13,29 @@ export interface ModuleWardrobe {
    * Makes one for a figure (body: the character's body sliders that aren't 0). worn: the garments of its own making she wears.
    * → items: the garment's .vrmxw first, then the next revision of each worn one that lies otherwise with it on
    */
-  make(id: string, o: { name: string; body: Record<string, number>; worn: { id: string; bytes: Uint8Array }[] }): Promise<{ items: Uint8Array[] }>;
+  make?(id: string, o: { name: string; body: Record<string, number>; worn: WornItem[] }): Promise<{ items: Uint8Array[] }>;
+  /** Several at once, for an outfit, where they are made better together. → items in this order */
+  makeAll?(some: { id: string; name: string }[], o: { body: Record<string, number> }): Promise<{ items: Uint8Array[] }>;
+  /** Items of its making that are about to be worn together. → the next revision of those that lie otherwise then; none when they are as they should be */
+  again?(worn: WornItem[], o: { body: Record<string, number> }): Promise<{ items: Uint8Array[] }>;
+  /** Ready-made outfits. wear: the keys of the cuts, of the wardrobe's own ("socks/knee") and of this module's ("notes:long"). */
+  outfits?: { id: string; name: string; wear: string[]; picture?: string | null; words?: string }[];
+  /** For a module whose projects a host keeps in its Library: the garments in them, as the Clothes panel lists them under Yours. */
+  yours?: {
+    /** The `format` its project files say. */
+    format: string;
+    /** What a garment of its making is called for short: "Sliders". */
+    word: string;
+    /** files: a project's, { path: base64 }. id: what make() knows a garment by; type: VRMX-W's; sub: one more word; item: the id it was last worn as; made: a print of what it is. */
+    read(files: Record<string, string>): Promise<{ name: string; garments: { id: string | number; name: string; type: string; sub?: string | null; item?: string | null; made: string }[] }>;
+    /** The print of an item it made, equal to `made` while neither was changed; null when it can't tell. */
+    madeOf(bytes: Uint8Array): Promise<string | null>;
+    /** Makes new items from a project, which stays as it is. only: some of its garments; spec: gives Spec's model. → the garments' items first, in the project's order, then as make() */
+    make(files: Record<string, string>, o: { only?: (string | number)[] | null; body: Record<string, number>; worn: WornItem[]; author?: string | null; spec: () => Promise<Uint8Array> }): Promise<{ items: Uint8Array[] }>;
+  };
 }
+/** An item that the character wears. */
+export interface WornItem { id: string; bytes: Uint8Array }
 
 export interface StudioModule {
   /** Its id, used in the address (?module=hair) and by the shell. */
@@ -48,6 +69,7 @@ export const MODULES: StudioModule[] = [
   { id: 'avatar', name: 'Avatar', title: 'Avatar Editor', icon: 'user-round', load: () => import('@avatar/module') },
   { id: 'item', name: 'Item', title: 'Item Designer', icon: 'shirt', place: 'clothes',
     edits: { holds: 'x-xocialize.outfit-recipe', verb: 'Edit Shape', make: 'With Sliders', about: 'Tops, skirts, socks, gloves, shoes, hats and more, shaped by their lengths and widths.' },
+    wardrobe: () => import('@item/wardrobe/index.js') as Promise<{ default: ModuleWardrobe }>,
     load: () => import('@item/module') },
   ...more, // a host's own, from outside this repository (docs/MORE-MODULES.md); none on the web
 ];
