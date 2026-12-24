@@ -6,6 +6,7 @@ import { LIBRARY, WARDROBE } from '../character/store.js';
 import { cutOf, loadWardrobe, makeOf, makeOutfit } from './browser.js';
 import { cardOf } from './catalog.js';
 import { createLibrary } from './library.js';
+import { ALONE, MODELS, openedByHost, withModels } from './models.js';
 import { allOutfits, canMakeAgain, needsPrint, ownGarments, short } from './yours.js';
 
 /** Says in an item which project it was made from (docs/avatar/HOST.md; VRMX-W §11 origin). */
@@ -24,10 +25,13 @@ async function marked(bytes, library) {
 export function createClothes({ store, modules = [], makers = [], host = () => ({}), author = () => null, pictures = null, load = loadWardrobe }) {
   const ch = store.state;
   const wardrobe = shallowRef(/** @type {any} */ (null));
-  let opening = null;
+  let opening = null, asking = null, adding = Promise.resolve(), had;
+  /** The host's ready-made things, once there is a host: it may come after the page. None if it can't say. */
+  const readyMade = () => (host()?.readyClothes ? (asking ??= Promise.resolve(host().readyClothes()).catch((e) => { console.error('[avatar] the host’s ready-made things', e); return null; })) : null);
   /** The ready-made clothes' list, read when the Clothes panel is first shown; the Library is read again each time. */
   async function open() {
-    await (opening ??= load(modules).then((w) => (wardrobe.value = w)));
+    const base = await (opening ??= load(modules)), ready = await readyMade();
+    await (adding = adding.then(async () => { if (had !== ready || !wardrobe.value) { wardrobe.value = await withModels(base, ready, (of) => host().makeReady(of)); had = ready; } }));
     await library.load().catch((e) => console.error('[avatar] the Library', e));
     return wardrobe.value;
   }
@@ -61,7 +65,20 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
     }
     prints.value = next;
   }, { immediate: true });
-  const words = computed(() => { const of = Object.fromEntries(kinds().map((k) => [k.module, k.word])); return Object.fromEntries(Object.entries(madeIn.value).map(([id, m]) => [id, of[m.module] || ''])); });
+  /** What the host's designer opens, of those that no module of the page made: { closet item's id: { module, verb, word, opens } }. */
+  const modelled = computed(() => Object.fromEntries((host()?.editClothes ? ch.clothes : []).flatMap((c) => {
+    const opens = madeIn.value[c.id] ? null : openedByHost(c.origin, library.state.projects);
+    if (!opens) return [];
+    const word = opens.id ? library.state.projects.find((p) => p.id === opens.id).word : cards().find((x) => x.id === `${MODELS}-${opens.ready}`)?.word;
+    return word ? [[c.id, { module: MODELS, verb: `Edit in the ${word}`, word, opens }]] : [];
+  })));
+  const words = computed(() => { const of = Object.fromEntries(kinds().map((k) => [k.module, k.word])); return Object.fromEntries([...Object.entries(madeIn.value).map(([id, m]) => [id, of[m.module] || '']), ...Object.entries(modelled.value).map(([id, m]) => [id, m.word])]); });
+  /** Opens a closet item where the host made it. The host brings its designer to the front; wearing the changed one is a new wish (wearHost). */
+  async function editModel(id) {
+    const r = await host().editClothes({ ...modelled.value[id].opens });
+    if (r?.failed) throw new Error(r.failed);
+    return true;
+  }
 
   /** Which card, and which of its cuts, each of the closet's clothes is. */
   const ofCard = computed(() => Object.fromEntries(ch.clothes.flatMap((c) => { const of = cardOf(cards(), c.origin); return of ? [[c.id, { card: cards().find((x) => x.id === of.card), cut: of.cut }]] : []; })));
@@ -94,7 +111,13 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
     return out;
   }
   async function during(key, run) { making.value = key; try { return await run(); } finally { making.value = null; } }
-  const putOn = async (id) => { const r = await store.putOnItem(id, { again: await together(store.wornWith(id)) }); chosen.value = id; return { ...r, ids: [id], id }; };
+  /** What comes off for a hat, glasses or a bag: the one she wears. */
+  const instead = (type, ids) => (ALONE.includes(type) ? ch.clothes.filter((c) => c.worn && c.type === type && !ids.includes(c.id)).map((c) => c.id) : []);
+  async function insteadOf(items) {
+    const { readItem } = await import('@vrmxa-core/vrmxw.js'), { manifest: m } = await readItem(items[0]);
+    return instead(m.type, [m.id]);
+  }
+  const putOn = async (id) => { const r = await store.putOnItem(id, { again: await together(store.wornWith(id)), off: instead(ch.clothes.find((c) => c.id === id)?.type, [id]) }); chosen.value = id; return { ...r, ids: [id], id }; };
 
   /** A ready-made garment, by its cut's key. */
   async function wearCut(key) {
@@ -105,15 +128,15 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
       const spare = ch.clothes.find((c) => !c.worn && c.asMade && !c.origin?.library && c.origin?.wardrobe === key);
       if (spare) return putOn(spare.id);
       const items = await makeOf(w, of, { spec: store.specBytes, body: body(), worn: wornOf });
-      const r = await store.wearItems(items, { source: WARDROBE, label: `Wear ${of.card.name}`, readyMade: true });
+      const r = await store.wearItems(items, { source: WARDROBE, label: `Wear ${of.card.name}`, readyMade: true, off: await insteadOf(items) });
       chosen.value = r.ids[0];
       return { ...r, id: r.ids[0] };
     });
   }
   /** Makes garments of a project of the Library. → the items, each saying which it is; then the worn ones it changed */
-  async function fromLibrary(p, garments, worn) {
+  async function fromLibrary(p, garments, worn, over = null) {
     const kind = kinds().find((k) => k.module === p.module), files = await library.files(p);
-    const { items } = await kind.make(files, { only: garments.map((g) => g.id), body: body(), worn, author: author(), spec: store.specBytes });
+    const { items } = await kind.make(files, { only: garments.map((g) => g.id), body: body(), worn, author: author(), spec: store.specBytes, over });
     return Promise.all(items.map((bytes, i) => (garments[i] ? marked(bytes, { project: p.id, made: garments[i].print }) : bytes)));
   }
   /** One of the person's own garments, by its card's key (./yours.js). */
@@ -123,10 +146,23 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
     if (g.worn) { chosen.value = g.item; return { ids: [g.item], id: g.item, removed: [] }; }
     return during(key, async () => {
       if (g.item) return putOn(g.item);
-      const r = await store.wearItems(await fromLibrary(g.project, [g.garment], await wornOf(g.project.module)), { source: LIBRARY, label: `Wear ${g.name}`, readyMade: true });
+      // an older version of it that she wears: the new one takes its place, and is what the Library has again
+      const old = kinds().find((k) => k.module === g.project.module)?.replaces && ch.clothes.find((c) => c.worn && c.origin?.library?.project === g.project.id);
+      const over = old ? { id: old.id, revision: (await store.clothesAsItems()).find((c) => c.id === old.id).revision } : null;
+      const items = await fromLibrary(g.project, [g.garment], await wornOf(g.project.module), over);
+      const r = await store.wearItems(items, { source: LIBRARY, label: over ? `Change ${g.name}` : `Wear ${g.name}`, readyMade: !over, off: await insteadOf(items) });
       chosen.value = r.ids[0];
       return { ...r, id: r.ids[0] };
     });
+  }
+  /** What the host's designer asks for with its Use on Avatar: { id } of a project of its Library, or { ready, cut }.
+   * @param {{ id?: string | null, ready?: string | null, cut?: string | null }} of */
+  async function wearHost({ id = null, ready = null, cut = null }) {
+    await open();
+    if (ready) return wearCut(`${MODELS}:${ready}/${cut}`);
+    const g = own.value.list.find((x) => x.project?.module === MODELS && x.project.id === id);
+    if (!g) throw new Error('It isn’t in the Library as something she can wear.');
+    return wearOwn(g.key);
   }
   /** An outfit, by its card's key: it takes the place of all the clothes she wears. */
   async function wearOutfit(key) {
@@ -200,6 +236,7 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
   async function drawProject(p) {
     const { readItem } = await import('@vrmxa-core/vrmxw.js');
     const kind = kinds().find((k) => k.module === p.module);
+    if (kind.picture) { const png = await kind.picture(await library.files(p)); return Object.fromEntries(p.garments.map((g) => [garmentKeyOf(p, g), png])); }
     const { items } = await kind.make(await library.files(p), { body: {}, worn: [], author: author(), spec: store.specBytes });
     const out = {};
     for (const [i, g] of p.garments.entries()) out[garmentKeyOf(p, g)] = (await readItem(items[i])).entries.get('thumbnail.png') || null;
@@ -217,5 +254,5 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
     }
     pictures.want([...jobs.values()]);
   }
-  return { open, wardrobe, library, madeIn, ofCard, own, wornCards, outfits, chosen, making, choices, changing, changeGarment, wearCut, wearOwn, wearOutfit, putOn, pictureOf, seen };
+  return { open, wardrobe, library, madeIn: computed(() => ({ ...madeIn.value, ...modelled.value })), editModel, wearHost, ofCard, own, wornCards, outfits, chosen, making, choices, changing, changeGarment, wearCut, wearOwn, wearOutfit, putOn, pictureOf, seen };
 }

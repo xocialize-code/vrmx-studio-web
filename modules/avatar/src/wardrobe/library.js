@@ -5,7 +5,7 @@ import { reactive } from 'vue';
 import { short } from './yours.js';
 
 /**
- * host: () => { clothes?, clothesFiles? }: `clothes()` → { projects: [{ format, id, name, modified }] }, `clothesFiles({ format, id })` → { files: { path: base64 } } or { failed }
+ * host: () => { clothes?, clothesFiles? }: `clothes()` → { projects: [{ format, id, name, modified, word? }] }, `clothesFiles({ format, id })` → { files: { path: base64 } } or { failed }
  * kinds: the modules' `yours` (docs/MORE-MODULES.md): [{ module, format, word, read }]
  * → { state: { projects: [{ key, module, word, format, id, name, modified, garments }], failed: [names] }, load(), files(project) }
  */
@@ -35,7 +35,7 @@ export function createLibrary({ host, kinds }) {
         } catch (e) { console.warn(`[avatar] ${p.name}:`, e); known.set(key, { failed: true }); }
       }
       const r = known.get(key);
-      if (r.failed) failed.push(p.name); else if (r.garments.length) list.push({ key, module: kind.module, word: kind.word, format: p.format, id: p.id, name: r.name || p.name, modified: p.modified, garments: r.garments });
+      if (r.failed) failed.push(p.name); else if (r.garments.length) list.push({ key, module: kind.module, word: p.word || kind.word, format: p.format, id: p.id, name: r.name || p.name, modified: p.modified, garments: r.garments });
     }
     list.sort((a, b) => (a.modified < b.modified ? 1 : a.modified > b.modified ? -1 : 0)); // the one worked on last comes first
     if (JSON.stringify(list.map((p) => p.key)) !== JSON.stringify(state.projects.map((p) => p.key))) state.projects = list;

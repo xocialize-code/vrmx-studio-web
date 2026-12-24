@@ -16,7 +16,7 @@ export const PLACES = Object.freeze([
   ['gloves', 'Gloves & sleeves'],
   ['underwear', 'Underwear & swim'],
   ['head', 'Head & face'],
-  ['neck', 'Neck, waist & tail'],
+  ['neck', 'Neck, waist & back'],
 ].map(([id, name]) => Object.freeze({ id, name })));
 
 const RED = { colors: { base: '#c0392b', pattern: '#ffffff', trim: '#f5f5f5' } };

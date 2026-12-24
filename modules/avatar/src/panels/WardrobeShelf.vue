@@ -10,7 +10,7 @@ import { PLACES, find } from '../wardrobe/catalog.js';
 import { findOwn } from '../wardrobe/yours.js';
 
 type Cut = { key: string; name: string; picture: string | null };
-type Card = { id: string; name: string; place: string; cuts: Cut[]; chosen: string };
+type Card = { id: string; name: string; place: string; cuts: Cut[]; chosen: string; word?: string };
 /** One of the person's own garments, and an outfit (wardrobe/yours.js). */
 type Own = { key: string; name: string; place: string; word: string; sub: string; item: string | null; worn: boolean; removable: boolean };
 type Outfit = { key: string; id: string | null; name: string; sub: string; names: string[]; worn: boolean; changed: boolean };
@@ -47,7 +47,7 @@ const nothing = computed(() => !shown.value.length && !owned.value.length && !ou
 // the pictures of the person's own are made when somebody sees their cards
 watch(() => [...owned.value, ...outfitsShown.value.own], (list) => props.act.seen(list), { immediate: true });
 const cardPicture = (c: Card) => (c.cuts.find((k) => k.key === props.worn[c.id]?.cut) || c.cuts.find((k) => k.key === c.chosen) || c.cuts[0]).picture;
-const sub = (c: Card) => [c.cuts.length > 1 ? `${c.cuts.length} cuts` : '', props.worn[c.id] ? 'worn' : ''].filter(Boolean).join(' · ');
+const sub = (c: Card) => [c.word || '', c.cuts.length > 1 ? `${c.cuts.length} cuts` : '', props.worn[c.id] ? 'worn' : ''].filter(Boolean).join(' · ');
 function pick(c: Card) {
   const on = props.worn[c.id];
   if (on) props.act.choose(on.item); else props.act.wear(c.chosen);

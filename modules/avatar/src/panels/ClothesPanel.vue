@@ -23,7 +23,7 @@ const props = defineProps<{
   chosen?: string | null;
   /** the modules that make clothes (the shell's), and which of the clothes each can open again */
   makers?: Maker[];
-  madeIn?: Record<string, { module: string; verb: string }>;
+  madeIn?: Record<string, { module: string; verb: string; word?: string }>;
   /** all the outfits: the person's own (those with an id are in this character's closet) and the ready-made ones */
   outfits?: { own: Outfit[]; ready: Outfit[] };
   /** which of the clothes are the person's own, and what each says of itself (wardrobe/yours.js) */
@@ -155,7 +155,8 @@ const placeCaption = computed(() => {
         <Btn :id="`av-clothes-place-${picked.id}`" icon-only icon="move-3d" :class="{ on: placing?.id === picked.id }" :aria-pressed="placing?.id === picked.id" :disabled="off" :title="placing?.id === picked.id ? 'Stop placing it' : 'Place: move, turn, size or bend it, written into the item'" @click="act.place(placing?.id === picked.id ? null : picked.id)" />
         <Btn id="av-clothes-take-off" :disabled="off" title="Take it off (one undo step)" @click="act.takeOff(picked.id)">Take Off</Btn>
       </div>
-      <p v-if="madeIn?.[picked.id]" class="caption">{{ makerOf(picked.id) }} opens it together with what else is worn. Done brings you back here with the change.</p>
+      <p v-if="madeIn?.[picked.id]?.word" class="caption">The {{ madeIn[picked.id].word }} opens it by itself. Use on Avatar there brings you back here with the change.</p>
+      <p v-else-if="madeIn?.[picked.id]" class="caption">{{ makerOf(picked.id) }} opens it together with what else is worn. Done brings you back here with the change.</p>
       <p v-else class="caption">It doesn’t hold what it was made from, so it can be placed but not edited.</p>
     </div>
     <template v-if="placing">

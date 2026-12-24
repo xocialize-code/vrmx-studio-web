@@ -1472,14 +1472,15 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
    * brought them. → { ids (every item given), removed (worn before, taken off to make room), left (of the items given,
    * those not worn at the end, each with the item whose putting on took its place: later in the list takes the earlier
    * off; they stay in the closet as spares) }
+   * `off`: worn items that come off for these, though the format would allow both: they go as anything taken off does.
    * `readyMade`: they come from the wardrobe (`source` says which part of it), the chosen garment first and then those worn with it that it changed.
    * `follow`: ids of items nobody changed, made again only because they hang with one that was: a ready-made one stays ready-made.
    * `replace`: they are an outfit, and take the place of all the clothes worn; the hair stays. 'new': only if it is an outfit
    * that isn't on her yet, so of several garments none of which she wears: one that she wears is brought up to date instead.
    * @param {Uint8Array[]} list
-   * @param {{ source?: string | null, drop?: string[], label?: string | null, readyMade?: boolean, follow?: string[], replace?: boolean | 'new' }} [o]
+   * @param {{ source?: string | null, off?: string[], drop?: string[], label?: string | null, readyMade?: boolean, follow?: string[], replace?: boolean | 'new' }} [o]
    */
-  async function wearItems(list, { source = null, drop = [], label = null, readyMade = false, follow = [], replace = false } = {}) {
+  async function wearItems(list, { source = null, off = [], drop = [], label = null, readyMade = false, follow = [], replace = false } = {}) {
     canChangeCloset();
     const items = await readAll(list, source);
     for (const it of items) if (it.manifest.slot === 'hair') throw new Error(`"${it.manifest.name}" is a hair piece: wear it in the Hair panel`);
@@ -1492,6 +1493,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       if (replace === true || (replace === 'new' && ids.length > 1 && !before.some((id) => ids.includes(id)))) {
         for (const id of before) if (!ids.includes(id)) { await closetOps.takeOff(b, id); removed.add(id); }
       }
+      for (const id of off) if (!ids.includes(id) && closetOps.closetOf(b).worn.items.includes(id)) { await closetOps.takeOff(b, id); removed.add(id); }
       for (const id of drop) {
         if (ids.includes(id)) continue;
         if (closetOps.closetOf(b).worn.items.includes(id)) await closetOps.takeOff(b, id);
@@ -1525,15 +1527,16 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   /**
    * Put a spare from the closet on, displacing what shares its slot. again: the next revision of it, and of what is worn,
    * where they lie otherwise with each other (.vrmxw bytes). → { removed }
-   * @param {string} id @param {{ again?: Uint8Array[] }} [o]
+   * off: worn items that come off for it.
+   * @param {string} id @param {{ again?: Uint8Array[], off?: string[] }} [o]
    */
-  async function putOnItem(id, { again = [] } = {}) {
+  async function putOnItem(id, { again = [], off = [] } = {}) {
     canChangeCloset();
     const e = closetOps.closetOf(raw.bundle).items.find((x) => x.id === id);
     if (!e) throw new Error('that item is not in the closet');
     const next = await readAll(again);
     let removed = [];
-    await closetStep(`Wear ${e.name}`, async (b) => { const before = wornClothes(b); removed = (await closetOps.putOn(b, id)).removed || []; await hungAgain(b, next); await sweepReadyMade(b, before); });
+    await closetStep(`Wear ${e.name}`, async (b) => { const before = wornClothes(b); for (const x of off) await closetOps.takeOff(b, x); removed = [...off, ...((await closetOps.putOn(b, id)).removed || [])]; await hungAgain(b, next); await sweepReadyMade(b, before); });
     return { removed };
   }
   /** What would be worn besides the hair with a closet item put on: itself, and what doesn't have to come off for it. → ids */

@@ -102,6 +102,11 @@ made, the latest is made next. A changed ready-made garment is the person's own 
 comes off. **While a garment is edited in its module,** the clothes that aren't that module's hang on her in gray
 (`src/stage/rest.js`), see-through where they would hide it, and Rest of Outfit in the bar hides them.
 
+**Hats, glasses and bags (2026-12-24, stage 5):** what a host's own designer makes for her to wear stands among the clothes, the
+ready-made ones and the person's own, with that designer's name on the card (`docs/avatar/HOST.md`, `src/wardrobe/models.js`).
+Edit opens it there. She wears one hat, one pair of glasses and one bag at a time. Bags are in the last place, which is
+called Neck, waist & back since. On the web there is no such designer, and nothing of it shows.
+
 **Built (step 4):** undo and redo are in the module's Edit menu, with the next step's name (⌘Z, ⇧⌘Z), and the status
 bar names the step undo would take back. The undo and redo buttons at the right of the top row aren't drawn yet: that
 end of the row is the shell's, and comes with the shell's buttons.

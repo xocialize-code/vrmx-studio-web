@@ -69,16 +69,20 @@ async function stageThumbnail() {
 }
 // the host (VRMX Studio on the Mac; docs/avatar/HOST.md): `saveFile` puts a file where the person chooses and says what
 // became of it, so a cancelled save is not taken for a save. With none, the browser's download, which never says.
-// `clothes` and `clothesFiles` give the projects of the person's Library that hold clothes, for the wardrobe (wardrobe/library.js).
+// `clothes` and `clothesFiles` give the projects of the person's Library that hold clothes, for the wardrobe (wardrobe/library.js);
+// `readyClothes`, `makeReady` and `editClothes` the finished things a designer of the host's own makes (wardrobe/models.js).
 const host = reactive<{
   saveFile: null | ((file: { name: string; base64: string; type: string }) => any);
   clothes: null | (() => any);
   clothesFiles: null | ((of: { format: string; id: string }) => any);
-}>({ saveFile: null, clothes: null, clothesFiles: null });
+  readyClothes: null | (() => any);
+  makeReady: null | ((of: { id: string; cut: string }) => any);
+  editClothes: null | ((of: { format?: string; id?: string; ready?: string; cut?: string }) => any);
+}>({ saveFile: null, clothes: null, clothesFiles: null, readyClothes: null, makeReady: null, editClothes: null });
 function setHost(parts: Partial<typeof host>) {
   const before = { ...host };
   for (const k of Object.keys(parts) as (keyof typeof host)[]) if (k in host) (host as any)[k] = parts[k] ?? null;
-  if (parts.clothes) void clothesSeen();
+  if (parts.clothes || parts.readyClothes) void clothesSeen();
   return () => Object.assign(host, before);
 }
 async function handOver(bytes: Uint8Array, name: string, type = 'application/zip') {
@@ -495,12 +499,23 @@ async function wearOutfitItems({ items, drop = [], follow = [], source = 'the It
     return { ok: true, ids: r.ids, removed: r.removed, left: r.left };
   } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
 }
+// the host's own designer: Use on Avatar there puts on what it made, a project of the Library or a ready-made one → { ok, name } or { ok: false, message }
+async function wearHostClothes(of: { id?: string; ready?: string; cut?: string }) {
+  await ready;
+  try {
+    if (!ch.open) { await store.newCharacter(); await showCharacter(); }
+    const r: any = await clothes.wearHost(of);
+    showPanel('clothes');
+    return { ok: true, name: ch.clothes.find((c) => c.id === r.id)?.name || '' };
+  } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
+}
 // ---- the modules that make clothes ---------------------------------------------------------------------------------
 // A module of the shell with an `edits` row makes garments, and what it makes holds what it needs to open them again (an
 // extension of the item, `edits.holds`). The Clothes panel's Edit sends it every garment of its making that is worn, so
 // that they are seen over each other there, with the one to edit; its Done brings them back (wearOutfitItems, above).
 const makers = (shell?.modules || []).filter((m) => m.edits).map((m) => ({ id: m.id, title: m.title, icon: m.icon, ...m.edits! }));
 async function editItem(id: string) {
+  if ((madeIn.value as any)[id]?.opens) { if (placing.value) endPlace(); return clothes.editModel(id); }
   const all = await store.clothesAsItems(), it = all.find((c: any) => c.id === id);
   const m = it && makers.find((x) => it.holds.includes(x.holds));
   if (!m) throw new Error('This item can’t be edited: it doesn’t hold what it was made from');
@@ -1047,7 +1062,7 @@ onMounted(() => {
     },
   });
   window.addEventListener('keydown', onKey);
-  takeBack = shell?.provide?.(MODULE_ID, { wearHairItems, wearOutfitItems, itemRevisions, place, showPlace }) || null;
+  takeBack = shell?.provide?.(MODULE_ID, { wearHairItems, wearOutfitItems, wearHostClothes, itemRevisions, place, showPlace }) || null;
   startStage();
 });
 let takeBack: (() => void) | null = null;
