@@ -1424,9 +1424,10 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       // (every worn item's recipe is read: it says what is worn under what, vrmx-core wornPlan)
       items.push({ id, manifest: item.manifest, fitting: e?.fitting || null, recipe: await recipeOfItem(item) });
     }
-    const reshaped = editsReshape(state.edits);
-    if (!reshaped && !wornApart(items).length) return null;
-    if (!items.some((it) => closetOps.methodFor(it.manifest, it.fitting) === 'spec-fit' || it.recipe)) return null;
+    // (a backpack or a belt without a source is laid against her own body and over her clothes, VRMX-W W58)
+    const reshaped = editsReshape(state.edits), laid = items.some((it) => closetOps.settles(it.manifest, it.fitting));
+    if (!reshaped && !wornApart(items).length && !(laid && items.some((it) => it.manifest.kind !== 'pin'))) return null;
+    if (!laid && !items.some((it) => closetOps.methodFor(it.manifest, it.fitting) === 'spec-fit' || it.recipe)) return null;
     if (raw.fitParsed?.bytes !== bytes) raw.fitParsed = markRaw({ bytes, ...parseGlb(bytes) });
     // (Spec's model as vrmx-core parses it once for these bytes: the one shownModel's pieces were prepared with, so
     // the garments built on Spec are built once for both)

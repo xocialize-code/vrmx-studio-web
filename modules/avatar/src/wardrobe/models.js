@@ -32,8 +32,10 @@ export async function trimmed(png, size = 224) {
     let x0 = width, y0 = height, x1 = -1, y1 = -1;
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (d[4 * (y * width + x) + 3] > 24) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     if (x1 < x0 || (x0 === 0 && y0 === 0 && x1 === width - 1 && y1 === height - 1)) { im.close(); return png; }
-    const w = x1 - x0 + 1, h = y1 - y0 + 1, k = (0.92 * size) / Math.max(w, h), out = new OffscreenCanvas(size, size), o = out.getContext('2d');
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, k = (0.88 * size) / Math.max(w, h), out = new OffscreenCanvas(size, size), o = out.getContext('2d');
     o.imageSmoothingQuality = 'high';
+    // a pale rim: black glasses could hardly be seen on the dark cards, and on light ones it doesn't show
+    o.shadowColor = 'rgba(255, 255, 255, 0.75)'; o.shadowBlur = 9;
     o.drawImage(im, x0, y0, w, h, (size - k * w) / 2, (size - k * h) / 2, k * w, k * h);
     im.close();
     return new Uint8Array(await (await out.convertToBlob({ type: 'image/png' })).arrayBuffer());
