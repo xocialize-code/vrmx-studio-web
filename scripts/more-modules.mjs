@@ -12,6 +12,8 @@
 //   "place": "clothes",
 //   "edits": { "holds": "x-example.notes", "verb": "Edit Notes", "make": "From Notes", "about": "What for, in one line." }
 //
+// and a third, if it has ready-made clothes for the wardrobe there: "wardrobe": "src/wardrobe.js", a file of its folder.
+//
 // id, name, title and icon (and those two) are a row of src/modules.ts; entry's default export is the module's root component, as in
 // modules/*/src/module.ts; alias (optional) are the names its own files use for its folders. The packages its files name
 // (vue, the icons, fflate …) are this repository's, so it needs no node_modules of its own, and there is one copy of each.
@@ -22,7 +24,7 @@ import { PLACES } from '../src/places.js';
 const LIST = 'virtual:vrmx-studio/more-modules';
 const OWN = ['hair', 'avatar', 'item'], EDITS = ['holds', 'verb', 'make', 'about'];
 
-/** Reads the folders' studio-module.json files. → [{ id, name, title, icon, place?, edits?, folder, entry, alias }], or throws saying what is wrong */
+/** Reads the folders' studio-module.json files. → [{ id, name, title, icon, place?, edits?, folder, entry, wardrobe?, alias }], or throws saying what is wrong */
 export function readModules(list, { own = OWN } = {}) {
   const taken = new Set(own), out = [];
   for (const given of String(list || '').split(':').map((x) => x.trim()).filter(Boolean)) {
@@ -41,7 +43,7 @@ export function readModules(list, { own = OWN } = {}) {
       return at;
     };
     const alias = Object.fromEntries(Object.entries(m.alias || {}).map(([k, p]) => [k, inside(p)]));
-    out.push({ id: m.id, name: m.name, title: m.title, icon: m.icon, ...(m.place ? { place: m.place } : {}), ...(m.edits ? { edits: Object.fromEntries(EDITS.map((k) => [k, m.edits[k]])) } : {}), folder, entry: inside(m.entry), alias });
+    out.push({ id: m.id, name: m.name, title: m.title, icon: m.icon, ...(m.place ? { place: m.place } : {}), ...(m.edits ? { edits: Object.fromEntries(EDITS.map((k) => [k, m.edits[k]])) } : {}), folder, entry: inside(m.entry), ...(m.wardrobe !== undefined ? { wardrobe: inside(String(m.wardrobe)) } : {}), alias });
   }
   return out;
 }
@@ -65,7 +67,7 @@ export function moreModules({ root, list = process.env.VRMX_STUDIO_MODULES }) {
       },
       load(id) {
         if (id !== `\0${LIST}`) return null;
-        return `export default [\n${modules.map((m, i) => `  { ...${JSON.stringify(rows[i])}, load: () => import(${JSON.stringify(m.entry)}) },\n`).join('')}];\n`;
+        return `export default [\n${modules.map((m, i) => `  { ...${JSON.stringify(rows[i])}, load: () => import(${JSON.stringify(m.entry)})${m.wardrobe ? `, wardrobe: () => import(${JSON.stringify(m.wardrobe)})` : ''} },\n`).join('')}];\n`;
       },
       // for a host that lists the modules before the page is up (VRMX Studio on the Mac)
       generateBundle() { if (rows.length) this.emitFile({ type: 'asset', fileName: 'more-modules.json', source: `${JSON.stringify(rows, null, 1)}\n` }); },

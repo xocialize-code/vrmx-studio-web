@@ -1,19 +1,26 @@
-<!-- The Clothes panel: what the character wears besides its hair (clothes, shoes, hats, accessories), each with Edit
-     (in the module that made it) and Take Off; the modules new ones are made in; the closet's saved outfits (what is worn kept under a name, put on again, renamed, deleted); the closet's
-     spares to put on; and an item opened from a file. Each change is one undo step through
+<!-- The Clothes panel in the dock, beside the wardrobe (WardrobeShelf.vue): what the character wears besides its hair
+     (clothes, shoes, hats, accessories); the chosen one with its cuts, Edit (in the module that made it), Place and Take
+     Off; the closet's saved outfits (what is worn kept under a name, put on again, renamed, deleted); and the closet's
+     spares to put on. Each change is one undo step through
      vrmx-core's closet. The stage shows what is worn as a save draws it: Spec-fitted garments fitted
      to the edited body, shoes lifting the figure. -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import Btn from '@/components/Btn.vue';
+import Icon from '@/components/Icon.vue';
 import ListRow from '@/components/ListRow.vue';
 import { leftOffText } from '../character/wearing.js';
 
 type Outfit = { id: string; name: string; items: string[]; names: string[]; missing: number; worn: boolean; changed: boolean };
 type Piece = { id: string; name: string; type: string; slot: string; worn: boolean; thumbnail: string | null; source: string | null; model?: string | null };
 type Maker = { id: string; title: string; icon: string; verb: string; make: string; about: string };
+type Card = { id: string; name: string; cuts: { key: string; name: string }[] };
 const props = defineProps<{
   clothes: Piece[];
+  /** which of the wardrobe's cards, and which cut of it (null when that can't be told), each of the clothes is */
+  ofCard?: Record<string, { card: Card; cut: string | null }>;
+  /** the worn item chosen, here or on its card */
+  chosen?: string | null;
   /** the modules that make clothes (the shell's), and which of the clothes each can open again */
   makers?: Maker[];
   madeIn?: Record<string, { module: string; verb: string }>;
@@ -21,7 +28,6 @@ const props = defineProps<{
   outfits?: Outfit[];
   lock: string | null;
   picture: (path: string | null) => Uint8Array | null;
-  busy?: string;
   /** what the last wear of several items left off (the store's `left`) */
   left?: { id: string; name: string; by: { id: string; name: string } | null }[];
   disabled?: boolean;
@@ -35,9 +41,9 @@ const props = defineProps<{
   placing?: { id: string; name: string; mode: string; eachSide: boolean; pair: boolean; grid: number[]; picked: number[] | null; revision: number; lift: number | null; placed?: number | null } | null;
   act: {
     edit: (id: string) => void;
-    make: (module: string) => void;
+    choose: (id: string) => void;
+    wear: (key: string) => void;
     fromDesigner: () => void;
-    wearFile: (bytes: Uint8Array, name: string) => void;
     takeOff: (id: string) => void;
     putOn: (id: string) => void;
     saveOutfit: (name: string, over?: string | null) => void;
@@ -56,7 +62,12 @@ const off = computed(() => props.disabled || !!props.lock);
 const worn = computed(() => props.clothes.filter((c) => c.worn));
 const spares = computed(() => props.clothes.filter((c) => !c.worn));
 const TYPE_NAMES: Record<string, string> = { top: 'Top', coat: 'Coat', dress: 'Dress', skirt: 'Skirt', pants: 'Trousers', shorts: 'Shorts', legwear: 'Legwear', socks: 'Socks', shoes: 'Shoes', gloves: 'Gloves', hat: 'Hat', bodyAccessory: 'Accessory', tail: 'Tail', glasses: 'Glasses' };
-const sub = (c: Piece) => [TYPE_NAMES[c.type] || c.type, c.source ? `from ${c.source}` : ''].filter(Boolean).join(' · ');
+const cutName = (c: Piece) => { const o = props.ofCard?.[c.id]; return o?.cut && o.card.cuts.length > 1 ? o.card.cuts.find((k) => k.key === o.cut)?.name || '' : ''; };
+const sub = (c: Piece) => cutName(c) || [TYPE_NAMES[c.type] || c.type, c.source && !props.ofCard?.[c.id]?.cut ? `from ${c.source}` : ''].filter(Boolean).join(' · ');
+const picked = computed(() => worn.value.find((c) => c.id === props.chosen) || null);
+const card = computed(() => (picked.value ? props.ofCard?.[picked.value.id]?.card || null : null));
+const cut = computed(() => (picked.value ? props.ofCard?.[picked.value.id]?.cut || null : null));
+const makerOf = (id: string) => props.makers?.find((m) => m.id === props.madeIn?.[id]?.module)?.title || 'Its module';
 
 // thumbnails, as URLs made from the closet's pictures
 const thumbs = ref<Record<string, string>>({});
@@ -122,31 +133,39 @@ const placeCaption = computed(() => {
   return `Drag the handles on the stage; each drag changes the item itself (its next revision, one undo step).${pair}`;
 });
 
-const input = ref<HTMLInputElement | null>(null);
-async function onFile(e: Event) {
-  const el = e.target as HTMLInputElement;
-  const f = el.files?.[0];
-  el.value = '';
-  if (f) props.act.wearFile(new Uint8Array(await f.arrayBuffer()), f.name);
-}
 </script>
 
 <template>
   <section class="hs-section av-look av-clothes">
     <p v-if="lock" class="hs-note" role="alert">{{ lock }}</p>
-    <h3>Worn</h3>
-    <div v-if="worn.length" class="av-hair-list av-wears" role="list" aria-label="Worn">
-      <ListRow v-for="c in worn" :id="`av-clothes-worn-${c.id}`" :key="c.id" role="listitem" :thumb="thumbs[c.id] || undefined" :icon="thumbs[c.id] ? undefined : 'shirt'" :name="c.name" :sub="sub(c)">
-        <template #end>
-          <span class="av-wears-acts">
-          <Btn v-if="madeIn?.[c.id]" :id="`av-clothes-edit-${c.id}`" size="xs" :disabled="off" :title="`${madeIn[c.id].verb}: ${c.name}, together with what else is worn. Done brings you back`" @click="act.edit(c.id)">Edit</Btn>
-          <Btn :id="`av-clothes-place-${c.id}`" size="xs" icon-only icon="move-3d" :class="{ on: placing?.id === c.id }" :aria-pressed="placing?.id === c.id" :disabled="off" :title="placing?.id === c.id ? `Stop placing ${c.name}` : `Place ${c.name} on Spec: move, turn, size or bend it, written into the item`" @click="act.place(placing?.id === c.id ? null : c.id)" />
-          <Btn :id="`av-clothes-off-${c.id}`" size="xs" :disabled="off" :title="`Take ${c.name} off; it stays in the closet (one undo step)`" @click="act.takeOff(c.id)">Take off</Btn>
-          </span>
-        </template>
-      </ListRow>
+    <h3>Wearing</h3>
+    <div v-if="worn.length" class="av-wears" role="list" aria-label="Wearing">
+      <div v-for="c in worn" :id="`av-clothes-worn-${c.id}`" :key="c.id" role="listitem" :class="['av-wear', { on: c.id === chosen }]">
+        <button :id="`av-clothes-pick-${c.id}`" type="button" class="av-wear-pick" :aria-pressed="c.id === chosen" :title="`Choose ${c.name}: its cut, editing and placing are below`" @click="act.choose(c.id)">
+          <img v-if="thumbs[c.id]" class="thumb" :src="thumbs[c.id]" alt="" /><Icon v-else name="shirt" />
+          <span class="grow"><span class="name truncate">{{ c.name }}</span><span class="sub truncate">{{ sub(c) }}</span></span>
+        </button>
+        <Btn :id="`av-clothes-off-${c.id}`" size="xs" icon-only icon="x" :disabled="off" :title="`Take ${c.name} off (one undo step)`" @click="act.takeOff(c.id)" />
+      </div>
     </div>
-    <p v-else class="caption">Nothing worn besides the hair.</p>
+    <p v-else class="caption">Nothing worn besides the hair. A click on a card in the wardrobe puts it on.</p>
+
+    <div v-if="picked" id="av-clothes-chosen" class="av-picked">
+      <h3>{{ picked.name }}</h3>
+      <div v-if="(card?.cuts?.length || 0) > 1" class="av-cuts" role="group" :aria-label="`${picked.name}: cut`">
+        <span class="av-cuts-label">Cut</span>
+        <span class="av-cuts-list">
+          <button v-for="k in card!.cuts" :id="`av-cut-${k.key.replace(/[^a-z0-9-]+/gi, '-')}`" :key="k.key" type="button" :class="['av-cut', { on: k.key === cut }]" :aria-pressed="k.key === cut" :disabled="off" :title="k.key === cut ? 'Worn now' : `Wear the ${card!.name.toLowerCase()} in this cut instead (one undo step)`" @click="k.key !== cut && act.wear(k.key)">{{ k.name }}</button>
+        </span>
+      </div>
+      <div class="av-picked-acts">
+        <Btn v-if="madeIn?.[picked.id]" :id="`av-clothes-edit-${picked.id}`" variant="primary" :disabled="off" @click="act.edit(picked.id)">{{ madeIn[picked.id].verb }}…</Btn>
+        <Btn :id="`av-clothes-place-${picked.id}`" icon-only icon="move-3d" :class="{ on: placing?.id === picked.id }" :aria-pressed="placing?.id === picked.id" :disabled="off" :title="placing?.id === picked.id ? 'Stop placing it' : 'Place: move, turn, size or bend it, written into the item'" @click="act.place(placing?.id === picked.id ? null : picked.id)" />
+        <Btn id="av-clothes-take-off" :disabled="off" title="Take it off (one undo step)" @click="act.takeOff(picked.id)">Take Off</Btn>
+      </div>
+      <p v-if="madeIn?.[picked.id]" class="caption">{{ makerOf(picked.id) }} opens it together with what else is worn. Done brings you back here with the change.</p>
+      <p v-else class="caption">It doesn’t hold what it was made from, so it can be placed but not edited.</p>
+    </div>
     <template v-if="placing">
       <h3 id="av-place-title">Place {{ placing.name }}</h3>
       <div class="av-fit-modes" role="group" :aria-label="`Place ${placing.name} on the stage`">
@@ -193,15 +212,6 @@ async function onFile(e: Event) {
     <p v-if="lift" id="av-clothes-lift" class="caption">The shoes raise the figure {{ (lift * 1000).toFixed(0) }} mm.</p>
     <p v-if="worn.length" class="caption">Clothes made on Spec are fitted to this body as a save fits them{{ fitMs != null ? ` (${fitMs} ms)` : '' }}.</p>
 
-    <template v-if="makers?.length">
-      <h3>New Clothes</h3>
-      <div v-for="m in makers" :key="m.id" class="av-make">
-        <Btn :id="`av-clothes-make-${m.id}`" :icon="m.icon" block :title="`${m.title}: make clothes there, then Use on Avatar`" @click="act.make(m.id)">{{ m.make }}</Btn>
-        <p class="caption">{{ m.about }}</p>
-      </div>
-      <Btn v-if="designer" id="av-clothes-designer" size="xs" :disabled="off" title="Wear the outfit open in the Item Designer, each garment as the item Export would make. Wearing it again after a change updates the same items" @click="act.fromDesigner()">Wear the Item Designer's Outfit</Btn>
-    </template>
-
     <h3>Saved Outfits</h3>
     <div v-if="outfits?.length" class="av-hair-list" role="list" aria-label="Saved outfits">
       <ListRow v-for="o in outfits" :id="`av-outfit-${o.id}`" :key="o.id" role="listitem" icon="shirt" :on="o.worn && !o.changed" :name="o.name" :sub="outfitSub(o)" :title="o.names.join(', ')">
@@ -236,10 +246,9 @@ async function onFile(e: Event) {
       </div>
     </template>
 
-    <h3>From a file</h3>
-    <Btn id="av-clothes-file" icon="folder-open" block :disabled="off" @click="input?.click()">Open an Item…</Btn>
-    <input ref="input" type="file" accept=".vrmxw" hidden @change="onFile" />
-    <p class="caption">A worn item (.vrmxw), such as one exported here.</p>
-    <p v-if="busy" class="caption">{{ busy }}</p>
+    <template v-if="designer">
+      <h3>From the Item Designer</h3>
+      <Btn id="av-clothes-designer" size="xs" :disabled="off" title="Wear the outfit open in the Item Designer, each garment as the item Export would make. Wearing it again after a change updates the same items" @click="act.fromDesigner()">Wear the Item Designer's Outfit</Btn>
+    </template>
   </section>
 </template>

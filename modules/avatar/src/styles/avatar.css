@@ -31,11 +31,10 @@
 .av-look .av-later { margin-top: 16px; }
 .av-look .colour-row { padding: 4px 0; }
 /* the Clothes panel's saved outfits: a name and Save Outfit on one line; a row being renamed shows a field for its name */
-.av-clothes .av-wears .list-row { flex-wrap: wrap; row-gap: 4px; padding: 6px 8px 8px; }
-.av-clothes .av-wears .grow { flex: 1 1 calc(100% - 48px); }
-.av-clothes .av-wears-acts { display: flex; gap: 6px; flex: 1 0 100%; padding-left: 40px; }
-.av-clothes .av-make { margin: 0 0 8px; }
-.av-clothes .av-make .caption { margin: 3px 0 0; }
+/* a saved outfit: its name on a line of its own, its buttons beneath, or the name was cut to a letter */
+.av-clothes [id^="av-outfit-"].list-row { flex-wrap: wrap; row-gap: 5px; column-gap: 6px; }
+.av-clothes [id^="av-outfit-"].list-row > .grow { flex: 1 0 calc(100% - 34px); min-width: 0; }
+.av-clothes [id^="av-outfit-"].list-row > .grow + .hs-btn { margin-left: 24px; }
 .av-clothes .av-outfit-save { display: flex; gap: 6px; align-items: center; margin: 6px 0 4px; }
 .av-clothes .av-outfit-save .hs-field { flex: 1; min-width: 0; }
 .av-clothes .list-row .hs-field { flex: 1; min-width: 0; height: 26px; }
@@ -94,3 +93,65 @@
 .av-eyes-context { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; margin-bottom: 8px; border-radius: 6px; background: var(--hs-accent-soft, rgba(90, 140, 255, 0.12)); }
 .av-eyes-context p { margin: 0; font-size: 12px; line-height: 1.4; }
 .av-state-edit { margin-top: 6px; align-self: flex-start; }
+/* the wardrobe: a shelf between the rail and the stage while the Clothes panel is shown (WardrobeShelf.vue) */
+.av .hs-main.av-with-shelf { --shelf: clamp(306px, 34vw, 530px); grid-template-columns: var(--rail) var(--shelf) minmax(0, 1fr) var(--edge, 5px) var(--dock); grid-template-areas: 'top top top top top' 'opts opts opts opts opts' 'rail shelf stage edge dock' 'status status status status status'; }
+.av-shelf { grid-area: shelf; display: grid; grid-template-columns: clamp(146px, 11.4vw, 168px) minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--hs-glass); border-right: 1px solid var(--hs-divider); }
+.av-shelf h3 { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hs-label); margin: 12px 0 8px; }
+.av-shelf .caption { font-size: 12px; line-height: 1.5; color: var(--hs-para); }
+.av-places { display: flex; flex-direction: column; gap: 2px; padding: 10px 6px; overflow: auto; border-right: 1px solid var(--hs-divider); }
+.av-places button { display: flex; align-items: center; gap: 7px; flex: none; min-height: 30px; padding: 4px 7px; border-radius: 6px; font-size: 12px; font-weight: 500; color: #d8d8d8; text-align: left; }
+.av-places button > span:first-child, .av-places-new button > span { flex: 1; min-width: 0; }
+.av-places button:hover:not(:disabled) { background: #ffffff10; }
+.av-places button.on { background: var(--hs-tool-on); color: var(--hs-tool-on-text); }
+.av-places button:disabled { opacity: .45; cursor: default; }
+.av-places button .ico { width: 14px; height: 14px; flex: none; opacity: .75; }
+.av-places .count { font-size: 11px; font-variant-numeric: tabular-nums; opacity: .65; }
+.av-places-new { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding-top: 2px; border-top: 1px solid var(--hs-divider); }
+.av-places-new h3 { margin: 8px 8px 4px; }
+.av-cards-side { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px; overflow: auto; }
+.av-search { position: relative; flex: none; }
+.av-search .ico { position: absolute; left: 9px; top: 8px; width: 14px; height: 14px; color: var(--hs-label); pointer-events: none; }
+.av-search .hs-field { padding-left: 29px; }
+.av-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.av-card { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 8px 6px; border-radius: 8px; background: var(--hs-tool); border: 1px solid #ffffff0a; color: #e2e2e2; text-align: center; }
+.av-card:hover:not(:disabled) { background: #444444; }
+.av-card:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
+.av-card:disabled { cursor: default; }
+.av-card.on { border-color: var(--c-accent); }
+.av-card.chosen { background: var(--hs-tool-on); }
+.av-card .pic { display: grid; place-items: center; width: 100%; height: 92px; margin-bottom: 6px; }
+/* (a thin light rim: a black garment would vanish into the card) */
+.av-card .pic img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 .7px #ffffff70); }
+.av-card .pic .ico { width: 34px; height: 34px; opacity: .4; }
+.av-card.making .pic { opacity: .45; }
+.av-card .name { font-size: 12px; font-weight: 600; line-height: 1.25; }
+.av-card .sub { min-height: 14px; font-size: 11px; line-height: 1.3; color: var(--hs-para); }
+.av-making { position: sticky; bottom: 0; margin: auto 0 0; padding: 7px 10px; border-radius: 6px; background: var(--hs-tool-on); color: var(--hs-tool-on-text); font-size: 12px; font-weight: 600; }
+/* what is worn, and the chosen one */
+.av-clothes .av-wear { display: flex; align-items: center; gap: 4px; padding-right: 6px; border-radius: 8px; }
+.av-clothes .av-wear:hover { background: var(--c-hover); }
+.av-clothes .av-wear.on { background: var(--hs-tool-on); }
+.av-clothes .av-wear-pick { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 5px 4px 5px 8px; text-align: left; border-radius: 8px; }
+.av-clothes .av-wear-pick .thumb { width: 34px; height: 34px; border-radius: var(--r-control); background: var(--c-stage-bottom); object-fit: contain; flex: none; }
+.av-clothes .av-wear-pick .grow { flex: 1; min-width: 0; }
+.av-clothes .av-wear-pick .name, .av-clothes .av-wear-pick .sub { display: block; }
+.av-clothes .av-wear-pick .name { font-size: 13px; font-weight: 600; color: var(--hs-heading); }
+.av-clothes .av-wear-pick .sub { font-size: 11px; color: var(--hs-para); }
+.av-clothes .av-picked { margin: 14px 0 18px; }
+.av-clothes .av-cuts { display: flex; gap: 12px; align-items: baseline; margin: 6px 0 10px; }
+.av-clothes .av-cuts-label { flex: none; width: 34px; font-size: 12px; color: var(--hs-heading); }
+.av-clothes .av-cuts-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.av-clothes .av-cut { padding: 4px 10px; min-height: 26px; border-radius: 13px; background: var(--hs-tool); color: #dddddd; font-size: 12px; font-weight: 550; }
+.av-clothes .av-cut:hover:not(:disabled) { background: #444444; }
+.av-clothes .av-cut.on { background: var(--c-accent-fill, var(--hs-tool-on)); color: var(--hs-tool-on-text); box-shadow: inset 0 0 0 1px var(--c-accent); }
+.av-clothes .av-cut:disabled { opacity: .55; cursor: default; }
+.av-clothes .av-picked-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+@media (max-width: 860px) {
+  .av .hs-main.av-with-shelf { grid-template-columns: var(--rail) minmax(0, 1fr); grid-template-rows: 36px 38px minmax(0, 40fr) minmax(0, 33fr) minmax(0, 27fr) 24px;
+    grid-template-areas: 'top top' 'opts opts' 'rail stage' 'shelf shelf' 'dock dock' 'status status'; }
+  .av-shelf { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); border-right: 0; border-top: 1px solid var(--hs-divider); }
+  .av-places { flex-direction: row; padding: 6px; border-right: 0; border-bottom: 1px solid var(--hs-divider); }
+  .av-places button > span:first-child, .av-places-new button > span { white-space: nowrap; overflow: visible; }
+  .av-places-new { flex-direction: row; margin: 0; padding: 0 0 0 6px; border-top: 0; border-left: 1px solid var(--hs-divider); }
+  .av-places-new h3 { display: none; }
+}

@@ -3,6 +3,19 @@
 import type { Component } from 'vue';
 import more from 'virtual:vrmx-studio/more-modules';
 
+/** A module's ready-made garments, as cuts of the wardrobe's cards (modules/avatar/src/wardrobe/catalog.js). */
+export interface ModuleWardrobe {
+  /** Cards the wardrobe doesn't have yet. after: the card it stands behind; words: what else a search finds it by. */
+  cards?: { id: string; name: string; place: string; after?: string; words?: string }[];
+  /** card: the card it is a cut of; first: it is what a click on the card puts on; picture: an address; flat: a picture in one plain color. */
+  cuts: { id: string; card: string; name: string; first?: boolean; picture?: string | null; flat?: boolean }[];
+  /**
+   * Makes one for a figure (body: the character's body sliders that aren't 0). worn: the garments of its own making she wears.
+   * → items: the garment's .vrmxw first, then the next revision of each worn one that lies otherwise with it on
+   */
+  make(id: string, o: { name: string; body: Record<string, number>; worn: { id: string; bytes: Uint8Array }[] }): Promise<{ items: Uint8Array[] }>;
+}
+
 export interface StudioModule {
   /** Its id, used in the address (?module=hair) and by the shell. */
   id: string;
@@ -24,6 +37,8 @@ export interface StudioModule {
     make: string;
     about: string;
   };
+  /** For a module with ready-made garments for the wardrobe in the Clothes panel: loads its list and its maker, without starting the module (docs/MORE-MODULES.md). */
+  wardrobe?: () => Promise<{ default: ModuleWardrobe }>;
   /** Loads it: its default export is the module's root component. */
   load: () => Promise<{ default: Component }>;
 }

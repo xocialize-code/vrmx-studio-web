@@ -41,6 +41,16 @@ test('a module that makes clothes says so', () => {
   assert.deepEqual(JSON.parse(said[0].source), [{ id: 'notes', name: 'Notes', title: 'The Notes', icon: 'file-text', place: 'clothes', edits }]);
 });
 
+test('a module with ready-made clothes names the file that lists them', () => {
+  const at = folder({ ...good, place: 'clothes', wardrobe: 'src/wardrobe.js' }), said = [];
+  assert.throws(() => readModules(at), /no "src\/wardrobe.js"/);
+  fs.writeFileSync(path.join(at, 'src/wardrobe.js'), 'export default { cards: [], cuts: [], make() {} };\n');
+  const more = moreModules({ root, list: at }), text = more.plugin.load(more.plugin.resolveId('virtual:vrmx-studio/more-modules'));
+  assert.ok(text.includes(`wardrobe: () => import(${JSON.stringify(path.join(at, 'src/wardrobe.js'))})`));
+  more.plugin.generateBundle.call({ emitFile: (f) => said.push(f) });
+  assert.deepEqual(JSON.parse(said[0].source), [{ id: 'notes', name: 'Notes', title: 'The Notes', icon: 'file-text', place: 'clothes' }]);
+});
+
 test('its packages are this repository\'s; its own files and everybody else\'s are left alone', () => {
   const at = folder(good), { plugin } = moreModules({ root, list: at }), asked = [];
   const ask = (id, importer) => plugin.resolveId.call({ resolve: (x, from) => { asked.push([x, from]); return x; } }, id, importer, {});
@@ -59,6 +69,7 @@ test('what is wrong is said', () => {
   says({ ...good, entry: 'src/none.ts' }, /no "src\/none.ts"/);
   says({ ...good, entry: '../../etc/hosts' }, /in its folder/);
   says({ ...good, alias: { '@x': '..' } }, /in its folder/);
+  says({ ...good, wardrobe: '../wardrobe.js' }, /in its folder/);
   says({ ...good, place: 'attic' }, /no place "attic"; there is: clothes/);
   says({ ...good, place: 'toString' }, /no place/);
   says({ ...good, edits: { holds: 'x-example.notes' } }, /edits names no verb/);

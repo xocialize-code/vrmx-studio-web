@@ -15,6 +15,7 @@ import MouthPanel from './panels/MouthPanel.vue';
 import EyesPanel from './panels/EyesPanel.vue';
 import HairPanel from './panels/HairPanel.vue';
 import ClothesPanel from './panels/ClothesPanel.vue';
+import WardrobeShelf from './panels/WardrobeShelf.vue';
 import StatesPanel from './panels/StatesPanel.vue';
 import { toBase64 } from '@hair/host.js';
 import { askToKeep } from './host.js';
@@ -29,9 +30,11 @@ import { createStage } from './stage/stage.js';
 import { VIEWS, VIEW_NAMES, expressionMenu, revealLook, stateValue, stateOfValue } from './stage/views.js';
 import { installHandle } from './handle.js';
 import { HAIR_PRESETS, readHairPreset } from './hair/presets-browser.js';
+import { cardOf } from './wardrobe/catalog.js';
+import { loadWardrobe, cutOf, makeOf } from './wardrobe/browser.js';
 
 const MODULE_ID = 'avatar';
-const shell = inject<{ switcher: Component; modules?: { id: string; title: string; icon: string; edits?: { holds: string; verb: string; make: string; about: string } }[]; active?: { value: string }; open?: (id: string) => void; provide?: (id: string, h: object) => () => void; handle?: (id: string) => Promise<any> } | null>('vrmx-studio-shell', null);
+const shell = inject<{ switcher: Component; modules?: { id: string; title: string; icon: string; wardrobe?: () => Promise<any>; edits?: { holds: string; verb: string; make: string; about: string } }[]; active?: { value: string }; open?: (id: string) => void; provide?: (id: string, h: object) => () => void; handle?: (id: string) => Promise<any> } | null>('vrmx-studio-shell', null);
 // inside the shell, the keys are this module's only while it is in front
 const inFront = () => !shell?.active || shell.active.value === MODULE_ID;
 
@@ -128,15 +131,17 @@ async function refit() {
   }
 }
 // the model for what the closet shows, loaded with its build-up; an older load that finishes after a newer one is dropped
+let shownOpened = -1; // which of the characters opened so far is on the stage (ch.opened)
 async function loadShown() {
   const s = stage.value;
   if (!s) return;
   const token = ++loadToken;
   const key = ch.shownKey;
   const hairId = ch.hair?.id || null;
-  // a recolour swaps the model in place, without the build-up
-  const quiet = quietLoad;
+  // a recolour swaps the model in place, without the build-up, and so does every change of clothes in the Clothes panel
+  const quiet = quietLoad || (panel.value === 'clothes' && ch.opened === shownOpened);
   quietLoad = false;
+  shownOpened = ch.opened;
   try {
     const bytes = await store.shownModel();
     if (token !== loadToken) return;
@@ -171,10 +176,12 @@ async function startStage() {
     const spec = await store.specBytes();
     // a new character from Spec while Spec's materials compile; the load makes its build-up before it shows anything,
     // so the figure never flashes whole first
-    const made = store.newCharacter({ name: 'Untitled' });
+    // (one that starts in Clothes is Spec-F: the ready-made clothes are for a figure, and Spec is an android)
+    const made = store.newCharacter({ name: 'Untitled', body: place() === 'clothes' ? lookTable.BODY_PRESETS.find((p) => p.id === 'spec-f')?.values : null });
     const shown = await s.load(spec, { reveal: true });
     await made;
     loadedKey = ch.shownKey;
+    shownOpened = ch.opened;
     markReady();
     s.applyEdits(ch.edits);
     showEyes();
@@ -470,11 +477,11 @@ async function wearHairItems({ hair, accessories = null, source = 'the hair desi
 // what the Item Designer's Use on Avatar calls (and that of a module added to the shell): its garments as items, worn by the open character as one undo step;
 // `drop` the items it made before from garments since taken out of the outfit → { ok, message, ids, removed, left }
 // (left: of the items given, those the wearing rules left off, each with what took its place; the Clothes panel says so)
-async function wearOutfitItems({ items, drop = [], source = 'the Item Designer', label = null }: { items: Uint8Array[]; drop?: string[]; source?: string; label?: string | null }) {
+async function wearOutfitItems({ items, drop = [], follow = [], source = 'the Item Designer', label = null }: { items: Uint8Array[]; drop?: string[]; follow?: string[]; source?: string; label?: string | null }) {
   await ready;
   try {
     if (!ch.open) { await store.newCharacter(); await showCharacter(); }
-    const r = await store.wearItems(items, { source, drop, label: label ? label : source === 'the Item Designer' ? 'Wear the Item Designer\'s outfit' : `Wear the outfit from ${source}` });
+    const r = await store.wearItems(items, { source, drop, follow, label: label ? label : source === 'the Item Designer' ? 'Wear the Item Designer\'s outfit' : `Wear the outfit from ${source}` });
     showPanel('clothes');
     return { ok: true, ids: r.ids, removed: r.removed, left: r.left };
   } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
@@ -518,6 +525,38 @@ async function outfitFromDesigner() {
   const w = await store.wearItems(r.items, { source: 'the Item Designer', drop: r.drop || [], label: 'Wear the Item Designer\'s outfit' });
   h.worn?.(w.ids);
   return w;
+}
+// ---- the wardrobe (wardrobe/catalog.js, WardrobeShelf.vue) ---------------------------------------------------------
+// The ready-made clothes on cards beside the stage: this module's own, made with vrmx-core's outfit builder, and the cuts
+// other modules bring. Its list is read when the Clothes panel is first shown.
+const wardrobe = shallowRef<{ cards: any[]; makers: Record<string, any> } | null>(null);
+let wardrobeRead: Promise<any> | null = null;
+const openWardrobe = () => (wardrobeRead ??= loadWardrobe(shell?.modules as any || []).then((w: any) => (wardrobe.value = w)));
+/** Which card, and which of its cuts, each of the closet's clothes is. */
+const ofCard = computed<Record<string, { card: any; cut: string | null }>>(() => {
+  const cards = wardrobe.value?.cards || [];
+  return Object.fromEntries(ch.clothes.flatMap((c: any) => { const of = cardOf(cards, c.origin); return of ? [[c.id, { card: cards.find((x: any) => x.id === of.card), cut: of.cut }]] : []; }));
+});
+const wornCards = computed<Record<string, { item: string; cut: string | null }>>(() => Object.fromEntries(ch.clothes.filter((c: any) => c.worn && ofCard.value[c.id]).map((c: any) => [ofCard.value[c.id].card.id, { item: c.id, cut: ofCard.value[c.id].cut }])));
+/** The worn item the dock shows: chosen on its card or in the list, or the one put on last. */
+const chosenItem = ref<string | null>(null);
+const making = ref<string | null>(null);
+async function wearCut(key: string) {
+  const of = cutOf((await openWardrobe()).cards, key);
+  if (!of) throw new Error(`The wardrobe has no “${key}”`);
+  making.value = of.card.id;
+  try {
+    const items = await makeOf(wardrobe.value!, of, {
+      spec: store.specBytes, body: Object.fromEntries(Object.entries((ch.edits as any)?.body || {}).filter(([, v]) => typeof v === 'number' && v)) as Record<string, number>,
+      worn: async (module: string) => {
+        const holds = makers.find((m) => m.id === module)?.holds;
+        return (await store.clothesAsItems()).filter((c: any) => c.worn && c.holds.includes(holds)).map((c: any) => ({ id: c.id, bytes: store.itemBytes(c.id) }));
+      },
+    });
+    const r = await store.wearItems(items, { source: 'the wardrobe', label: `Wear ${of.card.name}`, readyMade: true });
+    chosenItem.value = r.ids[0];
+    return { ...r, id: r.ids[0] };
+  } finally { making.value = null; }
 }
 const clothesBusy = ref('');
 async function clothesStep(busy: string, run: () => Promise<any>) {
@@ -601,6 +640,8 @@ watch(() => { const p = placing.value; const c = p ? ch.clothes.find((x: any) =>
   } catch { endPlace(); }
 });
 const clothesAct = {
+  choose: (id: string) => { chosenItem.value = id; },
+  wear: (key: string) => { const of = cutOf(wardrobe.value?.cards || [], key); return clothesStep(of?.cut.module ? `Sewing: ${of.card.name}…` : `Making: ${of?.card.name || key}…`, () => wearCut(key)); },
   edit: (id: string) => clothesStep('Opening it…', () => editItem(id)),
   make: (module: string) => shell?.open?.(module),
   place: (id: string | null, mode = 'translate') => (id ? startPlace(id, mode) : endPlace()),
@@ -609,7 +650,7 @@ const clothesAct = {
   exportItem: (id: string) => { try { ch.error = ''; return exportItem(id); } catch (e) { return failed(e); } },
   clearPlace: (id: string) => clothesStep('Clearing the placement…', () => store.clearItemPlace(id)),
   fromDesigner: () => clothesStep('Bringing the Item Designer\'s outfit…', outfitFromDesigner),
-  wearFile: (bytes: Uint8Array, name: string) => clothesStep(`Putting on ${name}…`, () => store.wearItems([bytes], { source: name })),
+  wearFile: (bytes: Uint8Array, name: string) => clothesStep(`Putting on ${name}…`, async () => { const r = await store.wearItems([bytes], { source: name }); chosenItem.value = r.ids[0]; return r; }),
   takeOff: (id: string) => clothesStep('Taking it off…', () => store.takeOffItem(id)),
   putOn: (id: string) => clothesStep('Putting it on…', () => store.putOnItem(id)),
   saveOutfit: (name: string, over: string | null = null) => clothesStep('Saving the outfit…', () => store.saveOutfit(name, { over })),
@@ -808,6 +849,7 @@ const PANELS = [...LOOK_PANELS,
   { id: 'states', name: 'States', icon: 'smile', view: 'face', title: 'States: the seven expression states, each shown on the stage and set for this character' },
   { id: 'character', name: 'Character', icon: 'id-card', view: null, title: 'Character: the file, its name and what it holds' }];
 const panel = ref('body');
+watch(panel, (p) => { if (p === 'clothes') void openWardrobe(); });
 // the placing ends with the Clothes panel
 watch(panel, (p) => { if (p !== 'clothes' && placing.value) endPlace(); });
 watch(() => [panel.value, shell?.active?.value], () => { void readDesignerIcon(); }, { immediate: true });
@@ -974,6 +1016,8 @@ onMounted(() => {
       deleteOutfit: async (id: string) => { await ready; return store.deleteOutfit(id); },
       outfitFromDesigner: async () => { await ready; return outfitFromDesigner(); },
       editItem: async (id: string) => { await ready; return editItem(id); },
+      wardrobe: async () => (await openWardrobe()).cards.map((c: any) => ({ id: c.id, name: c.name, place: c.place, chosen: c.chosen, cuts: c.cuts.map((k: any) => ({ key: k.key, name: k.name })), worn: wornCards.value[c.id] || null })),
+      wearCut: async (key: string) => { await ready; return wearCut(key); },
       refit: async () => { await ready; clearTimeout(refitTimer); await refit(); return ui.fitMs; },
       hairColour: async () => { await ready; return store.hairColour(); },
       recolourHair: async (hex: string) => { await ready; return recolourNow(hex); },
@@ -1018,7 +1062,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app hs av" :style="{ '--dock': `${dock}px` }" @dragover.prevent @drop.prevent="onDrop">
-    <main class="hs-main">
+    <main :class="['hs-main', { 'av-with-shelf': panel === 'clothes' }]">
       <header class="hs-top">
         <MenuBar :menus="menus" />
         <div v-if="shell" class="hs-modules"><component :is="shell.switcher" /></div>
@@ -1027,7 +1071,7 @@ onBeforeUnmount(() => {
       </header>
 
       <div class="hs-options" role="toolbar" aria-label="What the stage shows">
-        <span class="hs-opt-title"><Icon name="user-round" />Avatar</span>
+        <span class="hs-opt-title"><Icon :name="panel === 'clothes' ? 'shirt' : 'user-round'" />{{ panel === 'clothes' ? 'Clothes' : 'Avatar' }}</span>
         <div id="av-views" class="hs-seg2" role="group" aria-label="View">
           <button v-for="(v, i) in VIEWS" :id="`av-view-${v}-btn`" :key="v" type="button" :class="{ on: ui.view === v }" :title="`${VIEW_NAMES[v as keyof typeof VIEW_NAMES]} (${i + 1})`" @click="setView(v)">{{ VIEW_NAMES[v as keyof typeof VIEW_NAMES] }}</button>
         </div>
@@ -1045,6 +1089,8 @@ onBeforeUnmount(() => {
           <button :id="`av-panel-${p.id}`" type="button" :class="['hs-slot', { on: panel === p.id }]" :title="p.title" :aria-label="p.name" :aria-pressed="panel === p.id" @click="showPanel(p.id)"><Icon :name="p.icon" /></button>
         </template>
       </nav>
+
+      <WardrobeShelf v-if="panel === 'clothes'" :cards="wardrobe?.cards || null" :worn="wornCards" :chosen="chosenItem" :makers="makers" :making="making" :busy="clothesBusy" :disabled="!ch.open || !!ch.closetLock || !!ch.busy || !!clothesBusy" :act="clothesAct" />
 
       <section class="hs-stage av-stage" aria-label="Stage">
         <div ref="stageHost" class="stage-canvas"></div>
@@ -1069,7 +1115,7 @@ onBeforeUnmount(() => {
             <MouthPanel v-else-if="panel === 'mouth'" :edits="ch.edits" :morphs="ch.morphs" :mouth-shapes="ch.mouthShapes" :context="mouthContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="mouthAct" />
             <SkinPanel v-else-if="panel === 'skin'" :edits="ch.edits" :context="skinContext" :disabled="ui.editFor ? stateLocked : !canEdit" :act="skinAct" />
             <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :designer-icon="designerIcon" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
-            <ClothesPanel v-else-if="panel === 'clothes'" :clothes="ch.clothes" :outfits="ch.outfits" :made-in="madeIn" :makers="makers" :lock="ch.closetLock" :picture="store.closetPicture" :busy="clothesBusy" :left="ch.left" :disabled="!ch.open || !!ch.busy || !!clothesBusy" :designer="designer" :lift="ch.lift" :fit-ms="ui.fitMs" :placing="placing" :act="clothesAct" />
+            <ClothesPanel v-else-if="panel === 'clothes'" :clothes="ch.clothes" :outfits="ch.outfits" :made-in="madeIn" :makers="makers" :of-card="ofCard" :chosen="chosenItem" :lock="ch.closetLock" :picture="store.closetPicture" :left="ch.left" :disabled="!ch.open || !!ch.busy || !!clothesBusy" :designer="designer" :lift="ch.lift" :fit-ms="ui.fitMs" :placing="placing" :act="clothesAct" />
             <StatesPanel v-else-if="panel === 'states'" :states="ch.states" :pick="shownStateName || ui.statePick" :intensity="ui.intensity" :band="ui.stateBand" :expressions="ui.expressions" :morphs="ch.morphs" :eye-states="eyeStates" :mouth-states="mouthStates" :shown="moodShown" :lock="ch.statesLock" :disabled="!ch.open || !!ch.busy" :act="statesAct" />
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ui.editFor ? (stateEyesView || ch.eyes) : ch.eyes" :lock="ch.eyesLock || (ui.editFor ? ch.statesLock : null)" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :context="eyesContext" :act="ui.editFor ? stateEyeAct : eyeAct" />
             <template v-else>

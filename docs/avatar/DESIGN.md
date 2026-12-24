@@ -72,6 +72,15 @@ Designer, and any other module that makes clothes, stands behind it and is opene
 edit what is worn. So ⌥3 is Clothes. A module that doesn't make clothes still gets an entry of its own on the day it is
 built (`src/places.js`).
 
+**The wardrobe (2026-12-23, stage 2 of the same review):** with the Clothes panel open, ready-made clothes stand beside the
+stage: nine places at the left, their cards next to them, a search over all. A click wears the card's garment in the cut
+chosen for it, in place of what it can't be worn with, as one undo step; a second cut is chosen in the dock, where the list
+of what is worn is, with the chosen garment's buttons under it. The cards are a list of our own
+(`modules/avatar/src/wardrobe/catalog.js`: every preset of vrmx-core's outfit builder has its place there), and a module that
+makes clothes can add cuts and cards (`docs/MORE-MODULES.md`). A ready-made garment nobody changed leaves the closet when it
+comes off, for the wardrobe has it still; one that was edited, placed or kept in an outfit stays as a spare. A page that
+starts in Clothes starts with a Spec-F figure. Underwear and swimwear are drawn on their cards as flat shapes.
+
 **Built (step 4):** undo and redo are in the module's Edit menu, with the next step's name (⌘Z, ⇧⌘Z), and the status
 bar names the step undo would take back. The undo and redo buttons at the right of the top row aren't drawn yet: that
 end of the row is the shell's, and comes with the shell's buttons.
