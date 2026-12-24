@@ -9,7 +9,11 @@ import ModuleSwitch from './ModuleSwitch.vue';
 const asked = new URLSearchParams(location.search).get('module');
 const active = ref(MODULES.find((m) => m.id === asked)?.id ?? MODULES[0].id);
 const opened = ref(new Set([active.value]));
-const views = Object.fromEntries(MODULES.map((m) => [m.id, markRaw(defineAsyncComponent(m.load))]));
+// A module starts once the page has drawn its first frame, its own dark. On a very first start, asking for the graphics
+// card holds the page for about 2 seconds, and until something is drawn the window stays white. The timer is for a page
+// nobody sees, which draws no frames.
+const drawn = new Promise<void>((done) => { requestAnimationFrame(() => setTimeout(done)); setTimeout(done, 250); });
+const views = Object.fromEntries(MODULES.map((m) => [m.id, markRaw(defineAsyncComponent(() => drawn.then(m.load)))]));
 // a host's own controls in place of parts of the page (?hosted=switcher,top,…): the shell keeps the list, the modules read it
 const listOf = (v: unknown) => (Array.isArray(v) ? v : String(v ?? '').split(',')).map((x) => String(x).trim()).filter(Boolean);
 const hosted = ref<string[]>(listOf(new URLSearchParams(location.search).get('hosted')));
