@@ -8,7 +8,7 @@ import { newRecipe, outfitBody, outfitItems } from '@vrmxa-core/outfit/index.js'
 import { shapedSkinning, skinPositions } from '@vrmxa-core/fit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { createCharacterStore } from '../src/character/store.js';
-import { createRest, liesOver } from '../src/stage/rest.js';
+import { createRest, hides, liesOver, liesUnder, UNDER } from '../src/stage/rest.js';
 
 const spec = new Uint8Array(readFileSync(fileURLToPath(new URL('../../../../vrmx-specification/assets/spec/spec.vrm', import.meta.url))));
 const store = createCharacterStore({ spec: async () => spec, now: () => 1000 });
@@ -28,6 +28,7 @@ describe('the shapes of what else she wears', () => {
     const lift = store.shownLift(), all = await store.restShapes({ without: [shirt] });
     expect(all.map((s) => [s.id, s.slot])).toEqual([[skirt, 'bottoms'], [jacket, 'outer']]);
     expect(store.shownLift()).toBe(lift);
+    expect(all.map((s) => s.over)).toEqual([false, false]);
     for (const s of all) {
       const n = s.position.length / 3;
       expect([s.normal.length, s.joint.length, s.weight.length]).toEqual([3 * n, 4 * n, 4 * n]);
@@ -63,6 +64,18 @@ describe('the gray meshes', () => {
     expect(on(model).some((o) => o.visible)).toBe(false);
     rest.show([shape('shoes')], ['tops']);
     expect(on(model).map((o) => [o.name, o.visible])).toEqual([['rest:shoes', false]]);
+  });
+  it('show a corset over a blouse, whichever of the two is edited', () => {
+    const blouse = { slot: 'tops', over: false }, corset = { slot: 'tops', over: true }, withSkirt = { slot: 'bottoms', over: true }, skirt = { slot: 'bottoms', over: false }, shoes = { slot: 'shoes', over: false };
+    expect([corset, withSkirt, skirt, shoes].map((s) => hides(s, ['tops']))).toEqual([true, false, false, false]);
+    expect([blouse, skirt, shoes].map((s) => hides(s, ['tops'], true))).toEqual([false, false, false]);
+    expect([blouse, skirt, shoes].map((s) => liesUnder(s, ['tops'], true))).toEqual([true, true, false]);
+    expect([blouse, shoes].map((s) => liesUnder(s, ['bottoms'], true))).toEqual([true, false]);
+    expect([blouse, corset, skirt].some((s) => liesUnder(s, ['tops']))).toBe(false);
+    const model = stageModel(), rest = createRest(() => model);
+    rest.show([shape('tops'), shape('shoes')], ['tops'], true);
+    // (drawn after the body, without depth, so that the corset is seen over it)
+    expect(on(model).map((o) => [o.material.transparent, o.material.depthWrite, o.renderOrder])).toEqual([[false, false, UNDER], [false, true, 0]]);
   });
   it('go onto the model that is loaded next, and away', () => {
     let model = stageModel();

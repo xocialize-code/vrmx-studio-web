@@ -1444,7 +1444,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   /**
    * The clothes worn beside those that are being edited in another module, as plain shapes for its stage (stage/rest.js):
    * without: the ids left out; body: the body values its figure has there ({}: Spec's), which they are fitted to.
-   * → [{ id, name, type, slot, piece: 'mesh/primitive' of Spec's body, whose skeleton the joints count, position, normal | null,
+   * → [{ id, name, type, slot, over: worn over a top (VRMX-W W59), piece: 'mesh/primitive' of Spec's body, whose skeleton the joints count, position, normal | null,
    *      index, joint, weight (4 a point) }], in Spec's bind space
    * @param {{ without?: string[], body?: Record<string, number> }} [o]
    */
@@ -1462,7 +1462,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     const joint = (node) => { for (let n = node; n != null; n = up.get(n)) if (jointOf.has(n)) return jointOf.get(n); return 0; };
     return left.flatMap(({ id, item: { manifest: m } }) => {
       const g = itemGeometry(json, fitted, id);
-      return g ? [{ id, name: m.name, type: m.type, slot: m.slot, piece: `${mesh}/${primitive}`, position: g.pos, normal: g.normals, index: Uint32Array.from(g.tris), joint: Uint16Array.from(g.nodes, joint), weight: g.weights }] : [];
+      return g ? [{ id, name: m.name, type: m.type, slot: m.slot, over: (m.slot === 'tops' || m.slot === 'bottoms') && m.layer > 0, piece: `${mesh}/${primitive}`, position: g.pos, normal: g.normals, index: Uint32Array.from(g.tris), joint: Uint16Array.from(g.nodes, joint), weight: g.weights }] : [];
     });
   }
 
