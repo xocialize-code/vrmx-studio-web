@@ -630,7 +630,7 @@ const savedState = computed(() => (host.save
 
 // ---- what a host reads: the state, the menus and the commands, as data (docs/item/HOST.md) -----------------------------
 const hostState = computed(() => ({
-  module: MODULE_ID, name: (visit.value?.aside ?? os).name, project: { id: project.id, name: (visit.value?.aside ?? os).name }, unsaved: visit.value ? unsaved.value : os.dirty,
+  module: MODULE_ID, name: (visit.value?.aside ?? os).name, project: { id: project.id, name: (visit.value?.aside ?? os).name }, unsaved: (visit.value?.aside ?? os).dirty,
   editing: visit.value ? { name: visit.value.name, changed: visitChanged.value } : null,
   garments: os.garments.length,
   selected: selected.value ? { id: selected.value.id, name: outfit.labelOf(selected.value), family: selected.value.recipe.family } : null,

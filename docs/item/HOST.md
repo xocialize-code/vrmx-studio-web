@@ -70,7 +70,8 @@ into (`items` and `worn` in the outfit file), so wearing again after a change up
 each) with the chosen one selected, and puts the open outfit aside, its undo steps with it. A bar over the stage names the
 garment. **Done** makes the garments that changed anew, each the next revision of its own item with its own maker and
 terms, and what lies over one of them too; it puts them on the character, brings the outfit back, and makes the same change
-in it where it holds the same garment. **Cancel** drops the change. Meanwhile `state().editing` is `{ name, changed }` (else null), `name`, `project` and `unsaved` are those of the outfit put aside, and New, Open, Save, Export and Use on Avatar
+in it where it holds the same garment. **Cancel** drops the change. Meanwhile `state().editing` is `{ name, changed }` (else null), `name`, `project` and `unsaved` are those of the outfit put aside (so a host that asks before closing asks about
+`editing.changed` too), and New, Open, Save, Export and Use on Avatar
 wait: they are off in the menus and the catalog, with the reason. A project that a host saves then is the one put aside.
 
 ## A reading
