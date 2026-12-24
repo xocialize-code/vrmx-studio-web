@@ -16,7 +16,7 @@
 //          exportForm ({ author, licence }, the Export panel's), licences (their URLs),
 //          act: { setView(v), setMotion(name), showPanel(id), runMenu(id), newOutfit({ name, presets }),
 //                 setPicture(garmentId, base64) → a promise of the picture's id } }
-import { FAMILIES, FIELDS, PRESET_IDS, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, PICTURE_REPEAT, closureOf } from '@vrmxa-core/outfit/index.js';
+import { FAMILIES, FIELDS, PRESETS, PRESET_IDS, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, PICTURE_REPEAT, closureOf } from '@vrmxa-core/outfit/index.js';
 import { rowsFor, stylesOf, STYLE_NAMES, TAILOR_GROUPS } from './tailor.js';
 import { PATTERNS, PATTERN_SCALE, TRIM_MAX, BANDS, edgesFor, laceEdgesFor, borderEdgesFor, closuresFor, takes, bandsOn } from './doc.js';
 
@@ -31,7 +31,12 @@ const BAND_ROWS = {
 };
 // 'garment.collarOwn' → ['collar', 'Own']
 const bandRow = (id) => { const m = /^garment\.([a-z]+)(Own|Colour)$/.exec(id); return m && BANDS.includes(m[1]) ? m : null; };
-const ADDABLE = [...PRESET_IDS, ...Object.keys(FAMILIES)];
+/**
+ * Families this designer makes no new ones of: glasses are the one hard thing among the clothes, and VRMX Studio's 3D Builder
+ * makes them. Those there are open, change and export as before, and the wardrobe still puts its own on.
+ */
+export const NOT_OFFERED = new Set(['eyewear']);
+const ADDABLE = [...PRESET_IDS.filter((p) => !NOT_OFFERED.has(PRESETS[p].family)), ...Object.keys(FAMILIES).filter((f) => !NOT_OFFERED.has(f))];
 /** A picture given to garment.picture: base64 of a picture file, of this many characters at most (about 6 MB). */
 export const PICTURE_BASE64_MAX = 8_000_000;
 

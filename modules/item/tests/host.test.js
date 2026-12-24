@@ -58,6 +58,18 @@ describe('the catalog', () => {
     ...more,
   });
 
+  it('offers no new glasses, which VRMX Studio\'s 3D Builder makes, and still tailors those there are', () => {
+    const o = createOutfit();
+    o.commands.newOutfit({ presets: ['longsleeve', 'glasses'] });
+    o.commands.select(o.state.garments.find((g) => g.recipe.family === 'eyewear').id);
+    const by = Object.fromEntries(catalogRows(ctx(o)).map((r) => [r.id, r]));
+    const offered = by['outfit.add'].schema.properties.value.enum;
+    expect(offered).toContain('tshirt'); expect(offered).toContain('headwear');
+    for (const id of ['glasses', 'squareglasses', 'sunglasses', 'eyewear']) expect(offered).not.toContain(id);
+    expect(by['garment.style'].schema.properties.value.enum).toEqual(['round', 'square']);
+    expect(by['garment.length'].enabled).toBe(true);
+  });
+
   it('lists the outfit, the selected garment\'s fields with their ranges and values, and the menus', () => {
     const o = createOutfit();
     o.commands.newOutfit({ presets: ['skirt', 'witchhat'] });

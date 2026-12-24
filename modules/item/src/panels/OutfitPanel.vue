@@ -4,13 +4,14 @@
 import { computed } from 'vue';
 import Icon from '@/components/Icon.vue';
 import { FAMILIES, FAMILY_NAMES, PRESETS, PRESET_IDS } from '@vrmxa-core/outfit/index.js';
+import { NOT_OFFERED } from '@/outfit/catalog.js';
 
 const props = defineProps<{ state: any; labelOf: (g: any) => string; findings: (id: string) => any[]; disabled?: boolean;
   /** What is open are clothes the character wears, edited for the Clothes panel: they have no name of their own. */
   wornNow?: boolean; act: Record<string, any>;
   /** What a picture's reading set aside or did not understand, while the outfit is the one it gave. */
   fromPicture?: null | { aside: { name: string; said: string; with: string[] }[]; notes: string[] } }>();
-const byFamily = computed(() => FAMILY_NAMES.map((f: string) => ({ family: f, label: (FAMILIES as any)[f].label, presets: PRESET_IDS.filter((p: string) => (PRESETS as any)[p].family === f) })).filter((x: any) => x.presets.length));
+const byFamily = computed(() => FAMILY_NAMES.filter((f: string) => !NOT_OFFERED.has(f)).map((f: string) => ({ family: f, label: (FAMILIES as any)[f].label, presets: PRESET_IDS.filter((p: string) => (PRESETS as any)[p].family === f) })).filter((x: any) => x.presets.length));
 const familyOf = (g: any) => (FAMILIES as any)[g.recipe.family]?.label || g.recipe.family;
 const swatch = (g: any) => g.recipe.look?.colors?.base || '#808080';
 const warnings = (g: any) => props.findings(g.id).length;
