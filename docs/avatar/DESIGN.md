@@ -81,6 +81,17 @@ makes clothes can add cuts and cards (`docs/MORE-MODULES.md`). A ready-made garm
 comes off, for the wardrobe has it still; one that was edited, placed or kept in an outfit stays as a spare. A page that
 starts in Clothes starts with a Spec-F figure. Underwear and swimwear are drawn on their cards as flat shapes.
 
+**Yours and outfits (2026-12-24, stage 3 of the same review):** in every place the person's own garments stand above the
+ready-made ones: those in the host's Library, whichever module keeps them, and those in this character's closet that came
+from a file or were changed. **Outfits** is the first of the places: the saved ones, the Library's projects of two garments
+or more, and ready-made ones (eight here, more from modules). An outfit takes the place of all the clothes she wears, the
+hair stays, and it is one undo step. The dock names the outfit she wears, and saves, updates, renames and deletes one; a
+card's small ✕ removes a spare garment from the closet. An outfit saved here belongs to the character; a project belongs to
+the Library, and nothing here changes it. Their pictures are drawn in a worker when a card is first seen, and kept in the
+browser. A figure in such a picture that isn't dressed above and below is drawn as a plain shape. On the web there is no
+Library, so Yours holds the closet's only. What the module's own "From the Item Designer" button did is now the designer's
+Use on Avatar.
+
 **Built (step 4):** undo and redo are in the module's Edit menu, with the next step's name (⌘Z, ⇧⌘Z), and the status
 bar names the step undo would take back. The undo and redo buttons at the right of the top row aren't drawn yet: that
 end of the row is the shell's, and comes with the shell's buttons.

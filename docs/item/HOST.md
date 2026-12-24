@@ -63,7 +63,7 @@ would; `drop`, the items last worn there whose garments have since been taken ou
 author; `askAuthor()` shows the Export panel; `worn(ids)` records what the character wore. File › Use on Avatar
 (`it-use-avatar`, so `menu.it-use-avatar` in the catalog) runs it from this side and brings the Avatar Editor to the
 front (the command `useOnAvatar()` answers `{ ok, ids, removed, left }`: `left`, the items the wearing rules left off, each
-`{ id, name, by: { id, name } }`, which the Avatar Editor's Clothes panel says in words); the Avatar Editor's Clothes panel runs it from that side. Each garment keeps the identity of the item it was made
+`{ id, name, by: { id, name } }`, which the Avatar Editor's Clothes panel says in words). A new outfit of two garments or more takes the place of all the clothes she wears; one she already wears part of is brought up to date, and what else she wears stays. Each garment keeps the identity of the item it was made
 into (`items` and `worn` in the outfit file), so wearing again after a change updates the same items.
 
 **Edit, from the Clothes panel.** `editFromAvatar({ id, items })` opens every worn garment that was made here (`{ id, bytes }`
