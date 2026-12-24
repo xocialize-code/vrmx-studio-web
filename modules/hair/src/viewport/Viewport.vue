@@ -129,8 +129,8 @@ function decorate() {
   const shown = !!d.rootArea && (props.roots?.shown || props.tool === 'roots' || props.tool === 'draw');
   if (rootsShown && rootsShown[0] === d.rootArea && rootsShown[1] === shown) return;
   rootsShown = [d.rootArea, shown];
-  const surf = headSurfAny();
-  view.setRootArea(shown && surf ? areaPoints(d.rootArea, surf.radius, 0.0008) : null);
+  const surf = shown ? headSurfAny() : null; // measured only when there are dots to put on it
+  view.setRootArea(surf ? areaPoints(d.rootArea, surf.radius, 0.0008) : null);
 }
 // the brush's ring: a circle of `radius` round p on the plane touching the head there
 function ringAt(p, radius) {

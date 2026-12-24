@@ -27,6 +27,7 @@ import { cameraFor, keyLightOffset } from '@/stage/framing.js';
 import { hasGPU } from '@/stage/webgl.js';
 import { RELAXED_ARMS } from '../core/colliders.js';
 import { isRaised, liveStiffness } from '../core/bones.js';
+import { patchesOf } from './patches.js';
 
 export const STAGE_FOV = 24;
 // how the head sits in the viewport: the head, neck and shoulders, as a sculpting bust is shown
@@ -595,17 +596,14 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       const C = new THREE.Vector3(...centre).applyMatrix4(bone.matrixWorld);
       const basis = new THREE.Matrix4().extractRotation(bone.matrixWorld);
       // rays hit plain copies: three.js skins a skinned mesh's vertices again for every ray, which made this take a
-      // minute; the head is measured in its rest pose, where the skinned shape is the bind shape
+      // minute; the head is measured in its rest pose, where the skinned shape is the bind shape. In patches, so a ray
+      // tests the triangles near it and not all of them: that took 10 seconds
       const meshes = [], swapped = [];
       state.root.traverse((o) => {
         if (!o.isMesh || !o.visible || o.userData.overlay) return;
         if ('fullIndex' in o.userData && o.geometry.index !== o.userData.fullIndex) { swapped.push([o, o.geometry.index]); o.geometry.setIndex(o.userData.fullIndex); }
-        o.geometry.computeBoundingSphere();
-        const m = new THREE.Mesh(o.geometry, o.material);
         o.updateWorldMatrix(true, false);
-        m.matrixAutoUpdate = false;
-        m.matrixWorld.copy(o.matrixWorld); // at rest, bone · boneInverse is the identity, so a skinned vertex lands at matrixWorld · p
-        meshes.push(m);
+        meshes.push(...patchesOf(o.geometry, o.material, o.matrixWorld)); // at rest, bone · boneInverse is the identity, so a skinned vertex lands at matrixWorld · p
       });
       const r = new Float32Array(rows * cols).fill(-1);
       const ray = new THREE.Raycaster(), dir = new THREE.Vector3(), from = new THREE.Vector3();
