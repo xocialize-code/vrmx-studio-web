@@ -62,6 +62,7 @@ export default {
 - The file is loaded when the Clothes panel is first shown, and the module itself isn't started. So keep it small and load the maker's code when the first garment is made.
 - `make` answers with the finished garment, a `.vrmxw` for the figure that `body` describes, called `name`. What somebody wears of the module's own making comes in `worn`; those that lie otherwise under or over the new garment go back with it, each as its next revision. The panel puts them on together, as one step of Undo.
 - The garment's manifest says which cut it is, so that the panel knows it again: `origin.wardrobe` is `"notes:long"`, the module's id and the cut's.
+- A cut may say `instead: ['short']`: those cuts of the module come off when it is put on, though both could be worn. For two that hold the same thing, such as a corset and a skirt with a corset.
 
 Five more parts are optional:
 

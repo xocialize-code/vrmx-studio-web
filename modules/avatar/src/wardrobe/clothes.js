@@ -113,11 +113,18 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
   async function during(key, run) { making.value = key; try { return await run(); } finally { making.value = null; } }
   /** What comes off for a hat, glasses or a bag: the one she wears. */
   const instead = (type, ids) => (ALONE.includes(type) ? ch.clothes.filter((c) => c.worn && c.type === type && !ids.includes(c.id)).map((c) => c.id) : []);
+  /** What comes off for a cut that says so itself (`instead`, docs/MORE-MODULES.md): two of these could be worn, but hardly are. */
+  const insteadOfCut = (key) => { const of = key && cutOf(cards(), key)?.cut.instead; return of?.length ? ch.clothes.filter((c) => c.worn && of.includes(c.origin?.wardrobe)).map((c) => c.id) : []; };
   async function insteadOf(items) {
     const { readItem } = await import('@vrmxa-core/vrmxw.js'), { manifest: m } = await readItem(items[0]);
     return instead(m.type, [m.id]);
   }
-  const putOn = async (id) => { const r = await store.putOnItem(id, { again: await together(store.wornWith(id)), off: instead(ch.clothes.find((c) => c.id === id)?.type, [id]) }); chosen.value = id; return { ...r, ids: [id], id }; };
+  const putOn = async (id) => {
+    const c = ch.clothes.find((x) => x.id === id), gone = insteadOfCut(c?.origin?.wardrobe);
+    const r = await store.putOnItem(id, { again: await together(store.wornWith(id).filter((x) => !gone.includes(x))), off: [...instead(c?.type, [id]), ...gone] });
+    chosen.value = id;
+    return { ...r, ids: [id], id };
+  };
 
   /** A ready-made garment, by its cut's key. */
   async function wearCut(key) {
@@ -127,8 +134,9 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
       // one that a saved outfit keeps in the closet is put on again
       const spare = ch.clothes.find((c) => !c.worn && c.asMade && !c.origin?.library && c.origin?.wardrobe === key);
       if (spare) return putOn(spare.id);
-      const items = await makeOf(w, of, { spec: store.specBytes, body: body(), worn: wornOf });
-      const r = await store.wearItems(items, { source: WARDROBE, label: `Wear ${of.card.name}`, readyMade: true, off: await insteadOf(items) });
+      const gone = insteadOfCut(key);
+      const items = await makeOf(w, of, { spec: store.specBytes, body: body(), worn: (m) => madeBy(m, wornIds().filter((id) => !gone.includes(id))) });
+      const r = await store.wearItems(items, { source: WARDROBE, label: `Wear ${of.card.name}`, readyMade: true, off: [...await insteadOf(items), ...gone] });
       chosen.value = r.ids[0];
       return { ...r, id: r.ids[0] };
     });

@@ -21,7 +21,7 @@ describe('the list', () => {
     expect(new Set(cuts.map((k) => k.key)).size).toBe(cuts.length);
     expect(new Set(cards.map((c) => c.id)).size).toBe(cards.length);
     for (const c of cards) { expect(PLACES.map((p) => p.id)).toContain(c.place); expect(c.cuts.map((k) => k.key)).toContain(c.chosen); expect(new Set(c.cuts.map((k) => k.name)).size).toBe(c.cuts.length); }
-    expect(PLACES.map((p) => find(cards, { place: p.id }).length)).toEqual([7, 3, 2, 4, 4, 3, 6, 6, 7]);
+    expect(PLACES.map((p) => find(cards, { place: p.id }).length)).toEqual([8, 3, 2, 4, 4, 3, 6, 6, 7]);
   });
 
   it('takes a module\'s cuts into its cards: first, last, or in a card of their own', () => {
@@ -43,7 +43,8 @@ describe('the list', () => {
     expect(ids('knee str')).toEqual(['socks']);
     expect(ids('PLEATED')).toEqual(['pleated']);
     expect(ids('zzz')).toEqual([]);
-    expect(ids('  ').length).toBe(7);
+    expect(ids('  ').length).toBe(8);
+    expect(ids('puff')).toEqual(['blouse']);
   });
 
   it('knows an item by its mark, and one without it by its preset', () => {

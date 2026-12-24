@@ -7,8 +7,9 @@ import more from 'virtual:vrmx-studio/more-modules';
 export interface ModuleWardrobe {
   /** Cards the wardrobe doesn't have yet. after: the card it stands behind; words: what else a search finds it by. */
   cards?: { id: string; name: string; place: string; after?: string; words?: string }[];
-  /** card: the card it is a cut of; first: it is what a click on the card puts on; picture: an address; flat: a picture in one plain color. */
-  cuts: { id: string; card: string; name: string; first?: boolean; picture?: string | null; flat?: boolean }[];
+  /** card: the card it is a cut of; first: it is what a click on the card puts on; picture: an address; flat: a picture in one plain color;
+   * instead: other cuts of this module that come off when it is put on, though both could be worn. */
+  cuts: { id: string; card: string; name: string; first?: boolean; picture?: string | null; flat?: boolean; instead?: string[] }[];
   /**
    * Makes one for a figure (body: the character's body sliders that aren't 0). worn: the garments of its own making she wears.
    * → items: the garment's .vrmxw first, then the next revision of each worn one that lies otherwise with it on

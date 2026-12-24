@@ -42,12 +42,12 @@ const drawer = (projects) => ({
 const project = (id, name, garments, modified = '2026-12-24T10:00:00Z') => ({ format: 'drawer', id, name, modified, files: { 'p.json': btoa(JSON.stringify({ name, garments })) } });
 const scopes = [];
 afterEach(() => { for (const s of scopes.splice(0)) s.stop(); calls.length = 0; });
-async function start(projects = []) {
+async function start(projects = [], { cards: shown = cards, make } = {}) {
   const store = createCharacterStore({ spec: async () => spec, now: () => 1000 }), scope = effectScope();
   scopes.push(scope);
   await store.newCharacter();
   const host = { clothes: async () => ({ projects: projects.map(({ files, ...p }) => p) }), clothesFiles: async ({ id }) => { const p = projects.find((x) => x.id === id); return p.files ? { files: p.files } : { failed: 'gone' }; } };
-  const wardrobe = { cards, outfits: OUTFITS, more: { drawer: drawer(projects) } };
+  const wardrobe = { cards: shown, outfits: OUTFITS, more: { drawer: { ...drawer(projects), ...(make ? { make } : {}) } } };
   const clothes = scope.run(() => createClothes({ store, makers: [{ id: 'drawer', holds: HOLDS, verb: 'Edit' }], host: () => host, load: async () => wardrobe }));
   await clothes.open();
   const settled = async () => { for (let i = 0; i < 20; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 1)); } };
@@ -170,6 +170,21 @@ describe('outfits', () => {
     expect(both(t)).toEqual({ 'ready:sporty': 'worn' });
     await t.store.takeOffItem(t.store.state.clothes[0].id);
     expect(both(t)).toEqual({});
+  }, 60000);
+
+  it('takes off what a module says its cut is worn instead of, and undoes that in one step', async () => {
+    const list = withCuts([{ module: 'drawer', cards: [{ id: 'bodice', name: 'Bodice', place: 'tops' }, { id: 'set', name: 'Bodice and skirt', place: 'skirts' }], cuts: [{ id: 'bodice', card: 'bodice', name: 'Drawn', instead: ['set'] }, { id: 'set', card: 'set', name: 'Drawn', instead: ['bodice'] }] }]);
+    expect(list.find((c) => c.id === 'set').cuts[0].instead).toEqual(['drawer:bodice']);
+    const seen = [], from = { bodice: 'shirt/close', set: 'skirt/flared' };
+    const t = await start([], { cards: list, make: async (id, { name, worn }) => { seen.push(worn.length); const it = await madeOf(from[id]); it.manifest.name = name; it.manifest.origin.wardrobe = `drawer:${id}`; return { items: [await writeItem(it)] }; } });
+    await t.clothes.wearCut('socks/knee');
+    await t.clothes.wearCut('drawer:bodice');
+    expect(t.worn()).toEqual(['Bodice', 'Socks']);
+    await t.clothes.wearCut('drawer:set');
+    expect(t.worn()).toEqual(['Bodice and skirt', 'Socks']);
+    expect(seen).toEqual([1, 1]); // the socks only: the bodice isn't handed over to be hung beneath
+    await t.store.undo();
+    expect(t.worn()).toEqual(['Bodice', 'Socks']);
   }, 60000);
 
   it('that are saved keep garments of every kind, and know when they were changed', async () => {

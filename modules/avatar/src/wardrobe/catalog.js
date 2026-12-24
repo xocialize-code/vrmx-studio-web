@@ -29,6 +29,10 @@ const CARDS = [
   // what hangs gets a sewn cut where a module makes one, and then that one comes first; this one clings
   card('tshirt', 'T-shirt', 'tops', [cut('close', 'Close fit', 'tshirt')], { words: 'tee short sleeves' }),
   card('shirt', 'Shirt', 'tops', [cut('close', 'Close fit', 'shirt')], { words: 'blouse button up collar' }),
+  card('blouse', 'Puff-sleeve blouse', 'tops', [
+    cut('short', 'Short sleeves', 'shirt', { values: { sleeve: 0.34, puff: 0.75, fit: 0.3, cuff: 'band', cuffSize: 0.3, collar: 'stand', collarSize: 0.3, neckDepth: 0.1 }, look: { colors: { base: '#f4f0e8', trim: '#e8e0d2' }, closure: { type: 'buttons', color: '#d9cfbd' } } }),
+    cut('long', 'Long sleeves', 'shirt', { values: { sleeve: 1, puff: 0.6, fit: 0.3, cuff: 'band', cuffSize: 0.7, collar: 'stand', collarSize: 0.3, neckDepth: 0.1 }, look: { colors: { base: '#f4f0e8', trim: '#e8e0d2' }, closure: { type: 'buttons', color: '#d9cfbd' } } }),
+  ], { words: 'shirt balloon sleeve corset dirndl' }),
   card('longsleeve', 'Long sleeve', 'tops', [cut('close', 'Close fit', 'longsleeve')], { words: 'pullover jumper top' }),
   card('tank', 'Tank top', 'tops', [cut('close', 'Close fit', 'tank')], { words: 'vest sleeveless singlet' }),
   card('crop', 'Crop top', 'tops', 'crop', { words: 'short belly' }),
@@ -177,7 +181,7 @@ export function withCuts(more = []) {
     for (const k of m.cuts || []) {
       const c = cards.find((x) => x.id === k.card);
       if (!c) continue;
-      const made = { id: k.id, name: k.name, module: m.module, picture: k.picture || null, flat: !!k.flat };
+      const made = { id: k.id, name: k.name, module: m.module, picture: k.picture || null, flat: !!k.flat, ...(k.instead?.length ? { instead: k.instead.map((id) => `${m.module}:${id}`) } : {}) };
       if (k.first) { const at = ahead[c.id] || 0; c.cuts.splice(at, 0, made); ahead[c.id] = at + 1; if (!at) c.chosen = made.id; } else c.cuts.push(made);
     }
   }
