@@ -20,7 +20,8 @@ async function start() {
   const more = { item: { ...designer, module: 'item', change: { ...designer.change, make: async (id, set, o) => { made.push(set); return designer.change.make(id, set, o); } } } };
   const clothes = scope.run(() => createClothes({ store, makers: [{ id: 'item', holds: 'x-xocialize.outfit-recipe', verb: 'Edit Shape' }], load: async () => ({ cards, outfits: OUTFITS, more }) }));
   await clothes.open();
-  const choices = async () => { for (let i = 0; i < 200; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 2)); if (clothes.choices.value) break; } await new Promise((r) => setTimeout(r, 30)); return clothes.choices.value; };
+  // (the rows of the same garment stay while its next revision is read, so a test says what it waits for)
+  const choices = async (there = () => true) => { for (let i = 0; i < 1500; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 2)); if (clothes.choices.value && there(clothes.choices.value)) break; } await new Promise((r) => setTimeout(r, 30)); return clothes.choices.value; };
   const steps = () => store.state.history.undo.length, entry = (id) => store.state.clothes.find((c) => c.id === id);
   return { store, clothes, made, choices, steps, entry };
 }
@@ -38,13 +39,14 @@ describe('changing a garment beside her', () => {
     expect(r.changed).toBe(true);
     expect(t.steps()).toBe(n + 1);
     expect(t.store.state.history.undo.at(-1)).toBe('Change Skirt: color');
-    expect((await t.choices()).parts[0].colors[0].hex).toBe('#a03040');
+    const red = (c) => c.parts[0].colors[0].hex === '#a03040';
+    expect((await t.choices(red)).parts[0].colors[0].hex).toBe('#a03040');
     // hers now, on the card it was made from still, and kept when it comes off
     expect([t.entry(id).asMade, t.entry(id).worn, t.entry(id).source]).toEqual([false, true, 'the wardrobe, changed']);
     expect(t.clothes.ofCard.value[id].cut).toBe('skirt/flared');
     expect(t.clothes.own.value.of[id]).toBe(`closet:${id}`);
     await t.store.undo();
-    expect([t.entry(id).asMade, (await t.choices()).parts[0].colors[0].hex === '#a03040']).toEqual([true, false]);
+    expect([t.entry(id).asMade, red(await t.choices((c) => !red(c)))]).toEqual([true, false]);
     await t.store.redo();
     await t.store.takeOffItem(id);
     expect(t.entry(id).worn).toBe(false);
