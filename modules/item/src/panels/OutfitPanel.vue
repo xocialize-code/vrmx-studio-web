@@ -4,7 +4,7 @@
 import { computed } from 'vue';
 import Icon from '@/components/Icon.vue';
 import { FAMILIES, FAMILY_NAMES, PRESETS, PRESET_IDS } from '@vrmxa-core/outfit/index.js';
-import { NOT_OFFERED } from '@/outfit/catalog.js';
+import { NOT_OFFERED } from '../outfit/catalog.js';
 
 const props = defineProps<{ state: any; labelOf: (g: any) => string; findings: (id: string) => any[]; disabled?: boolean;
   /** What is open are clothes the character wears, edited for the Clothes panel: they have no name of their own. */
