@@ -2,7 +2,7 @@
 import { Vector3 } from 'three';
 import { clock, hourOf } from '../edit/daylight.js';
 import { overlaps } from '../edit/overlap.js';
-import { Shapes, placementOf } from '../edit/placing.js';
+import { Shapes, feetOf, placementOf } from '../edit/placing.js';
 import { roomOf } from '../edit/room.js';
 import { inDoorway } from '../edit/standing.js';
 import { readable } from '../scene/words.js';
@@ -13,11 +13,12 @@ import { lineOf, listed, said, settingSaid } from './steps.js';
 export const FULL = 200000;
 const DOWN = new Vector3(0, -1, 0);
 
-/** What a thing stands on: the node under its middle or one of its corners, and how far below it is. */
+/** What a thing stands on: what is nearest under one of its feet, and how far below it is. */
 export function under(world, n, shapes = new Shapes(world, new Set())) {
-  const b = world.boxOf(n), at = [[0.5, 0.5], [0.08, 0.08], [0.92, 0.08], [0.08, 0.92], [0.92, 0.92]]; let best = /** @type {any} */ (null);
-  for (const [u, v] of at) {
-    const o = new Vector3(b.min.x + (b.max.x - b.min.x) * u, b.min.y + 0.03, b.min.z + (b.max.z - b.min.z) * v), h = shapes.through(o, DOWN).find((/** @type {any} */ k) => k.normal.y > 0.7 && k.node !== n && k.node.parent !== n);
+  const low = world.boxOf(n).min.y, own = world.ownBox(n), scale = n.object3d.getWorldScale(new Vector3()), mid = own.getCenter(new Vector3()).multiply(scale); let best = /** @type {any} */ (null);
+  for (const f of feetOf(n, own.min.y * scale.y, mid)) {
+    // drawn in a little, as where it was put (edit/standing.js)
+    const o = new Vector3(mid.x + (f.x - mid.x) * 0.95, 0, mid.z + (f.z - mid.z) * 0.95).divide(scale).applyMatrix4(n.object3d.matrixWorld).setY(low + 0.03), h = shapes.through(o, DOWN).find((/** @type {any} */ k) => k.normal.y > 0.7 && k.node !== n && k.node.parent !== n);
     if (h && (!best || h.distance < best.gap + 0.03)) best = { node: h.node, gap: Math.max(0, h.distance - 0.03) };
   }
   return best;
@@ -27,7 +28,7 @@ export function under(world, n, shapes = new Shapes(world, new Set())) {
 export function troubles(world, room = roomOf(world), only = null) {
   const name = (/** @type {any} */ n) => n.id, out = overlaps(world, only).sort((a, b) => b.deep - a.deep).map((o) => {
     const [a, b] = only && !only.has(o.b) ? [o.b, o.a] : [o.a, o.b], w = o.way.clone().multiplyScalar(b === o.b ? 1 : -1), way = Math.abs(w.y) > 0.7 ? (w.y > 0 ? 'up' : 'down') : Math.abs(w.x) > Math.abs(w.z) ? (w.x > 0 ? 'to +x' : 'to -x') : w.z > 0 ? 'to +z' : 'to -z';
-    return `${name(b)} stands ${Math.round(o.deep * 100)} cm deep in ${name(a)}: the shortest way out is ${way}.`;
+    return `${name(b)} stands ${Math.round(o.deep * 100)} cm deep in the collision shape of ${name(a)}: the shortest way out is ${way}.`;
   });
   const shapes = new Shapes(world, new Set());
   for (const n of world.things) {
@@ -52,8 +53,8 @@ function hides(b, o, room) {
 /** The room in a few lines. */
 export function roomText(r) {
   if (!r) return 'There is no room: nothing encloses a place. Things stand on the ground at 0, and `wall` can’t be used.';
-  const o = r.openings.map((/** @type {any} */ k) => `${k.door ? 'a doorway' : 'a window'} in the ${k.wall} wall, ${k.wall === 'back' || k.wall === 'front' ? 'x' : 'z'} from ${said(k.from)} to ${said(k.to)}, ${said(k.low)} to ${said(k.high)} up`);
-  return `The room (${r.node.id}) inside: x from ${said(r.x[0])} (left wall) to ${said(r.x[1])} (right wall), z from ${said(r.z[0])} (back wall) to ${said(r.z[1])} (front wall), floor at ${said(r.floor)}${r.ceiling === null ? ', no ceiling' : `, ceiling at ${said(r.ceiling)}`}. ${o.length ? `Openings: ${o.join('; ')}.` : 'Its walls have no openings.'}`;
+  const o = r.openings.map((/** @type {any} */ k) => `${k.door ? 'a doorway' : 'a window'} in the ${k.wall} wall, ${k.wall === 'back' || k.wall === 'front' ? 'x' : 'z'} from ${said(k.from)} to ${said(k.to)}, ${said(r.floor + k.low)} to ${said(r.floor + k.high)} up`);
+  return `The room (${r.node.id}) inside: x from ${said(r.x[0])} (left wall) to ${said(r.x[1])} (right wall), z from ${said(r.z[0])} (back wall) to ${said(r.z[1])} (front wall), floor at ${said(r.floor)}${r.ceiling === null ? ', no ceiling' : `, ceiling at ${said(r.ceiling)}${r.beams === null ? '' : `, its beams down to ${said(r.beams)}`}`}. ${o.length ? `Openings: ${o.join('; ')}.` : 'Its walls have no openings.'}`;
 }
 
 /** Everything in the open scene. */
@@ -94,13 +95,13 @@ export function thingText({ f, world }, n, settings) {
 
 /** What came of an agent's steps. */
 export function doneText({ f, world }, { done, failed }) {
-  const r = roomOf(world), here = done.map((/** @type {any} */ d) => (d.id ? f.world.tree.find(d.id) : null)), lines = done.map((/** @type {any} */ d, /** @type {number} */ i) => `${i + 1}. ${d.do}: ${here[i] ? here[i].model ? thingLine(world, here[i], r, f) : pointLine(world, here[i]) : d.what ?? 'it is gone again'}`);
+  const r = roomOf(world), here = done.map((/** @type {any} */ d) => (d.id ? f.world.tree.find(d.id) : null)), lines = done.map((/** @type {any} */ d, /** @type {number} */ i) => `${i + 1}. ${d.do}: ${here[i] ? here[i].model ? thingLine(world, here[i], r, f) : pointLine(world, here[i], d.do) : d.what ?? 'it is gone again'}`);
   if (failed) lines.push(`${failed.n}. ${failed.what} was NOT done: ${failed.why}.${done.length ? ' What came before it stays.' : ''} Nothing after it was tried.`);
   const touched = new Set(here.filter((/** @type {any} */ n) => n?.model)), bad = touched.size ? troubles(world, r, touched) : [];
   if (bad.length) lines.push('', 'To look at:', ...bad.slice(0, 16).map((t) => `- ${t}`), ...(bad.length > 16 ? [`- and ${bad.length - 16} more`] : [])); else if (touched.size) lines.push('', 'None of it stands in anything else, in the air or in a doorway.');
   return lines.join('\n');
 }
-const pointLine = (world, n) => { const w = world.whereIs(n); return `${n.id}: at ${w.at.map(said).join(', ')}${n.type === 'Marker' ? `, turn ${said(w.turn)}` : ''}`; };
+const pointLine = (world, n, step) => { const w = world.whereIs(n); return `${n.id === step ? '' : `${n.id}: `}at ${w.at.map(said).join(', ')}${n.type === 'Marker' ? `, turn ${said(w.turn)}` : ''}`; };
 
 /** The models that can be put in, by their groups. */
 export function modelsText(models, filter = '') {

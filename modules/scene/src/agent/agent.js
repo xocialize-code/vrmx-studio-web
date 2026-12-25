@@ -38,7 +38,7 @@ export function createAgent({ kit, page }) {
       await kit.refreshModels(); const models = kit.models();
       if (model) {
         const m = modelOf(models, String(model)), settings = await kit.settingsFor(m.id);
-        return { text: `${m.name}${m.about ? `: ${m.about}` : ''}${m.place ? ' It is a place: a scene begins with it.' : ''}\n${settings?.length ? `Its settings, for \`add\`, \`set\` and \`scene_new\`:\n${settings.map((/** @type {any} */ s) => `- ${settingSaid(s)}`).join('\n')}` : 'It has no settings.'}` };
+        return { text: `${m.name}${m.about ? `: ${m.about}${/[.!?]$/.test(m.about) ? '' : '.'}` : ''}${m.place ? ' It is a place: a scene begins with it.' : ''}\n${settings?.length ? `Its settings, for \`add\`, \`set\` and \`scene_new\`:\n${settings.map((/** @type {any} */ s) => `- ${settingSaid(s)}`).join('\n')}` : 'It has no settings.'}` };
       }
       const s = page.state(), scenes = page.scenes(), of = (/** @type {string} */ k) => scenes.filter((/** @type {any} */ c) => String(c.id).startsWith(k)).map((/** @type {any} */ c) => c.name);
       return { text: [kit.f ? `Open: “${kit.f.doc.name}”${s.unsaved ? ', with changes that aren’t saved' : ''}, ${kit.world.things.length} things.` : nothing, '', '## Scenes', `- the person’s own: ${listed(of('yours:'))}`, `- ready-made: ${listed(of('ready:'))}`, '', `## Models that can be put in${filter ? `, with “${filter}”` : ''}`, modelsText(models, String(filter))].join('\n') };
@@ -81,8 +81,8 @@ export function createAgent({ kit, page }) {
     },
     async save({ name } = {}) {
       const why = !kit.f ? nothing : wait(); if (why) return refuse(why); const to = String(name ?? '').trim(); if (!to || to.length > 60) return refuse('`name` says what it is to be called, 1 to 60 letters');
-      if (page.scenes().some((/** @type {any} */ s) => same(s.name, to))) return refuse(`there is a scene called “${to}” already, and nothing is saved over: take another name`);
-      const was = kit.f.doc.name; kit.rename(to); const r = await page.save(); if (r?.saved) return { text: `Saved in the person’s Library as “${r.saved}”. It stays open.` };
+      if (page.scenes().some((/** @type {any} */ s) => same(s.name, to))) return refuse(`there is a scene called “${to}” already, and nothing is saved over: take another name, or ask the person to save theirs`);
+      const was = kit.f.doc.name; kit.rename(to); const r = await page.save(); if (r?.saved) return { text: `Saved in the person’s Library as “${r.saved}”, with a copy of everything in it. It stays open.` };
       kit.rename(was); return refuse(r?.failed ? `It wasn’t saved: ${r.failed}` : 'It wasn’t saved: the person hasn’t said who makes their models and scenes. They are asked when they save one themselves');
     },
     /** author: whose it is, for a file that goes out; picture: with one of it in the file */

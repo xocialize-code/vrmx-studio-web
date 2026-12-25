@@ -3,9 +3,9 @@
 import { Box3, Vector3 } from 'three';
 import { eachSeen } from '../scene/world.js';
 
-/** What is meant to give light, by the words of its tags. */
+/** What is meant to give light, by the words of its tags and of its name. */
 const LAMP = /(^|[:_-])(lamp|light|lantern|candle|torch|chandelier|sconce)s?($|[:_-])/i;
-export const isLamp = (/** @type {any} */ node) => (node.manifest?.tags ?? []).some((/** @type {any} */ t) => LAMP.test(String(t)));
+export const isLamp = (/** @type {any} */ node) => [...(node.manifest?.tags ?? []), ...String(node.manifest?.name ?? '').split(/\s+/)].some((/** @type {any} */ t) => LAMP.test(String(t)));
 
 /**
  * Where a thing glows, in its own frame, what colour that is and in which states.

@@ -6,7 +6,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { setHour } from '../edit/daylight.js';
 import { isLamp } from '../edit/glow.js';
-import { letDown, loadOf } from '../edit/placing.js';
+import { HAIR, letDown, loadOf } from '../edit/placing.js';
 import { roomOf } from '../edit/room.js';
 import { placeOf } from '../edit/standing.js';
 import { turnOf } from '../scene/world.js';
@@ -50,7 +50,8 @@ export function misfit(/** @type {any} */ s) {
 export function find(world, /** @type {string} */ ref) {
   const n = world.thing(ref) ?? world.point(ref); if (n) return n;
   const all = [...world.names].filter(([, name]) => same(name, ref)).map(([k]) => k), points = world.points().filter((/** @type {any} */ p) => same(String(p.name ?? ''), ref));
-  return all[0] ?? points[0] ?? no(`there is nothing called ${JSON.stringify(ref)} in the scene. There are: ${listed([...world.names].map(([k, name]) => (same(k.id, name) ? k.id : `${k.id} (${name})`)))}`);
+  const views = world.views().filter((/** @type {any} */ v) => v.id === ref || same(v.name, ref));
+  return all[0] ?? points[0] ?? (views[0] && world.tree.find(views[0].id)) ?? no(`there is nothing called ${JSON.stringify(ref)} in the scene. There are: ${listed([...world.names].map(([k, name]) => (same(k.id, name) ? k.id : `${k.id} (${name})`)))}`);
 }
 /** A model by its name or id, the agent's own drafts first. */
 export function modelOf(/** @type {any[]} */ models, /** @type {string} */ ref) {
@@ -108,7 +109,9 @@ function known(made, /** @type {any} */ settings, name) {
 }
 /** One setting: what it is called, what it is now and what it can be. */
 export function settingSaid(/** @type {any} */ s) {
-  const range = s.choices?.length ? s.choices.join(' | ') : s.kind === 'color' ? 'a color' : s.kind === 'yes' ? 'yes | no' : s.least !== undefined && s.most !== undefined ? `${s.least} to ${s.most}${s.kind === 'length' ? ' m' : ''}` : s.kind;
+  // a length in the unit its value has: "400mm", from 250mm to 600mm
+  const unit = s.kind === 'length' ? /[a-z]+$/.exec(String(s.value))?.[0] ?? 'm' : '', per = { mm: 1000, cm: 100 }[unit] ?? 1, end = (/** @type {number} */ v) => `${Math.round(v * per * 1000) / 1000}${unit}`;
+  const range = s.choices?.length ? s.choices.join(' | ') : s.kind === 'color' ? 'a color' : s.kind === 'yes' ? 'yes | no' : s.least !== undefined && s.most !== undefined ? `${end(s.least)} to ${end(s.most)}` : s.kind;
   return `${s.name} = ${s.value} (${s.label}: ${range})`;
 }
 
@@ -127,9 +130,10 @@ const one = {
     const { f, world } = kit, node = find(world, s.id), of = whole(f, node); if (of) no(`${world.names.get(node)} belongs to ${world.names.get(of)}, and goes where that goes: move \`${of.id}\``);
     if (!WHERE.some((k) => s[k] !== undefined)) no('it says nothing about where: give `at`, `on`, `wall`, `beside`, `turn` or `facing`');
     const only = ['turn', 'facing'].some((k) => s[k] !== undefined) && !['at', 'on', 'wall', 'beside'].some((k) => s[k] !== undefined);
+    if (node.type === 'Camera') no('a view is set with `view`: the same name, with `from` and `to`');
     if (!node.model && node.type !== 'Marker') { if (s.at?.length !== 3) no('a light goes to `at` [x, y, z]'); f.move([{ id: node.id, matrix: new Matrix4().makeTranslation(...s.at) }], 'Move'); return { id: node.id }; }
     // only turned: where it is, as high as it is
-    if (only) { const p = new Vector3().setFromMatrixPosition(node.object3d.matrixWorld), low = node.model ? world.boxOf(node).min.y : p.y; go(kit, node, { ...s, at: [p.x, low, p.z] }, 'Move'); } else go(kit, node, s, 'Move');
+    if (only) { const p = new Vector3().setFromMatrixPosition(node.object3d.matrixWorld), low = node.model ? world.boxOf(node).min.y - (node.file?.plan?.bodies?.some((/** @type {any} */ k) => !k.kinematic) ? HAIR : 0) : p.y; go(kit, node, { ...s, at: [p.x, low, p.z] }, 'Move'); } else go(kit, node, s, 'Move');
     return { id: node.id };
   },
   set(s, kit, made) {
@@ -170,7 +174,9 @@ const one = {
   view(s, kit) {
     const from = new Vector3(...s.from), to = new Vector3(...s.to); if (from.distanceTo(to) < 0.05) no('`from` and `to` are the same place');
     const m = new Matrix4().lookAt(from, to, Math.abs(to.clone().sub(from).normalize().y) > 0.999 ? new Vector3(0, 0, -1) : new Vector3(0, 1, 0)), q = new Quaternion().setFromRotationMatrix(m);
-    kit.f.add('Camera', { name: s.name, matrix: new Matrix4().compose(from, q, new Vector3(1, 1, 1)), props: { focalLength: 20 } }); return { what: `the view “${s.name}” is there, for \`scene_look\` and for the person` };
+    const matrix = new Matrix4().compose(from, q, new Vector3(1, 1, 1)), there = kit.world.views().find((/** @type {any} */ v) => same(v.name, s.name));
+    if (there) kit.f.move([{ id: there.id, matrix }], 'Move'); else kit.f.add('Camera', { name: s.name, matrix, props: { focalLength: 20 } });
+    return { what: `the view “${s.name}” ${there ? 'looks from there now' : 'is there'}, for \`scene_look\` and for the person` };
   },
 };
 function remake(s, kit, made, node) {
@@ -184,7 +190,7 @@ function remake(s, kit, made, node) {
 
 /** A thing in a line: what it is, how large, and where. */
 export function lineOf(world, n, floor = 0) {
-  const name = world.names.get(n) ?? n.name ?? n.id, w = world.whereIs(n), size = n.model ? world.sizeOf(n) : null, low = n.model ? world.boxOf(n).min.y - floor : w.at[1] - floor;
-  const up = Math.abs(low) > 0.05 ? `, ${said(low)} up` : '';
+  const name = world.names.get(n) ?? n.name ?? n.id, w = world.whereIs(n), size = n.model ? world.sizeOf(n) : null, low = n.model ? world.boxOf(n).min.y : w.at[1];
+  const up = Math.abs(low - floor) > 0.05 ? `, ${said(low)} up` : '';
   return `${n.id}${same(n.id, name) ? '' : ` (${name})`}: ${size ? `${size.map(said).join(' × ')} m, ` : ''}at ${said(w.at[0])}, ${said(w.at[2])}${up}, turn ${Math.round(turnOf(n.object3d.matrixWorld)) % 360}`;
 }

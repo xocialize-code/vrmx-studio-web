@@ -7,7 +7,7 @@ import { openWorld, worldOf } from '../src/scene/world.js';
 import { useFurnish } from '../src/useFurnish.ts';
 import { createAgent } from '../src/agent/agent.js';
 import { GUIDE } from '../src/agent/guide.js';
-import { misfit, TAKES } from '../src/agent/steps.js';
+import { misfit, settingSaid, TAKES } from '../src/agent/steps.js';
 
 const spec = (name) => new Uint8Array(readFileSync(fileURLToPath(new URL(`../../../../vrmx-specification/${name}`, import.meta.url))));
 const url = (name) => `data:application/octet-stream;base64,${Buffer.from(spec(`fixtures-vrmxi/items/${name}.vrmxi`)).toString('base64')}`;
@@ -35,6 +35,24 @@ const ids = (t) => t.f.doc.nodes.map((n) => n.id);
 
 describe('an agent reads', () => {
   it('knows every step from the guide', () => { for (const k of Object.keys(TAKES)) expect(GUIDE).toContain(`\`${k}\``); });
+  it('says a setting in the unit it has', () => {
+    expect(settingSaid({ name: 'back', label: 'Height of the back', kind: 'length', value: '400mm', least: 0.25, most: 0.6 })).toBe('back = 400mm (Height of the back: 250mm to 600mm)');
+    expect(settingSaid({ name: 'ww', label: 'Window width', kind: 'length', value: '1.2m', least: 0.7000000000000001, most: 2.4 })).toBe('ww = 1.2m (Window width: 0.7m to 2.4m)');
+    expect(settingSaid({ name: 'n', label: 'Seats', kind: 'whole', value: '2', least: 1, most: 3 })).toBe('n = 2 (Seats: 1 to 3)');
+  });
+  it('a loose thing is put down a hair above, or a round one falls through a round table (Rapier 0.21)', async () => {
+    const t = await start(); await t.agent('new', { name: 'Bare' }); await t.agent('build', { steps: [{ do: 'add', model: 'Stool', at: [0, 0] }, { do: 'add', model: 'Chest', at: [2, 0] }] });
+    const y = (id) => { const n = t.world.thing(id); return { loose: n.file.plan.bodies.some((b) => !b.kinematic), low: t.world.boxOf(n).min.y }; }, [stool, chest] = [y('stool'), y('chest')];
+    expect(stool.loose).toBe(true); expect(stool.low).toBeCloseTo(1e-4, 6); expect(chest.loose).toBe(false); expect(chest.low).toBeCloseTo(0, 6);
+    await t.agent('build', { steps: [{ do: 'put', id: 'stool', turn: 40 }] }); expect(y('stool').low).toBeCloseTo(1e-4, 6);
+  });
+  it('a view of the same name looks from somewhere else then, and can be taken away', async () => {
+    const t = await start(), see = (from) => ({ do: 'view', name: 'Corner', from, to: [0, 1, 0] }), views = () => t.f.doc.nodes.filter((n) => n.type === 'Camera' && n.name === 'Corner');
+    await t.agent('build', { steps: [see([1, 1.6, 1])] }); const r = await t.agent('build', { steps: [see([2, 1.5, 0])] });
+    expect(r.text).toContain('“Corner” looks from there now'); expect(views().length).toBe(1); expect(views()[0].transform.p).toEqual([2, 1.5, 0]);
+    expect((await t.agent('build', { steps: [{ do: 'put', id: 'Corner', at: [0, 0] }] })).text).toContain('a view is set with `view`');
+    await t.agent('build', { steps: [{ do: 'remove', id: 'Corner' }] }); expect(views().length).toBe(0);
+  });
   it('finds the scenes and the models', async () => {
     const t = await start(), all = (await t.agent('list')).text;
     for (const w of ['Kitchen', 'Coffee Shop', 'Stool: To sit on.', 'Drafts by agents']) expect(all).toContain(w);
@@ -88,7 +106,7 @@ describe('an agent furnishes', () => {
     const r = await t.agent('build', { steps: [{ do: 'remove', id: 'chest' }] }); expect(r.text).toContain('on the floor: box'); expect(t.world.boxOf(t.world.thing('box')).min.y).toBeLessThan(0.05);
   });
   it('says what stands in something else', async () => {
-    const t = await start(), r = await t.agent('build', { steps: [{ do: 'add', model: 'Chest', at: [2.4, -2.3] }, { do: 'add', model: 'Chest', name: 'Second', at: [2.5, -2.3] }] }); expect(r.text).toMatch(/second stands \d+ cm deep in chest: the shortest way out is/);
+    const t = await start(), r = await t.agent('build', { steps: [{ do: 'add', model: 'Chest', at: [2.4, -2.3] }, { do: 'add', model: 'Chest', name: 'Second', at: [2.5, -2.3] }] }); expect(r.text).toMatch(/second stands \d+ cm deep in the collision shape of chest: the shortest way out is/);
     expect((await t.agent('build', { steps: [{ do: 'put', id: 'second', at: [2.5, 1.4, -2.3] }] })).text).toMatch(/second hangs in the air, \d+ cm above/);
   });
 });

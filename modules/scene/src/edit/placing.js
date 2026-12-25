@@ -17,6 +17,8 @@ const NEAR = 0.09;
 const TALL = 0.6, STEP = 0.32;
 /** A thing's place goes in steps of this much: furniture, and what is small. */
 const GRID = { large: 0.05, small: 0.01 };
+/** So far above what it stands on a loose thing is put down. In Rapier 0.21 a cylinder that touches a flat cylinder with a gap of exactly 0 falls through it: a round cup through a round table. */
+export const HAIR = 1e-4;
 const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
 const round = (/** @type {number} */ v, /** @type {number} */ step) => Math.round(v / step) * step;
 
@@ -78,6 +80,7 @@ export class Placing {
     /** Its half width and depth, its middle and its lowest point, in its own frame but in the world's metres. */
     const b = this.own.isEmpty() ? new Box3(new Vector3(-0.05, 0, -0.05), new Vector3(0.05, 0.05, 0.05)) : new Box3(this.own.min.clone().multiply(this.scale), this.own.max.clone().multiply(this.scale));
     this.half = b.getSize(new Vector3()).multiplyScalar(0.5); this.middle = b.getCenter(new Vector3()); this.low = b.min.y; this.high = b.max.y;
+    this.hair = node.file?.plan?.bodies?.some((/** @type {any} */ k) => !k.kinematic) ? HAIR : 0;
     this.tall = this.half.y * 2 > TALL; this.wide = Math.max(this.half.x, this.half.z) * 2 > 0.3;
     this.load = node.model ? loadOf(world, node) : [];
     this.shapes = new Shapes(world, new Set([node, ...this.load.map((l) => l.node), ...below(node)]));
@@ -98,7 +101,7 @@ export class Placing {
     this.last = { matrix: this.matrix(found.p, found.q), on: found.on ?? null, touches: found.touches ?? false };
     return this.last;
   }
-  matrix(p, q) { return new Matrix4().compose(p, q, this.scale); }
+  matrix(p, q) { return new Matrix4().compose(this.hair ? p.clone().setY(p.y + this.hair) : p, q, this.scale); }
   /** Everything that moves with it, where it is then: for the document. */
   all(matrix = (this.last?.matrix ?? this.start)) {
     const by = new Matrix4().multiplyMatrices(matrix, this.start.clone().invert());
@@ -200,6 +203,21 @@ export class Placing {
   }
 }
 
+/**
+ * Where a thing meets the ground, in its own frame but in the world's metres: the places of its lowest edges, 5 cm apart at least, and its middle
+ * when there is something low there too. So a bench round a corner doesn't stand on a rug that lies in the corner.
+ */
+export function feetOf(node, low, middle) {
+  const inv = node.object3d.matrixWorld.clone().invert(), scale = node.object3d.getWorldScale(new Vector3()), into = new Matrix4(), v = new Vector3(), seen = new Map(), meshes = /** @type {any[]} */ ([]);
+  eachSeen(node.model, (o) => {
+    meshes.push(o); const at = o.geometry.attributes.position; if (!at) return; into.multiplyMatrices(inv, o.matrixWorld);
+    for (let i = 0; i < at.count; i++) { v.fromBufferAttribute(at, i).applyMatrix4(into).multiply(scale); if (v.y > low + 0.02) continue; const k = `${Math.round(v.x * 20)},${Math.round(v.z * 20)}`; if (!seen.has(k)) seen.set(k, new Vector3(v.x, 0, v.z)); }
+  });
+  const under = new Vector3(middle.x, low - 0.01, middle.z).divide(scale).applyMatrix4(node.object3d.matrixWorld), ray = new Raycaster(under, UP, 0, 0.04);
+  if (ray.intersectObjects(meshes, false).length) seen.set('middle', new Vector3(middle.x, 0, middle.z));
+  const all = [...seen.values()], most = 60; return all.length > most ? all.filter((_, i) => i % Math.ceil(all.length / most) === 0) : all;
+}
+
 /** What hangs on a node as a node of its own, all the way down. */
 function below(node) { const out = /** @type {any[]} */ ([]); for (const c of node.children) out.push(c, ...below(c)); return out; }
 
@@ -229,5 +247,5 @@ export function letDown(world, node, without = /** @type {any[]} */ ([])) {
   const p = new Placing(world, node); p.shapes.all = p.shapes.all.filter((s) => !without.includes(s.node));
   const e = p.start.elements, y = e[13] + p.low, c = p.middle.clone().applyQuaternion(p.turn).add(new Vector3(e[12], 0, e[14]));
   const h = p.shapes.through(new Vector3(c.x, y + 0.02, c.z), DOWN).find((k) => k.normal.y > 0.7), m = p.start.clone();
-  m.elements[13] = (h ? h.point.y : Math.min(p.floor, y)) - p.low; return m;
+  m.elements[13] = (h ? h.point.y + p.hair : Math.min(p.floor, y)) - p.low; return m;
 }

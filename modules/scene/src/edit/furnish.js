@@ -97,10 +97,10 @@ export class Furnishing {
   /** From which of VRMX Studio's models a thing was made, and how. */
   madeFrom(id) { return this.node(id)?.extensions?.[MADE] ?? null; }
 
-  /** A place in the world as a node's own numbers, to the millimetre. */
+  /** A place in the world as a node's own numbers, to the millimetre; its height finer, since a loose thing is put down a hair above (`HAIR` in placing.js). */
   at(id, matrix) {
-    const t = localOf(this.world.tree.find(id), matrix), mm = (/** @type {number} */ v) => Math.round(v * 1000) / 1000 + 0;
-    return { ...t, p: t.p.map(mm), q: evenTurn(t.q) };
+    const t = localOf(this.world.tree.find(id), matrix), to = (/** @type {number} */ v, /** @type {number} */ i) => { const k = i === 1 ? 1e5 : 1e3; return Math.round(v * k) / k + 0; };
+    return { ...t, p: t.p.map(to), q: evenTurn(t.q) };
   }
   /** Put things elsewhere, all in one step. @param {{ id: string, matrix: Matrix4 }[]} list @param {string} label */
   move(list, label) {

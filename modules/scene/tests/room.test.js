@@ -14,7 +14,9 @@ import { CEILING, ROOM, scene } from './boxes.js';
 describe('a room in numbers', () => {
   it('is measured from inside, with its doorway and its window', () => {
     const r = roomOf(scene({ room: ROOM, ceiling: CEILING }));
-    expect(r.x).toEqual([-2.5, 2.5]); expect(r.z).toEqual([-2, 2]); expect(r.floor).toBe(0); expect(r.ceiling).toBe(2.5);
+    expect(r.x).toEqual([-2.5, 2.5]); expect(r.z).toEqual([-2, 2]); expect(r.floor).toBe(0); expect(r.ceiling).toBe(2.5); expect(r.beams).toBe(null);
+    // a beam over the middle isn't the ceiling
+    const b = roomOf(scene({ room: ROOM, ceiling: { ...CEILING, boxes: [...CEILING.boxes, [5.4, 0.16, 0.14, 0, 2.34, 0]] } })); expect(b.ceiling).toBe(2.5); expect(b.beams).toBe(2.34);
     expect(r.openings.map((o) => [o.wall, o.door])).toEqual([['back', false], ['front', true]]);
     const [window, door] = r.openings;
     expect(window.from).toBeCloseTo(0.5, 0); expect(window.to).toBeCloseTo(1.5, 0); expect(Math.abs(window.low - 1)).toBeLessThan(0.06); expect(Math.abs(window.high - 2)).toBeLessThan(0.06);

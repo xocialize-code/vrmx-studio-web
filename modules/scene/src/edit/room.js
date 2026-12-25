@@ -1,7 +1,8 @@
 // The room somebody furnishes, in numbers: how far it is from wall to wall, where its floor and ceiling are, and where its walls
 // are open. Worked out with rays from inside, so it holds for any model of a room. For whoever can't see it: an AI agent.
 //
-//   roomOf(world)  → { node, name, x: [left, right], z: [back, front], floor, ceiling, openings } | null when nothing encloses a place
+//   roomOf(world)  → { node, name, x: [left, right], z: [back, front], floor, ceiling, beams, openings } | null when nothing encloses a place
+//   beams: how low the lowest of them comes, when there are any
 //
 // back is where one looks on coming in (-z), front is +z, left -x, right +x: a room of VRMX Studio has its front door at the front.
 import { Vector3 } from 'three';
@@ -56,8 +57,12 @@ function measured(shapes, s, p) {
     if (all.length < 4) return null;
     at[side] = usual(all);
   }
-  const over = shapes.through(new Vector3(p.x, floor + 1, p.z), UP, { overhead: true }).find((h) => h.normal.y < -0.5 && h.point.y > floor + 1.7 && size(h.box) > 2);
-  return { node: only, x: [cm(p.x - at.left), cm(p.x + at.right)], z: [cm(p.z - at.back), cm(p.z + at.front)], floor: cm(floor), ceiling: over ? cm(over.point.y) : null };
+  // in several places, since a beam may run over the middle
+  const overs = /** @type {number[]} */ ([]); for (const u of [-0.7, -0.35, 0, 0.35, 0.7]) for (const v of [-0.7, -0.35, 0, 0.35, 0.7]) {
+    const o = new Vector3(p.x + (u < 0 ? -u * -at.left : u * at.right), floor + 1.7, p.z + (v < 0 ? -v * -at.back : v * at.front)), h = shapes.through(o, UP, { overhead: true }).find((k) => k.normal.y < -0.5 && size(k.box) > 2); if (h) overs.push(h.point.y);
+  }
+  const over = overs.length > 12 ? usual(overs) : null;
+  return { node: only, x: [cm(p.x - at.left), cm(p.x + at.right)], z: [cm(p.z - at.back), cm(p.z + at.front)], floor: cm(floor), ceiling: over === null ? null : cm(over), beams: over !== null && Math.min(...overs) < over - 0.03 ? cm(Math.min(...overs)) : null };
 }
 
 /** Where a wall lets through: doorways and windows. Each { wall, from, to (along it), low, high, door } */

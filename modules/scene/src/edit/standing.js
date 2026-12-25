@@ -4,20 +4,22 @@
 //
 //   placeOf(world, node, where, room)  → { matrix, on, moves }     moves: everything that goes along, for Furnishing.move; it throws with what is wrong, in words
 //
-//   where: one of   at: [x, z]            on the floor there, or on what lies there; [x, y, z]: its lowest point exactly there
+//   where: one of   at: [x, z]            its own place there, on the floor or on what lies there; [x, y, z]: its lowest point at the height y
 //                   on: thing             on top of it, in its middle or at `at`, or beside what stands there already
-//                   wall: 'back' …        its back to that wall, or hung on it; along: where on it (x for back and front, z for left and right); up: how high its lowest point is
+//                   wall: 'back' …        its back to that wall, or hung on it; along: where on it (x for back and front, z for left and right); up: the height of its lowest point
 //                   beside: thing         with side: 'left' | 'right' | 'front' | 'back' as one looks at that thing's front; gap: metres between them; shift: metres to the right along that side
 //          and      turn: degrees         0 looks to the front (+z), 90 to the right (+x)
 //                   facing: thing | [x, z]   instead of turn
 //   nothing of these: the free place that is nearest to the middle of the room
 import { Box3, Quaternion, Vector3 } from 'three';
-import { Placing } from './placing.js';
+import { Placing, feetOf } from './placing.js';
 import { WALLS } from './room.js';
 
 const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
 /** Somebody walks onto what is lower than this without noticing: a rug, a step, a platform. */
 const LOW = 0.32;
+/** What is thinner than this and wider than that lies under other things: a rug, a mat. */
+const THIN = 0.03, WIDE = 0.6;
 /** So far off a wall it stands, so that the two don't run into each other. */
 const AIR = 0.005;
 /** The middle of what hangs is this high when nobody says: where people look. */
@@ -56,12 +58,18 @@ export function placeOf(world, node, where, room) {
 const middle = (/** @type {any} */ c) => { const r = c.room, b = c.world.box; return r ? [(r.x[0] + r.x[1]) / 2, (r.z[0] + r.z[1]) / 2] : [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2]; };
 /** Where its middle is, away from its own place, when it is turned like that. */
 const off = (/** @type {any} */ c, /** @type {Quaternion} */ q) => c.p.middle.clone().setY(0).applyQuaternion(q);
-/** The four corners it stands on and its middle, seen from above. */
-const feet = (/** @type {any} */ c, /** @type {Vector3} */ at, /** @type {Quaternion} */ q, inset = 0.85) => [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]].map(([a, b]) => new Vector3(c.p.middle.x + a * c.half.x * inset, 0, c.p.middle.z + b * c.half.z * inset).applyQuaternion(q).add(at));
+/** Where it meets the ground when it is `at` there, turned like that; drawn in a little, so that an edge isn't beside what it stands on. */
+function feet(c, /** @type {Vector3} */ at, /** @type {Quaternion} */ q) {
+  c.feet ??= c.p.node.model ? feetOf(c.p.node, c.p.low, c.p.middle) : []; const all = c.feet.length ? c.feet : [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]].map(([a, b]) => new Vector3(c.p.middle.x + a * c.half.x, 0, c.p.middle.z + b * c.half.z));
+  return all.map((/** @type {Vector3} */ f) => new Vector3(c.p.middle.x + (f.x - c.p.middle.x) * 0.95, 0, c.p.middle.z + (f.z - c.p.middle.z) * 0.95).applyQuaternion(q).add(at));
+}
 
+/** Whether what is there is a floor, or low as a whole: a rug, a step. Not the bar between a table's legs, nor the frame inside a sofa. */
+const isLow = (/** @type {any} */ c, /** @type {any} */ h) => h.node === c.room?.node || h.box.max.y <= c.floor + LOW + 0.01 || (h.box.max.x - h.box.min.x > 3 && h.box.max.z - h.box.min.z > 3);
 /** On the floor, or on what lies on it: as high as the highest thing under it, so that none of it is in a rug. */
 function level(c, [x, z]) {
-  const at = new Vector3(x, 0, z), q = c.look(at), high = feet(c, at, q).map((f) => c.p.shapes.through(new Vector3(f.x, c.floor + LOW, f.z), DOWN, { far: LOW + 0.5 }).find((/** @type {any} */ h) => h.normal.y > 0.7)).filter(Boolean).sort((a, b) => b.point.y - a.point.y)[0];
+  const at = new Vector3(x, 0, z), q = c.look(at), flat = c.half.y * 2 < THIN && Math.max(c.half.x, c.half.z) * 2 > WIDE;
+  const high = flat ? c.room && { point: new Vector3(x, c.floor, z), node: c.room.node } : feet(c, at, q).map((/** @type {Vector3} */ f) => c.p.shapes.through(new Vector3(f.x, c.floor + LOW, f.z), DOWN, { far: LOW + 0.5 }).find((/** @type {any} */ h) => h.normal.y > 0.7 && isLow(c, h))).filter(Boolean).sort((a, b) => b.point.y - a.point.y)[0];
   return { p: at.setY((high?.point.y ?? c.floor) - c.p.low), q, on: high?.node ?? null };
 }
 
@@ -71,11 +79,11 @@ function onTop(c, on) {
   const others = world.things.filter((/** @type {any} */ n) => n !== c.p.node && n !== on && n !== c.room?.node && !p.load.some((/** @type {any} */ l) => l.node === n)).map((/** @type {any} */ n) => world.boxOf(n));
   const tries = asked ? [start] : [start, ...rings(start, 0.05, Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2)]; let blocked = '';
   for (const at of tries) {
-    const q = c.look(at, asked ? p.turn : turnedWith(on)), hits = feet(c, at.clone().sub(off(c, q)), q).map((f) => p.shapes.through(new Vector3(f.x, b.max.y + 0.1, f.z), DOWN, { only: on }).find((/** @type {any} */ h) => h.normal.y > 0.7));
-    const top = hits[0]?.point.y; if (top === undefined || hits.filter((h) => h && Math.abs(h.point.y - top) < 0.01).length < 4) { blocked ||= `${name} doesn’t fit on ${of} there: too little of it is under it. ${of} is ${said(b.max.x - b.min.x)} × ${said(b.max.z - b.min.z)} m and ${name} ${said(c.half.x * 2)} × ${said(c.half.z * 2)} m`; continue; }
-    const box = footprint(c, at.clone().sub(off(c, q)).setY(top - p.low), q);
+    const q = c.look(at, asked ? p.turn : turnedWith(on)), own = asked ? at.clone() : at.clone().sub(off(c, q)), hits = feet(c, own, q).map((/** @type {Vector3} */ f) => p.shapes.through(new Vector3(f.x, b.max.y + 0.1, f.z), DOWN, { only: on }).find((/** @type {any} */ h) => h.normal.y > 0.7));
+    const top = Math.max(...hits.map((/** @type {any} */ h) => h?.point.y ?? -Infinity)); if (hits.filter((/** @type {any} */ h) => h && Math.abs(h.point.y - top) < 0.01).length < hits.length * 0.8) { blocked ||= `${name} doesn’t fit on ${of} there: too little of it is under it. ${of} is ${said(b.max.x - b.min.x)} × ${said(b.max.z - b.min.z)} m and ${name} ${said(c.half.x * 2)} × ${said(c.half.z * 2)} m`; continue; }
+    const box = footprint(c, own.setY(top - p.low), q);
     if (!asked && others.some((/** @type {Box3} */ o) => o.intersectsBox(box))) { blocked ||= `there is no free place left for ${name} on ${of}`; continue; }
-    return { p: at.clone().sub(off(c, q)).setY(top - p.low), q, on };
+    return { p: own, q, on };
   }
   return no(blocked || `nothing can stand on ${of}`);
 }
@@ -93,8 +101,8 @@ function toWall(c, side) {
   const { p, room, name, where } = c, w = WALLS[side] ?? no(`there is no wall ${side}. There are: ${Object.keys(WALLS).join(', ')}`); if (!room) no('there is no room here, so there are no walls: give `at` instead');
   const way = w.way, hangs = p.belongs === 'wall', in_ = way.clone().negate(), q = c.look(null, turned((Math.atan2(in_.x, in_.z) * 180) / Math.PI)), [from, to] = room[w.along];
   const side_ = new Vector3(+(w.along === 'x'), 0, +(w.along === 'z')), half = Math.abs(side_.dot(new Vector3(1, 0, 0).applyQuaternion(q))) * c.half.x + Math.abs(side_.dot(new Vector3(0, 0, 1).applyQuaternion(q))) * c.half.z, deep = Math.abs(in_.dot(new Vector3(1, 0, 0).applyQuaternion(q))) * c.half.x + Math.abs(in_.dot(new Vector3(0, 0, 1).applyQuaternion(q))) * c.half.z;
-  const high = c.half.y * 2, over = room.ceiling ?? Infinity, up = where.up !== undefined ? room.floor + where.up : hangs ? Math.min(room.floor + EYES - high / 2, over - high - 0.05) : null;
-  if (hangs && (up < room.floor || up + high > over + 0.001)) no(`${name} is ${said(high)} m high, and the room ${said(over - room.floor)} m: with \`up\` ${said(up - room.floor)} it doesn’t fit between floor and ceiling`);
+  const high = c.half.y * 2, over = room.ceiling ?? Infinity, up = where.up !== undefined ? where.up : hangs ? Math.min(room.floor + EYES - high / 2, over - high - 0.05) : null;
+  if (hangs && (up < room.floor || up + high > over + 0.001)) no(`${name} is ${said(high)} m high: with \`up\` ${said(up)} it doesn’t fit between the floor at ${said(room.floor)} and the ceiling${room.ceiling === null ? '' : ` at ${said(over)}`}`);
   const place = (/** @type {number} */ along) => {
     if (along - half < from - 0.001 || along + half > to + 0.001) return { why: `${name} is ${said(half * 2)} m wide, and at ${said(along)} it goes past the end of the ${side} wall, which goes from ${said(from)} to ${said(to)}` };
     const face = [], heights = hangs ? [up + 0.03, up + high / 2, up + high - 0.03] : [0.04, 0.3, high / 2, high - 0.03].filter((h) => h < high).map((h) => room.floor + h), start = 0.5 * (room[w.along === 'x' ? 'z' : 'x'][0] + room[w.along === 'x' ? 'z' : 'x'][1]);

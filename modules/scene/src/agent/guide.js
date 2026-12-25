@@ -7,22 +7,22 @@ A scene is a place with things in it: a room, a shop, a yard. You furnish the on
 
 ## How to work
 
-1. \`scene_list\` says what is open, which scenes there are, and which models can be put in. With \`model\` it tells one model's settings. What isn't there you build with the model tools (\`model_guide\`, \`model_build\`): a draft of yours can be put in at once by its name, without being saved.
+1. \`scene_list\` says what is open, which scenes there are, and which models can be put in. With \`model\` it tells one model's settings. What isn't there you build with the model tools (\`model_guide\`, \`model_build\`): a draft of yours can be put in at once by its name, without being saved. The scene keeps a copy of its own: what becomes of the draft later doesn’t touch it, until you \`renew\` it.
 2. \`scene_new\` begins a scene, best with a room (\`place\`: "Room"). \`scene_open\` opens one that is there.
 3. \`scene_read\` gives the room in numbers (its walls, doorways and windows) and everything in it. Plan with these: write down what stands where before you put anything in.
-4. \`scene_build\` does several steps in one call. Large things first, then what goes with them, then small things on top. The first step that fails stops the rest, and what came before it stays.
+4. \`scene_build\` does several steps in one call. Rugs first, then large things, then what goes with them, then small things on top. The first step that fails stops the rest, and what came before it stays.
 5. \`scene_look\` shows it. From above, with the ids and a grid of meters, one sees what is in the way; from the corners and the entrance one sees whether it looks like a place where somebody lives.
 6. \`scene_check\` sends a character through it: she walks from the entrance to everything she can use, and sits down on every seat. A scene is done when this passes.
 
 ## Where things are
 
-Meters and degrees. +X is right, +Y up, +Z to the front, as one looks at the scene from its front with the back wall ahead. The floor is at 0. Turn 0 looks to the front (+z), 90 to the right (+x), 180 to the back, 270 to the left. A thing's own front is where one sits down, opens it or reads it.
+Meters and degrees. +X is right, +Y up, +Z to the front, as one looks at the scene from its front with the back wall ahead. Heights count from 0, the ground, everywhere: what you are told and what you give. The floor of a room lies a little higher; \`scene_read\` says where. Turn 0 looks to the front (+z), 90 to the right (+x), 180 to the back, 270 to the left. A thing's own front is where one sits down, opens it or reads it.
 
 ## The steps
 
 \`steps\` is a list of { "do": …, … }. Things are named by their ids from \`scene_read\`, or by their names.
 
-- \`add\` { model, name?, settings?, state?, …where }: puts a model in. A lamp gets its light with it. A thing that hangs goes to a wall or under the ceiling by itself.
+- \`add\` { model, name?, settings?, state?, …where }: puts a model in. A lamp gets its light with it: that is a model with lamp, light, lantern, candle or torch in its name or its \`tags\`, and a part that glows (\`glow:\` in its paint). It shines in the states in which that part is seen. A thing that hangs goes to a wall or under the ceiling by itself.
 - \`put\` { id, …where }: moves or turns it. What stands on it goes along.
 - \`set\` { id, settings }: makes it anew with other settings: { "id": "sofa", "settings": { "seats": "3" } }. For a light: \`color\`, \`strength\` (a lamp in a room about 9, a candle 2), \`reach\`.
 - \`renew\` { id }: after you changed a draft of yours with \`model_build\`: the newest version takes the old one's place.
@@ -30,14 +30,14 @@ Meters and degrees. +X is right, +Y up, +Z to the front, as one looks at the sce
 - \`use\` { id, state }: how it is in the scene: a door open, a lamp lit.
 - \`light\` { at: [x, y, z], color?, strength?, reach? }, \`hour\` { hour }: the daylight, 0 to 24.
 - \`entrance\` { at: [x, z], turn }: where one comes in and which way one looks then.
-- \`view\` { name, from, to }: a place to look from, kept with the scene.
+- \`view\` { name, from, to }: a place to look from, kept with the scene. The same name again moves it; \`remove\` takes it away. A scene opens seen from outside; your views are buttons beside Outside, Above and Entrance.
 - \`name\` { name }: what the scene is called.
 - \`undo\` alone in a call: takes back your own last step, never the person's.
 
 Where, one of:
 
-- \`at\`: [x, z]: its own place on the floor there, or on a rug or a step that is there. [x, y, z]: with its lowest point at y.
-- \`wall\`: "back", "front", "left" or "right": its back to that wall, looking into the room. \`along\` says where on the wall (x for back and front, z for left and right), \`up\` how high the lowest point of what hangs is. Without \`along\` it takes a free place.
+- \`at\`: [x, z]: its own place, the same that \`scene_read\` tells, on the floor there, or on a rug or a step that is there. [x, y, z]: with its lowest point at the height y.
+- \`wall\`: "back", "front", "left" or "right": its back to that wall, looking into the room. \`along\` says where on the wall (x for back and front, z for left and right), \`up\` the height of the lowest point of what hangs. Without \`along\` it takes a free place.
 - \`on\`: a thing: on top of it, in its middle or at \`at\`: [x, z].
 - \`beside\`: a thing, with \`side\` "left", "right", "front" or "back" as one looks at that thing's front, \`gap\` in meters between the two (0.05 when you don't say), and \`shift\` in meters to one's right along that side.
 - nothing: a free place near the middle.

@@ -21,6 +21,19 @@ describe('a place said in words', () => {
     expect(put({ mug: MUG, table: TABLE }, 'mug', { at: [0.4, 0] })).toEqual([0.4, 0, 0, 0]);
     expect(put({ mug: MUG }, 'mug', { at: [0.4, 1.2, 0] })).toEqual([0.4, 1.2, 0, 0]);
   });
+  it('stands with its feet, not with its outline: a bench round a corner isn’t on the rug that lies in the corner', () => {
+    const bench = { boxes: [[1.8, 0.4, 0.5, 0, 0, -0.4], [0.5, 0.4, 0.8, -0.65, 0, 0.25]] }, rug = { boxes: [[1, 0.01, 0.7, 0.35, 0, 0.3]] };
+    expect(put({ bench, rug }, 'bench', { at: [0, 0] })).toEqual([0, 0, 0, 0]);
+    expect(put({ bench, rug: { ...rug, at: [-0.4, 0, 0] } }, 'bench', { at: [0, 0] })).toEqual([0, 0.01, 0, 0]);
+    // a plate has no edge in its middle, and lies on what is there all the same
+    expect(put({ plate: { boxes: [[1, 0.1, 1]] }, box: { boxes: [[0.1, 0.05, 0.1]] } }, 'plate', { at: [0, 0] })).toEqual([0, 0.05, 0, 0]);
+  });
+  it('isn’t on a ledge in something high: another sofa’s frame, the bar between a table’s legs', () => { expect(put({ chair: CHAIR, table: { boxes: [[1.2, 0.04, 0.8, 0, 0.7, 0], [1, 0.04, 0.6, 0, 0.2, 0]] } }, 'chair', { at: [0, 0] })).toEqual([0, 0, 0, 0]); });
+  it('a rug goes to the floor, also where a table stands already', () => { expect(put({ rug: RUG, table: TABLE, low: { boxes: [[0.3, 0.2, 0.3, 0.5, 0, 0.3]] } }, 'rug', { at: [0, 0] })).toEqual([0, 0, 0, 0]); });
+  it('its own place is what one says, on the floor and on a table, also when it isn’t its middle', () => {
+    const pot = { boxes: [[0.1, 0.1, 0.1], [0.06, 0.02, 0.02, 0.08, 0.05]] };
+    expect(put({ pot }, 'pot', { at: [1, 0.5], turn: 200 })).toEqual([1, 0, 0.5, 200]); expect(put({ pot, table: TABLE }, 'pot', { on: 'table', at: [0.3, 0.1], turn: 200 })).toEqual([0.3, 0.74, 0.1, 200]);
+  });
   it('is on a table, in its middle or beside what is there', () => {
     expect(put({ mug: MUG, table: TABLE }, 'mug', { on: 'table' })).toEqual([0, 0.74, 0, 0]);
     expect(put({ mug: MUG, table: { ...TABLE, at: [1, 0, 0], turn: 90 } }, 'mug', { on: 'table', at: [1.2, 0.3] })).toEqual([1.2, 0.74, 0.3, 0]);
@@ -43,7 +56,7 @@ describe('a place said in words', () => {
     expect(put({ picture: PICTURE }, 'picture', { wall: 'left', along: 0, up: 1 })).toEqual([-2.499, 1, 0, 90]);
     expect(put({ picture: PICTURE }, 'picture', {})).toEqual([0, 1.35, -1.999, 0]);
     expect(() => put({ picture: PICTURE }, 'picture', { wall: 'back', along: 0.6 })).toThrow(/isn’t flat behind Picture at 0.6: there is a window from 0\.\d+ to 1\.\d+/);
-    expect(() => put({ picture: PICTURE }, 'picture', { wall: 'back', along: -1, up: 2.3 })).toThrow('doesn’t fit between floor and ceiling');
+    expect(() => put({ picture: PICTURE }, 'picture', { wall: 'back', along: -1, up: 2.3 })).toThrow('0.4 m high: with `up` 2.3 it doesn’t fit between the floor at 0 and the ceiling at 2.5');
     expect(() => put({ picture: PICTURE }, 'picture', { at: [0, 0] })).toThrow('hangs on a wall');
   });
   it('is under the ceiling', () => { expect(put({ lamp: LAMP }, 'lamp', { at: [1, 0.5] })).toEqual([1, 1.7, 0.5, 0]); expect(put({ lamp: LAMP }, 'lamp', {})).toEqual([0, 1.7, 0, 0]); });

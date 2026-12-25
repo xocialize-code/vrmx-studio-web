@@ -107,6 +107,9 @@ is told in words, with what to do instead. The code is in `modules/scene/src/age
 - **It waits** while somebody walks through the scene, holds something or is being asked something.
 - **Places are said in words** (`edit/standing.js`): `wall`, `on`, `beside`, `at`, and `turn` or `facing`. What then stands in something else is told, not mended: `edit/overlap.js` compares the
   collision shapes, so it says what a game would feel.
+- **Heights are counted from 0**, in what is told and in what is given, and `at` is the thing's own origin.
+- **What is loose is put down a tenth of a millimetre above** (`HAIR` in `edit/placing.js`), by hand as well. A cylinder that stands on a thin, wide cylinder at a distance of exactly 0 falls through it
+  in Rapier 0.21: a round cup on a round table.
 - **Nothing waits for a frame.** An agent's own window mostly covers the page, and then WebKit draws none: `stage.shots` draws by itself, and `stage/covered.js` gives three.js another way to pause.
 
 ## The host
