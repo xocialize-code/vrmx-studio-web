@@ -23,6 +23,12 @@ function usual(/** @type {number[]} */ all) {
   return best;
 }
 
+/** The ceiling among what is overhead: the highest that comes in several places. Not the most frequent, since from some places in a small room more rays meet its beams. A slope has no such height: then the usual one. */
+function highest(/** @type {number[]} */ all) {
+  const enough = Math.max(4, all.length / 5), high = all.filter((v) => all.filter((w) => Math.abs(w - v) < 0.02).length >= enough);
+  return high.length ? usual(high.filter((v) => v > Math.max(...high) - 0.02)) : usual(all);
+}
+
 /** @param {import('../scene/world.js').World} world */
 export function roomOf(world) {
   const shapes = new Shapes(world, new Set()), way = world.entrance()?.at;
@@ -61,7 +67,7 @@ function measured(shapes, s, p) {
   const overs = /** @type {number[]} */ ([]); for (const u of [-0.7, -0.35, 0, 0.35, 0.7]) for (const v of [-0.7, -0.35, 0, 0.35, 0.7]) {
     const o = new Vector3(p.x + (u < 0 ? -u * -at.left : u * at.right), floor + 1.7, p.z + (v < 0 ? -v * -at.back : v * at.front)), h = shapes.through(o, UP, { overhead: true }).find((k) => k.normal.y < -0.5 && size(k.box) > 2); if (h) overs.push(h.point.y);
   }
-  const over = overs.length > 12 ? usual(overs) : null;
+  const over = overs.length > 12 ? highest(overs) : null;
   return { node: only, x: [cm(p.x - at.left), cm(p.x + at.right)], z: [cm(p.z - at.back), cm(p.z + at.front)], floor: cm(floor), ceiling: over === null ? null : cm(over), beams: over !== null && Math.min(...overs) < over - 0.03 ? cm(Math.min(...overs)) : null };
 }
 

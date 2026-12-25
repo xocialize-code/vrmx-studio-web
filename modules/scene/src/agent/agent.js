@@ -8,7 +8,7 @@
 //   kit: useFurnish's; page: { scenes, state, begin, open, stage, save, picture, base64 }
 import { doneText, modelsText, readText, thingText, troubles } from './report.js';
 import { GUIDE } from './guide.js';
-import { find, listed, modelOf, runSteps, settingSaid } from './steps.js';
+import { find, listed, modelOf, runSteps, said, settingSaid } from './steps.js';
 import { sheetOf, viewOf } from './views.js';
 import { LOOKS } from '../stage/looks.js';
 import { HEARD, PLACED } from '../edit/furnish.js';
@@ -32,7 +32,10 @@ export function createAgent({ kit, page }) {
   }
   const nothing = 'No scene is open. `scene_new` begins one, `scene_open` opens one that is there.';
   const unsaved = () => (page.state().unsaved ? `“${kit.f.doc.name}” has changes that aren’t saved, and they would be lost. Save it with \`scene_save\`, or ask the person to save it.` : null);
-  const about = () => ({ f: kit.f, world: kit.world, unsaved: page.state().unsaved, mine: page.state().mine });
+  const about = () => ({ f: kit.f, world: kit.world, unsaved: page.state().unsaved, mine: page.state().mine, seen: page.seen?.() ?? null });
+  /** What a thing was made from isn't there any more: a draft that was deleted, or a model of the Library. */
+  const goneFrom = (/** @type {any} */ made) => !kit.models().some((/** @type {any} */ m) => m.id === made.model);
+  const sizeSaid = (/** @type {number[] | undefined} */ size) => (size ? ` It is ${size.map(said).join(' × ')} m (wide, high, deep).` : '');
 
   const tools = {
     async guide() { return { text: GUIDE }; },
@@ -40,7 +43,7 @@ export function createAgent({ kit, page }) {
       await kit.refreshModels(); const models = kit.models();
       if (model) {
         const m = modelOf(models, String(model)), settings = await kit.settingsFor(m.id);
-        return { text: `${m.name}${m.about ? `: ${m.about}${/[.!?]$/.test(m.about) ? '' : '.'}` : ''}${m.place ? ' It is a place: a scene begins with it.' : ''}\n${settings?.length ? `Its settings, for \`add\`, \`set\` and \`scene_new\`:\n${settings.map((/** @type {any} */ s) => `- ${settingSaid(s)}`).join('\n')}` : 'It has no settings.'}` };
+        return { text: `${m.name}${m.about ? `: ${m.about}${/[.!?]$/.test(m.about) ? '' : '.'}` : ''}${m.place ? ' It is a place: a scene begins with it.' : ''}\n${settings?.length ? `Its settings, for \`add\`, \`set\` and \`scene_new\`:\n${settings.map((/** @type {any} */ s) => `- ${settingSaid(s)}`).join('\n')}` : 'It has no settings.'}${sizeSaid(m.size)}` };
       }
       const s = page.state(), scenes = page.scenes(), of = (/** @type {string} */ k) => scenes.filter((/** @type {any} */ c) => String(c.id).startsWith(k)).map((/** @type {any} */ c) => c.name);
       return { text: [kit.f ? `Open: “${kit.f.doc.name}”${s.unsaved ? ', with changes that aren’t saved' : ''}, ${kit.world.things.length} things.` : nothing, '', '## Scenes', `- the person’s own: ${listed(of('yours:'))}`, `- ready-made: ${listed(of('ready:'))}`, '', `## Models that can be put in${filter ? `, with “${filter}”` : ''}`, modelsText(models, String(filter))].join('\n') };
@@ -59,7 +62,7 @@ export function createAgent({ kit, page }) {
     },
     async read({ id } = {}) {
       if (!kit.f) return refuse(nothing); if (!id) return { text: readText(about()) };
-      const n = find(kit.world, String(id)), made = kit.f.madeFrom(n.id); let settings = null; if (made && !made.piece) { try { settings = await kit.settingsFor(made.model, made.settings); } catch { /* its model is gone: it stays as it is */ } }
+      const n = find(kit.world, String(id)), made = kit.f.madeFrom(n.id); let settings = null; if (made && !made.piece) { await kit.refreshModels(); try { settings = goneFrom(made) ? 'gone' : await kit.settingsFor(made.model, made.settings, made.sliders ?? {}); } catch { /* it can’t be made just now: it stays as it is */ } }
       return { text: thingText(about(), n, settings) };
     },
     async build({ steps } = {}, who = 'Agent') {
@@ -103,8 +106,8 @@ export function createAgent({ kit, page }) {
       const why = !kit.f ? nothing : wait(); return why ? refuse(why) : { text: '', endings: PLACED };
     },
     async bring({ name = '', url } = {}) {
-      if (!kit.f) return refuse(nothing); const { card, manifest } = await kit.bring(String(name), String(url)), by = [manifest?.meta?.authors ?? []].flat().map(String).join(', ');
-      return { text: `“${card.name}” can be put in now: { "do": "add", "model": ${JSON.stringify(card.name)} }.${by ? ` It is by ${by}${manifest.meta.allowRedistribution === true ? ', and may be passed on' : '. They haven’t said that it may be passed on, which the person is told before an export'}.` : ' It doesn’t say whose it is.'}` };
+      if (!kit.f) return refuse(nothing); const { card, manifest, plain } = await kit.bring(String(name), String(url)), by = [manifest?.meta?.authors ?? []].flat().map(String).join(', ');
+      return { text: `“${card.name}” can be put in now: { "do": "add", "model": ${JSON.stringify(card.name)} }.${sizeSaid(card.size)}${plain ? ' It is a plain model: it has no collision shapes, so in a game one walks through it, and nobody can use it or sit on it.' : ''}${by ? ` It is by ${by}${manifest.meta.allowRedistribution === true ? ', and may be passed on' : '. They haven’t said that it may be passed on, which the person is told before an export'}.` : ' It doesn’t say whose it is or whether it may be passed on: the person has to know that before an export.'}` };
     },
     /** author: whose it is, for a file that goes out; picture: with one of it in the file */
     async pack({ author = null, picture = false } = {}) {

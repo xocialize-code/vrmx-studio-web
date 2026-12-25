@@ -2,7 +2,7 @@
 // A call is one step of undo with the agent's name on it. The first step that fails stops the rest, and what came before it stays.
 //
 //   runSteps(steps, kit, who)  → { done: [{ what, id }], failed: { n, what, why } | null }
-//   kit: what useFurnish does already (its `kit`): { f, world, models(), make(id, settings), remake(id, made, model, settings), piece, room(id), light(id) }
+//   kit: what useFurnish does already (its `kit`): { f, world, models(), make(id, settings, sliders), remake(id, made, from), madeWith, piece, room(id), light(id) }
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { setHour } from '../edit/daylight.js';
 import { isLamp } from '../edit/glow.js';
@@ -71,13 +71,14 @@ export async function runSteps(steps, kit, who = 'Agent') {
   const plan = (/** @type {any} */ s) => {
     let id; try { id = find(world, s.id).id; } catch { return null; }
     const was = wished.get(id) ?? f.madeFrom(id); if (!was?.model || was.piece) return null;
-    const now = { model: was.model, settings: { ...was.settings, ...texts(s.settings) } }; wished.set(id, now); return now;
+    // renewed, a draft is as its sliders are now; else as they were when the thing was made
+    const now = { model: was.model, settings: { ...was.settings, ...texts(s.settings) }, sliders: s.do === 'renew' || was.asNow ? undefined : was.sliders ?? {}, asNow: s.do === 'renew' || !!was.asNow }; wished.set(id, now); return now;
   };
   for (const [i, s] of steps.entries()) {
     const why = misfit(s); if (why) { failed = { n: i + 1, what: s?.do ?? '?', why }; break; }
     ready.push(s);
     if (s.do === 'add') soon.push([i, () => kit.make(modelOf(models, s.model).id, texts(s.settings))]);
-    if ((s.do === 'set' && s.settings) || s.do === 'renew') { const now = plan(s); if (now) soon.push([i, () => kit.make(now.model, now.settings)]); }
+    if ((s.do === 'set' && s.settings) || s.do === 'renew') { const now = plan(s); if (now) soon.push([i, () => kit.make(now.model, now.settings, now.sliders)]); }
   }
   await Promise.all(soon.map(async ([i, make]) => { try { made.set(i, { ok: await make() }); } catch (e) { made.set(i, { why: /** @type {any} */ (e)?.message ?? String(e) }); } }));
   const done = /** @type {any[]} */ ([]); if (!ready.length) return { done, failed };
@@ -118,7 +119,7 @@ export function settingSaid(/** @type {any} */ s) {
 const one = {
   add(s, kit, made, models) {
     const { f, world } = kit, card = modelOf(models, s.model), name = s.name ?? made.made.name ?? card.name; known(made.made, s.settings, card.name);
-    const fixed = card.kind === 'file' || (card.kind === 'yours' && !made.made.settings?.length), refs = made.refs, from = fixed ? undefined : { model: card.id, settings: texts(s.settings) };
+    const fixed = card.kind === 'file' || (card.kind === 'yours' && !made.made.settings?.length), refs = made.refs, from = fixed ? undefined : kit.madeWith(card.id, texts(s.settings), made.made);
     const id = f.place(refs[0].ref, { name, made: from && refs.length > 1 ? { ...from, pieces: refs.slice(1).map((/** @type {any} */ r) => r.key) } : from }), node = world.tree.find(id);
     for (const r of refs.slice(1)) kit.piece(id, r, card.id, name);
     if (card.place && !WHERE.some((k) => s[k] !== undefined)) kit.entrance(id); else go(kit, node, s, 'Move');
@@ -133,8 +134,8 @@ const one = {
     if (node.type === 'Camera') no('a view is set with `view`: the same name, with `from` and `to`');
     if (!node.model && node.type !== 'Marker') { if (s.at?.length !== 3) no('a light goes to `at` [x, y, z]'); f.move([{ id: node.id, matrix: new Matrix4().makeTranslation(...s.at) }], 'Move'); return { id: node.id }; }
     // only turned: where it is, as high as it is
-    if (only) { const p = new Vector3().setFromMatrixPosition(node.object3d.matrixWorld), low = node.model ? world.boxOf(node).min.y - (node.file?.plan?.bodies?.some((/** @type {any} */ k) => !k.kinematic) ? HAIR : 0) : p.y; go(kit, node, { ...s, at: [p.x, low, p.z] }, 'Move'); } else go(kit, node, s, 'Move');
-    return { id: node.id };
+    let gone; if (only) { const p = new Vector3().setFromMatrixPosition(node.object3d.matrixWorld), low = node.model ? world.boxOf(node).min.y - (node.file?.plan?.bodies?.some((/** @type {any} */ k) => !k.kinematic) ? HAIR : 0) : p.y; gone = go(kit, node, { ...s, at: [p.x, low, p.z] }, 'Move'); } else gone = go(kit, node, s, 'Move');
+    return { id: node.id, along: gone.moves.map((/** @type {any} */ m) => m.id).filter((/** @type {string} */ id) => id !== node.id && world.thing(id) && !whole(f, world.thing(id))) };
   },
   set(s, kit, made) {
     const { f, world } = kit, node = find(world, s.id);
@@ -184,8 +185,8 @@ function remake(s, kit, made, node) {
   if (of) no(`${name} belongs to ${world.names.get(of)}, whose settings it goes by: change \`${of.id}\``);
   if (!from?.model) no(`${name} has no settings: it isn’t made by VRMX Studio`);
   if (!made) no(`${name} only came with this call: give its \`settings\` in \`add\`, or change them with the next call`);
-  known(made.made, s.settings, name); kit.remake(node.id, made, { model: from.model, settings: { ...from.settings, ...texts(s.settings) } });
-  return { id: node.id };
+  known(made.made, s.settings, name); kit.remake(node.id, made, kit.madeWith(from.model, { ...from.settings, ...texts(s.settings) }, made.made));
+  return { id: node.id, set: texts(s.settings) };
 }
 
 /** A thing in a line: what it is, how large, and where. */

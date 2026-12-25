@@ -40,6 +40,13 @@ describe('a place said in words', () => {
     const [x, y, z] = put({ mug: MUG, other: { ...MUG, at: [0, 0.74, 0] }, table: TABLE }, 'mug', { on: 'table' }); expect(y).toBe(0.74); expect(Math.max(Math.abs(x), Math.abs(z))).toBeCloseTo(0.1, 5);
     expect(() => put({ chair: { boxes: [[2, 0.4, 2]] }, table: TABLE }, 'chair', { on: 'table' })).toThrow('doesn’t fit on Table');
   });
+  it('is on a shelf of it when one says how high, and is told where there are some', () => {
+    const rack = { boxes: [[1, 0.02, 0.4, 0, 0.2, 0], [1, 0.02, 0.4, 0, 0.6, 0], [1, 0.02, 0.4, 0, 1, 0]] };
+    expect(put({ mug: MUG, rack }, 'mug', { on: 'rack', at: [0.3, 0] })).toEqual([0.3, 1.02, 0, 0]);
+    expect(put({ mug: MUG, rack }, 'mug', { on: 'rack', at: [0.3, 0.25, 0] })).toEqual([0.3, 0.22, 0, 0]);
+    expect(put({ mug: MUG, rack }, 'mug', { on: 'rack', at: [0.3, 0.6, 0] })).toEqual([0.3, 0.62, 0, 0]);
+    expect(() => put({ mug: MUG, rack }, 'mug', { on: 'rack', at: [0.3, 0.8, 0] })).toThrow('at the height 0.8 there. It has at 0.22, 0.62, 1.02');
+  });
   it('is against a wall, looking into the room', () => {
     expect(put({ chair: CHAIR }, 'chair', { wall: 'back', along: -1 })).toEqual([-1, 0, -1.745, 0]);
     expect(put({ chair: CHAIR }, 'chair', { wall: 'left', along: 0.5 })).toEqual([-2.245, 0, 0.5, 90]);

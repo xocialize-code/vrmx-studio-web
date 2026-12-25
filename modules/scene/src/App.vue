@@ -396,6 +396,7 @@ const actions: Record<string, (...a: any[]) => any> = {
 // ---- for an AI agent (agent/agent.js), through a host ------------------------------------------------------------------
 const agent = createAgent({ kit: furnish.kit, page: {
   scenes: () => cards.value, state: () => ({ busy: ui.loading, asks: question.value?.title ?? null, walking: !!walk || !!entering, held: !!ui.held || !!furnish.furnishing?.session.gesturing, unsaved: furnish.unsaved.value, mine: furnish.state.value.mine, card: from.id }),
+  seen: () => stage.value?.pose() ?? null,
   begin: newScene, open: async (id: string) => { await refresh(); return openScene(id); }, stage: () => stage.value, save: ({ over, by, agent }: { over: boolean; by: string; agent?: string }) => furnish.save({ asNew: !over, by, agent }), base64: (bytes: Uint8Array) => base64(bytes), picture: async () => new Uint8Array(await (await picture({ width: 640, height: 400 })).arrayBuffer()),
 } });
 /** One call after the other: the next begins when the one before it is done. */
@@ -498,7 +499,7 @@ onBeforeUnmount(() => {
           <div class="hs-panel-body">
             <WalkPanel v-if="walking && ui.panel !== 'scenes'" :walk="walking" @stop="stopWalking" @back="toEntrance" @eyes="setEyes" @down="putDown" />
             <ScenePanel v-else-if="ui.panel === 'scene' && scene" :scene="scene" :chosen="chosen" :can-keep="!!host.keep && from.own && !furnish.unsaved.value" :can-save="editable" :saves="saves" :unsaved="furnish.unsaved.value" :kept="ui.kept" :editable="editable" :author="host.author ? null : authorHere"
-              :settings="furnish.settings.value?.of === chosen?.id ? furnish.settings.value?.list ?? null : null" :making="!!furnish.making.value" @choose="choose" @go="goTo" @use="use" @state="setState" @keep="keep" @save="saveIt" @name="furnish.setName" @author="setAuthor"
+              :settings="furnish.settings.value?.of === chosen?.id ? furnish.settings.value?.list ?? null : null" :gone="furnish.settings.value?.of === chosen?.id && !!furnish.settings.value?.gone" :making="!!furnish.making.value" @choose="choose" @go="goTo" @use="use" @state="setState" @keep="keep" @save="saveIt" @name="furnish.setName" @author="setAuthor"
               @rename="furnish.rename" @put="put" @copy="furnish.duplicate()" @remove="furnish.remove()" @set="(n, v) => chosen && furnish.setSetting(chosen.id, n, v)" @light="(p) => chosen && furnish.setLight(chosen.id, p)" @begin="furnish.begin" @end="furnish.end" />
             <AddPanel v-else-if="ui.panel === 'add' && scene" :models="furnish.models.value" :making="furnish.making.value" @add="(id) => furnish.addModel(id)" @light="furnish.addLight()" @file="addInput?.click()" />
             <LightPanel v-else-if="ui.panel === 'light' && scene" :light="furnish.light.value" :points="scene.points" :chosen="chosen?.id ?? null" @begin="furnish.begin" @end="furnish.end" @hour="furnish.hour" @choose="choose" @add-light="furnish.addLight()" @sound="soundInput?.click()"

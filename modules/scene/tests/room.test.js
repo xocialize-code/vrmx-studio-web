@@ -17,6 +17,8 @@ describe('a room in numbers', () => {
     expect(r.x).toEqual([-2.5, 2.5]); expect(r.z).toEqual([-2, 2]); expect(r.floor).toBe(0); expect(r.ceiling).toBe(2.5); expect(r.beams).toBe(null);
     // a beam over the middle isn't the ceiling
     const b = roomOf(scene({ room: ROOM, ceiling: { ...CEILING, boxes: [...CEILING.boxes, [5.4, 0.16, 0.14, 0, 2.34, 0]] } })); expect(b.ceiling).toBe(2.5); expect(b.beams).toBe(2.34);
+    // nor are beams that most of the rays meet, as in a small room with one's place under one of them
+    const many = roomOf(scene({ room: ROOM, ceiling: { ...CEILING, boxes: [...CEILING.boxes, ...[-2.15, -1.35, 0].map((x) => [0.5, 0.16, 4.4, x, 2.34, 0])] } })); expect(many.ceiling).toBe(2.5); expect(many.beams).toBe(2.34);
     expect(r.openings.map((o) => [o.wall, o.door])).toEqual([['back', false], ['front', true]]);
     const [window, door] = r.openings;
     expect(window.from).toBeCloseTo(0.5, 0); expect(window.to).toBeCloseTo(1.5, 0); expect(Math.abs(window.low - 1)).toBeLessThan(0.06); expect(Math.abs(window.high - 2)).toBeLessThan(0.06);
@@ -50,6 +52,13 @@ describe('what stands in what', () => {
 
 describe('what an agent is warned of', () => {
   const SHELF = { boxes: [[1, 1.8, 0.35]] }, said = (parts) => { const w = scene({ room: ROOM, ceiling: CEILING, ...parts }); return troubles(w).join(' '); };
+  it('leaves that come through a wall, which no collision shape holds', () => {
+    const plant = { boxes: [[0.3, 0.3, 0.3]], drawn: [[1, 0.02, 0.1, 0, 0.8]] }, said = (at, turn = 0) => troubles(scene({ room: ROOM, ceiling: CEILING, plant: { ...plant, at, turn } })).filter((t) => t.includes('through'));
+    expect(said([-2.2, 0, 0])).toEqual([expect.stringContaining('plant comes 20 cm through the face of the left wall')]);
+    expect(said([-1.9, 0, 0])).toEqual([]); expect(said([-2.2, 0, 0], 90)).toEqual([]);
+    // through the open doorway is no fault of its own
+    expect(said([0, 0, 1.7], 90)).toEqual([]);
+  });
   it('a window that is hidden, a doorway that is blocked, and a thing in the air', () => {
     expect(said({ shelf: { ...SHELF, at: [1, 0, -1.8] } })).toContain('shelf hides most of the window in the back wall'); expect(said({ shelf: { ...SHELF, at: [-1, 0, -1.8] } })).toBe(''); expect(said({ sofa: { boxes: [[1.8, 0.9, 0.8]], at: [1, 0, -1.55] } })).toBe('');
     expect(said({ shelf: { ...SHELF, at: [0.3, 0, 1.5] } })).toContain('in the way of the doorway in the front wall'); expect(said({ shelf: { ...SHELF, at: [-1, 0.2, 0] } })).toContain('shelf hangs in the air, 20 cm above room');

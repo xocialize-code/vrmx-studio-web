@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { Quaternion, Vector3 } from 'three';
 import { reactive } from 'vue';
 import { openWorld, worldOf } from '../src/scene/world.js';
 import { useFurnish } from '../src/useFurnish.ts';
@@ -16,22 +17,24 @@ const MODELS = [
   { id: 'ready:switch', name: 'Light Switch', group: 'Lamps', kind: 'ready', file: 'switch' }, { id: 'agent:1', name: 'Box', group: 'Drafts', kind: 'agent', file: 'prop' }, { id: 'ready:box', name: 'Box', group: 'Others', kind: 'ready', file: 'prop' },
 ];
 async function start({ open = true, who = 'Tester' } = {}) {
+  /** Where the sliders of the draft stand in the 3D Builder, and the models there are. */
+  const there = { sliders: {}, models: MODELS };
   const scenes = [{ id: 'yours:a', name: 'Kitchen', kind: 'yours' }, { id: 'ready:b', name: 'Coffee Shop', kind: 'ready' }];
   let world = null; const saved = [], built = [], state = { busy: '', asks: null, walking: false, held: false }, ui = reactive({ notice: '', view: 'outside', kept: '' }), from = reactive({ id: null, own: false, fresh: false, name: '' });
   const host = {
-    models: async () => MODELS, author: async () => who, // what VRMX Studio does with one: a new entry or the old one, and the mark of an agent as it was sent
+    models: async () => there.models, author: async () => who, // what VRMX Studio does with one: a new entry or the old one, and the mark of an agent as it was sent
     save: async (o) => { saved.push(o); let c = scenes.find((s) => s.id === o.over); if (!c) scenes.push(c = { id: `yours:${scenes.length}`, kind: 'yours' }); Object.assign(c, { name: o.name, agent: o.agent }); return { saved: o.name, id: c.id }; },
-    model: async ({ id, settings }) => { const m = MODELS.find((x) => x.id === id); built.push([id, settings]); return settings.wood === 'jelly' ? { failed: 'there is no wood called jelly' } : { name: m.name, pieces: [{ url: url(m.file), ext: 'vrmxi', key: 'model' }], settings: [{ name: 'wood', label: 'Wood', kind: 'choice', value: settings.wood ?? 'oak', choices: ['oak', 'walnut'] }] }; },
+    model: async ({ id, settings: given, sliders: then }) => { const m = MODELS.find((x) => x.id === id), sliders = id.startsWith('agent:') ? then ?? { ...there.sliders } : {}, settings = { ...sliders, ...given }; built.push([id, settings]); return settings.wood === 'jelly' ? { failed: 'there is no wood called jelly' } : { name: m.name, pieces: [{ url: url(m.file), ext: 'vrmxi', key: 'model' }], settings: [{ name: 'wood', label: 'Wood', kind: 'choice', value: settings.wood ?? 'oak', choices: ['oak', 'walnut'] }, { name: 'tall', label: 'Height', kind: 'text', value: settings.tall ?? '56cm' }], sliders }; },
   };
   const stage = { edited() {}, setView: () => true, pose: () => ({ position: { x: 0, y: 2, z: 5 } }) };
   const furnish = useFurnish({ stage: () => stage, world: () => world, host, ui, from, chosen: () => null, choose: () => null, told: () => {}, walking: () => state.walking, picture: async () => new Blob([new Uint8Array([1])]), ask: async () => 'yes' });
   const show = async (w, whence) => { world = w; Object.assign(from, whence); furnish.open(w); return { ok: true }; };
   if (open) await show(await openWorld(spec('fixtures-vrmxs/scenes/small-room.vrmxs'), { stubTextures: true }), { fresh: false, name: 'Small Room' });
   const agent = createAgent({ kit: furnish.kit, page: {
-    scenes: () => scenes, state: () => ({ ...state, unsaved: furnish.unsaved.value, mine: furnish.state.value.mine, card: from.id }),
+    seen: () => ({ position: new Vector3(1, 1.6, 4), quaternion: new Quaternion() }), scenes: () => scenes, state: () => ({ ...state, unsaved: furnish.unsaved.value, mine: furnish.state.value.mine, card: from.id }),
     begin: async (_place, _settings, name = 'My Scene') => show(await worldOf({ doc: furnish.fresh(name), files: new Map() }), { id: null, fresh: true, name }), open: async (id) => show(await openWorld(spec('fixtures-vrmxs/scenes/small-room.vrmxs'), { stubTextures: true }), { id, fresh: false, name: 'Small Room' }), stage: () => stage, save: ({ over, by, agent }) => furnish.save({ asNew: !over, by, agent }), base64: async (b) => Buffer.from(b).toString('base64'),
   } });
-  return { agent: (tool, given, name = 'Claude') => agent(tool, given, name), furnish, state, saved, scenes, built, get f() { return furnish.furnishing; }, get world() { return world; } };
+  return { agent: (tool, given, name = 'Claude') => agent(tool, given, name), furnish, state, saved, scenes, built, there, get f() { return furnish.furnishing; }, get world() { return world; } };
 }
 const ids = (t) => t.f.doc.nodes.map((n) => n.id);
 
@@ -64,7 +67,7 @@ describe('an agent reads', () => {
   });
   it('gets the room in numbers, and one thing closer', async () => {
     const t = await start(), all = (await t.agent('read')).text;
-    expect(all).toMatch(/“.+”.*things.*of 200,000 triangles/); expect(all).toContain('stool-1'); expect(all).toContain('## Things');
+    expect(all).toMatch(/“.+”.*things.*of 200,000 triangles/); expect(all).toContain('stool-1'); expect(all).toContain('## Things'); expect(all).toContain('looks at it from 1, 1.6, 4, towards the back (-z).');
     const one = (await t.agent('read', { id: 'Stool 1' })).text; expect(one).toContain('One can sit on it.'); expect(one).toContain('It has no settings.');
     expect((await t.agent('read', { id: 'sofa' })).refused).toBe(true);
   });
@@ -113,10 +116,37 @@ describe('an agent furnishes', () => {
   });
 });
 
+describe('a thing keeps how it was made', () => {
+  const add = { do: 'add', model: 'agent:1', name: 'Case', at: [2, 0] };
+  it('with the sliders its draft had then, whatever somebody does to them later', async () => {
+    const t = await start(); t.there.sliders = { tall: '58cm' }; await t.agent('build', { steps: [add] });
+    expect(t.f.madeFrom('case')).toEqual({ model: 'agent:1', settings: {}, sliders: { tall: '58cm' } });
+    t.there.sliders = { tall: '64cm' }; expect((await t.agent('read', { id: 'case' })).text).toContain('tall = 58cm');
+    // a new color changes the color, and nothing else
+    const r = await t.agent('build', { steps: [{ do: 'set', id: 'case', settings: { wood: 'walnut' } }] }); expect(r.text).toContain('now with wood = walnut'); expect(t.built.at(-1)).toEqual(['agent:1', { tall: '58cm', wood: 'walnut' }]);
+    expect(t.f.madeFrom('case')).toEqual({ model: 'agent:1', settings: { wood: 'walnut' }, sliders: { tall: '58cm' } });
+    // by hand as well
+    await t.furnish.setSetting('case', 'wood', 'oak'); expect(t.built.at(-1)).toEqual(['agent:1', { tall: '58cm', wood: 'oak' }]);
+    // renewed it is as the draft is now, with what was set about this one
+    await t.agent('build', { steps: [{ do: 'renew', id: 'case' }] }); expect(t.f.madeFrom('case')).toEqual({ model: 'agent:1', settings: { wood: 'oak' }, sliders: { tall: '64cm' } });
+    t.there.sliders = {}; await t.agent('build', { steps: [{ do: 'renew', id: 'case' }, { do: 'set', id: 'case', settings: { wood: 'walnut' } }] }); expect(t.f.madeFrom('case')).toEqual({ model: 'agent:1', settings: { wood: 'walnut' } });
+  });
+  it('and says so when its model is gone, for an agent and for the person', async () => {
+    const t = await start(); await t.agent('build', { steps: [add] }); t.there.models = MODELS.filter((m) => m.id !== 'agent:1');
+    const r = await t.agent('read', { id: 'case' }); expect(r.text).toContain('settings can’t be changed any more'); expect(r.text).not.toContain('It has no settings');
+    await t.furnish.readSettings('case'); expect(t.furnish.settings.value).toEqual({ of: 'case', list: [], gone: true });
+  });
+  it('and a move says what went along', async () => {
+    const t = await start(); await t.agent('build', { steps: [{ do: 'add', model: 'Chest', name: 'Base', at: [2, 0] }, { do: 'add', model: 'agent:1', name: 'Case', on: 'base' }] });
+    expect((await t.agent('build', { steps: [{ do: 'put', id: 'base', at: [2, 0.3] }] })).text).toContain('With it went: case');
+    expect((await t.agent('build', { steps: [{ do: 'put', id: 'case', turn: 20 }] })).text).not.toContain('With it went');
+  });
+});
+
 describe('an agent is given a file', () => {
   it('that it can put in like any model, with its maker’s name', async () => {
     const t = await start(); expect((await t.agent('may', { name: 'Vase.vrmxi' })).endings).toEqual(['vrmxi', 'vrmxw', 'glb']);
-    const r = await t.agent('bring', { name: 'Stool.vrmxi', url: url('stool') }), name = JSON.parse(/"model": (".*?") }/.exec(r.text)[1]); expect(r.text).toContain('can be put in now'); expect(r.text).toMatch(/It is by .+/); expect(t.f.history.undo).toBe(null);
+    const r = await t.agent('bring', { name: 'Stool.vrmxi', url: url('stool') }), name = JSON.parse(/"model": (".*?") }/.exec(r.text)[1]); expect(r.text).toContain('can be put in now'); expect(r.text).toMatch(/It is by .+/); expect(r.text).toMatch(/It is [\d.]+ × [\d.]+ × [\d.]+ m/); expect(r.text).not.toContain('plain model'); expect(t.f.history.undo).toBe(null);
     expect((await t.agent('list')).text).toContain('Files the person opened for you'); expect((await t.agent('list', { model: name })).text).toContain('It has no settings');
     const put = await t.agent('build', { steps: [{ do: 'add', model: name, name: 'Theirs', at: [2, 0] }] }); expect(put.refused).toBeUndefined(); expect(t.f.madeFrom('theirs')).toBe(null); expect(t.built.length).toBe(0); expect(t.world.thing('theirs')).toBeTruthy();
     expect((await t.agent('build', { steps: [{ do: 'add', model: name, settings: { wood: 'oak' } }] })).text).toContain('has no settings');

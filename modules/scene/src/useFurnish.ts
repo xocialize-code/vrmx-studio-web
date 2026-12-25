@@ -2,7 +2,7 @@
 // The scene's document and its undo are in edit/furnish.js, where a thing may stand in edit/placing.js.
 import { computed, reactive, ref, shallowReactive, shallowRef } from 'vue';
 // @ts-ignore: three has no types here, and the engine is plain JavaScript
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 // @ts-ignore
 import { focalForFov } from '@vrmxg/camera';
 import { emptyScene, Furnishing, MADE } from './edit/furnish.js';
@@ -16,10 +16,10 @@ import { turnOf } from './scene/world.js';
 /** A model that can be added. place: it is a place itself, such as a room, and the scene begins with it. */
 export interface ModelCard { id: string; name: string; about?: string; group: string; picture?: string | null; kind: 'ready' | 'yours' | 'agent' | 'file'; place?: boolean }
 /** What the host makes of one: its files, the first the thing itself, and what can be set about it. */
-export interface Made { name?: string; pieces?: { url: string; ext: string; key?: string; name?: string; overhead?: boolean }[]; settings?: any[]; failed?: string }
+export interface Made { name?: string; pieces?: { url: string; ext: string; key?: string; name?: string; overhead?: boolean }[]; settings?: any[]; sliders?: Record<string, string>; failed?: string }
 export interface FurnishHost {
   models?: () => Promise<ModelCard[]>;
-  model?: (o: { id: string; settings: Record<string, string> }) => Promise<Made>;
+  model?: (o: { id: string; settings: Record<string, string>; sliders?: Record<string, string> }) => Promise<Made>;
   author?: () => Promise<string | null>;
   /** by: the agent that saves it, when it isn't the person. agent: whose scene it is from now on, when nobody but that agent has worked on it */
   save?: (o: { name: string; over: string | null; authors: string[]; picture: string | null; base64: string; by?: string; agent?: string }) => Promise<any>;
@@ -105,12 +105,15 @@ export function useFurnish(ctx: { stage: () => any; world: () => any; host: Furn
     const m = new Matrix4().makeRotationY(Math.PI).setPosition((b.min.x + b.max.x) / 2, 0, b.max.z - Math.min(1.1, deep * 0.3));
     if (way) f!.move([{ id: way.id, matrix: m }], 'Entrance'); else f!.add('Marker', { name: 'Entrance', matrix: m, props: { purpose: 'spawn' } });
   }
-  async function make(id: string, settings: Record<string, string>) {
+  /** sliders: where those of a draft stood when the thing was made. Without them they are as they stand in the 3D Builder now, and the answer says how. */
+  async function make(id: string, settings: Record<string, string>, sliders?: Record<string, string>) {
     const own = brought.find((b) => b.card.id === id); if (own) return { made: { name: own.card.name, settings: [] } as Made, refs: [{ ref: await f!.take(own), key: '0' }] as Ref[] };
-    const made = await host.model?.({ id, settings }); if (!made || made.failed || !made.pieces?.length) throw new Error(made?.failed ?? 'it can’t be made here');
+    const made = await host.model?.({ id, settings, ...(sliders && { sliders }) }); if (!made || made.failed || !made.pieces?.length) throw new Error(made?.failed ?? 'it can’t be made here');
     const refs: Ref[] = []; for (const [i, p] of made.pieces.entries()) refs.push({ ref: await f!.take({ bytes: await read(p.url), ext: p.ext }), key: p.key ?? String(i), name: p.name, overhead: p.overhead });
     return { made, refs };
   }
+  /** What a thing keeps of how it was made (`MADE`): with these it is made the same again, whatever happens to the sliders of its draft. */
+  const madeWith = (model: string, settings: Record<string, string>, made: Made) => ({ model, settings, ...(Object.keys(made.sliders ?? {}).length ? { sliders: made.sliders } : {}) });
   /** One of the host's models. at: where it was let go, in the page's pixels */
   async function addModel(id: string, at: { x: number; y: number } | null = null, settings: Record<string, string> = {}) {
     if (!may()) return null;
@@ -118,8 +121,8 @@ export function useFurnish(ctx: { stage: () => any; world: () => any; host: Furn
     making.value = name; ui.notice = '';
     try {
       const { made, refs } = await make(id, settings); if (was !== f || !may()) return null;
-      if (made.settings) known.set(keyOf(id, settings), made.settings);
-      return put(refs, made.name ?? name, card?.kind === 'yours' && !made.settings?.length ? undefined : { model: id, settings }, at, !!card?.place);
+      const own = madeWith(id, settings, made); if (made.settings) known.set(keyOf(own), made.settings);
+      return put(refs, made.name ?? name, card?.kind === 'yours' && !made.settings?.length ? undefined : own, at, !!card?.place);
     } catch (e: any) { return was === f ? fails(`“${name}” couldn’t be added`, e) : null; } finally { making.value = ''; }
   }
   /** A file of the person's: an item, clothes that lie about, a model, or a sound for the background. */
@@ -135,17 +138,18 @@ export function useFurnish(ctx: { stage: () => any; world: () => any; host: Furn
   }
 
   // ---- the settings of a thing that VRMX Studio made ----------------------------------------------------------------------
-  const known = new Map<string, any[]>(), keyOf = (id: string, s: any) => `${id} ${JSON.stringify(s ?? {})}`, settings = shallowRef<{ of: string; list: any[] } | null>(null);
+  const known = new Map<string, any[]>(), keyOf = (m: any) => `${m.model} ${JSON.stringify([m.settings ?? {}, m.sliders ?? {}])}`, settings = shallowRef<{ of: string; list: any[]; gone?: boolean } | null>(null);
   let asked = 0;
   async function readSettings(id: string | null) {
     const mineAsk = ++asked, made = id && f ? f.madeFrom(id) : null;
-    if (!made || made.piece || !models.value.some((m) => m.id === made.model)) { settings.value = null; return; }
-    const key = keyOf(made.model, made.settings); if (settings.value?.of !== id) settings.value = known.has(key) ? { of: id!, list: known.get(key)! } : null;
-    if (!known.has(key)) { try { const m = await host.model?.({ id: made.model, settings: made.settings ?? {} }); if (m?.settings) known.set(key, m.settings); } catch { /* it has none here */ } }
+    if (!made || made.piece || !models.value.length) { settings.value = null; return; }
+    if (!models.value.some((m) => m.id === made.model)) { settings.value = { of: id!, list: [], gone: true }; return; }
+    const key = keyOf(made); if (settings.value?.of !== id) settings.value = known.has(key) ? { of: id!, list: known.get(key)! } : null;
+    if (!known.has(key)) { try { const m = await host.model?.({ id: made.model, settings: made.settings ?? {}, sliders: made.sliders ?? {} }); if (m?.settings) known.set(key, m.settings); } catch { /* it has none here */ } }
     if (mineAsk === asked) settings.value = known.has(key) ? { of: id!, list: known.get(key)! } : null;
   }
   /** A thing's files made anew take the place of the old ones. Each piece is found by its name: one that is new is added, one that is gone goes, and one that somebody deleted stays away. */
-  function remake(id: string, refs: Ref[], made: { model: string; settings: Record<string, string> }) {
+  function remake(id: string, refs: Ref[], made: { model: string; settings: Record<string, string>; sliders?: Record<string, string> }) {
     const g = f!, here = new Map<string, string>(g.doc.nodes.filter((n: any) => n.parent === id && n.extensions?.[MADE]?.piece).map((n: any) => [n.extensions[MADE].piece, n.id])), had: string[] = g.madeFrom(id)?.pieces ?? [], rest = refs.slice(1), keys = rest.map((r) => r.key);
     g.session.compose(`Change ${called(id)}`, () => {
       g.swap([{ id, ref: refs[0].ref, made: { ...made, ...(keys.length ? { pieces: keys } : {}) } }, ...rest.flatMap((r) => (here.has(r.key) ? [{ id: here.get(r.key)!, ref: r.ref }] : []))], '');
@@ -164,9 +168,9 @@ export function useFurnish(ctx: { stage: () => any; world: () => any; host: Furn
       while (next) {
         const now = next, was = f; next = null; making.value = called(now.id);
         try {
-          const { made: m, refs } = await make(made.model, now.settings); if (was !== f || !f?.node(now.id) || !may()) break;
-          if (m.settings) known.set(keyOf(made.model, now.settings), m.settings);
-          remake(now.id, refs, { model: made.model, settings: now.settings });
+          const { made: m, refs } = await make(made.model, now.settings, made.sliders ?? {}); if (was !== f || !f?.node(now.id) || !may()) break;
+          const own = madeWith(made.model, now.settings, m); if (m.settings) known.set(keyOf(own), m.settings);
+          remake(now.id, refs, own);
           ui.notice = '';
           await readSettings(now.id);
         } catch (e: any) { fails(`${called(now.id)} stays as it was`, e); await readSettings(now.id); }
@@ -313,17 +317,19 @@ export function useFurnish(ctx: { stage: () => any; world: () => any; host: Furn
   const brought: { card: ModelCard; bytes: Uint8Array; ext: string }[] = [];
   /** Take one in. A file that can't be read is found out now, and not when it is put somewhere. → its card, and what its maker says of it */
   async function bring(file: string, bytes: Uint8Array) {
-    const ext = file.split('.').pop()?.toLowerCase() ?? '', ref = await f!.take({ bytes, ext }), manifest = ctx.world().items.files.get(ref)?.manifest ?? null;
-    const card: ModelCard = { id: `file:${ref}`, name: manifest?.name ?? file.replace(/\.[^.]+$/, ''), group: 'Files the person opened for you', kind: 'file' }, was = brought.findIndex((b) => b.card.id === card.id);
-    if (was >= 0) brought.splice(was, 1); brought.unshift({ card, bytes, ext }); return { card, manifest };
+    const ext = file.split('.').pop()?.toLowerCase() ?? '', ref = await f!.take({ bytes, ext }), held = ctx.world().items.files.get(ref) ?? ctx.world().models.files.get(ref), manifest = held?.manifest ?? null;
+    // a file without collision shapes: one walks through it in a game
+    const box = new Box3().setFromObject(held.scene), size = box.isEmpty() ? null : box.getSize(new Vector3()).toArray(), plain = !manifest && !held.json?.extensions?.KHR_implicit_shapes;
+    const card: ModelCard = { id: `file:${ref}`, name: manifest?.name ?? file.replace(/\.[^.]+$/, ''), group: 'Files the person opened for you', kind: 'file', ...(size && { size }) }, was = brought.findIndex((b) => b.card.id === card.id);
+    if (was >= 0) brought.splice(was, 1); brought.unshift({ card, bytes, ext }); return { card, manifest, plain };
   }
   /** What its steps are made of: the same as what the panels do, without the choosing. */
   const kit = {
     get f() { return f; }, get world() { return ctx.world(); }, get may() { return may(); }, models: () => [...brought.map((b) => b.card), ...models.value], refreshModels, bring: async (file: string, url: string) => bring(file, await read(url)),
-    make: async (id: string, s: Record<string, string>) => { const m = await make(id, s); if (m.made.settings) known.set(keyOf(id, s), m.made.settings); return m; },
-    remake: (id: string, m: { refs: Ref[] }, made: { model: string; settings: Record<string, string> }) => remake(id, m.refs, made), piece, entrance, light: giveLight, rename: (name: string) => setName(name), authorsWith: (who: string) => authorsWith(who),
-    /** What can be set about a model, without putting it anywhere. */
-    settingsFor: async (id: string, s: Record<string, string> = {}) => { if (id.startsWith('file:')) return []; const key = keyOf(id, s); if (!known.has(key) || id.startsWith('agent:')) { const m = await host.model?.({ id, settings: s }); if (m?.failed) throw new Error(m.failed); known.set(key, m?.settings ?? []); } return known.get(key)!; },
+    make: async (id: string, s: Record<string, string>, sliders?: Record<string, string>) => { const m = await make(id, s, sliders); if (m.made.settings) known.set(keyOf(madeWith(id, s, m.made)), m.made.settings); return m; }, madeWith,
+    remake: (id: string, m: { refs: Ref[] }, made: { model: string; settings: Record<string, string>; sliders?: Record<string, string> }) => remake(id, m.refs, made), piece, entrance, light: giveLight, rename: (name: string) => setName(name), authorsWith: (who: string) => authorsWith(who),
+    /** What can be set about a model, without putting it anywhere; with `sliders`, about a thing that stands here. */
+    settingsFor: async (id: string, s: Record<string, string> = {}, sliders?: Record<string, string>) => { if (id.startsWith('file:')) return []; const key = keyOf({ model: id, settings: s, sliders }); if (!known.has(key) || id.startsWith('agent:')) { const m = await host.model?.({ id, settings: s, ...(sliders && { sliders }) }); if (m?.failed) throw new Error(m.failed); known.set(key, m?.settings ?? []); } return known.get(key)!; },
   };
 
   const state = computed(() => ({ unsaved: unsaved.value, mine: mine(), undo: past.value.undo, redo: past.value.redo, making: making.value || null, models: models.value.length, light: light.value, settings: settings.value ? settings.value.list.map((s: any) => [s.name, s.value]) : null, snap: snap.value, clipboard: !!kept.clip }));

@@ -79,8 +79,10 @@ when she goes. Things begin in the state they are in when she comes in, not in t
 - **What hangs** (`placement`, VRMX-I §4.1) goes onto the wall under the pointer or up to the ceiling.
 - **A room is several objects:** its walls, a ceiling (`overhead`), and each door, so that a door opens on its own and the ceiling steps aside. They belong together: they are moved
   with numbers, never by a stray pull, and a setting of the room changes all of them.
-- **What the host made** keeps from which model and with which settings in its node, `extensions["x-vrmx-studio.model"]` (VRMX-S §11, S11): `{ model, settings, pieces }`, or
-  `{ model, piece }` for what belongs to it.
+- **What the host made** keeps from which model and with which settings in its node, `extensions["x-vrmx-studio.model"]` (VRMX-S §11, S11): `{ model, settings, sliders, pieces }`, or
+  `{ model, piece }` for what belongs to it. `settings` is what somebody set about this one; `sliders`, only for a draft whose sliders had been moved, is where
+  they stood when it was made. So a new color changes the color, and not the height as well because the draft is higher by now; an agent's `renew` takes the draft as it is.
+  When its model is gone it stays as it is, and the page says that its settings can't be changed any more.
 - **A lamp** gets a light of the scene's where it glows (VRMX-S S5), on in the states in which it does.
 - **A new scene** has solid ground (a `Collider`), so nobody falls who goes out of the door in a game.
 - **What the page doesn't show** (characters, rules, effects) stays in the document and is saved again as it was.
@@ -96,7 +98,7 @@ is told in words, with what to do instead. The code is in `modules/scene/src/age
 | `guide` | How to furnish, on one page |
 | `list { filter, model }` | What is open, the scenes, the models; or one model with its settings |
 | `new { name, place, settings }`, `open { name }` | Begins or opens a scene. Refused while the open one has changes that aren't saved: the page asks nobody |
-| `read { id }` | The scene in numbers: the room from wall to wall, measured with rays (`edit/room.js`), its doorways and windows, every object with its place, and what stands wrong; or one object |
+| `read { id }` | The scene in numbers: the room from wall to wall, measured with rays (`edit/room.js`), its doorways and windows, every object with its place, and what stands wrong, leaves that come through a wall as well; or one object |
 | `build { steps }` | Up to 60 steps: `add`, `put`, `set`, `renew`, `remove`, `copy`, `rename`, `use`, `light`, `hour`, `name`, `entrance`, `view`, or `undo` alone |
 | `look { views, look, size, marks }` | Up to 8 views in one picture. The person's own view stays as it is |
 | `may { name }` → `{ endings }`, `bring { name, url }` | For a file the host asks the person for: whether one of this name could be put in, before anybody is asked, and then the file itself. From then on it is a model like the others, for as long as the page is there |
@@ -108,7 +110,7 @@ is told in words, with what to do instead. The code is in `modules/scene/src/age
 - **A scene is an agent's own** for as long as nobody else has saved it or worked on it by hand. A lamp that somebody lit, or a door they opened, is no work (`Furnishing.othersThan`). Then it is the person's, and no
   agent saves over it.
 - **It waits** while somebody walks through the scene, holds something or is being asked something.
-- **Places are said in words** (`edit/standing.js`): `wall`, `on`, `beside`, `at`, and `turn` or `facing`. What then stands in something else is told, not mended: `edit/overlap.js` compares the
+- **Places are said in words** (`edit/standing.js`): `wall`, `on`, `beside`, `at`, and `turn` or `facing`. With a height in `at`, `on` finds the shelf that is there, and says at which heights there are some when none is. What then stands in something else is told, not mended: `edit/overlap.js` compares the
   collision shapes, so it says what a game would feel.
 - **Heights are counted from 0**, in what is told and in what is given, and `at` is the thing's own origin.
 - **What is loose is put down a tenth of a millimetre above** (`HAIR` in `edit/placing.js`), by hand as well. A cylinder that stands on a thin, wide cylinder at a distance of exactly 0 falls through it
@@ -123,7 +125,7 @@ is told in words, with what to do instead. The code is in `modules/scene/src/age
 | `open(id)` → `{ url, name }` or `{ failed }` | | Where the page can read one of them |
 | `keep({ name, id, authors, picture, base64 })` → `{ kept, id }`, `{ cancelled }` or `{ failed }` | no such button | Copies the open file into the Library. `picture` is what is seen now, as a PNG in base64; `base64` the file itself when the page was given it (chosen or dropped here), or null when the host opened it |
 | `models()` → `[{ id, name, about, group, picture, kind, place }]` | only files can be added | What somebody can put into a scene: `ready`, `yours`, or `agent`, a draft that an agent made and nobody has kept yet. `place`: a scene can begin with it, such as a room |
-| `model({ id, settings })` → `{ name, pieces, settings }` or `{ failed }` | | Makes one with these settings. `pieces`: `[{ url, ext, key, name, overhead }]`, the object itself first, then what belongs to it, by `key`, which stays the same whatever the settings. `settings`: `[{ name, label, kind, value, initial, number, least, most, choices, step }]`, where `kind` is `length`, `number`, `whole`, `choice`, `color`, `text` or `yes`, a length in metres |
+| `model({ id, settings, sliders })` → `{ name, pieces, settings, sliders }` or `{ failed }` | | Makes one with these settings. `sliders`: where a draft's sliders stood when the thing was made, as an earlier answer gave them; left out, they are taken as they stand now. The answer has those it was made with. `pieces`: `[{ url, ext, key, name, overhead }]`, the object itself first, then what belongs to it, by `key`, which stays the same whatever the settings. `settings`: `[{ name, label, kind, value, initial, number, least, most, choices, step }]`, where `kind` is `length`, `number`, `whole`, `choice`, `color`, `text` or `yes`, a length in metres |
 | `author()` → a name, or null when somebody would rather not say | a field in the panel | Who saves it |
 | `save({ name, over, authors, picture, base64, by, agent })` → `{ saved, id }`, `{ cancelled }` or `{ failed }` | a download | Writes it into the Library, over the scene `over` when there is one. `saved` is the name it got. `by`: the agent that saves it, left out for the person; refuse it when `over` is another's. `agent`: whose the scene is from now on, to be kept with it; left out: the person's, and an older mark goes |
 | `export({ name, base64 })` → `{ exported }`, `{ cancelled }` or `{ failed }` | a download | One file for elsewhere |

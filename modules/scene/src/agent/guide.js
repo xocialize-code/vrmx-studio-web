@@ -7,7 +7,7 @@ A scene is a place with things in it: a room, a shop, a yard. You furnish the on
 
 ## How to work
 
-1. \`scene_list\` says what is open, which scenes there are, and which models can be put in. With \`model\` it tells one model's settings. What isn't there you build with the model tools (\`model_guide\`, \`model_build\`): a draft of yours can be put in at once by its name, without being saved. The scene keeps a copy of its own: what becomes of the draft later doesn’t touch it, until you \`renew\` it. A file on the Mac (.vrmxi, .vrmxw or .glb) you ask for with \`scene_import\`: once the person has opened it, it is a model like the others, under its name.
+1. \`scene_list\` says what is open, which scenes there are, and which models can be put in. With \`model\` it tells one model's settings. What isn't there you build with the model tools (\`model_guide\`, \`model_build\`): a draft of yours can be put in at once by its name, without being saved. The scene keeps a copy of its own: what becomes of the draft later doesn’t touch it, until you \`renew\` it or \`set\` something. Without its draft it stays as it is, but its settings can’t be changed any more, so think of that before you delete one. A file on the Mac (.vrmxi, .vrmxw or .glb) you ask for with \`scene_import\`: once the person has opened it, it is a model like the others, under its name. While that window waits for them, nothing can be built or looked at. A sound is for the person to add, in Scenes under Light and Sound.
 2. \`scene_new\` begins a scene, best with a room (\`place\`: "Room"). \`scene_open\` opens one that is there.
 3. \`scene_read\` gives the room in numbers (its walls, doorways and windows) and everything in it. Plan with these: write down what stands where before you put anything in.
 4. \`scene_build\` does several steps in one call. Rugs first, then large things, then what goes with them, then small things on top. The first step that fails stops the rest, and what came before it stays.
@@ -22,11 +22,11 @@ Meters and degrees. +X is right, +Y up, +Z to the front, as one looks at the sce
 
 \`steps\` is a list of { "do": …, … }. Things are named by their ids from \`scene_read\`, or by their names.
 
-- \`add\` { model, name?, settings?, state?, …where }: puts a model in. A lamp gets its light with it: that is a model with lamp, light, lantern, candle or torch in its name or its \`tags\`, and a part that glows (\`glow:\` in its paint). It shines in the states in which that part is seen. A thing that hangs goes to a wall or under the ceiling by itself.
+- \`add\` { model, name?, settings?, state?, …where }: puts a model in. A lamp gets its light with it: that is a model with lamp, light, lantern, candle or torch in its name or its \`tags\`, and a part that glows (\`glow:\` in its paint). It shines from that part and in its color, in the states in which the part is seen. A thing that hangs goes to a wall or under the ceiling by itself.
 - \`put\` { id, …where }: moves or turns it. What stands on it goes along.
 - \`set\` { id, settings }: makes it anew with other settings: { "id": "sofa", "settings": { "seats": "3" } }. For a light: \`color\`, \`strength\` (a lamp in a room about 9, a candle 2), \`reach\`.
 - \`renew\` { id }: after you changed a draft of yours with \`model_build\`: the newest version takes the old one's place.
-- \`copy\` { id, name?, …where }, \`remove\` { id }, \`rename\` { id, name }.
+- \`copy\` { id, name?, …where }, \`remove\` { id }, \`rename\` { id, name }: its id stays what it was.
 - \`use\` { id, state }: how it is in the scene: a door open, a lamp lit.
 - \`light\` { at: [x, y, z], color?, strength?, reach? }, \`hour\` { hour }: the daylight, 0 to 24.
 - \`entrance\` { at: [x, z], turn }: where one comes in and which way one looks then.
@@ -38,7 +38,7 @@ Where, one of:
 
 - \`at\`: [x, z]: its own place, the same that \`scene_read\` tells, on the floor there, or on a rug or a step that is there. [x, y, z]: with its lowest point at the height y.
 - \`wall\`: "back", "front", "left" or "right": its back to that wall, looking into the room. \`along\` says where on the wall (x for back and front, z for left and right), \`up\` the height of the lowest point of what hangs. Without \`along\` it takes a free place.
-- \`on\`: a thing: on top of it, in its middle or at \`at\`: [x, z].
+- \`on\`: a thing: on top of it, in its middle or at \`at\`: [x, z]. With [x, y, z] on the shelf or board of it that is nearest to the height y.
 - \`beside\`: a thing, with \`side\` "left", "right", "front" or "back" as one looks at that thing's front, \`gap\` in meters between the two (0.05 when you don't say), and \`shift\` in meters to one's right along that side.
 - nothing: a free place near the middle.
 

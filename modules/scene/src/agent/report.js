@@ -6,7 +6,7 @@ import { Shapes, feetOf, placementOf } from '../edit/placing.js';
 import { roomOf } from '../edit/room.js';
 import { inDoorway } from '../edit/standing.js';
 import { readable } from '../scene/words.js';
-import { turnOf } from '../scene/world.js';
+import { eachSeen, turnOf } from '../scene/world.js';
 import { lineOf, listed, said, settingSaid } from './steps.js';
 
 /** So many triangles a scene may have before a Mac of today has trouble with it. */
@@ -45,7 +45,7 @@ function isHeld(/** @type {any} */ n, /** @type {any} */ b, /** @type {Shapes} *
 
 /** What is wrong with how things stand, a line each: in each other, in the air, in a doorway. @param {Set<any> | null} [only] only what these have to do with, which somebody has just put there: then what hangs without saying so is told as well */
 export function troubles(world, room = roomOf(world), only = null) {
-  const name = (/** @type {any} */ n) => n.id, out = overlaps(world, only).sort((a, b) => b.deep - a.deep).map((o) => {
+  const name = (/** @type {any} */ n) => n.id, deep = overlaps(world, only).sort((a, b) => b.deep - a.deep), into = new Set(deep.flatMap((o) => (o.a === room?.node ? [o.b] : o.b === room?.node ? [o.a] : []))), out = deep.map((o) => {
     const [a, b] = only && !only.has(o.b) ? [o.b, o.a] : [o.a, o.b], w = o.way.clone().multiplyScalar(b === o.b ? 1 : -1), way = Math.abs(w.y) > 0.7 ? (w.y > 0 ? 'up' : 'down') : Math.abs(w.x) > Math.abs(w.z) ? (w.x > 0 ? 'to +x' : 'to -x') : w.z > 0 ? 'to +z' : 'to -z';
     return `${name(b)} stands ${Math.round(o.deep * 100)} cm deep in the collision shape of ${name(a)}: the shortest way out is ${way}.`;
   });
@@ -57,10 +57,27 @@ export function troubles(world, room = roomOf(world), only = null) {
       const u = under(world, n, shapes), floor = room?.floor ?? 0, gap = u ? u.gap : b.min.y - floor;
       if (gap > 0.03 && (only || !isHeld(n, b, shapes))) out.push(`${name(n)} hangs in the air, ${Math.round(gap * 100)} cm above ${u ? name(u.node) : 'the floor'}.`);
     }
+    const poke = room && !into.has(n) ? pokes(world, n, b, room, shapes) : null; if (poke) out.push(poke);
     if (room && b.min.y < room.floor + 1.8 && b.max.y > room.floor + 0.35) for (const o of room.openings) if (o.door && inDoorway(b, o, room)) out.push(`${name(n)} stands in the way of the doorway in the ${o.wall} wall.`); else if (!o.door && hides(b, o, room)) out.push(`${name(n)} hides most of the window in the ${o.wall} wall.`);
   }
   if (world.triangles > FULL) out.push(`The scene has ${Math.round(world.triangles).toLocaleString('en-US')} triangles, more than the ${FULL.toLocaleString('en-US')} it should have.`);
   return out;
+}
+
+/** A part of it that comes through a wall, in words, or null: a plant's leaves, which no collision shape holds, so `overlaps` doesn't find them. */
+function pokes(world, n, b, room, /** @type {Shapes} */ shapes) {
+  const c = b.getCenter(new Vector3()); if (c.x < room.x[0] || c.x > room.x[1] || c.z < room.z[0] || c.z > room.z[1]) return null;
+  let worst = /** @type {any} */ (null); const v = new Vector3();
+  for (const [wall, past] of /** @type {[string, (p: any) => number][]} */ ([['left', (p) => room.x[0] - p.x], ['right', (p) => p.x - room.x[1]], ['back', (p) => room.z[0] - p.z], ['front', (p) => p.z - room.z[1]]])) {
+    if (Math.max(past(b.min), past(b.max)) < 0.03) continue;
+    // its corners as they are drawn: the box round a thing that is turned reaches further than the thing
+    let far = 0.03; const at = new Vector3();
+    eachSeen(n.model, (/** @type {any} */ o) => { const all = o.geometry.attributes.position; for (let i = 0; i < all.count; i++) { const by = past(v.fromBufferAttribute(all, i).applyMatrix4(o.matrixWorld)); if (by > far) { far = by; at.copy(v); } } });
+    if (far === 0.03 || (worst && worst.far > far)) continue;
+    // not through an open door, nor where the room goes on round a corner
+    const way = at.clone().sub(c), long = way.length(); if (shapes.through(c, way.divideScalar(long), { only: room.node, far: long - 0.02 }).length) worst = { wall, far };
+  }
+  return worst && `${n.id} comes ${Math.round(worst.far * 100)} cm through the face of the ${worst.wall} wall, with a part that has no collision shape, such as leaves. Move it away from there, or make it smaller.`;
 }
 
 /** Whether it stands before a window and covers most of its width, well above the sill. */
@@ -77,10 +94,11 @@ export function roomText(r) {
 }
 
 /** Everything in the open scene. */
-export function readText({ f, world, unsaved, mine }) {
+export function readText({ f, world, unsaved, mine, seen }) {
   const d = f.doc, r = roomOf(world), way = world.entrance(), sun = f.first('DirectionalLight'), hour = hourOf(sun, f.first('Environment')), sound = f.first('AudioPlayer'), lines = [];
   lines.push(`“${d.name}”${unsaved ? ', with changes that aren’t saved' : ''}${mine ? '' : ', not one of the person’s own: it can be saved under a new name'}. ${world.things.length} things, ${Math.round(world.triangles).toLocaleString('en-US')} of ${FULL.toLocaleString('en-US')} triangles.`, roomText(r));
   if (way) lines.push(`One comes in at ${said(way.at.x)}, ${said(way.at.z)}, looking to ${lookSaid(way.facing)}.`); else lines.push('Nobody has said where one comes in: use `entrance`.');
+  if (seen) lines.push(`The person looks at it from ${seen.position.toArray().map(said).join(', ')}, towards ${lookSaid(new Vector3(0, 0, -1).applyQuaternion(seen.quaternion))}.`);
   if (hour !== null) lines.push(`Daylight: ${clock(hour)}.`);
   if (sound) lines.push(`In the background one hears ${sound.name ?? readable(sound.id)}.`);
   const shapes = new Shapes(world, new Set()), top = world.things.filter((/** @type {any} */ n) => !(n.parent && world.byObject.has(n.parent.object3d))), of = (/** @type {any} */ n) => world.things.filter((/** @type {any} */ k) => k.parent === n);
@@ -100,26 +118,28 @@ function thingLine(world, n, r, f, shapes) {
   return `${lineOf(world, n, r?.floor ?? 0)}${on}${statesSaid(n)}${f.owns(n.id) ? '' : ', in a scene that is placed here: it can’t be changed'}`;
 }
 
-/** One thing, closer. settings: what can be set about it, when it is made by VRMX Studio */
+/** One thing, closer. settings: what can be set about it, when it is made by VRMX Studio; 'gone' when what it was made from isn't there any more */
 export function thingText({ f, world }, n, settings) {
   const r = roomOf(world), b = n.model ? world.boxOf(n) : null, m = n.manifest, lines = [`${thingLine(world, n, r, f)}.`];
   if (b) lines.push(`It takes x from ${said(b.min.x)} to ${said(b.max.x)}, z from ${said(b.min.z)} to ${said(b.max.z)}, and is ${said(b.min.y)} to ${said(b.max.y)} up. Its front looks to ${lookSaid(new Vector3(0, 0, 1).transformDirection(n.object3d.matrixWorld))} (turn ${said(turnOf(n.object3d.matrixWorld))}).`);
   const where = n.model ? placementOf(world, n) : null; if (where && where !== 'floor') lines.push(where === 'wall' ? 'It hangs on a wall.' : 'It hangs from the ceiling.');
   const uses = n.model ? world.uses(n) : []; if (uses.length) lines.push(`Now one can: ${uses.map((/** @type {any} */ u) => u.label).join(', ')}.`);
   const seats = m?.seat?.points?.length ?? 0; if (seats) lines.push(seats === 1 ? 'One can sit on it.' : `It has ${seats} seats.`);
-  if (settings?.length) lines.push('Its settings, for `set`:', ...settings.map((/** @type {any} */ s) => `- ${settingSaid(s)}`)); else if (n.model) lines.push(f.madeFrom(n.id)?.piece ? `It is a piece of ${n.parent?.id}, whose settings it goes by.` : 'It has no settings.');
+  if (settings === 'gone') lines.push('Its settings can’t be changed any more: the model it was made from is no longer in VRMX Studio. The thing itself stays as it is. A draft that was deleted can be put back from the Trash by the person.');
+  else if (settings?.length) lines.push('Its settings, for `set`:', ...settings.map((/** @type {any} */ s) => `- ${settingSaid(s)}`)); else if (n.model) lines.push(f.madeFrom(n.id)?.piece ? `It is a piece of ${n.parent?.id}, whose settings it goes by.` : 'It has no settings.');
   const t = n.model ? troubles(world, r, new Set([n])) : []; if (t.length) lines.push(...t);
   return lines.join('\n');
 }
 
 /** What came of an agent's steps. */
 export function doneText({ f, world }, { done, failed }) {
-  const r = roomOf(world), here = done.map((/** @type {any} */ d) => (d.id ? f.world.tree.find(d.id) : null)), lines = done.map((/** @type {any} */ d, /** @type {number} */ i) => `${i + 1}. ${d.do}: ${here[i] ? here[i].model ? thingLine(world, here[i], r, f) : pointLine(world, here[i], d.do) : d.what ?? 'it is gone again'}`);
+  const r = roomOf(world), here = done.map((/** @type {any} */ d) => (d.id ? f.world.tree.find(d.id) : null)), lines = done.map((/** @type {any} */ d, /** @type {number} */ i) => `${i + 1}. ${d.do}: ${here[i] ? here[i].model ? thingLine(world, here[i], r, f) : pointLine(world, here[i], d.do) : d.what ?? 'it is gone again'}${setSaid(d.set)}${d.along?.length ? `. With it went: ${listed(d.along)}` : ''}`);
   if (failed) lines.push(`${failed.n}. ${failed.what} was NOT done: ${failed.why}.${done.length ? ' What came before it stays.' : ''} Nothing after it was tried.`);
   const touched = new Set(here.filter((/** @type {any} */ n) => n?.model)), bad = touched.size ? troubles(world, r, touched) : [];
   if (bad.length) lines.push('', 'To look at:', ...bad.slice(0, 16).map((t) => `- ${t}`), ...(bad.length > 16 ? [`- and ${bad.length - 16} more`] : [])); else if (touched.size) lines.push('', 'None of it stands in anything else, in the air or in a doorway.');
   return lines.join('\n');
 }
+const setSaid = (/** @type {Record<string, string> | undefined} */ set) => (Object.keys(set ?? {}).length ? `, now with ${Object.entries(set ?? {}).map(([k, v]) => `${k} = ${v}`).join(', ')}` : '');
 const pointLine = (world, n, step) => { const w = world.whereIs(n); return `${n.id === step ? '' : `${n.id}: `}at ${w.at.map(said).join(', ')}${n.type === 'Marker' ? `, turn ${said(w.turn)}` : ''}`; };
 
 /** The models that can be put in, by their groups. */

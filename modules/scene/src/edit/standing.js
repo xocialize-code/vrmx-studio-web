@@ -5,7 +5,7 @@
 //   placeOf(world, node, where, room)  → { matrix, on, moves }     moves: everything that goes along, for Furnishing.move; it throws with what is wrong, in words
 //
 //   where: one of   at: [x, z]            its own place there, on the floor or on what lies there; [x, y, z]: its lowest point at the height y
-//                   on: thing             on top of it, in its middle or at `at`, or beside what stands there already
+//                   on: thing             on top of it, in its middle or at `at`, or beside what stands there already; with [x, y, z] on the shelf of it that is nearest to the height y
 //                   wall: 'back' …        its back to that wall, or hung on it; along: where on it (x for back and front, z for left and right); up: the height of its lowest point
 //                   beside: thing         with side: 'left' | 'right' | 'front' | 'back' as one looks at that thing's front; gap: metres between them; shift: metres to the right along that side
 //          and      turn: degrees         0 looks to the front (+z), 90 to the right (+x)
@@ -73,13 +73,19 @@ function level(c, [x, z]) {
   return { p: at.setY((high?.point.y ?? c.floor) - c.p.low), q, on: high?.node ?? null };
 }
 
-/** On top of another thing: at its middle, or the free place there that is nearest to it. */
+/** So far from the height that was asked for a shelf may be. */
+const NEAR = 0.15;
+/** On top of another thing, or on a shelf of it: at its middle, or the free place there that is nearest to it. */
 function onTop(c, on) {
   const { p, world, where, name } = c, b = world.boxOf(on), mid = b.getCenter(new Vector3()), asked = where.at, start = asked ? new Vector3(asked[0], 0, asked.at(-1)) : mid.clone().setY(0), of = world.names.get(on);
   const others = world.things.filter((/** @type {any} */ n) => n !== c.p.node && n !== on && n !== c.room?.node && !p.load.some((/** @type {any} */ l) => l.node === n)).map((/** @type {any} */ n) => world.boxOf(n));
+  const high = asked?.length === 3 ? asked[1] : null, levels = new Set();
   const tries = asked ? [start] : [start, ...rings(start, 0.05, Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2)]; let blocked = '';
   for (const at of tries) {
-    const q = c.look(at, asked ? p.turn : turnedWith(on)), own = asked ? at.clone() : at.clone().sub(off(c, q)), hits = feet(c, own, q).map((/** @type {Vector3} */ f) => p.shapes.through(new Vector3(f.x, b.max.y + 0.1, f.z), DOWN, { only: on }).find((/** @type {any} */ h) => h.normal.y > 0.7));
+    const q = c.look(at, asked ? p.turn : turnedWith(on)), own = asked ? at.clone() : at.clone().sub(off(c, q)), ups = feet(c, own, q).map((/** @type {Vector3} */ f) => p.shapes.through(new Vector3(f.x, b.max.y + 0.1, f.z), DOWN, { only: on }).filter((/** @type {any} */ h) => h.normal.y > 0.7));
+    for (const u of ups) for (const h of u) levels.add(Math.round(h.point.y * 100) / 100);
+    const hits = ups.map((/** @type {any[]} */ u) => (high === null ? u[0] : u.filter((h) => Math.abs(h.point.y - high) <= NEAR).sort((h, k) => Math.abs(h.point.y - high) - Math.abs(k.point.y - high))[0]));
+    if (high !== null && !hits.some(Boolean)) no(`${of} has nothing to stand on at the height ${said(high)} there${levels.size ? `. It has at ${[...levels].sort((x, y) => x - y).map(said).join(', ')}` : ''}. Leave the height out for the top of it`);
     const top = Math.max(...hits.map((/** @type {any} */ h) => h?.point.y ?? -Infinity)); if (hits.filter((/** @type {any} */ h) => h && Math.abs(h.point.y - top) < 0.01).length < hits.length * 0.8) { blocked ||= `${name} doesn’t fit on ${of} there: too little of it is under it. ${of} is ${said(b.max.x - b.min.x)} × ${said(b.max.z - b.min.z)} m and ${name} ${said(c.half.x * 2)} × ${said(c.half.z * 2)} m`; continue; }
     const box = footprint(c, own.setY(top - p.low), q);
     if (!asked && others.some((/** @type {Box3} */ o) => o.intersectsBox(box))) { blocked ||= `there is no free place left for ${name} on ${of}`; continue; }

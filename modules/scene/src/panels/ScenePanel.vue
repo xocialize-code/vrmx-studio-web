@@ -6,7 +6,7 @@ import Slider from '@/components/Slider.vue';
 import SettingRows from './SettingRows.vue';
 import { licenceName, listed, readable, spokenSize } from '../scene/words.js';
 
-const props = defineProps<{ scene: any; chosen: any | null; canKeep: boolean; canSave: boolean; saves: string; unsaved: boolean; kept: string; editable: boolean; settings: any[] | null; making: boolean; author: string | null }>();
+const props = defineProps<{ scene: any; chosen: any | null; canKeep: boolean; canSave: boolean; saves: string; unsaved: boolean; kept: string; editable: boolean; settings: any[] | null; gone?: boolean; making: boolean; author: string | null }>();
 const emit = defineEmits<{
   choose: [id: string | null]; go: [id: string]; use: [id: string, verb: string]; state: [id: string, state: string]; keep: []; save: []; name: [name: string]; author: [name: string];
   rename: [id: string, name: string]; put: [place: { x?: number; y?: number; z?: number; turn?: number }]; copy: []; remove: []; set: [name: string, value: string]; light: [props: any]; begin: []; end: [];
@@ -64,6 +64,7 @@ const places = computed(() => (props.chosen ? ([['x', 'Side', props.chosen.at[0]
       <div class="sc-row"><label for="sc-light-shadow">Casts shadows</label><input id="sc-light-shadow" type="checkbox" :checked="!!chosen.props.castShadow" @change="emit('light', { castShadow: ($event.target as HTMLInputElement).checked || undefined })" /></div>
     </template>
     <SettingRows v-if="settings?.length && editable" :list="settings" :busy="making" @set="(n, v) => emit('set', n, v)" />
+    <p v-else-if="gone && editable" class="sc-gone">The model it was made from is no longer there, so its settings can’t be changed. It stays as it is.</p>
     <div class="sc-buttons">
       <button v-for="u in chosen.uses" :key="u.verb" type="button" class="hs-btn primary" :data-verb="u.verb" @click="emit('use', chosen.id, u.verb)">{{ u.label }}</button>
       <button id="sc-go-btn" type="button" class="hs-btn" title="Come close to it (F)" @click="emit('go', chosen.id)"><Icon name="focus" /><span>Go There</span></button>
