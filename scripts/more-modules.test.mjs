@@ -51,6 +51,27 @@ test('a module with ready-made clothes names the file that lists them', () => {
   assert.deepEqual(JSON.parse(said[0].source), [{ id: 'notes', name: 'Notes', title: 'The Notes', icon: 'file-text', place: 'clothes' }]);
 });
 
+test('a module brings files along, and a folder that is missing is only said', () => {
+  const at = folder({ ...good, files: { 'notes-data': 'vendor/data' } }), said = [], warned = [];
+  const build = () => { said.length = warned.length = 0; moreModules({ root, list: at }).plugin.generateBundle.call({ emitFile: (f) => said.push(f), warn: (w) => warned.push(w) }); return said.slice(1).map((f) => [f.fileName, String(f.source)]); };
+  assert.deepEqual(build(), []); assert.match(warned[0], /"notes" is built without its files.*vendor\/data/);
+  fs.mkdirSync(path.join(at, 'vendor/data/deep'), { recursive: true }); fs.mkdirSync(path.join(at, 'vendor/data/.git'));
+  for (const [f, text] of [['b.bin', 'b'], ['deep/a.wasm', 'a'], ['.DS_Store', 'x'], ['.git/config', 'x']]) fs.writeFileSync(path.join(at, 'vendor/data', f), text);
+  assert.deepEqual(build(), [['notes-data/b.bin', 'b'], ['notes-data/deep/a.wasm', 'a']]); assert.deepEqual(warned, []);
+  // and the dev server has them, and nothing outside them
+  const ways = {}; moreModules({ root, list: at }).plugin.configureServer({ middlewares: { use: (to, fn) => { ways[to] = fn; } } });
+  let passed = 0; const ask = (urls) => { passed = 0; for (const url of urls) ways['/notes-data']({ url }, {}, () => { passed++; }); return passed; };
+  assert.equal(ask(['/', '/none', '/deep', '/../../studio-module.json', '/%2e%2e/%2e%2e/studio-module.json']), 5);
+  // no link leads out of the folder, or anywhere: it is named and left out
+  fs.symlinkSync(path.join(at, 'studio-module.json'), path.join(at, 'vendor/data/out.json'));
+  assert.deepEqual(build().map(([f]) => f), ['notes-data/b.bin', 'notes-data/deep/a.wasm']); assert.match(warned[0], /without out\.json .*links aren't followed/); assert.equal(ask(['/out.json']), 1);
+});
+
+test('without files, what is built is as it was before there were any', () => {
+  const said = [], at = folder(good); moreModules({ root, list: at }).plugin.generateBundle.call({ emitFile: (f) => said.push(f), warn: (w) => assert.fail(w) });
+  assert.deepEqual(said, [{ type: 'asset', fileName: 'more-modules.json', source: `${JSON.stringify([{ id: 'notes', name: 'Notes', title: 'The Notes', icon: 'file-text' }], null, 1)}\n` }]);
+});
+
 test('its packages are this repository\'s; its own files and everybody else\'s are left alone', () => {
   const at = folder(good), { plugin } = moreModules({ root, list: at }), asked = [];
   const ask = (id, importer) => plugin.resolveId.call({ resolve: (x, from) => { asked.push([x, from]); return x; } }, id, importer, {});
@@ -70,6 +91,13 @@ test('what is wrong is said', () => {
   says({ ...good, entry: '../../etc/hosts' }, /in its folder/);
   says({ ...good, alias: { '@x': '..' } }, /in its folder/);
   says({ ...good, wardrobe: '../wardrobe.js' }, /in its folder/);
+  says({ ...good, files: { data: '../data' } }, /isn't in its folder/);
+  says({ ...good, files: { '../data': 'data' } }, /isn't a folder's name/);
+  for (const there of ['assets', 'models', 'samples']) says({ ...good, files: { [there]: 'data' } }, /beside the page already/);
+  for (const no of ['index.html', 'engine.json', 'more-modules.json', '/data', 'a/b', 'a\\b', '..', '']) says({ ...good, files: { [no]: 'data' } }, /isn't a folder's name/);
+  const away = fs.mkdtempSync(path.join(os.tmpdir(), 'away-')), led = folder({ ...good, files: { data: 'data' } }); fs.symlinkSync(away, path.join(led, 'data'));
+  assert.throws(() => readModules(led), /isn't in its folder/);
+  const other = folder({ ...good, id: 'more-notes', files: { data: 'data' } }); assert.throws(() => readModules(`${folder({ ...good, files: { data: 'data' } })}:${other}`), /beside the page already/);
   says({ ...good, place: 'attic' }, /no place "attic"; there is: clothes/);
   says({ ...good, place: 'toString' }, /no place/);
   says({ ...good, edits: { holds: 'x-example.notes' } }, /edits names no verb/);

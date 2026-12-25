@@ -27,6 +27,16 @@ A `studio-module.json` at its top:
 - `entry` is a file whose default export is the module's root component, as in `modules/item/src/module.ts`. It draws the whole window and shows the shell's selector in its top row (`src/shell.ts`).
 - `alias` is optional: names its own files use for its folders. The names of this repository (`@`, `@hair`, `@avatar`, `@item`, `@vrmxa-core` …) work in it too.
 
+### Files beside the page
+
+A module can bring files that aren't built, such as a program it loads only when it is wanted:
+
+```json
+{ "files": { "notes-data": "vendor/data" } }
+```
+
+The files of its folder `vendor/data` are then at `notes-data/` next to `index.html`, in the build and in the dev server. The module finds them with `new URL('notes-data/', document.baseURI)`. A folder that isn't there is left out and the build says so, so the module should say what is missing. Hidden files stay out.
+
 ### A module that makes clothes
 
 It can stand behind the selector's **Clothes** entry, as the Item Designer does, instead of having one of its own:
