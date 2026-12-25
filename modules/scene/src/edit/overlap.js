@@ -24,6 +24,8 @@ function reach(s, n) {
   const up = Math.abs(n.dot(s.u[1]));
   return s.kind === 'sphere' ? s.r : s.kind === 'capsule' ? s.l * up + s.r : s.l * up + s.r * Math.sqrt(Math.max(0, 1 - up * up));
 }
+/** The middle of the underside of each of a thing's collision shapes. */
+export const undersides = (/** @type {any} */ node) => shapesOf(node).map((s) => s.c.clone().setY(s.c.y - reach(s, new Vector3(0, 1, 0))));
 /** The point of a shape's box that is nearest to p. */
 function nearest(s, p) {
   const h = s.kind === 'box' ? s.h : [s.r, s.l + (s.kind === 'capsule' ? s.r : 0), s.r], d = p.clone().sub(s.c), out = s.c.clone();

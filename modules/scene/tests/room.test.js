@@ -53,5 +53,11 @@ describe('what an agent is warned of', () => {
   it('a window that is hidden, a doorway that is blocked, and a thing in the air', () => {
     expect(said({ shelf: { ...SHELF, at: [1, 0, -1.8] } })).toContain('shelf hides most of the window in the back wall'); expect(said({ shelf: { ...SHELF, at: [-1, 0, -1.8] } })).toBe(''); expect(said({ sofa: { boxes: [[1.8, 0.9, 0.8]], at: [1, 0, -1.55] } })).toBe('');
     expect(said({ shelf: { ...SHELF, at: [0.3, 0, 1.5] } })).toContain('in the way of the doorway in the front wall'); expect(said({ shelf: { ...SHELF, at: [-1, 0.2, 0] } })).toContain('shelf hangs in the air, 20 cm above room');
+    // the pot of a trailing plant stands on the shelf, and its strands hang over the edge
+    const RACK = { boxes: [[1, 0.03, 0.3, 0, 1.2, 0]], at: [-1, 0, 0] }, plant = (y) => ({ boxes: [[0.12, 0.1, 0.12, 0, 0.4, 0]], drawn: [[0.02, 0.5, 0.02, 0, 0, 0.25]], at: [-1, y, 0] });
+    expect(said({ rack: { ...RACK, tags: [] }, plant: plant(0.83) })).not.toContain('plant hangs'); expect(said({ rack: RACK, plant: plant(0.95) })).toContain('plant hangs in the air');
+    // a wall or the ceiling holds what touches it, also when it doesn’t say that it hangs: a lamp on its cord, a picture
+    expect(said({ lamp: { boxes: [[0.4, 0.3, 0.4], [0.01, 0.9, 0.01, 0, 0.3, 0]], at: [-1, 1.3, 0] } })).toBe(''); expect(said({ picture: { boxes: [[0.6, 0.4, 0.03]], at: [-1, 1.3, -1.98] } })).toBe('');
+    expect(said({ lamp: { boxes: [[0.4, 0.3, 0.4], [0.01, 0.7, 0.01, 0, 0.3, 0]], at: [-1, 1.3, 0] } })).toContain('lamp hangs in the air');
   });
 });

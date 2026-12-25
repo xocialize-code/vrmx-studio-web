@@ -1,7 +1,7 @@
 // The open scene in words, for whoever can't see it: an AI agent. Everything here only reads.
 import { Vector3 } from 'three';
 import { clock, hourOf } from '../edit/daylight.js';
-import { overlaps } from '../edit/overlap.js';
+import { overlaps, undersides } from '../edit/overlap.js';
 import { Shapes, feetOf, placementOf } from '../edit/placing.js';
 import { roomOf } from '../edit/room.js';
 import { inDoorway } from '../edit/standing.js';
@@ -21,10 +21,29 @@ export function under(world, n, shapes = new Shapes(world, new Set())) {
     const o = new Vector3(mid.x + (f.x - mid.x) * 0.95, 0, mid.z + (f.z - mid.z) * 0.95).divide(scale).applyMatrix4(n.object3d.matrixWorld).setY(low + 0.03), h = shapes.through(o, DOWN).find((/** @type {any} */ k) => k.normal.y > 0.7 && k.node !== n && k.node.parent !== n);
     if (h && (!best || h.distance < best.gap + 0.03)) best = { node: h.node, gap: Math.max(0, h.distance - 0.03) };
   }
+  // a pot on a shelf whose strands hang over the edge: its lowest point is a leaf, and what stands is what one bumps into
+  if (!best || best.gap > 0.03) for (const p of undersides(n)) {
+    const h = shapes.through(p.setY(p.y + 0.03), DOWN, { far: 0.06 }).find((/** @type {any} */ k) => k.normal.y > 0.7 && k.node !== n && k.node.parent !== n);
+    if (h) return { node: h.node, gap: 0 };
+  }
   return best;
 }
 
-/** What is wrong with how things stand, a line each: in each other, in the air, in a doorway. @param {Set<any> | null} [only] only what these have to do with */
+/** Whether a wall beside it or the ceiling over it holds a thing up. Much that hangs doesn't say so (VRMX-I `placement`): it was made before one could, or elsewhere. What is loose is held by nothing. */
+function isHeld(/** @type {any} */ n, /** @type {any} */ b, /** @type {Shapes} */ shapes) {
+  if (n.file?.plan?.bodies?.some((/** @type {any} */ k) => !k.kinematic)) return false;
+  const at = [0.1, 0.3, 0.5, 0.7, 0.9], low = b.min.toArray(), high = b.max.toArray();
+  for (const way of [[0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]]) {
+    const i = way.findIndex(Boolean), [j, k] = [0, 1, 2].filter((x) => x !== i), o = [0, 0, 0]; o[i] = way[i] > 0 ? high[i] - 0.03 : low[i] + 0.03;
+    for (const u of at) for (const v of at) {
+      o[j] = low[j] + (high[j] - low[j]) * u; o[k] = low[k] + (high[k] - low[k]) * v;
+      if (shapes.through(new Vector3(...o), new Vector3(...way), { far: 0.08, overhead: true }).some((/** @type {any} */ h) => h.node !== n && h.node.parent !== n)) return true;
+    }
+  }
+  return false;
+}
+
+/** What is wrong with how things stand, a line each: in each other, in the air, in a doorway. @param {Set<any> | null} [only] only what these have to do with, which somebody has just put there: then what hangs without saying so is told as well */
 export function troubles(world, room = roomOf(world), only = null) {
   const name = (/** @type {any} */ n) => n.id, out = overlaps(world, only).sort((a, b) => b.deep - a.deep).map((o) => {
     const [a, b] = only && !only.has(o.b) ? [o.b, o.a] : [o.a, o.b], w = o.way.clone().multiplyScalar(b === o.b ? 1 : -1), way = Math.abs(w.y) > 0.7 ? (w.y > 0 ? 'up' : 'down') : Math.abs(w.x) > Math.abs(w.z) ? (w.x > 0 ? 'to +x' : 'to -x') : w.z > 0 ? 'to +z' : 'to -z';
@@ -36,7 +55,7 @@ export function troubles(world, room = roomOf(world), only = null) {
     const b = world.boxOf(n); if (b.isEmpty()) continue;
     if (placementOf(world, n) === 'floor') {
       const u = under(world, n, shapes), floor = room?.floor ?? 0, gap = u ? u.gap : b.min.y - floor;
-      if (gap > 0.03) out.push(`${name(n)} hangs in the air, ${Math.round(gap * 100)} cm above ${u ? name(u.node) : 'the floor'}.`);
+      if (gap > 0.03 && (only || !isHeld(n, b, shapes))) out.push(`${name(n)} hangs in the air, ${Math.round(gap * 100)} cm above ${u ? name(u.node) : 'the floor'}.`);
     }
     if (room && b.min.y < room.floor + 1.8 && b.max.y > room.floor + 0.35) for (const o of room.openings) if (o.door && inDoorway(b, o, room)) out.push(`${name(n)} stands in the way of the doorway in the ${o.wall} wall.`); else if (!o.door && hides(b, o, room)) out.push(`${name(n)} hides most of the window in the ${o.wall} wall.`);
   }

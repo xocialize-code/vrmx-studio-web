@@ -5,14 +5,14 @@ import { m0Registry } from '@vrmxg/registry/m0';
 import { World } from '../src/scene/world.js';
 
 const mat = new MeshStandardMaterial(), UP = new Vector3(0, 1, 0);
-/** Things of boxes: { id: { at, turn, boxes: [[w, h, d, x, y, z]…], shapes } }; y is a box's underside, and each box is a collision shape as well. */
+/** Things of boxes: { id: { at, turn, boxes: [[w, h, d, x, y, z]…], shapes } }; y is a box's underside, and each box is a collision shape as well; `drawn` are boxes that are none. */
 export function scene(parts) {
   const tree = new SceneTree({ registry: m0Registry() });
   tree.instantiate({ format: 'vrmxs', version: 1, id: 't', nodes: Object.entries(parts).map(([id, p]) => ({ id, type: 'Node3D', ...(p.tags ? { tags: p.tags } : {}), transform: { p: p.at ?? [0, 0, 0], q: new Quaternion().setFromAxisAngle(UP, ((p.turn ?? 0) * Math.PI) / 180).toArray() } })) });
   for (const [id, p] of Object.entries(parts)) {
     const n = tree.find(id), by = new Map(); n.type = 'Model'; n.model = new Group(); n.manifest = p.manifest; n.object3d.add(n.model); n.part = (name) => by.get(name) ?? null;
     n.file = { plan: { colliders: (p.boxes).map(([w, h, d, x = 0, y = 0, z = 0], i) => { const o = new Object3D(); o.position.set(x, y + h / 2, z); n.object3d.add(o); by.set(`${i}`, o); return { name: `${i}`, sensor: false, shape: p.round ? { shape: 'cylinder', radius: w / 2, height: h } : { shape: 'box', size: [w, h, d] } }; }) } };
-    for (const [w, h, d, x = 0, y = 0, z = 0] of p.boxes) { const m = new Mesh(new BoxGeometry(w, h, d), mat); m.position.set(x, y + h / 2, z); n.model.add(m); }
+    for (const [w, h, d, x = 0, y = 0, z = 0] of [...p.boxes, ...(p.drawn ?? [])]) { const m = new Mesh(new BoxGeometry(w, h, d), mat); m.position.set(x, y + h / 2, z); n.model.add(m); }
   }
   return new World({ doc: { nodes: [], assets: [] }, tree, items: null, models: null });
 }
