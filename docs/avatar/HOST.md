@@ -10,6 +10,7 @@ web. `window.__avatarEditor.host` is what it offers a host:
 | `menus()`, `onMenus(fn)` | File, Edit and View as `[{ id, label, items: [{ id, label, key, disabled, checked } or { sep }] }]`, now and after each change, for a host with a menu bar of its own. It says that it shows them with the shell's part `avatar-top` (`window.__studio.setHosted`), and the page leaves its top row out |
 | `runMenu(id)` | Runs one of their items, if it may run now → whether it did |
 | `save()` | Save, as ⌘S does → `{ saved: true, name }`, `{ cancelled: true }` or `{ failed: why }`. Plain values: the bytes went to `saveFile` |
+| `refresh()` | Asks the host again for what the panel in front shows of its Library, clothes or eye designs. For a host that comes back to the page from somewhere else; the page does it itself when its window gets the focus |
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there |
 | `parts()` | The parts a host has replaced |
 
@@ -21,6 +22,9 @@ web. `window.__avatarEditor.host` is what it offers a host:
 | `readyClothes()` → `{ word, cards: [{ id, name, type, words, picture?, cuts: [{ id, name, picture? }] }] }` | none | Ready-made things of the host's own that are worn: hats, glasses, bags. `word` names the designer that makes them and stands on their cards, `type` is VRMX-W's, `words` are more to search by, a picture is a PNG in base64. Asked once |
 | `makeReady({ id, cut })` → `{ file: base64 }` or `{ failed }` | | One of them as a `.vrmxw`, made when somebody puts it on |
 | `editClothes({ format, id })` or `editClothes({ ready, cut })` → anything, or `{ failed }` | no Edit | Opens the Library's project, or the ready-made one, in the host's own designer and brings that to the front. Without this part those items have no Edit button |
+| `eyes()` → `{ designs: [{ id, name, icon }] }` | none | The eye designs a person keeps in the host's Library, for the Eyes panel, beside the bundled presets. `icon` is a PNG in base64. Asked when the panel comes up, as the clothes are |
+| `eyeFiles({ id })` → `{ template, files: { name: base64 } }` or `{ failed }` | | One of them: its `template.json` as an object, and the pictures it names (below). Read each time somebody chooses it, since it may have been painted on |
+| `editEyes({ id })` | no Edit | Opens the design where it is painted |
 
 An item that was made from a project says so: `origin.library` is `{ project, made }`, the project's id and a print of what
 the garment was there. One of the wardrobe's says `origin.wardrobe`, its cut's key (VRMX-W §11).
@@ -39,8 +43,18 @@ they look like, so it wears them as they come and leaves the changing to the hos
   changed. She puts it on, in place of the older version if she wears that, and the Clothes panel comes up →
   `{ ok: true, name }` or `{ ok: false, message }`. A page without an open character starts a new one.
 - **A file somebody opened with the host** goes the same way: `wearHostClothes({ file: base64, name })`. A hair item is worn as her hair.
+- **Something finished in another place of the app** can come through `take({ kind, … })` as well (`docs/AGENTS.md`): `worn` with the `id` of its project or a `url`, and `eyes`.
 - **One hat, one pair of glasses and one bag at a time.** The format allows any number of accessories (VRMX-A §7.2), but two
   hats are a mistake far more often than a wish: the one she wears comes off, whoever made it, in the same undo step.
+
+## Eyes of a person's own
+
+A host with an Eye Designer hands over a design with `take({ kind: 'eyes', id, name, icon, data: { template, files } })` of the handle, as it is there now, saved or not. One that is a bundled preset here says so with `preset`, and is worn as that if it still looks the same. It goes on both eyes as one undo step, and the Eyes panel comes up.
+
+- The template is the one the bundled presets have (`vrmx-studio-eye-template`, version 1; `src/eyes/eyes.js`): layers for the eye white, the iris and the highlight, each with a role, and the brow, eyeline and eyelash as finished pictures. Its colour, shading and highlight can be changed in the panel as those of a preset.
+- An eye white in greys has its colour multiplied in when it comes in. Then it is a picture like any other.
+- The character keeps the pictures and where they came from: `source` is `{ kind: 'preset', preset: 'design:<id>', name }`. So a file opened where nobody has the design shows the same eyes, and changing one eye leaves the other as it is.
+- A design that was painted on since is put on again by choosing it, or with Use on Avatar.
 
 A Save that was cancelled or failed leaves the character as it was: not saved, at the same revision, its file name
 unchanged. A browser's download never says how it ended, so on the web Save takes it as kept.

@@ -409,11 +409,19 @@ actions.agent = (tool: string, given: any, who: string, app?: any, tell?: (done:
   const next = line.then(run); line = next.catch(() => {}); return next;
 };
 
+/** Something finished from another place of the app (docs/AGENTS.md, "What others hand to it"). One of the host's models comes with its id, and its settings can go on being changed here. With no scene open, one begins for it. */
+async function take({ name, url, model, settings }: { kind: string; name: string; url?: string; model?: string; settings?: Record<string, string> }) {
+  await ready; if (model) await hosted; await stopWalking();
+  if (!scene.value) { const a: any = await newScene(); if (!a?.ok) return { ok: false, message: a?.failed ?? 'No scene could be begun.' }; }
+  if (model) await furnish.refreshModels();
+  const id = model ? await furnish.addModel(model, null, settings ?? {}) : url ? await furnish.addFile(new File([await (await fetch(url)).blob()], name)) : null;
+  return typeof id === 'string' ? { ok: true, name: world?.about(id)?.name ?? name } : { ok: false, message: ui.notice || 'Something else is being done in Scenes just now. Try it again in a moment.' };
+}
 let takeBack: (() => void) | null = null;
 onMounted(async () => {
   installHandle({ ready, state: () => plain(state.value), menus: () => plain(menuData.value), listen: (get, fn) => listen(get, fn), actions, setHost, host: () => ({ parts: Object.keys(host).filter((k) => (host as any)[k]) }), about: (id) => plain(world?.about(id) ?? null), stage: () => stage.value });
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKeyUp); window.addEventListener('blur', onBlur); document.addEventListener('copy', onCopy); document.addEventListener('cut', onCut); document.addEventListener('paste', onPaste);
-  takeBack = shell?.provide?.(MODULE_ID, { openUrl, agent: actions.agent }) ?? null;
+  takeBack = shell?.provide?.(MODULE_ID, { openUrl, take, agent: actions.agent }) ?? null;
   try {
     const s = await createSceneStage(stageHost.value as HTMLElement, { onPick: choose, onUse: useOnStage, onMoved: (list: any, what: string) => furnish.moved(list, what), onHold, bound: boundTo, onView: (v: string | null) => { ui.view = v; inside.value = !!stage.value?.inside; }, onLost: (m: string) => (ui.failed = m), onWalk: walked, onAgain: () => void again() });
     stage.value = markRaw(s); s.setActive(inFront());

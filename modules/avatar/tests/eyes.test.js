@@ -5,12 +5,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readZip } from '@vrmxa-core/zip.js';
 import { readBundle, checkBundle } from '@vrmxa-core/index.js';
-import { decodePng } from '@vrmxa-core/edit/png.js';
+import { decodePng, encodePng } from '@vrmxa-core/edit/png.js';
 import { materialPicture } from '@vrmxa-core/layers/documents.js';
 import { createCharacterStore } from '../src/character/store.js';
 import { createPresetLibrary } from '../src/eyes/presets.js';
 import { createEyeShow } from '../src/eyes/show.js';
-import { baseEyes, presetState, withPresetState, presetDefaults, readEyes } from '../src/eyes/eyes.js';
+import { designId, hostDesign, hostDesigns } from '../src/eyes/host-eyes.js';
+import { sameLook, baseEyes, presetState, withPresetState, presetDefaults, readEyes, withSideSettings } from '../src/eyes/eyes.js';
 
 const spec = fileURLToPath(new URL('../../../../vrmx-specification/', import.meta.url));
 const lib = fileURLToPath(new URL('../../../src/assets/library/eyes/', import.meta.url));
@@ -216,5 +217,86 @@ describe('the store\'s eyes', () => {
     expect(store.state.eyes.kind).toBe('spec');
     const saved = await store.saveCharacter({ download: false });
     expect(Object.keys(hashes(saved.bytes)).filter((n) => /^appearance\/(eyes|layers|baked)\//.test(n))).toEqual([]);
+  });
+});
+
+// A design of the person's own, from the Mac's Eye Designer (eyes/host-eyes.js): the same template, with an eye white in greys that has a colour, and documents taken as they are drawn.
+describe('a design of one\'s own', () => {
+  const picture = (w, h, at) => { const data = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) data.set(at(i % w, Math.floor(i / w)), i * 4); return encodePng({ width: w, height: h, data }); };
+  const disc = (rgba) => picture(1024, 512, (x, y) => (Math.hypot((x < 512 ? 258 : 766) - x, 261 - y) < 60 ? rgba : [0, 0, 0, 0]));
+  const design = ({ white = '#8080FF', opacity = 0.6, name = 'Night' } = {}) => ({
+    id: designId('A1'), name,
+    template: { format: 'vrmx-studio-eye-template', version: 1, finished: [{ texture: 'brow', file: 'brow.png' }], textures: [
+      { texture: 'white', layers: [{ role: 'sclera', file: 'sclera.png', blend: 'normal', opacity: 1, colour: white }] },
+      { texture: 'iris', layers: [{ role: 'irisColour', file: 'irisColour.png', blend: 'normal', opacity: 1, colour: '#3366CC', fill: true }, { role: 'irisOverlay', file: 'irisOverlay.png', blend: 'normal', opacity }] }] },
+    files: { 'sclera.png': disc([200, 100, 50, 255]), 'irisColour.png': disc([255, 255, 255, 255]), 'irisOverlay.png': disc([10, 20, 30, 255]), 'brow.png': picture(1024, 256, () => [9, 8, 7, 255]) },
+  });
+
+  it('goes on both eyes with the colour of its eye white in the picture, and is kept in the file', async () => {
+    const { store } = newStore();
+    await store.newCharacter({ name: 'Own' });
+    await store.presets.add(design());
+    expect(await store.setEyePreset('both', designId('A1'))).toBe(true);
+    expect(store.state.history.undo.at(-1)).toBe('Eyes: Night');
+    expect(store.state.eyes.left).toMatchObject({ preset: 'design:A1', name: 'Night', overlay: 1, highlight: null, has: { overlay: true, highlight: false } });
+    const saved = await store.saveCharacter({ download: false }), b = await readBundle(saved.bytes), layers = b.docs.eyes.states[0].layers;
+    expect(saved.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    const white = decodePng(b.entries.get(layers.find((l) => l.id === 'left-sclera').image)), at = (261 * 1024 + 766) * 4;
+    expect([...white.data.slice(at, at + 4)]).toEqual([Math.round(200 * 0.502), Math.round(100 * 0.502), 50, 255]);
+    expect(layers.find((l) => l.id === 'left-sclera').role).toBe('sclera'); // no strength touches it
+    expect(layers.find((l) => l.id === 'left-irisOverlay')).toMatchObject({ opacity: 0.6, source: { kind: 'preset', preset: 'design:A1', name: 'Night', opacity: 0.6 } });
+    // its strength is read and set without the design, as in another app
+    const bare = readEyes(b.docs.eyes); expect(bare.left.overlay).toBe(1);
+    expect(readEyes(withSideSettings(b.docs.eyes, 'left', { overlay: 0.5 })).left.overlay).toBe(0.5);
+  });
+
+  it('is kept on one eye as it is when the other changes, also after it was painted on, or where it isn\'t known', async () => {
+    const { store } = newStore();
+    await store.newCharacter({ name: 'Own' });
+    await store.presets.add(design());
+    await store.setEyePreset('both', designId('A1')); store.setEyeSettings('right', { overlay: 0.5, colour: [0.1, 0.2, 0.3] });
+    const right = (doc) => doc.states[0].layers.filter((l) => l.eye === 'right' && l.source.kind === 'preset').map((l) => [l.id, l.image ?? l.mask, l.opacity ?? 1, l.role]);
+    const saved = await store.saveCharacter({ download: false }), was = (await readBundle(saved.bytes)).docs.eyes;
+    await store.presets.add({ ...design({ white: '#FFFFFF' }), name: 'Night' }); // painted on since
+    await store.setEyePreset('left', 'preset-2');
+    const next = (await readBundle((await store.saveCharacter({ download: false })).bytes)).docs.eyes;
+    expect(right(next)).toEqual(right(was)); expect(next.fills['irisColour-right']).toEqual({ type: 'solid', color: [0.1, 0.2, 0.3] });
+    // the same file opened where nobody has the design
+    const other = newStore().store; await other.openCharacter(saved.bytes, 'own.vrmxa');
+    await other.setEyePreset('left', 'preset-3'); const b = await readBundle((await other.saveCharacter({ download: false })).bytes);
+    expect(right(b.docs.eyes)).toEqual(right(was)); expect(other.state.eyes).toMatchObject({ left: { preset: 'preset-3' }, right: { preset: 'design:A1', name: 'Night' } });
+    const brow = decodePng(b.entries.get(b.docs.eyes.states[0].baked.brow)); expect([...brow.data.slice(400, 404)]).toEqual([9, 8, 7, 255]);
+    // and a state of its own beside it
+    await other.setStateEyePreset('happy', 'left', 'preset-2'); expect(other.stateEyes('happy').right).toMatchObject({ preset: 'design:A1' });
+  });
+
+  it('tells the panel when its iris is drawn over its colour', async () => {
+    const whole = library(), a = await whole.add(design({ opacity: 1 })), b = await whole.add({ ...design(), id: designId('B2') });
+    expect([a.covered, b.covered]).toEqual([true, false]); // at full strength it hides the colour, at 60 % it doesn't
+    const partly = design({ opacity: 1 }); partly.files['irisOverlay.png'] = picture(1024, 512, (x, y) => (Math.hypot((x < 512 ? 258 : 766) - x, 261 - y) < 30 ? [1, 2, 3, 255] : [0, 0, 0, 0]));
+    expect((await whole.add({ ...partly, id: designId('C3') })).covered).toBe(false);
+    for (const id of ['preset-1', 'preset-2', 'preset-3', 'preset-4']) expect((await whole.load(id)).covered, id).toBe(false);
+    const { store } = newStore(); await store.newCharacter({ name: 'Own' }); await store.presets.add(design({ opacity: 1 })); await store.setEyePreset('both', designId('A1'));
+    expect(store.state.eyes.left.covered).toBe(true);
+  });
+
+  it('is told apart from a bundled preset once it was painted on', async () => {
+    const all = library(), preset = await all.load('preset-2'), files = Object.fromEntries(Object.entries(preset.pictures).map(([f, p]) => [f, encodePng(p.picture)]));
+    const copy = await all.add({ id: designId('P2'), name: 'Preset 2', template: preset.template, files });
+    expect(sameLook(preset, copy)).toBe(true);
+    const other = structuredClone(preset.template); other.textures.flatMap((t) => t.layers).find((l) => l.fill).colour = '#EBA900';
+    expect(sameLook(preset, await all.add({ id: designId('P2'), name: 'Preset 2', template: other, files }))).toBe(false);
+    const p = preset.pictures['irisShading.png'].picture, data = new Uint8ClampedArray(p.data); data[(261 * 1024 + 766) * 4] ^= 64;
+    expect(sameLook(preset, await all.add({ id: designId('P2'), name: 'Preset 2', template: preset.template, files: { ...files, 'irisShading.png': encodePng({ ...p, data }) } }))).toBe(false);
+    expect(sameLook(preset, await all.load('preset-3'))).toBe(false);
+  });
+
+  it('says what is wrong with one that doesn\'t fit', async () => {
+    const wrong = design(); wrong.files['irisOverlay.png'] = picture(64, 64, () => [0, 0, 0, 255]);
+    await expect(library().add(wrong)).rejects.toThrow('its irisOverlay picture is 64 × 64 pixels, and the character\'s is 1024 × 512');
+    await expect(library().add({ ...design(), id: 'preset-1' })).rejects.toThrow('bundled');
+    expect(() => hostDesign({ id: 'x', name: 'Old' }, { failed: 'Open it once' }, () => new Uint8Array())).toThrow('Open it once');
+    expect(hostDesigns({ designs: [{ id: 'B', name: 'Dawn', icon: 'AAAA' }, { name: 'no id' }] })).toEqual([{ id: 'design:B', name: 'Dawn', icon: 'data:image/png;base64,AAAA' }]);
+    expect(hostDesigns(null)).toEqual([]);
   });
 });

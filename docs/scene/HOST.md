@@ -47,6 +47,7 @@ is saved with it; **Put Everything Back** gives everything the state it began in
 | `setSnap(on)`, `setPanel(id)`, `answer('yes' \| 'no' \| 'cancel')` | Steps and touching while something is moved; the panel at the right; the answer to `asks` |
 | `picture({ width, height })`, `savePicture()` | What is seen, as a PNG in base64; or as a download |
 | `agent(tool, given, who, app, tell)` | One of the tools for an AI agent (below) |
+| `take({ kind, name, url, model, settings })` | Puts something from another place of the host into the open scene, or into a new one: `kind` is `item`, `held`, `worn` or `model`. With `model`, an id of the host's `models()`, and its `settings`, it is one of those, whose settings can go on being changed here; without, the file at `url`. One step of undo. → `{ ok, name, place }` or `{ ok: false, message }` |
 | `keep()`, `refresh()`, `runMenu(id)` | Keeps the open file in the host's Library; asks the host again which scenes there are; runs a menu item |
 
 `state().furnish`: `undo` and `redo` (what each would do, or null), `unsaved`, `mine` (made here or in the Library), `making` (what the host is making, or null), `models` (how many

@@ -1,6 +1,8 @@
-# A module for AI agents
+# A module, its neighbors and AI agents
 
-A host can let AI agents work in the page, beside the person who uses it. VRMX Studio on the Mac does: an agent such as Claude Code reaches it over the Model Context Protocol. A module takes part by declaring itself and answering one function. The host needs no code of its own for it.
+What a module makes goes on into another: eyes onto a character, a sword into her hand, a chair into a room. A module says in one small file what comes out of it and what it takes ("What others hand to it", below).
+
+The same file is for agents. A host can let AI agents work in the page, beside the person who uses it. VRMX Studio on the Mac does: an agent such as Claude Code reaches it over the Model Context Protocol. A module takes part by declaring itself and answering one function. The host needs no code of its own for it.
 
 `docs/example-module` is a whole module with all of this, in a few short files.
 
@@ -19,12 +21,14 @@ They lie in the module's folder: `modules/<id>/agent/` here, or `agent/` at the 
 |---|---|
 | `id` | The module's id, small letters and digits. Its tools begin with it: `notes_read` |
 | `title` | Its name in a sentence: "Scenes", "the Animation Studio" |
-| `may` | What agents may do there once the person allows it, as the rest of a sentence: "furnish rooms in Scenes" |
+| `may` | What agents may do there once the person allows it, as the rest of a sentence: "furnish rooms in Scenes". Left out: nothing yet, and then there are no tools either |
 | `note` | What that means for the person, for the switch in Settings |
 | `guide` | The name of the guide to read first |
-| `gives`, `takes` | The kinds of finished files that come out of it and go in: `character`, `worn`, `item`, `scene`, `motion`, `pose`, `eyes`, `picture`, `model` |
+| `gives`, `takes` | The kinds of finished things that come out of it and go in: `character`, `worn` (clothes, hair, a hat), `held` (a sword), `item`, `scene`, `motion`, `pose`, `eyes`, `picture`, `model` |
+| `use` | What the button is called with which others hand it something: "Use on Avatar". Left out: "Use in" and its title |
 | `tools` | Its own tools, four at most: `read`, `do`, `look`, `check` |
 | `list`, `open`, `save`, `delete`, `import`, `export` | What the host's tool of that name does here (`studio_list` …), as `{ "text": "…" }`. Left out: it isn't there |
+| `send` | What becomes of a thing that an agent sends here from another place (`studio_send`). It comes in through `may` and `import`, as a file would |
 
 A tool of its own has:
 
@@ -37,9 +41,24 @@ A tool of its own has:
 
 All `do` tools work alike: a list of `steps`, done one after the other. The first that fails stops the rest, what came before it stays, and the whole call is one step of the person's undo, with the agent's name on it.
 
+## What others hand to it
+
+Whatever `takes` something has one more function in the handle it offers the others (`shell.provide(id, { …, take })`). A host calls it for the person, when they press "Use on Avatar" or "Use in Scenes" somewhere else:
+
+```js
+take({ kind, name, url, … }) → { ok: true, name, place } | { ok: false, message }
+```
+
+- `kind` is one of those it takes, and `name` what the thing is called. At `url` the page reads the file, whose ending the name has.
+- What isn't one file, or belongs to a host's Library, comes with more: eyes as `id` and `data` (`{ template, files }`, `docs/avatar/HOST.md`), something to wear as the `id` of its project, a model for a scene as `model` and `settings` (`docs/scene/HOST.md`), so that it can go on being changed there.
+- It goes into what is open, as one step of undo. With nothing open, something new begins for it.
+- `place` is the entry of the selector that shows it, where the module has more than one. `message` is a sentence for the person, who sees it.
+
+`npm run test:shell` holds the modules here to it.
+
 ## What the module answers
 
-One function in the handle it offers the others (`shell.provide(id, { …, agent })`):
+One more function in that handle, for agents (`shell.provide(id, { …, agent })`):
 
 ```js
 agent(tool, given, who, app, tell) → { text } | { picture, text } | { refused: true, text } | …

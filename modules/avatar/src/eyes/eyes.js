@@ -1,5 +1,5 @@
-// The eyes from bundled presets (phase 1 plan §4): a preset is an eye design's template made in the Mac app's Eye
-// Designer (src/assets/library/eyes/<id>/template.json and its pictures). This file turns a preset for each eye into
+// The eyes from presets (phase 1 plan §4): a preset is an eye design's template made in the Mac app's Eye Designer, one
+// of the bundled ones (src/assets/library/eyes/<id>/template.json and its pictures) or one of the person's own (host-eyes.js). This file turns a preset for each eye into
 // the `default` state of a VRMX-A eyes document (§6.0, §6.1), reads the panel's choices back from that document, and
 // changes them. Plain functions, no Vue and no store, in Node as in the browser.
 //
@@ -8,7 +8,8 @@
 //   irisShading, irisOverlay     → `image` layers at their blend and opacity (role `overlay`)
 //   highlightOverlay             → an `image` layer (role `highlight`)
 //   finished (brow, eyeline, eyelash) → `baked` pictures as they are, the two halves seamed when the eyes differ
-//   sclera                       → refused: the plan marks its mapping unchecked, and no bundled preset has one
+//   sclera                       → an `image` layer (role `sclera`) with the design's colour multiplied into its greys, as the Mac does it: on the
+//                                  8-bit values, so an `adjust` layer, which multiplies in linear light, would come out darker
 // Each eye's layers carry `eye: left | right`, so one texture holds both eyes. The character's left eye is the right half
 // of every eye texture (x ≥ w/2). A texture one eye's preset makes and the other's doesn't gets Spec's own art for the
 // other half. The choices are read back from the document (the layers' `source`, the fills), never kept beside it.
@@ -27,8 +28,8 @@ export const FINISHED_TARGETS = ['brow', 'eyeline', 'eyelash'];
 
 // the base's eye textures by role, by the material names VRoid writes (as vrmx-core's starter eyes find them)
 const EYE_MATERIALS = { white: /EyeWhite/, iris: /EyeIris/, highlight: /EyeHighlight/, brow: /FaceBrow/, eyeline: /FaceEyeline/, eyelash: /FaceEyelash/ };
-const ROLE = { irisShading: 'overlay', irisOverlay: 'overlay', highlightOverlay: 'highlight' };
-const LAYER_NAMES = { irisColour: 'Iris colour', irisShading: 'Iris shading', irisOverlay: 'Iris overlay', highlightOverlay: 'Highlight' };
+const ROLE = { sclera: 'sclera', irisShading: 'overlay', irisOverlay: 'overlay', highlightOverlay: 'highlight' };
+const LAYER_NAMES = { sclera: 'Eye white', irisColour: 'Iris colour', irisShading: 'Iris shading', irisOverlay: 'Iris overlay', highlightOverlay: 'Highlight' };
 const fillName = (side) => `irisColour-${side}`;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -83,14 +84,56 @@ export function presetProblem(doc) {
  * A preset, ready to use: its template, and each picture as its PNG bytes, its decoded pixels and its path in the
  * bundle's picture store (named by content, VRMX-A §6.0).
  *   files: { [file]: Uint8Array } the template's pictures
+ * An eye white in greys gets its colour here, so that what is kept is the picture as it is seen.
  * → { id, name, template, pictures: { [file]: { png, picture, path } } }
  */
 export async function preparePreset({ id, name, template, files }) {
   if (template?.format !== 'vrmx-studio-eye-template' || template.version !== 1) throw new Error(`${name}: not an eye template version 1`);
-  if (template.textures.some((t) => t.layers.some((l) => l.role === 'sclera'))) throw new Error(`${name}: a sclera colour role isn't supported yet`);
   const pictures = {};
-  for (const [file, png] of Object.entries(files)) pictures[file] = { png, picture: decodePng(png), path: layerPath(sha12(await sha256(png))) };
-  return { id, name, template, pictures };
+  for (const [file, bytes] of Object.entries(files)) {
+    let png = bytes, picture = decodePng(png);
+    const of = template.textures.find((t) => t.layers.some((l) => l.file === file)), finished = !of && template.finished.some((f) => f.file === file);
+    const [w, h] = of ? [1024, 512] : finished ? [1024, 256] : [picture.width, picture.height];
+    if (picture.width !== w || picture.height !== h) throw new Error(`${name}: its ${file.replace(/\.png$/, '')} picture is ${picture.width} × ${picture.height} pixels, and the character's is ${w} × ${h}`);
+    const white = of?.layers.find((l) => l.file === file && l.role === 'sclera'), colour = white?.colour && hexToRgb(white.colour);
+    if (colour && colour.some((v) => v < 1)) { picture = tinted(picture, colour); png = encodePng(picture); }
+    pictures[file] = { png, picture, path: layerPath(sha12(await sha256(png))) };
+  }
+  return { id, name, template, pictures, covered: isCovered(template, pictures) };
+}
+
+/** Whether the iris is drawn over its colour, so that the colour only shows once the shading is made weaker: a design painted without role folders. */
+function isCovered(template, pictures) {
+  const layers = template.textures.flatMap((t) => t.layers), fill = layers.find((l) => l.fill), over = layers.find((l) => l.role === 'irisOverlay' && l.blend === 'normal' && (l.opacity ?? 1) > 0.99);
+  if (!fill || !over) return false;
+  const a = pictures[fill.file].picture.data, b = pictures[over.file].picture.data;
+  for (let i = 3; i < a.length; i += 4) if (a[i] > 32 && b[i] < a[i] - 32) return false;
+  return true;
+}
+
+/** Whether two prepared presets look the same: the same layers, put together the same way, of the same pictures. */
+export function sameLook(a, b) {
+  const parts = (p) => [...p.template.textures.flatMap((t) => t.layers.map((l) => [`${t.texture} ${l.role} ${l.blend} ${l.opacity ?? 1} ${l.fill ? l.colour?.toLowerCase() : ''}`, p.pictures[l.file].picture])), ...p.template.finished.map((f) => [f.texture, p.pictures[f.file].picture])].sort(([x], [y]) => (x < y ? -1 : 1));
+  const of = parts(a), and = parts(b);
+  return of.length === and.length && of.every(([what, one], i) => { const [other, two] = and[i]; return what === other && one.data.length === two.data.length && one.data.every((v, k) => v === two.data[k]); });
+}
+
+const tinted = ({ width, height, data }, colour) => ({ width, height, data: data.map((v, i) => (i % 4 === 3 ? v : Math.round(v * colour[i % 4]))) });
+
+/**
+ * What an eye shows in a document, as a preset again: for the eye that is kept when the other one changes, where the design it came from may have been painted on since, or isn't in this app.
+ *   read: (path) => its PNG bytes
+ * → a prepared preset, its layers at the strength they have now
+ */
+export function presetFrom(doc, side, read) {
+  const def = doc.states.find((s) => s.name === 'default'), ours = sideLayers(def, side).filter((l) => l.source?.kind === 'preset'), { preset: id, name } = ours[0].source, pictures = {}, textures = [];
+  const keep = (path) => { if (!pictures[path]) { const png = read(path); if (!png) throw new Error(`picture not found: ${path}`); pictures[path] = { png, picture: decodePng(png), path }; } return path; };
+  for (const l of ours) {
+    if (!textures.some((t) => t.texture === l.target)) textures.push({ texture: l.target, layers: [] });
+    textures.find((t) => t.texture === l.target).layers.push({ role: l.id.slice(side.length + 1), file: keep(l.mask ?? l.image), blend: l.blend ?? 'normal', opacity: l.opacity ?? 1, ...(l.kind === 'fill' && { fill: true, colour: '#ffffff' }) });
+  }
+  const finished = FINISHED_TARGETS.filter((t) => typeof def.baked?.[t] === 'string').map((t) => ({ texture: t, file: keep(def.baked[t]) }));
+  return { id, name, template: { format: 'vrmx-studio-eye-template', version: 1, textures, finished }, pictures };
 }
 
 /** A side's settings as the preset gives them: its colour, and its overlays at full strength. */
@@ -134,7 +177,7 @@ export async function presetState(choice, base) {
         continue;
       }
       const tex = c.preset.template.textures.find((x) => x.texture === t);
-      const source = { kind: 'preset', preset: c.preset.id, name: c.preset.name };
+      const from = { kind: 'preset', preset: c.preset.id, name: c.preset.name };
       for (const l of tex.layers) {
         const p = c.preset.pictures[l.file];
         if (!p) throw new Error(`${c.preset.name}: ${l.file} is missing`);
@@ -155,7 +198,8 @@ export async function presetState(choice, base) {
           out.role = role;
         }
         out.eye = side;
-        out.source = source;
+        // its own opacity, which a strength scales: a design of somebody's own isn't there to ask when the file is opened again
+        out.source = l.fill || (l.opacity ?? 1) === 1 ? from : { ...from, opacity: l.opacity };
         layers.push(out);
       }
     }
@@ -206,11 +250,14 @@ export function withPresetState(doc, made, base) {
 /** The fill-layer roles' first layer for a side in a state. */
 const sideLayers = (state, side) => (state?.layers || []).filter((l) => l.eye === side);
 
+/** A layer's own opacity, at full strength: kept with it, or, in a file from before it was, the preset's. */
+const ownOpacity = (l, side, p) => l.source?.opacity ?? p?.template.textures.flatMap((t) => t.layers).find((x) => `${side}-${x.role}` === l.id)?.opacity ?? 1;
+
 /**
  * The panel's view of an eyes document: for each eye, the preset it shows (by the layers' `source`) and its settings.
  * → { kind: 'spec' | 'presets' | 'own', left: side | null, right: side | null, states: [names] }
  *   side: { preset, name, colour, overlay, highlight, has: { overlay, highlight } } (overlay and highlight as strengths, 0 … 1,
- *   relative to the preset's own opacity; null when the eye's preset has none)
+ *   relative to the preset's own opacity; null when the eye's preset has none); `covered` once its iris is drawn over its colour
  */
 export function readEyes(doc, presets = []) {
   const states = (doc?.states || []).map((s) => s.name);
@@ -225,8 +272,7 @@ export function readEyes(doc, presets = []) {
     const strength = (role) => {
       const l = ours.find((x) => x.role === role);
       if (!l) return null;
-      const own = p?.template.textures.flatMap((t) => t.layers).find((x) => `${side}-${x.role}` === l.id)?.opacity ?? 1;
-      return r3((l.opacity ?? 1) / (own || 1));
+      return r3((l.opacity ?? 1) / (ownOpacity(l, side, p) || 1));
     };
     const fill = doc.fills?.[fillName(side)];
     return {
@@ -234,6 +280,7 @@ export function readEyes(doc, presets = []) {
       colour: fill?.type === 'solid' ? fill.color : null,
       overlay: strength('overlay'), highlight: strength('highlight'),
       has: { overlay: ours.some((l) => l.role === 'overlay'), highlight: ours.some((l) => l.role === 'highlight') },
+      ...(p?.covered && { covered: true }),
     };
   };
   const left = read('left'), right = read('right');
@@ -264,8 +311,7 @@ export function withSideSettings(doc, side, changes, presets = []) {
     const ls = ours.filter((l) => l.role === role);
     if (!ls.length) throw new Error(`the ${side} eye's preset has no ${role}`);
     for (const l of ls) {
-      const own = p?.template.textures.flatMap((t) => t.layers).find((x) => `${side}-${x.role}` === l.id)?.opacity ?? 1;
-      const o = r3(own * v);
+      const o = r3(ownOpacity(l, side, p) * v);
       if (o === 1) delete l.opacity; else l.opacity = o;
     }
   }

@@ -1,11 +1,11 @@
-// The bundled eye presets (src/assets/library/eyes at the repository's root, made by scripts/make-eye-preset.mjs): the
+// The eye presets: the bundled ones (src/assets/library/eyes at the repository's root, made by scripts/make-eye-preset.mjs): the
 // list, and each preset loaded once when it is first chosen. How the files are read is given (`read`), so the same
 // library runs in the browser (the build's URLs, presets-browser.js) and in Node (the files, in the tests).
 import { preparePreset } from './eyes.js';
 
 /**
  * @param {{ list: { id: string, name: string }[], read: (id: string, file: string) => Promise<Uint8Array> }} io
- * → { list, load(id) → prepared preset, loaded() → those loaded so far }
+ * → { list (the bundled ones), load(id) → prepared preset, add({ id, name, template, files }) → one of somebody's own, ready to be loaded, isBundled(id), loaded() → those loaded so far }
  */
 export function createPresetLibrary({ list, read }) {
   const cache = new Map();
@@ -22,6 +22,14 @@ export function createPresetLibrary({ list, read }) {
     load(id) {
       if (!cache.has(id)) cache.set(id, loadNow(id).catch((e) => { cache.delete(id); throw e; }));
       return cache.get(id);
+    },
+    isBundled: (id) => list.some((p) => p.id === id),
+    /** A design of somebody's own. It takes the place of what was there under its id: it may have been painted on since. */
+    async add({ id, name, template, files }) {
+      if (list.some((p) => p.id === id)) throw new Error(`${id} is a bundled preset`);
+      const made = await preparePreset({ id, name, template, files });
+      cache.set(id, Promise.resolve(made));
+      return made;
     },
     /** The presets loaded so far (readEyes and the strengths need their templates). */
     async loaded() { return Promise.all([...cache.values()]); },

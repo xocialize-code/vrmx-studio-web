@@ -1,0 +1,7 @@
+{
+  "id": "avatar",
+  "title": "the Avatar Editor",
+  "use": "Use on Avatar",
+  "gives": ["character"],
+  "takes": ["worn", "eyes"]
+}

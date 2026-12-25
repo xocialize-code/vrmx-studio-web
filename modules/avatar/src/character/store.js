@@ -27,7 +27,7 @@
 import { reactive, markRaw } from 'vue';
 import { readBundle, writeBundle, checkBundle, createBundle, setDocument, setEntry, touchBundle, standardBase, sha256, RefusedError } from '@vrmxa-core/index.js';
 import { refreshBakedEyes } from '@vrmxa-core/layers/index.js';
-import { baseEyes, presetState, withPresetState, readEyes, withSideSettings, presetDefaults, presetProblem, picturesNamed, SIDES, stateEyesFile, stateEyesStart, intoStateFolder } from '../eyes/eyes.js';
+import { baseEyes, presetState, withPresetState, readEyes, withSideSettings, presetDefaults, presetFrom, presetProblem, picturesNamed, SIDES, stateEyesFile, stateEyesStart, intoStateFolder } from '../eyes/eyes.js';
 import { newEdits, readEdits, editsForSave, editsHash, editsChangeLook, changedPaths, bakeAvatar, setEdit as setDocEdit, setEdits as setDocEdits, editLabel, faceInfo } from '@vrmxa-core/edit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { parents } from '@vrmxa-core/math.js';
@@ -735,10 +735,31 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     if (state.eyesLock) throw new Error(`its eyes can't be changed here: ${state.eyesLock}`);
   }
   const sidesOf = (side) => (side === 'both' ? SIDES : SIDES.includes(side) ? [side] : (() => { throw new Error(`an eye is left, right or both, not ${side}`); })());
-  const presetName = (id) => presets?.list.find((p) => p.id === id)?.name || id;
+  const presetName = (id) => presets?.list.find((p) => p.id === id)?.name || loadedPresets.find((p) => p.id === id)?.name || id;
+  /**
+   * What each eye is to show: the preset `id` on `sides`, and on the other one what it has. That is read from the document itself where it isn't a bundled one: a design of the person's own may have been
+   * painted on since, or isn't in this app.
+   * @param {any} doc
+   * @param {string[]} sides
+   * @param {string | null} id
+   */
+  async function eyeChoice(doc, sides, id) {
+    const now = readEyes(doc, loadedPresets);
+    const choice = {};
+    for (const s of SIDES) {
+      const kept = !sides.includes(s), pick = kept ? now[s]?.preset ?? null : id;
+      if (pick == null) { choice[s] = null; continue; }
+      if (kept && !presets.isBundled(pick)) { choice[s] = { preset: presetFrom(doc, s, eyePicture), colour: now[s].colour, overlay: 1, highlight: 1 }; continue; }
+      const p = await presets.load(pick);
+      if (!loadedPresets.includes(p)) loadedPresets = [...loadedPresets.filter((x) => x.id !== p.id), p];
+      choice[s] = { preset: p, ...(kept ? { colour: now[s].colour, overlay: now[s].overlay ?? 1, highlight: now[s].highlight ?? 1 } : presetDefaults(p)) };
+    }
+    return choice;
+  }
+  const eyePicture = (path) => raw.eyesPictures.get(path) || raw.bundle?.entries.get(path) || null;
 
   /**
-   * Put a bundled preset on an eye ('left', 'right' or 'both'), or Spec's own eye (null). The eye takes the preset's
+   * Put a preset on an eye ('left', 'right' or 'both'), a bundled one or a design of the person's own (`presets.add`), or Spec's own eye (null). The eye takes the preset's
    * colour and its overlays at full strength; the other eye keeps what it has. The edit document's iris and eye-white
    * tints go back to white in the same step (with layered eyes the colour is the preset's, plan §4). One undo step.
    * @param {string} side
@@ -749,16 +770,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   async function setEyePreset(side, id, { also = [], label = null } = {}) {
     canEditEyes();
     if (id != null && !presets) throw new Error('no eye presets in this build');
-    const sides = sidesOf(side);
-    const now = readEyes(raw.eyesDoc, loadedPresets);
-    const choice = {};
-    for (const s of SIDES) {
-      const pick = sides.includes(s) ? id : now[s]?.preset ?? null;
-      if (pick == null) { choice[s] = null; continue; }
-      const p = await presets.load(pick);
-      if (!loadedPresets.includes(p)) loadedPresets = [...loadedPresets, p];
-      choice[s] = { preset: p, ...(sides.includes(s) ? presetDefaults(p) : { colour: now[s].colour, overlay: now[s].overlay ?? 1, highlight: now[s].highlight ?? 1 }) };
-    }
+    const choice = await eyeChoice(raw.eyesDoc, sidesOf(side), id);
     const b = await base();
     const made = await presetState(choice, b);
     for (const [path, bytes] of made?.pictures || []) raw.eyesPictures.set(path, bytes);
@@ -891,7 +903,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   function takeStateEyes(name, band, doc, label, coalesce = null) {
     let moved = null;
     if (doc) {
-      moved = intoStateFolder(doc, name, (p) => raw.eyesPictures.get(p) || raw.bundle?.entries.get(p) || null);
+      moved = intoStateFolder(doc, name, eyePicture);
       for (const [p, bytes] of moved.pictures) raw.eyesPictures.set(p, bytes);
     }
     const d = cloneState(raw.statesDoc[name] || {});
@@ -916,15 +928,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     const sides = sidesOf(side);
     const b = await base();
     const cur = stateEyesRef(name, band)?.document || stateEyesStart(raw.eyesDoc, b);
-    const now = readEyes(cur, loadedPresets);
-    const choice = {};
-    for (const s of SIDES) {
-      const pick = sides.includes(s) ? id : now[s]?.preset ?? null;
-      if (pick == null) { choice[s] = null; continue; }
-      const p = await presets.load(pick);
-      if (!loadedPresets.includes(p)) loadedPresets = [...loadedPresets, p];
-      choice[s] = { preset: p, ...(sides.includes(s) ? presetDefaults(p) : { colour: now[s].colour, overlay: now[s].overlay ?? 1, highlight: now[s].highlight ?? 1 }) };
-    }
+    const choice = await eyeChoice(cur, sides, id);
     const made = await presetState(choice, b);
     for (const [path, bytes] of made?.pictures || []) raw.eyesPictures.set(path, bytes);
     canEditStateEyes(name, band); // a file opened meanwhile
@@ -1737,7 +1741,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),
     /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */
     eyesDoc: () => raw.eyesDoc,
-    eyePicture: (path) => raw.eyesPictures.get(path) || raw.bundle?.entries.get(path) || null,
+    eyePicture,
     presets,
     /** Spec's bytes (loaded once) and their sha256. */
     specBytes, specSha: () => raw.specSha,

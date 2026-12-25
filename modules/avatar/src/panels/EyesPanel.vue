@@ -1,5 +1,5 @@
-<!-- The Eyes panel (docs/avatar/DESIGN.md §4; phase 1 plan §4): a bundled preset for each eye (each eye its own, the
-     default) or one for both, then each eye's iris colour and the strength of its shading and highlight, and the iris
+<!-- The Eyes panel (docs/avatar/DESIGN.md §4; phase 1 plan §4): a preset for each eye, a bundled one or a design of the
+     person's own that a host keeps (each eye its own, the default), or one for both, then each eye's iris colour and the strength of its shading and highlight, and the iris
      size. Every change goes through the module's commands, shown on the stage at once and put on the undo list. Each eye
      is named by the character's side and by where it shows. -->
 <script setup lang="ts">
@@ -11,12 +11,14 @@ import Toggle from '@/components/Toggle.vue';
 import { SIDE_NAMES } from '../eyes/eyes.js';
 import { valueOf, isChanged, sliderValue, toHex, fromHex, IRIS_SIZE } from '../character/look.js';
 
-type Side = { preset: string; name: string; colour: number[] | null; overlay: number | null; highlight: number | null; has: { overlay: boolean; highlight: boolean } };
+type Side = { preset: string; name: string; colour: number[] | null; overlay: number | null; highlight: number | null; has: { overlay: boolean; highlight: boolean }; covered?: boolean };
 const props = defineProps<{
   eyes: { kind: string; left: Side | null; right: Side | null; states: string[] };
   lock: string | null;
   presets: { id: string; name: string }[];
   thumb: (id: string) => string;
+  /** opens a design of the person's own where it is painted, when there is a host that can */
+  editDesign?: ((id: string) => void) | null;
   edits: any;
   busy?: string;
   disabled?: boolean;
@@ -38,6 +40,7 @@ const sections = computed(() => (same.value
   : (['right', 'left'] as const).map((s) => ({ side: s, name: SIDE_NAMES[s].name, seen: SIDE_NAMES[s].seen, at: props.eyes[s] }))));
 const others = computed(() => props.eyes.states.filter((n) => n !== 'default'));
 const off = computed(() => props.disabled || !!props.lock);
+const isListed = (id: string) => props.presets.some((p) => p.id === id), isDesign = (id: string) => id.startsWith('design:');
 const pct = (v: number | null) => `${Math.round((v ?? 1) * 100)} %`;
 function colour(side: string, hex: string) { const rgb = fromHex(hex); if (rgb) props.act.settings(side, { colour: rgb }); }
 const s = IRIS_SIZE;
@@ -61,13 +64,18 @@ const s = IRIS_SIZE;
           <span class="av-eye-spec" aria-hidden="true"></span><span>Spec</span>
         </button>
         <button v-for="p in presets" :id="`av-eye-${sec.side}-${p.id}`" :key="p.id" type="button" :class="['av-tile', { on: sec.at?.preset === p.id }]" :aria-pressed="sec.at?.preset === p.id" :disabled="off" :title="p.name" @click="act.preset(sec.side, p.id)">
-          <img :src="thumb(p.id)" alt="" /><span>{{ p.name }}</span>
+          <img v-if="thumb(p.id)" :src="thumb(p.id)" alt="" /><Icon v-else name="eye" /><span>{{ p.name }}</span>
+        </button>
+        <button v-if="sec.at && !isListed(sec.at.preset)" :id="`av-eye-${sec.side}-kept`" type="button" class="av-tile on" aria-pressed="true" aria-disabled="true" :title="`${sec.at.name}, as it is kept in this character`">
+          <img v-if="thumb(sec.at.preset)" :src="thumb(sec.at.preset)" alt="" /><Icon v-else name="eye" /><span>{{ sec.at.name }}</span>
         </button>
       </div>
       <template v-if="sec.at">
         <ColourRow v-if="sec.at.colour" :id="`av-eye-${sec.side}-colour`" name="Iris colour" :value="toHex(sec.at.colour)" :changed="false" @update:value="colour(sec.side, $event)" @reset="act.preset(sec.side, sec.at.preset)" />
         <Slider v-if="sec.at.has.overlay" :id="`av-eye-${sec.side}-overlay`" name="Shading" :value="sec.at.overlay ?? 1" :min="0" :max="1" :reset-to="1" :changed="(sec.at.overlay ?? 1) < 1" :display="pct(sec.at.overlay)" @update:value="(v: number) => act.settings(sec.side, { overlay: v })" />
         <Slider v-if="sec.at.has.highlight" :id="`av-eye-${sec.side}-highlight`" name="Highlight" :value="sec.at.highlight ?? 1" :min="0" :max="1" :reset-to="1" :changed="(sec.at.highlight ?? 1) < 1" :display="pct(sec.at.highlight)" @update:value="(v: number) => act.settings(sec.side, { highlight: v })" />
+        <p v-if="sec.at.covered && (sec.at.overlay ?? 1) >= 1" class="caption">{{ sec.at.name }}'s iris is painted in its own colours. Lower Shading, and Iris colour shows through.</p>
+        <button v-if="editDesign && isDesign(sec.at.preset) && isListed(sec.at.preset)" :id="`av-eye-${sec.side}-edit`" type="button" class="hs-btn" @click="editDesign(sec.at.preset)"><Icon name="brush" />Edit in Eye Designer</button>
         <p v-if="!sec.at.has.highlight" class="caption">{{ sec.at.name }} has no highlight of its own: the eye shows Spec's.</p>
       </template>
     </div>
@@ -79,6 +87,6 @@ const s = IRIS_SIZE;
     </template>
     <p v-else class="caption">The iris size is the character's, in every state.</p>
     <p v-if="busy" class="caption">{{ busy }}</p>
-    <p class="caption av-later">Painting eyes is in the Mac app's Eye Designer. More presets come as they are made.</p>
+    <p class="caption av-later">{{ editDesign ? 'Eyes you paint and save in the Eye Designer are here as well.' : 'Painting eyes is in the Mac app\'s Eye Designer. More presets come as they are made.' }}</p>
   </section>
 </template>

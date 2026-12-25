@@ -5,7 +5,7 @@
   "note": "It furnishes the scene you have open, or begins a new one, with ready-made models, yours, and what it builds itself. It opens your saved scenes, but saves over none that is yours.",
   "guide": "furnishing-scenes",
   "gives": ["scene", "picture"],
-  "takes": ["item", "worn", "model"],
+  "takes": ["item", "worn", "held", "model"],
   "tools": [
     {
       "name": "read",

@@ -22,6 +22,8 @@ import { askToKeep } from './host.js';
 import { stateShow, restBlush, createStateEyes, stateKeyOf, DEFAULT_INTENSITY, STATES, STATE_NAMES, bandOf } from './states/show.js';
 import { stateKind } from '@vrmxa-core/layers/documents.js';
 import { browserPresets, thumbOf } from './eyes/presets-browser.js';
+import { hostDesign, hostDesigns, designId } from './eyes/host-eyes.js';
+import { sameLook } from './eyes/eyes.js';
 import { createEyeShow } from './eyes/show.js';
 import { createCharacterStore, editsSummary } from './character/store.js';
 import * as lookTable from './character/look.js';
@@ -70,7 +72,8 @@ async function stageThumbnail() {
 // the host (VRMX Studio on the Mac; docs/avatar/HOST.md): `saveFile` puts a file where the person chooses and says what
 // became of it, so a cancelled save is not taken for a save. With none, the browser's download, which never says.
 // `clothes` and `clothesFiles` give the projects of the person's Library that hold clothes, for the wardrobe (wardrobe/library.js);
-// `readyClothes`, `makeReady` and `editClothes` the finished things a designer of the host's own makes (wardrobe/models.js).
+// `readyClothes`, `makeReady` and `editClothes` the finished things a designer of the host's own makes (wardrobe/models.js);
+// `eyes`, `eyeFiles` and `editEyes` the person's own eye designs (eyes/host-eyes.js).
 const host = reactive<{
   saveFile: null | ((file: { name: string; base64: string; type: string }) => any);
   clothes: null | (() => any);
@@ -78,11 +81,15 @@ const host = reactive<{
   readyClothes: null | (() => any);
   makeReady: null | ((of: { id: string; cut: string }) => any);
   editClothes: null | ((of: { format?: string; id?: string; ready?: string; cut?: string }) => any);
-}>({ saveFile: null, clothes: null, clothesFiles: null, readyClothes: null, makeReady: null, editClothes: null });
+  eyes: null | (() => any);
+  eyeFiles: null | ((of: { id: string }) => any);
+  editEyes: null | ((of: { id: string }) => any);
+}>({ saveFile: null, clothes: null, clothesFiles: null, readyClothes: null, makeReady: null, editClothes: null, eyes: null, eyeFiles: null, editEyes: null });
 function setHost(parts: Partial<typeof host>) {
   const before = { ...host };
   for (const k of Object.keys(parts) as (keyof typeof host)[]) if (k in host) (host as any)[k] = parts[k] ?? null;
   if (parts.clothes || parts.readyClothes) void clothesSeen();
+  if (parts.eyes) void eyesSeen();
   return () => Object.assign(host, before);
 }
 async function handOver(bytes: Uint8Array, name: string, type = 'application/zip') {
@@ -368,10 +375,48 @@ function setEdits(changes: [string, any][], label?: string) {
 const act = { edit: setEdit, editMany: setEdits };
 // the eyes: a preset loads its pictures the first time it is chosen
 const eyeBusy = ref('');
+// the person's own eye designs, which a host keeps: listed whenever the panel comes up, and each read again when it is chosen
+const designs = ref<{ id: string; name: string; icon: string }[]>([]);
+async function eyesSeen() {
+  if (!host.eyes || panel.value !== 'eyes' || !inFront()) return;
+  try { designs.value = hostDesigns(await host.eyes()); } catch (e) { console.error('[avatar] the host’s eye designs', e); }
+}
+const eyePicks = computed(() => [...(store.presets?.list || []), ...designs.value]);
+const handedIcons = reactive<Record<string, string>>({}); // of a design that was handed over, for as long as the page is there: it may not be in the Library
+const eyeThumb = (id: string) => designs.value.find((d) => d.id === id)?.icon || handedIcons[id] || thumbOf(id);
+async function readDesign(id: string | null) {
+  const d = designs.value.find((x) => x.id === id);
+  if (d && host.eyeFiles) await store.presets!.add(hostDesign(d, await host.eyeFiles({ id: d.id.slice(designId('').length) }), fromBase64));
+}
+const editEyes = computed(() => (host.editEyes ? (id: string) => { void host.editEyes!({ id: id.slice(designId('').length) }); } : null));
+// what the host's Eye Designer hands over with Use on Avatar: a design as it is there now, saved or not, on both eyes of the open character, one undo step → { ok, name } or { ok: false, message }
+async function wearHostEyes({ id, name, preset, icon, template, files }: { id: string; name: string; preset?: string; icon?: string; template: any; files: Record<string, string> }) {
+  await ready;
+  try {
+    // a ready-made design that is one of the presets here is worn as that, if it hasn't been painted on since
+    const design = await store.presets!.add(hostDesign({ id: designId(id), name }, { template, files }, fromBase64)), same = preset && store.presets!.isBundled(preset) ? await store.presets!.load(preset) : null;
+    const made = same && sameLook(same, design) ? same : design;
+    if (icon) handedIcons[designId(id)] = `data:image/png;base64,${icon}`;
+    if (!ch.open) { await store.newCharacter(); await showCharacter(); }
+    if (ui.editFor) setEditFor('');
+    await store.setEyePreset('both', made.id);
+    showPanel('eyes');
+    return { ok: true, name: ch.name };
+  } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
+}
+// something finished from another place of the app (docs/AGENTS.md, "What others hand to it"): eyes, or something to wear
+async function take({ kind, id, name, preset, icon, data, url }: { kind: string; id?: string; name: string; preset?: string; icon?: string; data?: any; url?: string }) {
+  if (kind === 'eyes') return { ...(await wearHostEyes({ id: id ?? name, name, preset, icon, ...data })), place: 'avatar' };
+  if (kind !== 'worn') return { ok: false, message: 'The Avatar Editor takes clothes, hair and eyes.' };
+  try {
+    const of = url ? { file: toBase64(new Uint8Array(await (await fetch(url)).arrayBuffer())), name } : { id };
+    return { ...(await wearHostClothes(of)), place: place() };
+  } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
+}
 async function eyePreset(side: string, id: string | null) {
   ch.error = '';
   eyeBusy.value = id ? 'Loading the preset…' : '';
-  try { return await store.setEyePreset(side, id); } catch (e) { return failed(e); } finally { eyeBusy.value = ''; }
+  try { await readDesign(id); return await store.setEyePreset(side, id); } catch (e) { return failed(e); } finally { eyeBusy.value = ''; }
 }
 function eyeSettings(side: string, changes: Record<string, any>) {
   try { ch.error = ''; return store.setEyeSettings(side, changes); } catch (e) { return failed(e); }
@@ -381,7 +426,7 @@ const eyeAct = { preset: eyePreset, settings: eyeSettings, edit: setEdit };
 async function stateEyePreset(side: string, id: string | null) {
   ch.error = '';
   eyeBusy.value = id ? 'Loading the preset…' : '';
-  try { return await store.setStateEyePreset(ui.editFor, side, id, { band: editBand.value }); } catch (e) { return failed(e); } finally { eyeBusy.value = ''; }
+  try { await readDesign(id); return await store.setStateEyePreset(ui.editFor, side, id, { band: editBand.value }); } catch (e) { return failed(e); } finally { eyeBusy.value = ''; }
 }
 function stateEyeSettings(side: string, changes: Record<string, any>) {
   try { ch.error = ''; return store.setStateEyeSettings(ui.editFor, side, changes, { band: editBand.value }); } catch (e) { return failed(e); }
@@ -562,7 +607,7 @@ const clothes = createClothes({ store, modules: shell?.modules as any || [], mak
 const { madeIn, ofCard, own: ownClothes, wornCards, outfits: allTheOutfits, chosen: chosenItem, making, wardrobe, choices: garmentChoices, changing: garmentChanging } = clothes;
 const closetPictures = closetThumbs(() => ch.clothes, store.closetPicture);
 async function clothesSeen() { if (panel.value === 'clothes' && inFront()) await clothes.open(); }
-const onWindowFocus = () => { void clothesSeen(); };
+const onWindowFocus = () => { void clothesSeen(); void eyesSeen(); };
 window.addEventListener('focus', onWindowFocus);
 onBeforeUnmount(() => window.removeEventListener('focus', onWindowFocus));
 async function clothesStep(busy: string, run: () => Promise<any>) {
@@ -863,7 +908,7 @@ const PANELS = [...LOOK_PANELS,
   { id: 'states', name: 'States', icon: 'smile', view: 'face', title: 'States: the seven expression states, each shown on the stage and set for this character' },
   { id: 'character', name: 'Character', icon: 'id-card', view: null, title: 'Character: the file, its name and what it holds' }];
 const panel = ref('body');
-watch(() => [panel.value, shell?.active?.value], () => { void clothesSeen(); });
+watch(() => [panel.value, shell?.active?.value], () => { void clothesSeen(); void eyesSeen(); });
 // the placing ends with the Clothes panel
 watch(panel, (p) => { if (p !== 'clothes' && placing.value) endPlace(); });
 watch(() => [panel.value, shell?.active?.value], () => { void readDesignerIcon(); }, { immediate: true });
@@ -984,7 +1029,7 @@ function onHostState(fn: (s: any) => void) { return watch(() => JSON.stringify(h
 
 onMounted(() => {
   installHandle({
-    host: { state: () => hostState.value, onState: onHostState, menus: () => JSON.parse(JSON.stringify(menuData.value)), onMenus: onHostMenus, runMenu, save: saveForHost, setHost, parts: () => Object.keys(host).filter((k) => (host as any)[k]) },
+    host: { state: () => hostState.value, onState: onHostState, menus: () => JSON.parse(JSON.stringify(menuData.value)), onMenus: onHostMenus, runMenu, save: saveForHost, refresh: onWindowFocus, setHost, parts: () => Object.keys(host).filter((k) => (host as any)[k]) },
     store,
     look: lookTable,
     panel: () => panel.value,
@@ -1076,7 +1121,7 @@ onMounted(() => {
     },
   });
   window.addEventListener('keydown', onKey);
-  takeBack = shell?.provide?.(MODULE_ID, { wearHairItems, wearOutfitItems, wearHostClothes, itemRevisions, place, showPlace }) || null;
+  takeBack = shell?.provide?.(MODULE_ID, { wearHairItems, wearOutfitItems, wearHostClothes, take, itemRevisions, place, showPlace }) || null;
   startStage();
 });
 let takeBack: (() => void) | null = null;
@@ -1145,7 +1190,7 @@ onBeforeUnmount(() => {
             <HairPanel v-else-if="panel === 'hair'" :hair="ch.hair" :hairs="ch.hairs" :lock="ch.closetLock" :picture="store.closetPicture" :busy="hairBusy" :disabled="!ch.open || !!ch.busy || !!hairBusy" :designer="designer" :designer-icon="designerIcon" :colour="pickedColour || hairColour" :recolouring="hairBusy === RECOLOURING" :fit-mode="fitMode" :clearance="clearance" :showing-where="showingWhere" :act="hairAct" />
             <ClothesPanel v-else-if="panel === 'clothes'" :clothes="ch.clothes" :outfits="allTheOutfits" :own="(ownClothes as any)" :made-in="madeIn" :makers="makers" :of-card="ofCard" :chosen="chosenItem" :choices="garmentChoices" :changing="garmentChanging" :lock="ch.closetLock" :thumbs="closetPictures" :left="ch.left" :disabled="!ch.open || !!ch.busy || !!clothesBusy" :lift="ch.lift" :fit-ms="ui.fitMs" :placing="placing" :act="clothesAct" />
             <StatesPanel v-else-if="panel === 'states'" :states="ch.states" :pick="shownStateName || ui.statePick" :intensity="ui.intensity" :band="ui.stateBand" :expressions="ui.expressions" :morphs="ch.morphs" :eye-states="eyeStates" :mouth-states="mouthStates" :shown="moodShown" :lock="ch.statesLock" :disabled="!ch.open || !!ch.busy" :act="statesAct" />
-            <EyesPanel v-else-if="panel === 'eyes'" :eyes="ui.editFor ? (stateEyesView || ch.eyes) : ch.eyes" :lock="ch.eyesLock || (ui.editFor ? ch.statesLock : null)" :presets="store.presets?.list || []" :thumb="thumbOf" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :context="eyesContext" :act="ui.editFor ? stateEyeAct : eyeAct" />
+            <EyesPanel v-else-if="panel === 'eyes'" :eyes="ui.editFor ? (stateEyesView || ch.eyes) : ch.eyes" :lock="ch.eyesLock || (ui.editFor ? ch.statesLock : null)" :presets="eyePicks" :thumb="eyeThumb" :edit-design="editEyes" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :context="eyesContext" :act="ui.editFor ? stateEyeAct : eyeAct" />
             <template v-else>
             <section class="hs-section">
               <h2 id="av-name">{{ ch.open ? ch.name : 'No character' }}</h2>
