@@ -14,7 +14,7 @@ import { problemOf, readable } from './scene/words.js';
 import { turnOf } from './scene/world.js';
 
 /** A model that can be added. place: it is a place itself, such as a room, and the scene begins with it. */
-export interface ModelCard { id: string; name: string; about?: string; group: string; picture?: string | null; kind: 'ready' | 'yours'; place?: boolean }
+export interface ModelCard { id: string; name: string; about?: string; group: string; picture?: string | null; kind: 'ready' | 'yours' | 'agent'; place?: boolean }
 /** What the host makes of one: its files, the first the thing itself, and what can be set about it. */
 export interface Made { name?: string; pieces?: { url: string; ext: string; key?: string; name?: string; overhead?: boolean }[]; settings?: any[]; failed?: string }
 export interface FurnishHost {
@@ -142,6 +142,16 @@ export function useFurnish(ctx: { stage: () => any; world: () => any; host: Furn
     if (!known.has(key)) { try { const m = await host.model?.({ id: made.model, settings: made.settings ?? {} }); if (m?.settings) known.set(key, m.settings); } catch { /* it has none here */ } }
     if (mineAsk === asked) settings.value = known.has(key) ? { of: id!, list: known.get(key)! } : null;
   }
+  /** A thing's files made anew take the place of the old ones. Each piece is found by its name: one that is new is added, one that is gone goes, and one that somebody deleted stays away. */
+  function remake(id: string, refs: Ref[], made: { model: string; settings: Record<string, string> }) {
+    const g = f!, here = new Map<string, string>(g.doc.nodes.filter((n: any) => n.parent === id && n.extensions?.[MADE]?.piece).map((n: any) => [n.extensions[MADE].piece, n.id])), had: string[] = g.madeFrom(id)?.pieces ?? [], rest = refs.slice(1), keys = rest.map((r) => r.key);
+    g.session.compose(`Change ${called(id)}`, () => {
+      g.swap([{ id, ref: refs[0].ref, made: { ...made, ...(keys.length ? { pieces: keys } : {}) } }, ...rest.flatMap((r) => (here.has(r.key) ? [{ id: here.get(r.key)!, ref: r.ref }] : []))], '');
+      const gone = [...here].filter(([k]) => !keys.includes(k)).map(([, other]) => other); if (gone.length) g.remove(gone);
+      for (const r of rest) if (!here.has(r.key) && !had.includes(r.key)) piece(id, r, made.model, called(id));
+    });
+    if (keys.length && ['outside', 'above'].includes(ui.view)) ctx.stage().setView(ui.view, { atOnce: true });   // a larger room, seen whole as before
+  }
   let changing: Promise<any> | null = null, next: any = null;
   /** Make it anew with another setting. While one is under way only the last wish counts. */
   async function setSetting(id: string, name: string, value: string) {
@@ -154,14 +164,8 @@ export function useFurnish(ctx: { stage: () => any; world: () => any; host: Furn
         try {
           const { made: m, refs } = await make(made.model, now.settings); if (was !== f || !f?.node(now.id) || !may()) break;
           if (m.settings) known.set(keyOf(made.model, now.settings), m.settings);
-          // each piece is found by its name: one that is new is added, one that is gone goes, and one that somebody deleted stays away
-          const g = f, here = new Map<string, string>(g.doc.nodes.filter((n: any) => n.parent === now.id && n.extensions?.[MADE]?.piece).map((n: any) => [n.extensions[MADE].piece, n.id])), had: string[] = g.madeFrom(now.id)?.pieces ?? [], rest = refs.slice(1), keys = rest.map((r) => r.key);
-          g.session.compose(`Change ${called(now.id)}`, () => {
-            g.swap([{ id: now.id, ref: refs[0].ref, made: { model: made.model, settings: now.settings, ...(keys.length ? { pieces: keys } : {}) } }, ...rest.flatMap((r) => (here.has(r.key) ? [{ id: here.get(r.key)!, ref: r.ref }] : []))], '');
-            const gone = [...here].filter(([k]) => !keys.includes(k)).map(([, id]) => id); if (gone.length) g.remove(gone);
-            for (const r of rest) if (!here.has(r.key) && !had.includes(r.key)) piece(now.id, r, made.model, called(now.id));
-          });
-          ui.notice = ''; if (keys.length && ['outside', 'above'].includes(ui.view)) ctx.stage().setView(ui.view, { atOnce: true });   // a larger room, seen whole as before
+          remake(now.id, refs, { model: made.model, settings: now.settings });
+          ui.notice = '';
           await readSettings(now.id);
         } catch (e: any) { fails(`${called(now.id)} stays as it was`, e); await readSettings(now.id); }
       }
@@ -302,10 +306,20 @@ export function useFurnish(ctx: { stage: () => any; world: () => any; host: Furn
   }
   function download(bytes: Uint8Array, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes as any])); a.download = `${name.replace(/[/\\:*?"<>|]+/g, ' ').trim() || 'Scene'}.vrmxs`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 
+  // ---- for an agent (agent/agent.js) -------------------------------------------------------------------------------------------
+  /** What its steps are made of: the same as what the panels do, without the choosing. */
+  const kit = {
+    get f() { return f; }, get world() { return ctx.world(); }, get may() { return may(); }, models: () => models.value, refreshModels,
+    make: async (id: string, s: Record<string, string>) => { const m = await make(id, s); if (m.made.settings) known.set(keyOf(id, s), m.made.settings); return m; },
+    remake: (id: string, m: { refs: Ref[] }, made: { model: string; settings: Record<string, string> }) => remake(id, m.refs, made), piece, entrance, light: giveLight, rename: (name: string) => setName(name), authorsWith: (who: string) => authorsWith(who),
+    /** What can be set about a model, without putting it anywhere. */
+    settingsFor: async (id: string, s: Record<string, string> = {}) => { const key = keyOf(id, s); if (!known.has(key) || id.startsWith('agent:')) { const m = await host.model?.({ id, settings: s }); if (m?.failed) throw new Error(m.failed); known.set(key, m?.settings ?? []); } return known.get(key)!; },
+  };
+
   const state = computed(() => ({ unsaved: unsaved.value, mine: mine(), undo: past.value.undo, redo: past.value.redo, making: making.value || null, models: models.value.length, light: light.value, settings: settings.value ? settings.value.list.map((s: any) => [s.name, s.value]) : null, snap: snap.value, clipboard: !!kept.clip }));
   return {
     open, begun, close, say, state, past, unsaved, models, refreshModels, light, making, snap, settings, readSettings, setSetting, addModel, addFile, moved, remove, duplicate, copy, paste, rename, statesChanged, undo, redo, can, made: (id: string) => f?.madeFrom(id) ?? null,
     begin, end, hour, giveLight: (id: string) => (can(id) ? giveLight(id) : null), addLight, setLight, setSound, setVolume, addView, addEntrance, fresh, setName, save, exportFile, hasClip: computed(() => !!kept.clip), authorHere, authorHere0: () => localStorage.getItem('vrmx-scenes:author') ?? '',
-    setAuthorHere: (v: string) => localStorage.setItem('vrmx-scenes:author', v.trim()), placement: (id: string) => (live(id)?.model ? placementOf(ctx.world(), live(id)) : null), node: (id: string) => (f?.node(id) ? plain(f.node(id)) : null), get furnishing() { return f; }, turnOf,
+    setAuthorHere: (v: string) => localStorage.setItem('vrmx-scenes:author', v.trim()), placement: (id: string) => (live(id)?.model ? placementOf(ctx.world(), live(id)) : null), node: (id: string) => (f?.node(id) ? plain(f.node(id)) : null), get furnishing() { return f; }, turnOf, kit,
   };
 }

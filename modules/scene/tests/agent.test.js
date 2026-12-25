@@ -1,0 +1,111 @@
+// An agent furnishes: its tools through useFurnish itself, with the specification's own items as the models. The picture and the view are stand-ins.
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { reactive } from 'vue';
+import { openWorld, worldOf } from '../src/scene/world.js';
+import { useFurnish } from '../src/useFurnish.ts';
+import { createAgent } from '../src/agent/agent.js';
+import { GUIDE } from '../src/agent/guide.js';
+import { misfit, TAKES } from '../src/agent/steps.js';
+
+const spec = (name) => new Uint8Array(readFileSync(fileURLToPath(new URL(`../../../../vrmx-specification/${name}`, import.meta.url))));
+const url = (name) => `data:application/octet-stream;base64,${Buffer.from(spec(`fixtures-vrmxi/items/${name}.vrmxi`)).toString('base64')}`;
+const MODELS = [
+  { id: 'ready:stool', name: 'Stool', about: 'To sit on.', group: 'Furniture', kind: 'ready', file: 'stool' }, { id: 'ready:chest', name: 'Chest', group: 'Furniture', kind: 'ready', file: 'chest' },
+  { id: 'ready:switch', name: 'Light Switch', group: 'Lamps', kind: 'ready', file: 'switch' }, { id: 'agent:1', name: 'Box', group: 'Drafts', kind: 'agent', file: 'prop' }, { id: 'ready:box', name: 'Box', group: 'Others', kind: 'ready', file: 'prop' },
+];
+async function start({ open = true, who = 'Tester' } = {}) {
+  let world = null; const saved = [], built = [], state = { busy: '', asks: null, walking: false, held: false }, ui = reactive({ notice: '', view: 'outside', kept: '' }), from = reactive({ id: null, own: false, fresh: false, name: '' });
+  const host = {
+    models: async () => MODELS, author: async () => who, save: async (o) => { saved.push(o); return { saved: o.name, id: 'yours:new' }; },
+    model: async ({ id, settings }) => { const m = MODELS.find((x) => x.id === id); built.push([id, settings]); return settings.wood === 'jelly' ? { failed: 'there is no wood called jelly' } : { name: m.name, pieces: [{ url: url(m.file), ext: 'vrmxi', key: 'model' }], settings: [{ name: 'wood', label: 'Wood', kind: 'choice', value: settings.wood ?? 'oak', choices: ['oak', 'walnut'] }] }; },
+  };
+  const stage = { edited() {}, setView: () => true, pose: () => ({ position: { x: 0, y: 2, z: 5 } }) };
+  const furnish = useFurnish({ stage: () => stage, world: () => world, host, ui, from, chosen: () => null, choose: () => null, told: () => {}, walking: () => state.walking, picture: async () => new Blob([new Uint8Array([1])]), ask: async () => 'yes' });
+  const show = async (w, whence) => { world = w; Object.assign(from, whence); furnish.open(w); return { ok: true }; };
+  if (open) await show(await openWorld(spec('fixtures-vrmxs/scenes/small-room.vrmxs'), { stubTextures: true }), { fresh: false, name: 'Small Room' });
+  const agent = createAgent({ kit: furnish.kit, page: {
+    scenes: () => [{ id: 'yours:a', name: 'Kitchen' }, { id: 'ready:b', name: 'Coffee Shop' }], state: () => ({ ...state, unsaved: furnish.unsaved.value, mine: furnish.state.value.mine }),
+    begin: async (_place, _settings, name = 'My Scene') => show(await worldOf({ doc: furnish.fresh(name), files: new Map() }), { fresh: true, name }), open: async () => ({ ok: true }), stage: () => stage, save: () => furnish.save({ asNew: true }), base64: async (b) => Buffer.from(b).toString('base64'),
+  } });
+  return { agent: (tool, given, name = 'Claude') => agent(tool, given, name), furnish, state, saved, built, get f() { return furnish.furnishing; }, get world() { return world; } };
+}
+const ids = (t) => t.f.doc.nodes.map((n) => n.id);
+
+describe('an agent reads', () => {
+  it('knows every step from the guide', () => { for (const k of Object.keys(TAKES)) expect(GUIDE).toContain(`\`${k}\``); });
+  it('finds the scenes and the models', async () => {
+    const t = await start(), all = (await t.agent('list')).text;
+    for (const w of ['Kitchen', 'Coffee Shop', 'Stool: To sit on.', 'Drafts by agents']) expect(all).toContain(w);
+    expect((await t.agent('list', { filter: 'lamps' })).text).toContain('Light Switch');
+    expect((await t.agent('list', { model: 'stool' })).text).toContain('wood = oak (Wood: oak | walnut)');
+    expect(await t.agent('list', { model: 'Sofa' })).toEqual({ refused: true, text: expect.stringContaining('There is no model called "Sofa"') });
+  });
+  it('gets the room in numbers, and one thing closer', async () => {
+    const t = await start(), all = (await t.agent('read')).text;
+    expect(all).toMatch(/“.+”.*things.*of 200,000 triangles/); expect(all).toContain('stool-1'); expect(all).toContain('## Things');
+    const one = (await t.agent('read', { id: 'Stool 1' })).text; expect(one).toContain('One can sit on it.'); expect(one).toContain('It has no settings.');
+    expect((await t.agent('read', { id: 'sofa' })).refused).toBe(true);
+  });
+});
+
+describe('an agent furnishes', () => {
+  it('does several steps as one step of undo, with its name on it', async () => {
+    const t = await start(), before = t.f.text(), r = await t.agent('build', { steps: [{ do: 'add', model: 'Chest', at: [2.4, -2.3], turn: 90 }, { do: 'add', model: 'stool', name: 'Low Stool', beside: 'chest', side: 'front', gap: 0.1, settings: { wood: 'walnut' } }, { do: 'put', id: 'low-stool', turn: 45 }] });
+    expect(r.refused).toBeUndefined(); expect(r.text).toMatch(/^1\. add: chest: .*at 2\.4, -2\.3, turn 90/); expect(r.text).toContain('2. add: low-stool (Low Stool)'); expect(r.text).toContain('turn 45');
+    expect(t.f.history.undo).toBe('Claude: Add Chest and 2 more'); expect(t.f.madeFrom('low-stool')).toEqual({ model: 'ready:stool', settings: { wood: 'walnut' } });
+    expect((await t.agent('build', { steps: [{ do: 'undo' }] })).text).toContain('is undone'); expect(t.f.text()).toBe(before); t.f.redo(); expect(ids(t)).toContain('low-stool');
+  });
+  it('never undoes what the person did', async () => {
+    const t = await start(); t.furnish.rename('stool-1', 'Mine'); const r = await t.agent('build', { steps: [{ do: 'undo' }] }); expect(r.refused).toBe(true); expect(r.text).toContain('person’s own'); expect(t.f.node('stool-1').name).toBe('Mine');
+    await t.agent('build', { steps: [{ do: 'rename', id: 'Mine', name: 'Yours' }] }); expect((await t.agent('build', { steps: [{ do: 'undo' }] }, 'Other')).refused).toBe(true);
+  });
+  it('stops at the first step that fails, keeps what came before and leaves nothing half done', async () => {
+    const t = await start(), r = await t.agent('build', { steps: [{ do: 'add', model: 'Chest' }, { do: 'add', model: 'Stool', on: 'nowhere' }, { do: 'remove', id: 'chest' }] });
+    expect(r.refused).toBeUndefined(); expect(r.text).toContain('2. Add Stool was NOT done: there is nothing called "nowhere"'); expect(r.text).toContain('Nothing after it was tried'); expect(ids(t)).toContain('chest'); expect(ids(t)).not.toContain('stool'); expect(t.world.thing('stool')).toBeFalsy();
+    expect(t.f.history).toEqual({ undo: 'Claude: Add Chest and 2 more', redo: null });
+    const was = t.f.text(), bad = await t.agent('build', { steps: [{ do: 'add', model: 'Stool', settings: { wood: 'jelly' } }] }); expect(bad.refused).toBe(true); expect(bad.text).toContain('no wood called jelly'); expect(t.f.text()).toBe(was); expect(t.f.history.redo).toBe(null);
+  });
+  it('is told what a step takes', async () => {
+    const t = await start(), why = async (s) => { const r = await t.agent('build', { steps: [s] }); expect(r.refused).toBe(true); return r.text; };
+    expect(await why({ do: 'paint' })).toContain('There are: add, put'); expect(await why({ do: 'add', model: 'Stool', where: 1 })).toContain('doesn’t take `where`'); expect(await why({ do: 'add', model: 'Stool', settings: { color: 'red' } })).toContain('no setting `color`. It has: wood');
+    expect(await why({ do: 'put', id: 'stool-1' })).toContain('nothing about where'); expect(await why({ do: 'add', model: 'Stool', at: ['a', 1] })).toContain('`at` is [x, z]'); expect(await why({ do: 'use', id: 'stool-1', state: 'open' })).toContain('no states');
+    expect(misfit({ do: 'light', at: [0, 1] })).toContain('all three'); expect(misfit(null)).toContain('there is no step');
+  });
+  it('changes settings and takes the newest draft', async () => {
+    const t = await start(); await t.agent('build', { steps: [{ do: 'add', model: 'Stool', name: 'A' }, { do: 'add', model: 'Box', name: 'B' }] });
+    expect(t.f.madeFrom('b').model).toBe('agent:1');   // its own draft before the ready-made one of the same name
+    const r = await t.agent('build', { steps: [{ do: 'set', id: 'a', settings: { wood: 'walnut' } }, { do: 'renew', id: 'b' }, { do: 'renew', id: 'a' }] }); expect(r.text).not.toContain('NOT done'); expect(t.f.madeFrom('a').settings).toEqual({ wood: 'walnut' }); expect(t.built.at(-1)).toEqual(['ready:stool', { wood: 'walnut' }]);
+    const late = await t.agent('build', { steps: [{ do: 'copy', id: 'a', name: 'C' }, { do: 'set', id: 'C', settings: { wood: 'oak' } }] }); expect(late.text).toContain('only came with this call'); expect(t.f.doc.nodes.map((n) => n.name)).toContain('C');
+  });
+  it('sets light, the hour, the way in, a view and the name', async () => {
+    const t = await start(), r = await t.agent('build', { steps: [{ do: 'light', at: [0, 2, 0], name: 'Glow' }, { do: 'set', id: 'Glow', strength: 3 }, { do: 'hour', hour: 18.5 }, { do: 'entrance', at: [0, 1], turn: 180 }, { do: 'view', name: 'Corner', from: [1, 1.6, 1], to: [0, 1, 0] }, { do: 'name', name: 'Den' }] });
+    expect(r.text).not.toContain('NOT done'); expect(t.f.node('glow').props).toMatchObject({ intensity: 3, color: '#ffd9a8' }); expect(t.world.entrance().facing.z).toBeCloseTo(-1, 3); expect(t.world.views().map((v) => v.name)).toContain('Corner'); expect(t.f.doc.name).toBe('Den'); expect((await t.agent('read')).text).toContain('Daylight: 6:30 PM');
+  });
+  it('takes a thing away, and what stood on it comes down', async () => {
+    const t = await start(); await t.agent('build', { steps: [{ do: 'add', model: 'Chest', at: [2.4, -2.3] }, { do: 'add', model: 'Box', on: 'chest' }] }); const high = t.world.boxOf(t.world.thing('box')).min.y; expect(high).toBeGreaterThan(0.2);
+    const r = await t.agent('build', { steps: [{ do: 'remove', id: 'chest' }] }); expect(r.text).toContain('on the floor: box'); expect(t.world.boxOf(t.world.thing('box')).min.y).toBeLessThan(0.05);
+  });
+  it('says what stands in something else', async () => {
+    const t = await start(), r = await t.agent('build', { steps: [{ do: 'add', model: 'Chest', at: [2.4, -2.3] }, { do: 'add', model: 'Chest', name: 'Second', at: [2.5, -2.3] }] }); expect(r.text).toMatch(/second stands \d+ cm deep in chest: the shortest way out is/);
+    expect((await t.agent('build', { steps: [{ do: 'put', id: 'second', at: [2.5, 1.4, -2.3] }] })).text).toMatch(/second hangs in the air, \d+ cm above/);
+  });
+});
+
+describe('an agent leaves the person’s work alone', () => {
+  it('waits while they walk, hold something or are asked', async () => {
+    const t = await start(); for (const [k, v, word] of [['walking', true, 'walking'], ['held', true, 'moving something'], ['asks', 'Save?', 'being asked'], ['busy', 'Opening…', 'still at it']]) { const was = t.state[k]; t.state[k] = v; const r = await t.agent('build', { steps: [{ do: 'add', model: 'Stool' }] }); expect(r.refused).toBe(true); expect(r.text).toContain(word); t.state[k] = was; }
+  });
+  it('opens and begins nothing over changes that aren’t saved, and saves only under a new name', async () => {
+    const t = await start(); await t.agent('build', { steps: [{ do: 'add', model: 'Stool' }] });
+    for (const [tool, given] of [['open', { name: 'Kitchen' }], ['new', {}]]) { const r = await t.agent(tool, given); expect(r.refused).toBe(true); expect(r.text).toContain('aren’t saved'); }
+    expect((await t.agent('save', { name: 'kitchen' })).text).toContain('already'); expect(t.saved.length).toBe(0);
+    expect((await t.agent('save', { name: 'Den' })).text).toContain('Saved in the person’s Library as “Den”'); expect(t.saved[0]).toMatchObject({ name: 'Den', over: null }); expect(t.f.unsaved(true)).toBe(false);
+    expect((await t.agent('new', { name: 'Yard' })).text).toContain('“Yard”'); expect(t.f.history.undo).toBe(null);
+    expect((await t.agent('new', { name: 'Other Yard' })).text).toContain('“Other Yard”');   // nothing was done in the first one: it can go
+  });
+  it('is told when nobody has said whose work it is, and the name stays', async () => { const t = await start({ who: null }), was = t.f.doc.name, r = await t.agent('save', { name: 'Den' }); expect(r.refused).toBe(true); expect(t.f.doc.name).toBe(was); });
+  it('needs something open', async () => { const t = await start({ open: false }); expect((await t.agent('build', { steps: [{ do: 'add', model: 'Stool' }] })).text).toContain('No scene is open'); expect((await t.agent('list')).text).toContain('No scene is open'); });
+  it('gives the scene as a file, to check it', async () => { const t = await start(), r = await t.agent('pack'); expect(r.base64.length).toBeGreaterThan(1000); expect(r.from.length).toBe(2); expect(Array.isArray(r.wrong)).toBe(true); expect(t.f.unsaved(true)).toBe(false); });
+});

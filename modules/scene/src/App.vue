@@ -5,6 +5,7 @@
 import { computed, inject, markRaw, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch, type Component } from 'vue';
 import MenuBar from '@hair/components/MenuBar.vue';
 import Icon from '@/components/Icon.vue';
+import { createAgent } from './agent/agent.js';
 import { openWorld, worldOf } from './scene/world.js';
 import { problemOf, readable } from './scene/words.js';
 import { createSceneStage } from './stage/stage.js';
@@ -85,15 +86,15 @@ async function showWorld(next: any, whence: { id: string | null; own: boolean; f
   return { ok: true, name: scene.value.name };
 }
 /** A place that isn't there yet: a bare floor in daylight, or one of the host's rooms. */
-async function newScene(place: string | null = null) {
+async function newScene(place: string | null = null, settings: Record<string, string> = {}, name = 'My Scene') {
   if (!(await mayLeave())) return { cancelled: true };
   const mine = ++turn; await ready; if (!stage.value) return { failed: ui.failed };
   await stopWalking(); ui.failed = ''; ui.notice = ''; ui.kept = ''; ui.loading = 'Setting it up…';
   try {
-    const next = await worldOf({ doc: furnish.fresh('My Scene'), files: new Map() }); if (mine !== turn) { next.dispose(); return { failed: 'another scene was opened meanwhile' }; }
+    const next = await worldOf({ doc: furnish.fresh(name), files: new Map() }); if (mine !== turn) { next.dispose(); return { failed: 'another scene was opened meanwhile' }; }
     given = null; address = null;
-    await showWorld(next, { id: null, own: false, fresh: true, name: 'My Scene' }, 'add');
-    if (place) { ui.loading = 'Building it…'; const id = await furnish.addModel(place); if (typeof id !== 'string') return id ?? { failed: ui.notice }; choose(null); furnish.begun(); ui.panel = 'add'; stage.value.setView('outside', { atOnce: true }); }
+    await showWorld(next, { id: null, own: false, fresh: true, name }, 'add');
+    if (place) { ui.loading = 'Building it…'; const id = await furnish.addModel(place, null, settings); if (typeof id !== 'string') return id ?? { failed: ui.notice }; choose(null); furnish.begun(); ui.panel = 'add'; stage.value.setView('outside', { atOnce: true }); }
     return { ok: true, name: scene.value?.name };
   } catch (e: any) { if (mine === turn) ui.failed = problemOf(e); return { failed: problemOf(e) }; } finally { if (mine === turn) ui.loading = ''; }
 }
@@ -391,6 +392,15 @@ const actions: Record<string, (...a: any[]) => any> = {
   setSound: furnish.setSound, addView: furnish.addView, addEntrance: furnish.addEntrance, undo: furnish.undo, redo: furnish.redo, save: (o?: any) => furnish.save(o), exportFile: () => furnish.exportFile(), setSnap, setPanel: (p: Panel) => { ui.panel = p; return p; }, answer: (a: any) => { question.value?.done(a); return true; },
   picture: async (o: any) => base64(await picture(o)), savePicture, keep, runMenu, refresh,
 };
+
+// ---- for an AI agent (agent/agent.js), through a host ------------------------------------------------------------------
+const agent = createAgent({ kit: furnish.kit, page: {
+  scenes: () => cards.value, state: () => ({ busy: ui.loading, asks: question.value?.title ?? null, walking: !!walk || !!entering, held: !!ui.held || !!furnish.furnishing?.session.gesturing, unsaved: furnish.unsaved.value, mine: furnish.state.value.mine }),
+  begin: newScene, open: async (id: string) => { await refresh(); return openScene(id); }, stage: () => stage.value, save: () => furnish.save({ asNew: true }), base64: (bytes: Uint8Array) => base64(bytes), picture: async () => new Uint8Array(await (await picture({ width: 640, height: 400 })).arrayBuffer()),
+} });
+/** One call after the other: the next begins when the one before it is done. */
+let line: Promise<any> = Promise.resolve();
+actions.agent = (tool: string, given: any, who: string) => { const next = line.then(async () => { await ready; await refresh(); return agent(tool, given, who); }); line = next.catch(() => {}); return next; };
 
 let takeBack: (() => void) | null = null;
 onMounted(async () => {

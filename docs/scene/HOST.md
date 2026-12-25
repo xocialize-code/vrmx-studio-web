@@ -35,7 +35,7 @@ is saved with it; **Put Everything Back** gives everything the state it began in
 | `walk()`, `stopWalking()` | Spec comes in at the scene's entrance; she goes, and everything is as it was. → whether somebody walks |
 | `press(code, seconds)` | One of her keys, tapped or held for some seconds: `KeyW` `KeyA` `KeyS` `KeyD` or the arrows, `ShiftLeft` runs, `Space` jumps, `KeyE` does what she is offered, `KeyQ` goes on to the next thing offered. → `walking` afterwards, with `at` (metres) and `yaw` (radians) |
 | `putDown(id)`, `setEyes(on)`, `toEntrance()` | Puts down what she took (the last thing, without an id); looks through her eyes or from behind her; brings her back to where she came in |
-| `newScene(place)` | A new scene: with a place of the host's in it (a room), or, without one, ground and daylight |
+| `newScene(place, settings, name)` | A new scene: with a place of the host's in it (a room), or, without one, ground and daylight |
 | `document()` | The scene's document as it is now (VRMX-S §4) |
 | `addModel(id, { x, y }, settings)`, `addFile(file, { x, y })` | Puts one of the host's models, or a `.vrmxi`, `.vrmxw` or `.glb`, where the pointer is on the page, or two metres ahead. → its node's id |
 | `put(id, { x, y, z, turn })` | Moves and turns it by numbers, whatever is given |
@@ -46,6 +46,7 @@ is saved with it; **Put Everything Back** gives everything the state it began in
 | `save({ asNew })`, `exportFile()` | Through the host's `save` and `export` |
 | `setSnap(on)`, `setPanel(id)`, `answer('yes' \| 'no' \| 'cancel')` | Steps and touching while something is moved; the panel at the right; the answer to `asks` |
 | `picture({ width, height })`, `savePicture()` | What is seen, as a PNG in base64; or as a download |
+| `agent(tool, given, who)` | One of the tools for an AI agent (below) |
 | `keep()`, `refresh()`, `runMenu(id)` | Keeps the open file in the host's Library; asks the host again which scenes there are; runs a menu item |
 
 `state().furnish`: `undo` and `redo` (what each would do, or null), `unsaved`, `mine` (made here or in the Library), `making` (what the host is making, or null), `models` (how many
@@ -85,6 +86,29 @@ when she goes. Things begin in the state they are in when she comes in, not in t
 - **What the page doesn't show** (characters, rules, effects) stays in the document and is saved again as it was.
 - **Whose it is.** Whoever saves is added to the authors that are there. Before an export the page says which things in it others haven't allowed to be passed on.
 
+## For an AI agent
+
+A host with a door for agents passes their calls on: `do('agent', tool, given, who)` → `{ text }`, `{ picture, text }` (a PNG in base64) or `{ refused: true, text }`. It never throws: what is wrong
+is told in words, with what to do instead. The code is in `modules/scene/src/agent/`; `guide` is all an agent has to read.
+
+| Tool | What |
+|---|---|
+| `guide` | How to furnish, on one page |
+| `list { filter, model }` | What is open, the scenes, the models; or one model with its settings |
+| `new { name, place, settings }`, `open { name }` | Begins or opens a scene. Refused while the open one has changes that aren't saved: the page asks nobody |
+| `read { id }` | The scene in numbers: the room from wall to wall, measured with rays (`edit/room.js`), its doorways and windows, every object with its place, and what stands wrong; or one object |
+| `build { steps }` | Up to 60 steps: `add`, `put`, `set`, `renew`, `remove`, `copy`, `rename`, `use`, `light`, `hour`, `name`, `entrance`, `view`, or `undo` alone |
+| `look { views, look, size, marks }` | Up to 8 views in one picture. The person's own view stays as it is |
+| `save { name }` | Into the host's Library under a name that is free |
+| `pack { author, picture }` | For the host itself: the scene as a file, with where one comes in, what stands wrong, and whose things may not be passed on |
+
+- **One call is one step of undo**, with the agent's name in front: "Claude Code: Add Sofa and 5 more". The first step that fails stops the rest, and nothing of it stays; what came before it does. An
+  agent undoes only its own calls. The name of the scene is no step.
+- **It waits** while somebody walks through the scene, holds something or is being asked something.
+- **Places are said in words** (`edit/standing.js`): `wall`, `on`, `beside`, `at`, and `turn` or `facing`. What then stands in something else is told, not mended: `edit/overlap.js` compares the
+  collision shapes, so it says what a game would feel.
+- **Nothing waits for a frame.** An agent's own window mostly covers the page, and then WebKit draws none: `stage.shots` draws by itself, and `stage/covered.js` gives three.js another way to pause.
+
 ## The host
 
 | Part | Without a host | What it's for |
@@ -92,7 +116,7 @@ when she goes. Things begin in the state they are in when she comes in, not in t
 | `scenes()` → `[{ id, name, author, picture, kind }]` | none are listed | The scenes there are: `kind` is `ready` (they come with the app) or `yours`; `picture` an address |
 | `open(id)` → `{ url, name }` or `{ failed }` | | Where the page can read one of them |
 | `keep({ name, id, authors, picture, base64 })` → `{ kept, id }`, `{ cancelled }` or `{ failed }` | no such button | Copies the open file into the Library. `picture` is what is seen now, as a PNG in base64; `base64` the file itself when the page was given it (chosen or dropped here), or null when the host opened it |
-| `models()` → `[{ id, name, about, group, picture, kind, place }]` | only files can be added | What somebody can put into a scene, `ready` or `yours`. `place`: a scene can begin with it, such as a room |
+| `models()` → `[{ id, name, about, group, picture, kind, place }]` | only files can be added | What somebody can put into a scene: `ready`, `yours`, or `agent`, a draft that an agent made and nobody has kept yet. `place`: a scene can begin with it, such as a room |
 | `model({ id, settings })` → `{ name, pieces, settings }` or `{ failed }` | | Makes one with these settings. `pieces`: `[{ url, ext, key, name, overhead }]`, the object itself first, then what belongs to it, by `key`, which stays the same whatever the settings. `settings`: `[{ name, label, kind, value, initial, number, least, most, choices, step }]`, where `kind` is `length`, `number`, `whole`, `choice`, `color`, `text` or `yes`, a length in metres |
 | `author()` → a name, or null when somebody would rather not say | a field in the panel | Who saves it |
 | `save({ name, over, authors, picture, base64 })` → `{ saved, id }`, `{ cancelled }` or `{ failed }` | a download | Writes it into the Library, over the scene `over` when there is one. `saved` is the name it got |
@@ -100,7 +124,6 @@ when she goes. Things begin in the state they are in when she comes in, not in t
 
 ## What it does and doesn't do yet
 
-It is the fourth step of VRMX Studio's plan for scenes: looking, walking through, and furnishing by hand. While one furnishes there are no physics:
+It has all five steps of VRMX Studio's plan for scenes: looking, walking through, furnishing by hand, and an agent that furnishes. While one furnishes there are no physics:
 nothing falls, and a door has nothing to push against. Nothing is scaled, a room has one storey, and several objects can't be chosen at once. Characters, sounds, effects, game rules and films in a scene aren't shown; the
-page says what is missing, and it stays in the file. Clothes and hats that lie about can be taken but not put on. Agents' tools
-are the next step.
+page says what is missing, and it stays in the file. Clothes and hats that lie about can be taken but not put on.

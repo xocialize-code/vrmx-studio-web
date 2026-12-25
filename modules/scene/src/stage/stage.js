@@ -15,6 +15,7 @@ import { eachSeen } from '../scene/world.js';
 import { applyLook, lookKit, LOOKS } from './looks.js';
 import { LookRound } from './lookRound.js';
 import { createHands } from './hands.js';
+import { goOnWhenCovered } from './covered.js';
 import { handOver } from './pictures.js';
 import { FOV, lensOf, poseOf, poseOfThing } from './views.js';
 
@@ -27,6 +28,7 @@ const asked = () => { const v = new URLSearchParams(globalThis.location?.search 
 
 /** @param {HTMLElement} host @param {{ onPick?: (id: string | null) => void, onUse?: (id: string) => void, onView?: (id: string | null) => void, onLost?: (message: string) => void, onAgain?: () => void, onWalk?: (over: boolean) => void, onMoved?: (list: any, what: string) => void, onHold?: (h: any) => void, bound?: (id: string) => boolean, renderer?: any }} [o] bound: what belongs to its place, as a room's doors do, and isn't dragged; onWalk: after each frame of a walk; over: the card was lost, and the walk with it */
 export async function createSceneStage(host, { onPick = () => {}, onUse = () => {}, onView = () => {}, onLost = () => {}, onAgain = () => {}, onWalk = () => {}, onMoved = () => {}, onHold = () => {}, bound = () => false, renderer = asked() } = {}) {
+  goOnWhenCovered();
   const canvas = document.createElement('canvas');
   Object.assign(canvas.style, { display: 'block', width: '100%', height: '100%', touchAction: 'none' });
   host.appendChild(canvas);
@@ -204,6 +206,8 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     } catch (e) { onLost(`The graphics card was lost and the scene couldn’t be drawn again (${/** @type {any} */ (e)?.message ?? e}). Reload the page and open it again.`); } finally { recovering = false; }
   }
 
+  /** Before a picture is read from the canvas. WebKit hands out one of a WebGPU canvas a frame, however often it is drawn, and a covered page has no frames: a new buffer has a new one. */
+  const anew = () => { if (rh.backend !== 'webgl') canvas.width = canvas.width; };   // eslint-disable-line no-self-assign
   /** Every picture the scene's models use, once. */
   const pictures = () => picturesOf(state.world ? state.world.things.map((/** @type {any} */ n) => n.model) : []);
   function picturesOf(/** @type {any[]} */ models) {
@@ -292,11 +296,35 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
       const sheet = document.createElement('canvas'); sheet.width = w; sheet.height = h;
       select(null); if (hands) hands.aids.visible = false;
       try {
-        rh.renderer.setPixelRatio(1); rh.resize(w, h); camera.aspect = w / h; if (state.lens && !state.walk) camera.fov = lensOf(state.lens, w / h); camera.updateProjectionMatrix(); draw();
+        rh.renderer.setPixelRatio(1); rh.resize(w, h); camera.aspect = w / h; if (state.lens && !state.walk) camera.fov = lensOf(state.lens, w / h); camera.updateProjectionMatrix(); anew(); for (let k = 0; k < 2; k++) { rh.renderer.updateFrame?.(); draw(); }   // as in `shots`
         const g = /** @type {CanvasRenderingContext2D} */ (sheet.getContext('2d')); g.drawImage(canvas, 0, 0, w, h);   // at once: the canvas keeps its picture only until the page draws again
       } finally { rh.renderer.setPixelRatio(dpr); camera.fov = had; if (hands) hands.aids.visible = true; resize(); if (chosen) select(chosen); }
       const blob = /** @type {Blob | null} */ (await new Promise((done) => sheet.toBlob(done, 'image/png'))); if (!blob) throw new Error('The view gave no picture.');
       return blob;
+    },
+
+    /**
+     * Pictures from several places, whatever the person looks at and whether the window is seen or covered: nothing here waits for a frame, and their view stays as it is.
+     * @param {{ poses: { position: Vector3, quaternion: Quaternion, fov: number }[], width: number, height: number, look?: string, each: (canvas: HTMLCanvasElement, i: number, camera: PerspectiveCamera) => void }} o each: called at once after a picture was drawn, for the canvas keeps it only until the next
+     */
+    shots({ poses, width, height, look = state.look, each }) {
+      if (!state.world || state.walk) throw new Error('No scene is open.');
+      if (state.flight) arrive(state.flight.to);
+      const chosen = state.chosen, dpr = rh.renderer.getPixelRatio(), was = { p: camera.position.clone(), q: camera.quaternion.clone(), fov: camera.fov, look: state.look }, across = state.world.box.getSize(new Vector3()).length();
+      const as = (/** @type {string} */ to) => { if (state.look === to) return; state.look = to; colour(); applyLook(state.world, to, kit); };
+      select(null); if (hands) hands.aids.visible = false;
+      try {
+        as(LOOKS.includes(look) ? look : state.look); moved(); rh.renderer.setPixelRatio(1); rh.resize(width, height);
+        poses.forEach((pose, i) => {
+          camera.position.copy(pose.position); camera.quaternion.copy(pose.quaternion); camera.fov = pose.fov; camera.aspect = width / height; camera.near = 0.04; camera.far = Math.max(100, across * 5); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+          // twice, each as a frame of its own: the lights are read once a frame, and a covered page has none
+          anew(); for (let k = 0; k < 2; k++) { rh.renderer.updateFrame?.(); draw(); }
+          each(canvas, i, camera);
+        });
+      } finally {
+        as(was.look); rh.renderer.setPixelRatio(dpr); camera.position.copy(was.p); camera.quaternion.copy(was.q); camera.fov = was.fov; camera.updateMatrixWorld(true);
+        if (hands) hands.aids.visible = true; resize(); span(); moved(); if (chosen) select(chosen); rh.renderer.updateFrame?.(); draw();
+      }
     },
 
     /** How long a picture takes, graphics card included: { still, moving } in ms (the middle one of `count`), moving with the shadows drawn anew. */

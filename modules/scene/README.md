@@ -12,11 +12,14 @@ Engine, to look around in it, step inside, walk through it as Spec, furnish it, 
 | `src/edit/furnish.js`, `follow.js` | Furnishing: the scene's document in an `EditorSession` of `@vrmxg/editor-core`, which has the undo and the clipboard, and the steps on top of it. `follow.js` brings the open scene in line with the document after each, so that the page never edits the picture by itself. No page needed: the tests furnish too |
 | `src/edit/placing.js` | Where a thing may stand: on a floor, on a table, against a wall or on one, under the ceiling |
 | `src/edit/daylight.js`, `glow.js`, `sound.js` | The hour as sun and sky; the light of a lamp; a sound made into a WAV |
+| `src/edit/standing.js`, `room.js`, `overlap.js` | For whoever furnishes without seeing it: a place said in words ("against the back wall", "on the table"), the room in numbers, and what stands in what |
+| `src/agent/` | The tools for an AI agent: `agent.js` (what there is, and when it has to wait), `steps.js` (what it does), `report.js` (the scene in words), `views.js` (what it looks at), `guide.js` (what it is told). No page needed but for pictures: `tests/agent.test.js` furnishes through them |
 | `src/useFurnish.ts` | What the panels and menus do with them, and the host's models, saving and exporting |
 | `src/stage/hands.js` | Dragging and the ring, and the signs of lights and of the entrance |
 | `src/scene/joints.js` | Doors and drawers that hang on a joint, moved without physics |
 | `src/scene/words.js` | What the page says: names, sizes, what went wrong, what isn't shown |
 | `src/stage/stage.js` | The view. It draws only when something changed, and the shadows only when something moved: a room at rest costs nothing |
+| `src/stage/covered.js` | What three.js waits for while the window is behind another |
 | `src/stage/views.js`, `lookRound.js`, `looks.js` | Where the camera stands; looking around from there; clay, edges and evening |
 | `src/App.vue`, `src/panels/` | The page, in the hair designer's frame |
 | `src/handle.js` | `window.__scenes`, for a host and for sessions |

@@ -9,9 +9,9 @@ const emit = defineEmits<{ add: [id: string]; light: []; file: [] }>();
 const find = ref('');
 const groups = computed(() => {
   const q = find.value.trim().toLowerCase(), by = new Map<string, ModelCard[]>();
-  for (const m of props.models) { if (q && !`${m.name} ${m.about ?? ''} ${m.group}`.toLowerCase().includes(q)) continue; const g = m.kind === 'yours' ? 'Yours' : m.group; by.set(g, [...(by.get(g) ?? []), m]); }
-  const yours = by.get('Yours'); by.delete('Yours');
-  return [...(yours ? [['Yours', yours] as const] : []), ...by];
+  for (const m of props.models) { if (q && !`${m.name} ${m.about ?? ''} ${m.group}`.toLowerCase().includes(q)) continue; const g = m.kind === 'yours' ? 'Yours' : m.kind === 'agent' ? 'From Your Agent' : m.group; by.set(g, [...(by.get(g) ?? []), m]); }
+  const first = ['Yours', 'From Your Agent'].flatMap((g) => { const all = by.get(g); by.delete(g); return all ? [[g, all] as const] : []; });
+  return [...first, ...by];
 });
 const drag = (e: DragEvent, m: ModelCard) => { e.dataTransfer?.setData('application/x-vrmx-model', m.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy'; };
 </script>

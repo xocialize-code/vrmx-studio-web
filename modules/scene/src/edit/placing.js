@@ -32,7 +32,7 @@ export function placementOf(world, node) {
 }
 
 /** The shapes of a scene for rays: what is where, without what is held. */
-class Shapes {
+export class Shapes {
   constructor(world, without) {
     this.ray = new Raycaster(); this.all = [];
     for (const n of world.things) if (!without.has(n)) {
@@ -57,7 +57,7 @@ class Shapes {
     return out.sort((a, b) => a.distance - b.distance);
   }
 }
-function overheadOf(/** @type {any} */ n) { for (let p = n; p; p = p.parent) if (p.tags?.includes('overhead')) return true; return false; }
+export function overheadOf(/** @type {any} */ n) { for (let p = n; p; p = p.parent) if (p.tags?.includes('overhead')) return true; return false; }
 
 /** Whether a ray meets a wall there, from its front. The front of a cupboard is none. */
 function isWall(/** @type {any} */ h, /** @type {Vector3} */ way) { const a = h.box.getSize(new Vector3()); return Math.abs(h.normal.y) < 0.35 && h.normal.dot(way) < 0 && a.y > 1.2 && Math.max(a.x, a.z) > 1.5; }

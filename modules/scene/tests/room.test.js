@@ -1,0 +1,55 @@
+// What an agent is told of a room, and of things that stand in each other.
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { Vector3 } from 'three';
+import { openWorld } from '../src/scene/world.js';
+import { Furnishing, matrixAt } from '../src/edit/furnish.js';
+import { roomOf } from '../src/edit/room.js';
+import { overlaps } from '../src/edit/overlap.js';
+import { troubles } from '../src/agent/report.js';
+
+import { CEILING, ROOM, scene } from './boxes.js';
+
+describe('a room in numbers', () => {
+  it('is measured from inside, with its doorway and its window', () => {
+    const r = roomOf(scene({ room: ROOM, ceiling: CEILING }));
+    expect(r.x).toEqual([-2.5, 2.5]); expect(r.z).toEqual([-2, 2]); expect(r.floor).toBe(0); expect(r.ceiling).toBe(2.5);
+    expect(r.openings.map((o) => [o.wall, o.door])).toEqual([['back', false], ['front', true]]);
+    const [window, door] = r.openings;
+    expect(window.from).toBeCloseTo(0.5, 0); expect(window.to).toBeCloseTo(1.5, 0); expect(Math.abs(window.low - 1)).toBeLessThan(0.06); expect(Math.abs(window.high - 2)).toBeLessThan(0.06);
+    expect(door.from).toBeGreaterThan(-0.56); expect(door.to).toBeLessThan(0.56); expect(door.low).toBe(0); expect(Math.abs(door.high - 2.1)).toBeLessThan(0.06);
+  });
+  it('is no room when nothing is round it', () => { expect(roomOf(scene({ floor: { boxes: [[6, 0.1, 6, 0, -0.1, 0]] }, box: { boxes: [[1, 1, 1]] } }))).toBe(null); });
+});
+
+describe('what stands in what', () => {
+  const deep = (parts) => overlaps(scene(parts)).map((o) => [o.a.id, o.b.id, +o.deep.toFixed(3)]);
+  it('says how far, and leaves out what only touches', () => {
+    const box = [[1, 1, 1]];
+    expect(deep({ a: { boxes: box }, b: { at: [0.9, 0, 0], boxes: box } })).toEqual([['a', 'b', 0.1]]);
+    expect(deep({ a: { boxes: box }, b: { at: [0.99, 0, 0], boxes: box } })).toEqual([]);
+    expect(deep({ a: { boxes: box }, b: { at: [0, 1, 0], boxes: box } })).toEqual([]);
+    // turned by 45 degrees its corner reaches 0.707 out
+    expect(deep({ a: { boxes: box }, b: { at: [1.15, 0, 0], turn: 45, boxes: box } })).toEqual([['a', 'b', 0.057]]);
+    expect(deep({ a: { boxes: box }, b: { at: [1.22, 0, 0], turn: 45, boxes: box } })).toEqual([]);
+  });
+  it('lets a round one pass a corner', () => {
+    expect(deep({ a: { boxes: [[1, 1, 1]] }, b: { at: [0.9, 0, 0.9], round: true, boxes: [[1, 1, 1]] } })).toEqual([]);
+    expect(deep({ a: { boxes: [[1, 1, 1]] }, b: { at: [0.8, 0, 0.8], round: true, boxes: [[1, 1, 1]] } })[0][2]).toBeCloseTo(0.076, 2);
+  });
+  it('finds a stool in another, in the engine’s own shapes', async () => {
+    const world = await openWorld(new Uint8Array(readFileSync(fileURLToPath(new URL('../../../../vrmx-specification/fixtures-vrmxs/scenes/small-room.vrmxs', import.meta.url)))), { stubTextures: true }), f = new Furnishing(world), was = overlaps(world).length;
+    const at = new Vector3().setFromMatrixPosition(world.thing('stool-1').object3d.matrixWorld);
+    f.move([{ id: 'stool-2', matrix: matrixAt([at.x + 0.1, at.y, at.z], 0) }], 'Move');
+    const now = overlaps(world, new Set([world.thing('stool-2')])); expect(now.some((o) => [o.a.id, o.b.id].sort().join() === 'stool-1,stool-2' && o.deep > 0.05)).toBe(true); expect(was).toBeLessThan(now.length + 1);
+  });
+});
+
+describe('what an agent is warned of', () => {
+  const SHELF = { boxes: [[1, 1.8, 0.35]] }, said = (parts) => { const w = scene({ room: ROOM, ceiling: CEILING, ...parts }); return troubles(w).join(' '); };
+  it('a window that is hidden, a doorway that is blocked, and a thing in the air', () => {
+    expect(said({ shelf: { ...SHELF, at: [1, 0, -1.8] } })).toContain('shelf hides most of the window in the back wall'); expect(said({ shelf: { ...SHELF, at: [-1, 0, -1.8] } })).toBe(''); expect(said({ sofa: { boxes: [[1.8, 0.9, 0.8]], at: [1, 0, -1.55] } })).toBe('');
+    expect(said({ shelf: { ...SHELF, at: [0.3, 0, 1.5] } })).toContain('in the way of the doorway in the front wall'); expect(said({ shelf: { ...SHELF, at: [-1, 0.2, 0] } })).toContain('shelf hangs in the air, 20 cm above room');
+  });
+});
