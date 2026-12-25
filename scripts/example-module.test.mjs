@@ -26,6 +26,12 @@ test('one call is one step of undo with the agent’s name, and stops at the fir
   t.notes.undo(); assert.deepEqual(t.notes.lines, []); assert.equal((await t.agent('do', { steps: [{ do: 'strike', text: 'Tea' }] })).refused, true);
 });
 
+test('Stop holds it at its next step, and what came before is one step of undo', async () => {
+  const notes = createNotes(), agent = createAgent({ notes, keep: async () => null }), tell = (i) => { if (i === 2) throw new Error('the person stopped it'); };
+  const r = await agent('do', { steps: ['Milk', 'Bread', 'Tea', 'Eggs'].map((text) => ({ do: 'write', text })) }, 'Claude Code', {}, tell);
+  assert.match(r.text, /3\. write was NOT done: the person stopped it/); assert.deepEqual(notes.lines, ['Milk', 'Bread']); notes.undo(); assert.deepEqual(notes.lines, []);
+});
+
 test('files come in and go out through the host, and nothing is lost', async () => {
   const t = start(); assert.deepEqual((await t.agent('may', { name: 'list.txt' })).endings, ['txt', 'md']); assert.equal((await t.agent('may', { name: 'list.docx' })).refused, true);
   assert.match((await t.agent('import', { name: 'list.txt', url: 'data:text/plain,Milk%0A%0ATea%20%C3%A9' })).text, /1\. Milk\n2\. Tea é/); assert.equal((await t.agent('open', { new: true, name: 'Other' })).refused, true);

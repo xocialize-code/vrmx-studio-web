@@ -47,7 +47,7 @@ agent(tool, given, who, app, tell) → { text } | { picture, text } | { refused:
 
 - `tool` is one of its own, or one of the host's without `studio_`. `given` is what the agent sent. `who` is the agent's name, for the step of undo.
 - `app` is what the page can't know: `author`, the name the person puts into files (empty while they haven't said), and `library`, whether there is one to save in.
-- `tell(done, of, words)` says how far it is. `of` may be null.
+- `tell(done, of, words)` says how far it is. `of` may be null. **It throws once the person has stopped the agent.** So call it before each step that takes a while, and treat that like a step that failed: nothing after it is done, and what came before it is still one step of undo.
 - It never throws. What is wrong is told in words, with what to do instead. `refused` says that nothing was done.
 - It waits until the module can answer, and says why when it never will.
 

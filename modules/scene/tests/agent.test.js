@@ -49,6 +49,10 @@ describe('an agent reads', () => {
     const guide = readFileSync(new URL('../agent/furnishing-scenes/SKILL.md', import.meta.url), 'utf8');
     for (const [step, takes] of Object.entries(TAKES)) { expect(guide).toContain(`\`${step}\``); for (const t of takes) expect(guide, `${step}: ${t}`).toContain(t); }
   });
+  it('changes nothing when the person stops it while the models are made', async () => {
+    const t = await start(), was = t.f.text(), r = await t.agent('do', { steps: [{ do: 'add', model: 'Stool', at: [0, 0] }, { do: 'add', model: 'Chest', at: [1, 0] }] }, 'Claude', undefined, (done) => { if (done) throw new Error('the person stopped it'); });
+    expect(r.refused).toBe(true); expect(r.text).toContain('person stopped it'); expect(t.f.text()).toBe(was); expect((await t.agent('do', { steps: [{ do: 'add', model: 'Stool', at: [0, 0] }] })).refused).toBeFalsy();
+  });
   it('says a setting in the unit it has', () => {
     expect(settingSaid({ name: 'back', label: 'Height of the back', kind: 'length', value: '400mm', least: 0.25, most: 0.6 })).toBe('back = 400mm (Height of the back: 250mm to 600mm)');
     expect(settingSaid({ name: 'ww', label: 'Window width', kind: 'length', value: '1.2m', least: 0.7000000000000001, most: 2.4 })).toBe('ww = 1.2m (Window width: 0.7m to 2.4m)');

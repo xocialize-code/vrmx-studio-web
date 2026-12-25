@@ -172,7 +172,7 @@
 .av-clothes .av-rows .slider.off { opacity: .55; }
 .av-clothes .av-picked-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 @media (max-width: 860px) {
-  .av .hs-main.av-with-shelf { grid-template-columns: var(--rail) minmax(0, 1fr); grid-template-rows: 36px 38px minmax(0, 40fr) minmax(0, 33fr) minmax(0, 27fr) 24px;
+  .av .hs-main.av-with-shelf { grid-template-columns: var(--rail) minmax(0, 1fr); grid-template-rows: var(--top, 36px) var(--opts, 38px) minmax(0, 40fr) minmax(0, 33fr) minmax(0, 27fr) 24px;
     grid-template-areas: 'top top' 'opts opts' 'rail stage' 'shelf shelf' 'dock dock' 'status status'; }
   .av-shelf { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); border-right: 0; border-top: 1px solid var(--hs-divider); }
   .av-places { flex-direction: row; padding: 6px; border-right: 0; border-bottom: 1px solid var(--hs-divider); }

@@ -2,7 +2,7 @@
   "id": "scene",
   "title": "Scenes",
   "may": "furnish rooms in Scenes",
-  "note": "It then works in the scene you have open, while you watch, with the ready-made models, yours, and what it builds itself. Each thing it does is one step you can undo. It can open your saved scenes, and save under a new name, but it can’t change or delete one that you saved. A scene it made itself it can save again, until you work on it or save it. To put a file into a scene, or to write one, it has to ask you: a window comes up each time.",
+  "note": "It furnishes the scene you have open, or begins a new one, with ready-made models, yours, and what it builds itself. It opens your saved scenes, but saves over none that is yours.",
   "guide": "furnishing-scenes",
   "gives": ["scene", "picture"],
   "takes": ["item", "worn", "model"],

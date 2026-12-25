@@ -36,7 +36,7 @@ import { createPictures, figureInWorker } from './wardrobe/pictures.js';
 import { closetThumbs } from './wardrobe/thumbs.js';
 
 const MODULE_ID = 'avatar';
-const shell = inject<{ switcher: Component; modules?: { id: string; title: string; icon: string; wardrobe?: () => Promise<any>; edits?: { holds: string; verb: string; make: string; about: string } }[]; active?: { value: string }; open?: (id: string) => void; provide?: (id: string, h: object) => () => void; handle?: (id: string) => Promise<any> } | null>('vrmx-studio-shell', null);
+const shell = inject<{ switcher: Component; modules?: { id: string; title: string; icon: string; wardrobe?: () => Promise<any>; edits?: { holds: string; verb: string; make: string; about: string } }[]; active?: { value: string }; hosted?: { value: string[] }; open?: (id: string) => void; provide?: (id: string, h: object) => () => void; handle?: (id: string) => Promise<any> } | null>('vrmx-studio-shell', null);
 // inside the shell, the keys are this module's only while it is in front
 const inFront = () => !shell?.active || shell.active.value === MODULE_ID;
 
@@ -916,6 +916,11 @@ const menus = computed(() => [
   ] },
 ]);
 
+// a host with a menu bar of its own shows them there (docs/avatar/HOST.md), and says so with the part `avatar-top`: the top row is left out then
+const menuData = computed(() => menus.value.map((m) => ({ id: m.id, label: m.label, items: m.items.map((it: any) => (it.sep ? { sep: true } : { id: it.id, label: it.label, key: it.key ?? null, disabled: !!it.disabled, checked: it.checked ?? null })) })));
+function runMenu(id: string) { for (const m of menus.value) for (const it of m.items as any[]) if (it.id === id) { if (!it.disabled) it.action(); return !it.disabled; } return false; }
+const topHosted = computed(() => (shell?.hosted?.value ?? []).includes('avatar-top'));
+
 // ---- the dock ------------------------------------------------------------------------------------------------------
 const DOCK_KEY = 'vrmx-avatar-dock';
 const dock = ref(Math.min(480, Math.max(240, Number(localStorage.getItem(DOCK_KEY)) || 300)));
@@ -974,11 +979,12 @@ async function saveForHost() {
   if (!r) return { failed: ch.error || (ch.busy ? `the editor is busy: ${ch.busy}` : 'no character is open') };
   return r.cancelled ? { cancelled: true } : { saved: true, name: r.fileName };
 }
+function onHostMenus(fn: (m: any) => void) { return watch(() => JSON.stringify(menuData.value), (text) => fn(JSON.parse(text)), { flush: 'post' }); }
 function onHostState(fn: (s: any) => void) { return watch(() => JSON.stringify(hostState.value), (text) => fn(JSON.parse(text)), { flush: 'sync' }); }
 
 onMounted(() => {
   installHandle({
-    host: { state: () => hostState.value, onState: onHostState, save: saveForHost, setHost, parts: () => Object.keys(host).filter((k) => (host as any)[k]) },
+    host: { state: () => hostState.value, onState: onHostState, menus: () => JSON.parse(JSON.stringify(menuData.value)), onMenus: onHostMenus, runMenu, save: saveForHost, setHost, parts: () => Object.keys(host).filter((k) => (host as any)[k]) },
     store,
     look: lookTable,
     panel: () => panel.value,
@@ -1084,12 +1090,12 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app hs av" :style="{ '--dock': `${dock}px` }" @dragover.prevent @drop.prevent="onDrop">
-    <main :class="['hs-main', { 'av-with-shelf': panel === 'clothes' }]">
-      <header class="hs-top">
+    <input ref="fileInput" type="file" aria-label="Open a character" accept=".vrmxa,application/zip" hidden @change="onFile" />
+    <main :class="['hs-main', { 'av-with-shelf': panel === 'clothes', 'left-out-top': topHosted }]">
+      <header v-if="!topHosted" class="hs-top">
         <MenuBar :menus="menus" />
         <div v-if="shell" class="hs-modules"><component :is="shell.switcher" /></div>
         <div v-else class="hs-title"><span>Avatar Editor</span></div>
-        <input ref="fileInput" type="file" aria-label="Open a character" accept=".vrmxa,application/zip" hidden @change="onFile" />
       </header>
 
       <div class="hs-options" role="toolbar" aria-label="What the stage shows">

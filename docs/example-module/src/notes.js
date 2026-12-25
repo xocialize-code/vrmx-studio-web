@@ -18,6 +18,8 @@ const TYPES = ['txt', 'md'];
 /** notes: createNotes(); keep(name, text): where they are saved, → why not, or nothing. */
 export function createAgent({ notes, keep }) {
   const refuse = (text) => ({ refused: true, text });
+  /** `tell` throws once the person has stopped the agent: a step like any other that fails, so what came before it is still one step of undo. */
+  const stopped = (telling) => { try { telling(); return null; } catch (e) { return e.message; } };
   const unsaved = () => (notes.unsaved ? `“${notes.name}” has changes that aren’t saved, and they would be lost. Save it with \`studio_save\`, or ask the person to` : null);
   const steps = {
     write: (lines, s) => { if (typeof s.text !== 'string' || !s.text.trim()) return '`write` needs a `text`'; lines.push(s.text.trim()); return null; },
@@ -30,7 +32,7 @@ export function createAgent({ notes, keep }) {
       if (!Array.isArray(list) || !list.length) return refuse('`steps` is a list such as [{ "do": "write", "text": "Milk" }]');
       const said = []; let failed = null;
       notes.change(`${who}: ${list[0]?.do}${list.length > 1 ? ` and ${list.length - 1} more` : ''}`, (lines) => {
-        for (const [i, s] of list.entries()) { tell(i, list.length, `${s?.do}`); const why = steps[s?.do] ? steps[s.do](lines, s) : `there is no such step. There are: ${Object.keys(steps).join(', ')}`; if (why) { failed = `${i + 1}. ${s?.do} was NOT done: ${why}. Nothing after it was tried.`; break; } said.push(`${i + 1}. ${s.do}: ${s.text}`); }
+        for (const [i, s] of list.entries()) { const why = stopped(() => tell(i, list.length, `${s?.do}`)) ?? (steps[s?.do] ? steps[s.do](lines, s) : `there is no such step. There are: ${Object.keys(steps).join(', ')}`); if (why) { failed = `${i + 1}. ${s?.do} was NOT done: ${why}. Nothing after it was tried.`; break; } said.push(`${i + 1}. ${s.do}: ${s.text}`); }
       });
       return { text: [...said, ...(failed ? [failed] : [])].join('\n'), ...(failed && !said.length ? { refused: true } : {}) };
     },

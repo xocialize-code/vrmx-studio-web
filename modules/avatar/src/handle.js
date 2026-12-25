@@ -20,6 +20,7 @@
 //                   { band }), stateEyeSettings(name, side, changes, { band }), resetStateEyes(name, { band }),
 //                   stateMouth(name, morphs, { band }), resetStateMouth(name, { band })
 //   host            for a host (docs/avatar/HOST.md): state() → { module, name, fileName, unsaved, busy }, onState(fn),
+//                   menus(), onMenus(fn), runMenu(id): File, Edit and View, for a host with a menu bar of its own,
 //                   save() → { saved, name }, { cancelled } or { failed },
 //                   setHost({ saveFile }), parts()
 /**

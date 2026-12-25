@@ -7,6 +7,8 @@ web. `window.__avatarEditor.host` is what it offers a host:
 |---|---|
 | `state()` | `{ module, name, fileName, unsaved, busy }`. `unsaved` is true when closing would lose work: a saved character changed since, or a new one edited |
 | `onState(fn)` | Calls `fn(state)` when it changes; returns a function that stops it |
+| `menus()`, `onMenus(fn)` | File, Edit and View as `[{ id, label, items: [{ id, label, key, disabled, checked } or { sep }] }]`, now and after each change, for a host with a menu bar of its own. It says that it shows them with the shell's part `avatar-top` (`window.__studio.setHosted`), and the page leaves its top row out |
+| `runMenu(id)` | Runs one of their items, if it may run now → whether it did |
 | `save()` | Save, as ⌘S does → `{ saved: true, name }`, `{ cancelled: true }` or `{ failed: why }`. Plain values: the bytes went to `saveFile` |
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there |
 | `parts()` | The parts a host has replaced |
