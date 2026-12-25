@@ -5,7 +5,7 @@
      texture per part (vrmx-core outfit/bake.js): the stage draws the same pixels the item gets. A garment is offered
      only the details it takes (a boot lacing alone) and the edges it has. A pattern may be a picture a person
      chooses or drops here: the outfit keeps it (src/outfit/pictures.js) and the bake repeats it across the cloth.
-     Print waits, so it is not offered. -->
+     Its stitches, the pictures put on one place of it and its paint are ./WorkSections.vue's. -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import ColourRow from '@/components/ColourRow.vue';
@@ -13,6 +13,7 @@ import Segmented from '@/components/Segmented.vue';
 import Slider from '@/components/Slider.vue';
 import Toggle from '@/components/Toggle.vue';
 import Icon from '@/components/Icon.vue';
+import WorkSections from './WorkSections.vue';
 import { PRESETS, BELT_WIDTH, LACE_WIDTH, BORDERS, BORDER_WIDTH, PICTURE_REPEAT, closureOf } from '@vrmxa-core/outfit/index.js';
 import { PATTERNS, PATTERN_SCALE, TRIM_MAX, DETAIL_COLOURS, detailColour, bandColour, bandsOn, edgesFor, laceEdgesFor, borderEdgesFor, closuresFor, takes } from '../outfit/doc.js';
 
@@ -24,6 +25,8 @@ const props = defineProps<{
   pictureError?: string;
   // the pictures the outfit holds ({ id: … }), so the panel follows one taken or lost
   held?: Record<string, unknown>;
+  // stitches, pictures put on and paint (./WorkSections.vue)
+  work?: any;
 }>();
 const look = computed(() => props.garment?.recipe.look || {});
 const colors = computed(() => look.value.colors || {});
@@ -269,6 +272,8 @@ const bowOn = computed({ get: () => !!look.value.bow, set: (v: boolean) => props
           @update:value="(v: string) => act.setBow(garment.id, v)" @reset="act.setBow(garment.id, startDetail('bow'), { coalesce: false })" />
       </template>
     </template>
+
+    <WorkSections v-if="work" :garment="garment" :disabled="disabled" :act="act" :held="held" :url="(id: string) => picture?.url(id) ?? null" :work="work" />
 
     <h3>Lining</h3>
     <div class="it-toggle-row"><span class="small">Lining</span><Toggle id="it-lining" v-model="lining" label="Lining" /></div>

@@ -9,16 +9,19 @@
 // the rest from 0 to 1, as the Tailor panel's sliders keep them; `display` is the panel's reading of it.
 //
 //   catalogRows(ctx) → [row]
-//   runCatalog(id, params, ctx) → { ran: true, value? } or { ran: false, why } (a promise of it for garment.picture,
-//                                  which decodes a picture first)
+//   runCatalog(id, params, ctx) → { ran: true, value? } or { ran: false, why } (a promise of it where a picture is
+//                                  decoded first: garment.picture, addPicture, changePicture, paint)
 //   ctx: { outfit (createOutfit's), menus (the menu bar as data), view, views, viewNames, motion, motions, motionNames,
 //          motionHelp (the stage's motions, src/outfit/motion.js), panel, panels,
 //          exportForm ({ author, licence }, the Export panel's), licences (their URLs),
 //          act: { setView(v), setMotion(name), showPanel(id), runMenu(id), newOutfit({ name, presets }),
-//                 setPicture(garmentId, base64) → a promise of the picture's id } }
-import { FAMILIES, FIELDS, PRESETS, PRESET_IDS, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, PICTURE_REPEAT, closureOf } from '@vrmxa-core/outfit/index.js';
+//                 setPicture(garmentId, base64) → a promise of the picture's id, addPicture, changePicture, openSheet
+//                 (./work.js, with base64), saveSheet() (the selected garment's, as the panel's button) } }
+import { FAMILIES, FIELDS, PRESETS, PRESET_IDS, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, PICTURE_REPEAT, closureOf, STITCHES, STITCH_LENGTH, PLACED_MAX, PLACED_WIDTH, PAINT_MAX } from '@vrmxa-core/outfit/index.js';
 import { rowsFor, stylesOf, STYLE_NAMES, TAILOR_GROUPS } from './tailor.js';
-import { PATTERNS, PATTERN_SCALE, TRIM_MAX, BANDS, edgesFor, laceEdgesFor, borderEdgesFor, closuresFor, takes, bandsOn } from './doc.js';
+import { PATTERNS, PATTERN_SCALE, TRIM_MAX, BANDS, edgesFor, laceEdgesFor, borderEdgesFor, closuresFor, takes, bandsOn, stitchEdgesFor, seamsFor, threadFor } from './doc.js';
+import { SIDES } from './spots.js';
+import { sideOf } from './work.js';
 
 const COLOURS = ['base', 'pattern', 'trim', 'lining'];
 const SHADINGS = ['toon', 'soft'];
@@ -136,6 +139,34 @@ export function catalogRows(ctx) {
       value: scale, display: pictured ? `${Math.round((PICTURE_REPEAT * 1000) / scale)} mm a repeat` : `${scale.toFixed(2)}×`,
       help: 'how often the pattern repeats: 2 is half its usual size on cloth, 0.5 twice',
       disabledReason: (look.pattern?.type || 'none') === 'none' ? 'the garment has no pattern' : null });
+    // rows of thread, pictures put on one place of the cloth, and paint
+    const stitch = look.stitch || null, sewn = !!stitch && (stitch.edges !== 'none' || stitch.seams !== 'none'), unsewn = sewn ? null : 'the garment has no stitches';
+    const sewable = stitchEdgesFor(r).length > 0, seamed = seamsFor(r);
+    if (sewable) add({ id: 'garment.stitchEdges', label: 'Stitches: hems and edges', menu: ['Look', 'Stitching'], ...TYPE.choice([...STITCHES]), value: stitch?.edges ?? 'none', help: 'rows of thread, painted along the garment\'s hems and other free edges' });
+    if (seamed) add({ id: 'garment.stitchSeams', label: 'Stitches: seams', menu: ['Look', 'Stitching'], ...TYPE.choice([...STITCHES]), value: stitch?.seams ?? 'none', help: 'rows of thread beside its side, shoulder, arm and leg seams' });
+    if (sewable || seamed) {
+      add({ id: 'garment.stitchLength', label: 'Stitch length', menu: ['Look', 'Stitching'], ...TYPE.number(STITCH_LENGTH.min, STITCH_LENGTH.max), step: 0.0005, value: stitch?.length ?? STITCH_LENGTH.default,
+        display: `${((stitch?.length ?? STITCH_LENGTH.default) * 1000).toFixed(1)} mm`, help: 'metres', disabledReason: unsewn });
+      add({ id: 'garment.stitchColour', label: 'Thread colour', menu: ['Look', 'Stitching'], ...TYPE.colour(), value: stitch?.color ?? threadFor(r), help: 'until one is chosen it suits the cloth', disabledReason: unsewn });
+    }
+    const placed = look.placed || [], on = placed.map((p, i) => `${i}: ${sideOf(p).name}, ${Math.round(p.width * 100)} cm wide`).join('; ');
+    const SPOT = { side: { type: 'string', enum: [...SIDES] }, width: { type: 'number', minimum: PLACED_WIDTH.min, maximum: PLACED_WIDTH.max }, turn: { type: 'number', minimum: -180, maximum: 180 } };
+    const SPOT_PARAMS = `"side":${SIDES.map((v) => `"${v}"`).join('|')}?,"width":${PLACED_WIDTH.min}..${PLACED_WIDTH.max}?,"turn":-180..180?`;
+    add({ id: 'garment.addPicture', label: 'Put a picture on', menu: ['Look', 'Pictures'], kind: 'instant', params: `{"value":base64 of a PNG or JPEG file,${SPOT_PARAMS}}`,
+      schema: object({ value: { type: 'string', maxLength: PICTURE_BASE64_MAX }, ...SPOT }, ['value']), display: on || 'none',
+      help: 'a logo, a print or a badge on one place of the cloth, over what is there; clear parts of a PNG stay clear. side: the middle of the front (as given), the back, or the wearer\'s left or right; width in metres (0.16 as given); turn in degrees. It answers the picture\'s number',
+      disabledReason: placed.length < PLACED_MAX ? null : `a garment has ${PLACED_MAX} pictures at most` });
+    if (placed.length) {
+      const INDEX = { type: 'integer', minimum: 0, maximum: placed.length - 1 };
+      add({ id: 'garment.changePicture', label: 'Move or change a picture', menu: ['Look', 'Pictures'], kind: 'instant', params: `{"index":0..${placed.length - 1},${SPOT_PARAMS},"across":metres?,"up":metres?,"value":base64 of another picture?}`,
+        schema: object({ index: INDEX, ...SPOT, across: { type: 'number', minimum: -1, maximum: 1 }, up: { type: 'number', minimum: -1, maximum: 1 }, value: { type: 'string', maxLength: PICTURE_BASE64_MAX } }, ['index']), display: on,
+        help: 'one of the pictures on the garment, by its number: to another side, a step over the cloth (across: metres to the right as you look at it; up), its width, its turn, or another picture in its place' });
+      add({ id: 'garment.removePicture', label: 'Take a picture off', menu: ['Look', 'Pictures'], kind: 'instant', params: `{"index":0..${placed.length - 1}}`, schema: object({ index: INDEX }, ['index']), display: on });
+    }
+    add({ id: 'garment.saveSheet', label: 'Save the sheet to paint on…', menu: ['Look', 'Paint'], kind: 'dialog', ...TYPE.none(), help: `every part of the garment flat on one clear PNG, ${PAINT_MAX.sheet} pixels a side, with what is painted so far; paint inside the lines and give it back with garment.paint` });
+    add({ id: 'garment.paint', label: 'Open a painted sheet', menu: ['Look', 'Paint'], kind: 'instant', params: '{"value":base64 of the painted PNG}', schema: valued({ type: 'string', maxLength: PICTURE_BASE64_MAX }),
+      display: look.paint ? `painted: ${Object.keys(look.paint).join(', ')}` : 'not painted', help: 'the sheet garment.saveSheet saved, painted, still square and with its clear ground; it takes the place of what was painted' });
+    add({ id: 'garment.paintOff', label: 'Take the paint off', menu: ['Look', 'Paint'], kind: 'instant', ...TYPE.none(), disabledReason: look.paint ? null : 'the garment is not painted' });
     // trim on some edges only, stripes along edges, and the painted details the family takes
     const edges = edgesFor(r);
     add({ id: 'garment.trimAt', label: 'Trim edges', menu: ['Look'], ...TYPE.list(edges), value: Array.isArray(look.trimAt) ? edges.filter((e) => look.trimAt.includes(e)) : [...edges],
@@ -256,6 +287,20 @@ export function runCatalog(id, params, ctx) {
       // (decoded by the browser first: the answer is a promise)
       return Promise.resolve(act.setPicture(g, v)).then((value) => ({ ran: true, value }), (e) => ({ ran: false, why: e?.message || String(e) }));
     }
+    else if (id === 'garment.stitchEdges') c.setStitch(g, { edges: v });
+    else if (id === 'garment.stitchSeams') c.setStitch(g, { seams: v });
+    else if (id === 'garment.stitchLength') return { ran: true, value: c.setStitch(g, { length: v }, { coalesce: false }).length };
+    else if (id === 'garment.stitchColour') c.setStitch(g, { colour: v }, { coalesce: false });
+    else if (['garment.addPicture', 'garment.changePicture', 'garment.paint'].includes(id)) {
+      const needs = id !== 'garment.changePicture', { value: _, index, ...o } = p;
+      if ((needs || v != null) && (typeof v !== 'string' || !v || v.length > PICTURE_BASE64_MAX)) return { ran: false, why: 'a picture is given as base64 of a PNG or JPEG file' };
+      if (!act.addPicture) return { ran: false, why: 'pictures are not taken here' };
+      const done = id === 'garment.paint' ? act.openSheet(g, v) : id === 'garment.addPicture' ? act.addPicture(g, v, o) : act.changePicture(g, index, { ...o, source: v }, { coalesce: false });
+      return Promise.resolve(done).then((value) => ({ ran: true, ...(value === undefined ? {} : { value }) }), (e) => ({ ran: false, why: e?.message || String(e) }));
+    }
+    else if (id === 'garment.removePicture') c.removePlaced(g, p.index);
+    else if (id === 'garment.saveSheet') act.saveSheet?.();
+    else if (id === 'garment.paintOff') c.setPaint(g, null);
     else if (id === 'garment.patternScale') c.setPattern(g, { scale: v }, { coalesce: false });
     else if (id === 'garment.lining') { if (typeof v !== 'boolean') return { ran: false, why: 'lining is true or false' }; c.setLining(g, v); }
     else if (id === 'garment.trimAt') c.setTrimAt(g, v);

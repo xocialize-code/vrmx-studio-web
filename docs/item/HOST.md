@@ -21,7 +21,9 @@ the page works as on the web.
 | `host()` | `{ parts }`: the parts a host has replaced |
 
 A session gives a garment its picture with `commands.setPicture(id, picture, { scale })` (a file as a Blob, bytes or
-base64, or pixels); a host does it through the catalog's `garment.picture`, below.
+base64, or pixels); a host does it through the catalog's `garment.picture`, below. A picture on one place of the cloth is
+`commands.addPicture(id, picture, { side, width, turn })`, and a garment's sheet to paint on `commands.saveSheet(id)` →
+`{ name, png }` and `commands.openSheet(id, png)`.
 
 ## The host
 
@@ -49,7 +51,7 @@ A project is known by the id in `outfit.json`. A host moves the files as `{ path
 The outfit kept in this browser between visits keeps its project id, so a reload carries on with the same project.
 Opening an outfit file or starting a new outfit starts a new project.
 
-**Pictures.** A picture a garment repeats as its pattern is in the outfit file itself (`pictures: { id: base64 of the
+**Pictures.** A picture a garment repeats as its pattern, one put on a place of it, and its paint are in the outfit file itself (`pictures: { id: base64 of the
 kept PNG }`, beside `garments`), so a project needs no file of its own for it and a host has nothing to add: the
 picture travels in `Design/outfit.vrmxoutfit.json`. A file's entry that is not a kept picture (an id of another
 shape, bytes that don't read, more than a kept picture's size) is left out on opening, and the garment that names it
@@ -137,6 +139,16 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   and `garment.buckleColour`; `garment.bow` (true or false) and `garment.bowColour`. A row a garment doesn't take is
   not listed for it. A boot's `garment.closure` is labelled Lacing and takes none or lacing alone: the row's schema
   names a garment's kinds, and a kind it does not take is refused.
+- The selected garment's stitches: `garment.stitchEdges` and `garment.stitchSeams` (none, single, double, zigzag; listed
+  where the garment has such edges or seams), `garment.stitchLength` (metres, 0.002 to 0.012) and `garment.stitchColour`,
+  both off without stitches.
+- Pictures put on one place of its cloth: `garment.addPicture` (`{ "value": base64, "side": front|back|left|right,
+  "width": metres, "turn": degrees }`, all but the picture optional; it answers the picture's number, and the row's
+  `display` lists those there are), and with one on it `garment.changePicture` (`{ "index", … }`: the same, `across` and
+  `up` in metres over the cloth, and `value` for another picture) and `garment.removePicture` (`{ "index" }`).
+- Its paint: `garment.saveSheet` (a dialog: the browser, or the host, saves the PNG), `garment.paint` (`{ "value": base64
+  of the painted PNG }`) and `garment.paintOff`. `addPicture`, `changePicture` and `paint` answer after the picture is
+  decoded, as `garment.picture` does.
 - The selected garment's ornamental border, where it has an edge that takes one (the edges lace takes): `garment.border`
   (true or false), `garment.borderMotif` (diamonds, zigzag, waves, key), `garment.borderColour`, `garment.borderWidth`
   (metres, 0.012 to 0.06: the motif's height) and `garment.borderAt` (a list of edges; the row's schema names the

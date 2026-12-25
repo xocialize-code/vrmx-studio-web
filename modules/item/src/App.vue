@@ -10,7 +10,7 @@ import { createStage } from '@avatar/stage/stage.js';
 import { createRest } from '@avatar/stage/rest.js';
 import { VIEWS, VIEW_NAMES, revealLook } from '@avatar/stage/views.js';
 import { LICENCES } from '@hair/core/export.js';
-import { outfitBody, itemTypeOf, buildValues, PRESET_IDS, FAMILY_NAMES } from '@vrmxa-core/outfit/index.js';
+import { outfitBody, itemTypeOf, picturesIn, buildValues, PRESET_IDS, FAMILY_NAMES } from '@vrmxa-core/outfit/index.js';
 import { createOutfit, OUTFIT_FILE_SUFFIX } from './outfit/doc.js';
 import { createOutfitPreview } from './outfit/preview.js';
 import * as spring from './outfit/springs.js';
@@ -23,6 +23,8 @@ import { installHandle } from './handle.js';
 import { readingQuestion, readReply, openReply } from './outfit/reading.js';
 import { newProjectId, projectFiles, readProjectFiles, toBase64, fromBase64, outfitText } from './outfit/project.js';
 import { pictureFromFile, keptPicture } from './outfit/pictures.js';
+import { createWork, isSheetName } from './outfit/work.js';
+import { createTouch } from './outfit/touch.js';
 import { catalogRows, runCatalog } from './outfit/catalog.js';
 import OutfitPanel from './panels/OutfitPanel.vue';
 import TailorPanel from './panels/TailorPanel.vue';
@@ -69,11 +71,24 @@ function keepNow() {
     keepFails.value = true;
   }
 }
-watch(() => [os.name, os.garments, os.dirty, os.items, os.worn, os.pictures, project.id], () => { if (!visit.value) keepNow(); }, { deep: true });
+// (with large pictures it is megabytes, and not written while a slider or a picture is still moving: half a second after)
+let keepLater: ReturnType<typeof setTimeout> | null = null;
+const flushKeep = () => { if (!keepLater) return; clearTimeout(keepLater); keepLater = null; if (!visit.value) keepNow(); };
+function keepSoon() {
+  if (visit.value) return;
+  if (!workState.touching && Object.values(os.pictures as Record<string, string>).reduce((n, b) => n + b.length, 0) < 300_000) { keepNow(); return; }
+  if (keepLater) clearTimeout(keepLater);
+  keepLater = setTimeout(flushKeep, 500);
+}
+watch(() => [os.name, os.garments, os.dirty, os.items, os.worn, os.pictures, project.id], keepSoon, { deep: true });
 const selected = computed(() => os.garments.find((g: any) => g.id === os.selected) || null);
 const findings = (id: string) => { try { return outfit.findings(id); } catch { return []; } };
 // the garments as plain objects (not Vue's proxies) for vrmx-core, which copies and keeps them
 const plainGarments = () => os.garments.map((g: any) => ({ id: g.id, recipe: JSON.parse(JSON.stringify(g.recipe)) }));
+
+// what is worked on the selected garment's cloth by hand: which of its pictures is chosen, whether one is being dragged,
+// and what went wrong or was done last, said in the Look panel under the section it is about
+const workState = reactive({ picked: -1, where: '', error: '', note: '', busy: false, touching: false });
 
 // ---- the stage -----------------------------------------------------------------------------------------------------
 const stageHost = ref<HTMLElement | null>(null);
@@ -176,8 +191,9 @@ async function startStage() {
     const shown = await s.load(specBytes, { reveal: true });
     preview.value = markRaw(createOutfitPreview({
       model: s.model, body, material: (c: any, t: any) => toonMaterial(c, s.mtoonMaterial, t), pictures: () => outfit.tiles(),
-      spring,
+      spring, rough: () => workState.touching,
     }));
+    touch = createTouch({ stage: s, preview: () => preview.value, now: touched, ids: () => os.garments.map((g: any) => g.id) });
     show();
     ui.loading = '';
     markReady();
@@ -344,10 +360,10 @@ async function garmentPictures(ids: string[] | null = null, size = 256) {
 // ---- a picture as a pattern ---------------------------------------------------------------------------------------
 // What a person gives (a file chosen or dropped) or a session passes (bytes, base64, pixels) → the picture as the
 // outfit keeps it (src/outfit/pictures.js), named as the garment's pattern.
-async function takePicture(source: any) {
-  if (source && typeof source === 'object' && 'width' in source && 'data' in source) return keptPicture(source);
+async function takePicture(source: any, max?: number) {
+  if (source && typeof source === 'object' && 'width' in source && 'data' in source) return keptPicture(source, max);
   if (typeof source === 'string') source = fromBase64(source.replace(/^data:[^,]*,/, ''));
-  return pictureFromFile(source);
+  return pictureFromFile(source, max);
 }
 async function setPicture(id: string, source: any, o: { scale?: number } = {}) {
   const picture = await takePicture(source);
@@ -361,15 +377,63 @@ async function choosePicture(id: string, file: Blob) {
   try { await setPicture(id, file); pictureError.value = ''; return true; }
   catch (e: any) { pictureError.value = `The picture wasn’t taken: ${e?.message || e}.`; return false; }
 }
-watch(() => os.selected, () => { pictureError.value = ''; });
+watch(() => os.selected, () => { pictureError.value = ''; Object.assign(workState, { picked: -1, where: '', error: '', note: '' }); });
 const pictureTools = { url: (id: string) => outfit.pictureUrl(id), choose: choosePicture };
+
+// ---- pictures put on the cloth, and its paint -----------------------------------------------------------------------
+const work = createWork({ outfit, built: (id: string) => { show(); return preview.value?.built(id) ?? null; }, take: takePicture });
+async function working(where: string, fn: () => any, what: string) {
+  if (workState.busy) return null;
+  Object.assign(workState, { busy: true, where, error: '', note: '' });
+  try { return await fn(); }
+  catch (e: any) { workState.error = `${what}: ${e?.message || e}.`; return null; } finally { workState.busy = false; }
+}
+const pickPlaced = (i: number) => { workState.picked = i; };
+const workTools = {
+  state: workState,
+  pick: pickPlaced,
+  add: async (f: Blob) => { const i = await working('placed', () => work.addPicture(selected.value!.id, f), 'The picture wasn’t put on'); if (i != null) pickPlaced(i); },
+  change: (i: number, o: Record<string, any>, p: object = {}) => {
+    // (what needs no file is done at once: a slider sends many)
+    if (o.source) return working('placed', () => work.changePicture(selected.value!.id, i, o, p), 'The picture wasn’t changed');
+    workState.error = ''; workState.where = 'placed';
+    return work.changePicture(selected.value!.id, i, o, p).catch((e: any) => { workState.error = `The picture wasn’t moved: ${e?.message || e}.`; });
+  },
+  saveSheet: () => working('paint', () => {
+    const { name, png } = work.saveSheet(selected.value!.id);
+    offerDownload(png, name, 'image/png');
+    workState.note = `Saved ${name}. Paint on it, then open it here again.`;
+  }, 'The sheet wasn’t saved'),
+  openSheet: (f: Blob) => working('paint', async () => {
+    const parts = await work.openSheet(selected.value!.id, f);
+    workState.note = parts.length ? 'The paint is on the cloth.' : 'The sheet is empty, so the paint is off.';
+  }, 'The sheet wasn’t opened'),
+};
+// a picture that was undone or removed is no longer the chosen one
+watch(() => selected.value?.recipe.look?.placed?.length ?? 0, (n) => { if (workState.picked >= n) workState.picked = n - 1; });
+// what a press on the stage may take hold of: the selected garment's pictures, while the Look panel shows them
+let touch: ReturnType<typeof createTouch> | null = null;
+function touched() {
+  const g = selected.value;
+  if (!g || ui.panel !== 'look' || !inFront()) return null;
+  return {
+    id: g.id, placed: JSON.parse(JSON.stringify(g.recipe.look?.placed || [])),
+    tall: (image: string) => { const l = outfit.tiles()[image]?.levels[0]; return l ? l.h / l.w : 1; },
+    pick: pickPlaced,
+    move: (i: number, spot: any, name: string) => { workState.touching = true; act.setPlaced(g.id, i, { spot }, { coalesce: name }); },
+    done: () => { if (!workState.touching) return; workState.touching = false; show(); keepSoon(); },
+  };
+}
 // A file dropped anywhere on the designer, as the other designers take one: a picture is the selected garment's
-// pattern, an outfit file is opened. Anything else is left alone (and never replaces the page with the file).
+// pattern (put on one place of it when it is dropped on the Look panel's Pictures, its paint when it is a sheet saved
+// here), an outfit file is opened. Anything else is left alone (and never replaces the page with the file).
 async function onDropAnywhere(e: DragEvent) {
   const files = [...(e.dataTransfer?.files || [])];
   const picture = files.find((f) => f.type.startsWith('image/'));
   const outfitFile = files.find((f) => /\.json$/i.test(f.name));
-  if (picture && selected.value) { showPanel('look'); await choosePicture(selected.value.id, picture); }
+  if (picture && selected.value && isSheetName(picture.name)) { showPanel('look'); await workTools.openSheet(picture); }
+  else if (picture && selected.value && (e.target as HTMLElement)?.closest?.('[data-drop=placed]')) await workTools.add(picture);
+  else if (picture && selected.value) { showPanel('look'); await choosePicture(selected.value.id, picture); }
   else if (outfitFile) await openGiven(outfitFile);
   else if (files.length) { showPanel('look'); pictureError.value = picture ? 'Select a garment first: the picture becomes its pattern.' : 'The picture wasn’t taken: what was dropped is not a picture file.'; }
 }
@@ -536,7 +600,7 @@ async function finishVisit() {
     const w = await avatar.wearOutfitItems({ items: out.map((r) => r.bytes), drop: c.drop, source: 'the Item Designer', label: `Edit ${v.name}` });
     if (!w?.ok) throw new Error(w?.message || 'The Avatar Editor couldn’t put it on');
     const recipes = Object.fromEntries(garments.map((g: any) => [g.id, g.recipe])), held = outfit.pictures();
-    const changed = mine.map((g: string) => { const { id, revision, created } = refs[g], pic = recipes[g].look?.pattern?.image; return { id, was: v.of[g].recipe, recipe: recipes[g], ref: { id, revision, created }, pictures: pic && held[pic] ? { [pic]: toBase64(held[pic]) } : {} }; });
+    const changed = mine.map((g: string) => { const { id, revision, created } = refs[g]; return { id, was: v.of[g].recipe, recipe: recipes[g], ref: { id, revision, created }, pictures: Object.fromEntries(picturesIn(recipes[g].look).filter((p: any) => held[p.id]).map((p: any) => [p.id, toBase64(held[p.id])])) }; });
     leaveVisit(changed);
     shell?.go?.('clothes');
     return { ok: true, ids: w.ids, removed: w.removed, left: w.left || [] };
@@ -666,7 +730,7 @@ const catalogCtx = () => ({
   outfit, menus: menuData.value, view: ui.view, views: [...VIEWS], viewNames: VIEW_NAMES, panel: ui.panel, panels: PANELS.map((p) => p.id),
   motion: ui.motion, motions: [...MOTIONS], motionNames: MOTION_NAMES, motionHelp: MOTION_HELP,
   busy: exportState.busy, exportForm, licences: LICENCES.map((l: any) => l.url),
-  act: { setView, setMotion, showPanel, runMenu: (id: string) => runMenu(id), newOutfit: startOutfit, setPicture },
+  act: { setView, setMotion, showPanel, runMenu: (id: string) => runMenu(id), newOutfit: startOutfit, setPicture, addPicture: work.addPicture, changePicture: work.changePicture, saveSheet: () => { showPanel('look'); return workTools.saveSheet(); }, openSheet: async (id: string, b64: string) => work.openSheet(id, fromBase64(String(b64).replace(/^data:[^,]*,/, ''))) },
 });
 const catalog = computed(() => catalogRows(catalogCtx()));
 function runMenu(id: string) {
@@ -724,6 +788,7 @@ onMounted(() => {
       itemsForAvatar: () => itemsForAvatar(),
       pictures: wait((o: { ids?: string[]; size?: number } = {}) => garmentPictures(o.ids ?? null, o.size ?? 256)),
       setPicture: wait((id: string, source: any, o: { scale?: number } = {}) => setPicture(id, source, o)),
+      addPicture: wait(work.addPicture), changePicture: wait(work.changePicture), picturesOn: wait(work.picturesOn), saveSheet: wait(work.saveSheet), openSheet: wait(work.openSheet),
       useOnAvatar: () => useOnAvatar(),
       editing: () => hostState.value.editing,
       finishEditing: () => finishVisit(),
@@ -753,6 +818,7 @@ onMounted(() => {
     },
   });
   window.addEventListener('keydown', onKey);
+  window.addEventListener('pagehide', flushKeep);
   startStage();
   takeBack = shell?.provide?.(MODULE_ID, {
     itemsForAvatar, editFromAvatar, askAuthor: () => { showPanel('export'); error.value = noAuthor; }, worn: wornOnAvatar,
@@ -763,6 +829,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   takeBack?.();
   window.removeEventListener('keydown', onKey);
+  window.removeEventListener('pagehide', flushKeep); flushKeep();
+  touch?.dispose();
   preview.value?.dispose();
   gray?.dispose();
   stage.value?.dispose();
@@ -813,7 +881,7 @@ onBeforeUnmount(() => {
           <div class="hs-panel-body">
             <OutfitPanel v-if="ui.panel === 'outfit'" :state="os" :worn-now="!!visit" :label-of="outfit.labelOf" :findings="findings" :from-picture="fromPicture" :act="act" />
             <TailorPanel v-else-if="ui.panel === 'tailor'" :garment="selected" :label="selected ? outfit.labelOf(selected) : ''" :findings="selected ? findings(selected.id) : []" :lies="selected ? outfit.liesOf(selected.id) : null" :act="act" />
-            <LookPanel v-else-if="ui.panel === 'look'" :garment="selected" :act="act" :picture="pictureTools" :picture-error="pictureError" :held="os.pictures" />
+            <LookPanel v-else-if="ui.panel === 'look'" :garment="selected" :act="act" :picture="pictureTools" :picture-error="pictureError" :held="os.pictures" :work="workTools" />
             <ExportPanel v-else :form="exportForm" :licences="LICENCES" :results="exportState.results" :busy="exportState.busy" :error="exportState.error || error" :has-selected="!!selected" :has-any="!!os.garments.length" :act="exportAct" />
             <p v-if="notice && ui.panel === 'export'" class="caption it-notice">{{ notice }}</p>
           </div>

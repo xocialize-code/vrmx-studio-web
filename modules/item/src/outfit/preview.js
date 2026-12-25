@@ -26,6 +26,8 @@
 //             them; with a baked part's texture, white with vrmx-core's BAKED_SHADE
 //   pictures: () → { id: tile }, the pictures the looks may name as their pattern (the outfit's tiles()). A look whose
 //             picture is not among them is drawn without it (the garment's findings say it is missing)
+//   rough:    () → whether a picture is being dragged over a garment now: those with pictures on them are painted coarser
+//             until it is let go
 //   spring:   three-vrm's spring bone classes, { Manager, Joint, Collider, Capsule } (VRMSpringBoneManager,
 //             VRMSpringBoneJoint, VRMSpringBoneCollider, VRMSpringBoneColliderShapeCapsule), for the garments that swing
 //
@@ -35,7 +37,8 @@
 // (VRMUtils.removeUnnecessaryVertices), which renumbers them but keeps the triangles in order, so covered skin is
 // hidden by triangle: one the file's index makes of three covered vertices is left out.
 import * as THREE from 'three';
-import { makeGarment, rigRest, swingOf, lookColours, underOf, wornOver, buildOrder, needsBake, bakesAny, pictureOf, partLooks, bakePart, coveredWith, liningLook, BAKED_SHADE, hasLining, liningOf, liningColours, BAND_NAMES, HANG_NAMES } from '@vrmxa-core/outfit/index.js';
+import { makeGarment, rigRest, swingOf, lookColours, underOf, wornOver, buildOrder, needsBake, bakesAny, picturesIn, partLooks, bakePart, coveredWith, liningLook, BAKED_SHADE, hasLining, liningOf, liningColours, BAND_NAMES, HANG_NAMES } from '@vrmxa-core/outfit/index.js';
+import { lookHeld } from './pictures.js';
 
 /** The three mesh drawing the body's primitive, or null. */
 export function bodyMeshOf(model, body) {
@@ -183,7 +186,10 @@ export function rigOn(bodyMesh, body, rig, spring) {
   };
 }
 
-export function createOutfitPreview({ model, body, material, pictures = () => ({}), spring }) {
+/** How fine a texel is while a picture is dragged over a garment, in metres: a quarter of the texels, four times as fast. */
+const ROUGH_TEXEL = 0.0018;
+
+export function createOutfitPreview({ model, body, material, pictures = () => ({}), spring, rough = () => false }) {
   const bodyMesh = bodyMeshOf(model, body);
   if (!bodyMesh) throw new Error('the stage has no body mesh to dress (the model is not the one the body was read from)');
   // three's index, triangle for triangle the file's, renumbered: kept to hide covered skin and to show it again
@@ -240,8 +246,7 @@ export function createOutfitPreview({ model, body, material, pictures = () => ({
   // keeps them
   function paintOf(recipe, built, key) {
     // (a picture the outfit doesn't hold: the cloth without it)
-    const tiles = pictures(), pic = pictureOf(recipe);
-    const look = pic && !tiles[pic] ? { ...recipe.look, pattern: { ...recipe.look.pattern, type: 'none' } } : recipe.look;
+    const tiles = pictures(), look = lookHeld(recipe.look, tiles), coarse = rough();
     if (look !== recipe.look) recipe = { ...recipe, look };
     const lined = hasLining(look);
     // a lined cloth is drawn one-sided, its lining facing in behind it
@@ -261,7 +266,7 @@ export function createOutfitPreview({ model, body, material, pictures = () => ({
         materials.push(flats.get(colour)); uvs.push(part.uv);
         return;
       }
-      const b = bakePart(part, own, { pictures: tiles }), t = bakedTexture(b);
+      const b = bakePart(part, own, { pictures: tiles, ...(coarse && own.placed ? { texel: ROUGH_TEXEL } : {}) }), t = bakedTexture(b);
       textures.push(t); materials.push(sided(material(painted, t))); uvs.push(b.uv); ms += b.ms;
       const inside = lined && b.alpha ? liningLook(own) : null;
       if (inside) {
@@ -327,8 +332,8 @@ export function createOutfitPreview({ model, body, material, pictures = () => ({
         const g = garments[i];
         const inner = over[i].map((j) => `${garments[j].id}:${shown.get(garments[j].id).build}`);
         // (with whether its picture is held: one chosen again under the same id repaints)
-        const pic = pictureOf(g.recipe);
-        const shape = shapeSig(g.recipe, unders[i], inner, swings[i]), look = lookSig(g.recipe) + (pic ? (held[pic] ? '+' : '-') : '');
+        const pics = picturesIn(g.recipe.look);
+        const shape = shapeSig(g.recipe, unders[i], inner, swings[i]), look = lookSig(g.recipe) + pics.map((p) => (held[p.id] ? '+' : '-')).join('') + (rough() && g.recipe.look?.placed?.length ? '~' : '');
         const paintKey = `${ownSig(g.recipe, unders[i])}|${look}`;
         let e = shown.get(g.id);
         if (e && e.shape === shape && e.look === look) continue;

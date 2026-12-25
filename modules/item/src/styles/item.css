@@ -39,6 +39,15 @@
 .it-picture-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .it-picture-note { font-size: 10.5px; line-height: 1.3; color: var(--hs-label); }
 .it-picture-error { margin: 2px 0 6px; color: var(--c-error-text); }
+/* the pictures put on a garment, and the buttons under them */
+.it-placed { border: 1px solid transparent; border-radius: 6px; }
+.it-placed.over { border-color: var(--c-accent); background: var(--c-accent-soft); }
+.it-thumb { flex: none; width: 32px; height: 32px; border-radius: 4px; object-fit: contain; background: repeating-conic-gradient(color-mix(in srgb, var(--hs-label) 22%, transparent) 0% 25%, transparent 0% 50%) 50% / 10px 10px; }
+.it-thumb.none { display: flex; align-items: center; justify-content: center; color: var(--c-warn-text); background: none; }
+.it-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.it-arrows { display: inline-flex; gap: 2px; }
+.it-arrows .hs-btn { width: 26px; padding: 0; justify-content: center; }
+.it-arrows .up { transform: rotate(180deg); }
 .it-sub { display: block; margin: 6px 0 4px; color: var(--hs-label); }
 .it-edges { margin: 4px 0 6px; flex-wrap: wrap; }
 .it-edges button { padding: 0 6px; min-width: 0; }

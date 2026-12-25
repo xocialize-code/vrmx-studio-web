@@ -14,6 +14,10 @@
 //                setBow(id, '#rrggbb' | null), setStripes(id, { count?, colour?, at? }) (count 0 for none),
 //                setLace(id, { on?, colour?, width?, at? }) (a lace edge, its holes cut out),
 //                setTrimAt(id, [edges] | null) (null: every edge),
+//                setStitch(id, { edges?, seams?, length?, colour? }) (rows of thread: none, single, double or zigzag),
+//                addPlaced(id, { picture | image, spot, width?, turn? }) → its number, setPlaced(id, number, { spot?, width?,
+//                turn?, picture? }), removePlaced(id, number) (pictures put on one place of the cloth; spot: ./spots.js),
+//                setPaint(id, { part: { id, png, rect } } | null) (what was painted on the garment's sheet, ./sheet.js),
 //                setBandColour(id, 'collar' | 'cuff' | 'hood' | 'frill' | 'petticoat', '#rrggbb' | true | null) (that part's own colour;
 //                null for the cloth's), rename(id, name), setName(name),
 //                undo(), redo(), setItems(refs, worn) (not an undo step: which items the garments were made into, and
@@ -30,14 +34,14 @@
 //   }
 //
 // The outfit file (.vrmxoutfit.json): { format: 'vrmx-outfit', version: 1, name, garments: [recipe …], items?, worn?,
-// pictures? }. `pictures` holds the pictures the garments' looks name as their pattern ({ id: the kept PNG as base64 },
-// ./pictures.js), so the file is whole on another computer.
+// pictures? }. `pictures` holds the pictures the garments' looks name, as their pattern, put on a place or as paint ({ id: the
+// kept PNG as base64 }, ./pictures.js), so the file is whole on another computer.
 // `items` (beside garments, one each, or null) names the item each garment was last made into for the Avatar Editor
 // ({ id, revision, created }), so wearing again updates the same items; `worn` the ids last worn there, so a garment
 // since taken out is taken off. It is the
 // designer's own working file; what it makes for people is the .vrmxw items (Export), each keeping its own recipe.
 import { reactive } from 'vue';
-import { FIELDS, FAMILIES, PRESETS, tuckOf, legsMeet, footwearOverLegs, legTuckTaken, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, BAND_NAMES, HANG_NAMES, detailsOf, closuresOf, edgesOf, laceEdgesOf, borderEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf, pictureOf, PICTURE_ID, PICTURE_BYTES_MAX, wornInOrder } from '@vrmxa-core/outfit/index.js';
+import { FIELDS, FAMILIES, PRESETS, tuckOf, legsMeet, footwearOverLegs, legTuckTaken, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, BAND_NAMES, HANG_NAMES, detailsOf, closuresOf, edgesOf, laceEdgesOf, borderEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf, PICTURE_ID, PICTURE_BYTES_MAX, wornInOrder, STITCHES, STITCH_LENGTH, PLACED_MAX, PLACED_WIDTH, PAINT_MAX, stitchEdgesOf, hasSeams, picturesIn, threadOf } from '@vrmxa-core/outfit/index.js';
 import { tileOf } from './pictures.js';
 import { tuckedReason } from './tailor.js';
 import { toBase64, fromBase64 } from './project.js';
@@ -49,8 +53,8 @@ export const OUTFIT_FILE_SUFFIX = '.vrmxoutfit.json';
 export const STARTING_OUTFIT = Object.freeze(['tshirt', 'skirt', 'socks', 'shoes']);
 const COALESCE_MS = 1000;
 // whether base64 `b` is a kept picture vrmx-core reads (its tile is kept for the bake)
-function readable(b) {
-  try { tileOf(b, () => fromBase64(b)); return true; } catch { return false; }
+function readable(b, large) {
+  try { tileOf(b, () => fromBase64(b), large); return true; } catch { return false; }
 }
 const HEX = /^#[0-9a-f]{6}$/i;
 const COLOUR_KEYS = ['base', 'pattern', 'trim', 'lining'];
@@ -120,6 +124,12 @@ export const borderEdgesFor = (recipe) => borderEdgesOf(recipe.family, recipe.st
 export const takes = (recipe, detail) => detailsOf(recipe.family, recipe.style, recipe.values).includes(detail);
 /** The closures a garment can have (vrmx-core closuresOf): every kind down a front, lacing alone up a boot. */
 export const closuresFor = (recipe) => closuresOf(recipe.family, recipe.style);
+/** The edges of a garment a row of thread can follow (vrmx-core stitchEdgesOf), and whether it has seams for one. */
+export const stitchEdgesFor = (recipe) => stitchEdgesOf(recipe.family, recipe.style, recipe.values);
+export const seamsFor = (recipe) => hasSeams(recipe.family, recipe.style, recipe.values);
+/** The thread's colour on a garment while it has none of its own. */
+export const threadFor = (recipe) => threadOf({ ...recipe.look, stitch: null });
+const NO_STITCH = Object.freeze({ edges: 'none', seams: 'none' });
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const copy = (x) => JSON.parse(JSON.stringify(x));
@@ -161,7 +171,8 @@ export function createOutfit({ now = () => Date.now() } = {}) {
   // every change is one undo step, named; `key` joins quick changes of one thing (a slider's drag) into one
   function change(label, fn, key = null) {
     const t = now();
-    const joins = key && last && last.key === key && t - last.at < COALESCE_MS && undoList.length;
+    // (one step of what is held, such as a picture being dragged, however long it takes: its key begins with 'hold:')
+    const joins = key && last && last.key === key && (t - last.at < COALESCE_MS || key.startsWith('hold:')) && undoList.length;
     const before = snapshot();
     const out = fn();
     if (!joins) undoList.push({ label, before });
@@ -176,6 +187,19 @@ export function createOutfit({ now = () => Date.now() } = {}) {
     if (!g) throw new Error(`no garment "${id}" in the outfit`);
     return g;
   };
+  // a picture is given as { id, png } (./pictures.js), and is kept whatever undo does next: a step back and forward finds
+  // it again. → whether the outfit didn't hold it
+  function hold(picture) {
+    if (!PICTURE_ID.test(picture?.id) || !(picture.png instanceof Uint8Array)) throw new Error('a picture is given as { id, png } (keptPicture)');
+    if (state.pictures[picture.id]) return false;
+    state.pictures = { ...state.pictures, [picture.id]: toBase64(picture.png) };
+    return true;
+  }
+  const vec = (v, what) => { if (!Array.isArray(v) || v.length !== 3 || !v.every((x) => Number.isFinite(x))) throw new Error(`${what} is three numbers`); return [...v]; };
+  const spotOf = (s) => ({ at: vec(s?.at, 'a place\'s `at`'), facing: vec(s?.facing, 'a place\'s `facing`'), up: vec(s?.up, 'a place\'s `up`') });
+  const widthOf = (w) => Math.round(clamp(Number(w) || PLACED_WIDTH.default, PLACED_WIDTH.min, PLACED_WIDTH.max) * 1000) / 1000;
+  const turnOf = (t) => Math.round(clamp(Number(t) || 0, -180, 180) * 10) / 10;
+  const placedOf = (g, i) => { const list = g.recipe.look.placed || []; if (!list[i]) throw new Error(`${labelOf(g)} has no picture ${i}`); return list; };
   const labelOf = (g) => g.recipe.name || PRESETS[g.recipe.preset]?.label || FAMILIES[g.recipe.family]?.label || g.recipe.family;
   const nameOf = (field) => field.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
   // how a top lies in the outfit (vrmx-core tuckOf), with the name of the skirt or trousers it lies over; null for
@@ -323,18 +347,14 @@ export function createOutfit({ now = () => Date.now() } = {}) {
     setPattern(id, { type, scale, picture } = {}, { coalesce = true } = {}) {
       const g = garment(id);
       const was = g.recipe.look.pattern || { type: 'none', scale: 1, image: null };
-      if (picture) {
-        if (!PICTURE_ID.test(picture.id) || !(picture.png instanceof Uint8Array)) throw new Error('a picture is given as { id, png } (keptPicture)');
-        type = 'image';
-      }
+      if (picture && (!PICTURE_ID.test(picture.id) || !(picture.png instanceof Uint8Array))) throw new Error('a picture is given as { id, png } (keptPicture)');
+      if (picture) type = 'image';
       if (type != null && !PATTERNS.includes(type)) throw new Error(`patterns are ${PATTERNS.join(', ')}`);
       const next = { ...was, type: type ?? was.type, scale: scale == null ? was.scale ?? 1 : Math.round(clamp(Number(scale) || 1, PATTERN_SCALE.min, PATTERN_SCALE.max) * 100) / 100 };
       if (picture) next.image = picture.id;
       // (a garment whose picture is missing keeps its scale's slider: only turning a pattern into a picture needs one)
       if (next.type === 'image' && was.type !== 'image' && !(next.image && (picture || state.pictures[next.image]))) throw new Error('a picture pattern needs its picture: choose one');
-      // (the picture is kept whatever undo does next: a step back and forward finds it again)
-      const taken = !!picture && !state.pictures[picture.id];
-      if (taken) state.pictures = { ...state.pictures, [picture.id]: toBase64(picture.png) };
+      const taken = !!picture && hold(picture);
       if (next.type === was.type && next.scale === was.scale && next.image === was.image) {
         // the same picture given again where the outfit had lost it: nothing to undo, but it is a change to keep
         if (taken) { state.dirty = true; state.changes++; }
@@ -539,6 +559,66 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       change(`${labelOf(g)} border${was ? '' : ' on'}`, () => { look.border = next; }, coalesce && was && at == null && motif == null ? `${id}:border` : null);
       return next.width;
     },
+    /**
+     * Rows of thread, painted: along the garment's hems and other free edges (`edges`), and beside its seams (`seams`),
+     * each 'none', 'single', 'double' or 'zigzag'; a stitch's `length` in metres; the thread's `colour`, null for the one
+     * that suits the cloth. A garment that has no seams takes them along its edges alone. → the thread as it is now, or null
+     */
+    setStitch(id, { edges, seams, length, colour } = {}, { coalesce = true } = {}) {
+      const g = garment(id), look = g.recipe.look, was = look.stitch || null;
+      for (const k of [edges, seams]) if (k != null && !STITCHES.includes(k)) throw new Error(`stitches are ${STITCHES.join(', ')}`);
+      if (edges && edges !== 'none' && !stitchEdgesFor(g.recipe).length) throw new Error(`${labelOf(g)} takes no stitches`);
+      if (seams && seams !== 'none' && !seamsFor(g.recipe)) throw new Error(`${labelOf(g)} has no seams to stitch`);
+      if (colour != null && !HEX.test(colour)) throw new Error('a colour is #rrggbb');
+      const from = was || NO_STITCH, at = colour === null ? null : (colour ?? from.color ?? null);
+      const next = { edges: edges ?? from.edges, seams: seams ?? from.seams, length: Math.round(clamp(Number(length ?? from.length ?? STITCH_LENGTH.default) || STITCH_LENGTH.default, STITCH_LENGTH.min, STITCH_LENGTH.max) * 1e4) / 1e4, ...(at ? { color: at.toLowerCase() } : {}) };
+      if (JSON.stringify(next) === JSON.stringify(was) || (!was && next.edges === 'none' && next.seams === 'none')) return was ? { ...was } : null;
+      const slid = edges == null && seams == null;
+      change(`${labelOf(g)} stitches`, () => { look.stitch = next; }, coalesce && slid ? `${id}:stitch` : null);
+      return { ...next };
+    },
+    /**
+     * A picture put on one place of the cloth, over what is there: `picture` ({ id, png }, ./pictures.js) or `image` (the
+     * id of one the outfit holds), at `spot` ({ at, facing, up }, ./spots.js), `width` in metres, `turn` in degrees. → its
+     * number in the garment's list
+     */
+    addPlaced(id, { picture = null, image = null, spot, width, turn } = {}) {
+      const g = garment(id), look = g.recipe.look, list = look.placed || [];
+      if (list.length >= PLACED_MAX) throw new Error(`a garment has ${PLACED_MAX} pictures at most`);
+      const place = spotOf(spot);
+      if (picture) hold(picture); else if (!state.pictures[image]) throw new Error('the outfit doesn\'t hold that picture');
+      change(`${labelOf(g)} picture on`, () => { look.placed = [...list, { image: picture ? picture.id : image, ...place, width: widthOf(width), turn: turnOf(turn) }]; });
+      return list.length;
+    },
+    /**
+     * Changes a picture that was put on: where it is, how wide, its turn, or the picture itself. coalesce: false for a step
+     * of its own, or a name: every change under one name is one step (a drag).
+     * @param {string} id
+     * @param {number} index
+     * @param {{ spot?: any, width?: number, turn?: number, picture?: { id: string, png: Uint8Array } }} set
+     * @param {{ coalesce?: boolean | string }} o
+     */
+    setPlaced(id, index, { spot, width, turn, picture } = {}, { coalesce = true } = {}) {
+      const g = garment(id), look = g.recipe.look, list = placedOf(g, index), was = list[index];
+      const next = { ...was, ...(spot ? spotOf(spot) : {}), ...(width != null ? { width: widthOf(width) } : {}), ...(turn != null ? { turn: turnOf(turn) } : {}) };
+      if (picture) { hold(picture); next.image = picture.id; }
+      if (JSON.stringify(next) === JSON.stringify(was)) return;
+      const what = picture ? 'other picture' : spot ? 'picture moved' : width != null ? 'picture width' : 'picture turn';
+      change(`${labelOf(g)} ${what}`, () => { look.placed = list.map((p, i) => (i === index ? next : p)); }, typeof coalesce === 'string' ? `hold:${coalesce}` : coalesce && !picture ? `${id}:placed:${index}:${what}` : null);
+    },
+    removePlaced(id, index) {
+      const g = garment(id), look = g.recipe.look, list = placedOf(g, index);
+      change(`${labelOf(g)} picture off`, () => { const left = list.filter((_, i) => i !== index); if (left.length) look.placed = left; else delete look.placed; });
+    },
+    /** What is painted on the garment's sheet: { part: { id, png, rect } } (./sheet.js paintFrom), in place of what was; null for none. */
+    setPaint(id, paint) {
+      const g = garment(id), look = g.recipe.look, parts = Object.entries(paint || {});
+      for (const [part, p] of parts) if (!/^[a-z]+$/.test(part) || !Array.isArray(p?.rect) || p.rect.length !== 4) throw new Error('paint is given as { part: { id, png, rect } }');
+      for (const [, p] of parts) hold(p);
+      const next = parts.length ? Object.fromEntries(parts.map(([part, p]) => [part, { image: p.id, rect: [...p.rect] }])) : null;
+      if (JSON.stringify(next) === JSON.stringify(look.paint || null)) return;
+      change(`${labelOf(g)} ${next ? 'painted' : 'paint off'}`, () => { if (next) look.paint = next; else delete look.paint; });
+    },
     /** The edges that take the trim band, of those the garment has; null, or all of them, for every edge. */
     setTrimAt(id, edges) {
       const g = garment(id), look = g.recipe.look;
@@ -583,7 +663,7 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       if (state.garments.some((g) => state.items[g.id])) file.items = state.garments.map((g) => (state.items[g.id] ? { ...state.items[g.id] } : null));
       if (state.worn.length) file.worn = [...state.worn];
       // the pictures the garments' looks name (as a pattern now, or kept from before another was chosen)
-      const named = [...new Set(state.garments.map((g) => g.recipe.look?.pattern?.image).filter((x) => typeof x === 'string' && state.pictures[x]))].sort();
+      const named = [...new Set(state.garments.flatMap((g) => [g.recipe.look?.pattern?.image, ...picturesIn(g.recipe.look).map((p) => p.id)]).filter((x) => typeof x === 'string' && state.pictures[x]))].sort();
       if (named.length) file.pictures = Object.fromEntries(named.map((x) => [x, state.pictures[x]]));
       return file;
     },
@@ -616,7 +696,8 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       // its pictures: each under an id of the right shape, as base64 of no more than a kept picture's bytes. One that
       // isn't is left out, and the garment that names it says so (findings)
       const held = o.pictures && typeof o.pictures === 'object' && !Array.isArray(o.pictures) ? o.pictures : {};
-      state.pictures = Object.fromEntries(Object.entries(held).filter(([x, b]) => PICTURE_ID.test(x) && typeof b === 'string' && b.length <= Math.ceil(PICTURE_BYTES_MAX / 3) * 4 && readable(b)));
+      const once = new Set(o.garments.flatMap((r) => picturesIn(r.look)).filter((p) => p.large).map((p) => p.id)), most = (x) => Math.ceil((once.has(x) ? PAINT_MAX.bytes : PICTURE_BYTES_MAX) / 3) * 4;
+      state.pictures = Object.fromEntries(Object.entries(held).filter(([x, b]) => PICTURE_ID.test(x) && typeof b === 'string' && b.length <= most(x) && readable(b, once.has(x))));
       undoList.length = 0; redoList.length = 0; last = null;
       state.dirty = false;
       labels();
@@ -672,16 +753,22 @@ export function createOutfit({ now = () => Date.now() } = {}) {
     },
   };
 
-  // the pictures the garments' looks paint with now (a pattern of type image), of those the outfit holds
-  const painted = () => [...new Set(state.garments.map((g) => pictureOf(g.recipe)).filter((x) => x && state.pictures[x]))];
+  // the pictures the garments' looks paint with now, of those the outfit holds: { id: whether it may be a larger one }
+  const painted = () => {
+    const out = {};
+    for (const g of state.garments) for (const { id, large } of picturesIn(g.recipe.look)) if (state.pictures[id]) out[id] = large || !!out[id];
+    return out;
+  };
   return {
     state,
     commands,
     recipes: () => state.garments.map((g) => g.recipe),
     unders: () => underOf(state.garments.map((g) => g.recipe)),
     findings: (id) => {
-      const r = garment(id).recipe, out = checkRecipe(r), pic = pictureOf(r);
-      if (pic && !state.pictures[pic]) out.push({ severity: 'error', where: '/look/pattern/image', code: 'outfit.picture-missing', message: 'its picture is not in this outfit: choose it again' });
+      const r = garment(id).recipe, out = checkRecipe(r), look = r.look || {}, missing = (where, message) => out.push({ severity: 'error', where, code: 'outfit.picture-missing', message });
+      if (look.pattern?.type === 'image' && !state.pictures[look.pattern.image]) missing('/look/pattern/image', 'its picture is not in this outfit: choose it again');
+      (look.placed || []).forEach((p, i) => { if (!state.pictures[p.image]) missing(`/look/placed/${i}/image`, 'a picture put on it is not in this outfit: choose another, or take it off'); });
+      for (const [part, p] of Object.entries(look.paint || {})) if (!state.pictures[p.image]) missing(`/look/paint/${part}/image`, 'its paint is not in this outfit: open its painted sheet again, or take the paint off');
       // a character can't wear it with a garment later in the list (one item in a slot; a dress takes the place of a
       // top and of a skirt or trousers, though a top over a top is worn over it, D50; trousers and leggings take each other's place: VRMX-A §7.2), so Use on Avatar
       // would leave it off: said here, before
@@ -690,8 +777,8 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       if (off) out.push({ severity: 'warning', where: '', code: 'outfit.wear.left-off', message: `a character can't wear it with ${labelOf(state.garments[off.by])}: Use on Avatar leaves it off` });
       return out;
     },
-    pictures: () => Object.fromEntries(painted().map((x) => [x, fromBase64(state.pictures[x])])),
-    tiles: () => Object.fromEntries(painted().map((x) => [x, tileOf(state.pictures[x], () => fromBase64(state.pictures[x]))])),
+    pictures: () => Object.fromEntries(Object.keys(painted()).map((x) => [x, fromBase64(state.pictures[x])])),
+    tiles: () => Object.fromEntries(Object.entries(painted()).map(([x, large]) => [x, tileOf(state.pictures[x], () => fromBase64(state.pictures[x]), large)])),
     pictureUrl: (id) => (state.pictures[id] ? `data:image/png;base64,${state.pictures[id]}` : null),
     labelOf,
     liesOf,

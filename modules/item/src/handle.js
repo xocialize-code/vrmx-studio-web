@@ -11,13 +11,16 @@
 //   bakePng(id, part)  the PNG a garment's part is baked to, as the item writes it (vrmx-core partLooks, bakePart,
 //              encodePng), or null for a part whose look is flat: to check the page's engine paints the same bytes as Node
 //   outfit     the outfit itself (src/outfit/doc.js): findings(id), pictures() → { id: PNG bytes } (the pictures the
-//              looks repeat as their pattern, as kept), pictureUrl(id)
+//              looks paint with, as kept), pictureUrl(id)
 //   tailor     the Tailor panel's table (rowsFor(recipe), groupsFor(recipe), stylesOf(family))
 //   commands   newOutfit({ name, presets }), add(presetOrFamily) → id, remove(id), select(id), move(id, by),
 //              setValue(id, field, value), setStyle(id, style), setColour(id, key, '#rrggbb'), setShading(id, shading),
 //              setTrimWidth(id, metres), setPattern(id, { type, scale }), setLining(id, on),
 //              setPicture(id, picture, { scale }) → the picture's id: a picture as the cloth's pattern (a picture file
 //              as a Blob, bytes or base64, or pixels { width, height, data }; it is kept at 256 pixels a side at most),
+//              setStitch(id, { edges, seams, length, colour }), addPicture(id, picture, { side, spot, width, turn }) → its
+//              number, changePicture(id, number, { side, spot, across, up, width, turn, source }), removePlaced(id, number),
+//              picturesOn(id), saveSheet(id) → { name, png }, openSheet(id, png) → the painted parts, setPaint(id, null),
 //              setTrimAt(id, [edges] | null), setStripes(id, { count, colour, at }), setClosure(id, { type, colour }),
 //              setLace(id, { on, colour, width, at }), setBorder(id, { on, colour, width, motif, at }),
 //              setCuffButtons(id, { on, colour, count }),
@@ -30,6 +33,7 @@
 //   and for a host (VRMX Studio on the Mac; docs/item/HOST.md): state(), onState(fn), menus(), onMenus(fn), catalog(),
 //              onCatalog(fn), actions, do(name, …args), setHost(parts), host()
 import { needsBake, partLooks, bakePart, encodePng } from '@vrmxa-core/outfit/index.js';
+import { lookHeld } from './outfit/pictures.js';
 
 /**
  * @param {{ outfit: any, stage: () => any, preview: () => any, tailor: any, commands: Record<string, Function>, panel?: () => string | null, ready?: Promise<void>, host?: Record<string, any> }} o
@@ -46,6 +50,9 @@ export function installHandle({ outfit, stage, preview, tailor, commands, panel 
       garments: 'commands.add(\'robe\') adds a garment from a preset (the list: PRESET_IDS in vrmx-core outfit) or a family (top, outer, dress, apron, skirt, legs, socks, footwear, gloves, headwear: a hat or a pair of ears, neckwear: a choker, a tie or a bow, wrap: a band round an arm, a leg or the waist, tail: a cat\'s, a fox\'s or a puff, pinned to the hips and built to come out over what is worn there; eyewear: glasses, round or square, pinned to the head, made to Spec\'s face, with solid lenses in the trim colour when values.lens is \'solid\') and selects it; commands.setValue(id, \'length\', 0.8) changes one value (the fields its style takes: tailor.rowsFor(recipe)); commands.setStyle(id, \'robe\') changes its style. Each change is one undo step; one value changed again within a second joins the step. state.garments reads them back.',
       picture: 'A picture as the cloth\'s pattern: commands.setPicture(id, picture, { scale }) → its id (picture: a PNG or JPEG file as a Blob, bytes or base64, or pixels { width, height, data }). It is kept in the outfit at 256 pixels a side at most, named by its bytes, and repeats across the cloth the right way up from every side: 10 cm across at scale 1, 5 cm at 2 (scale 0.25 to 4), its height by its shape; its clear places show the base colour. The outfit file carries it (pictures: { id: base64 }) and so does each item, beside its recipe. setPattern(id, { type: \'image\' }) takes up the picture the garment had before; outfit.findings(id) names a picture the outfit doesn\'t hold.',
       look: 'commands.setColour(id, key, \'#rrggbb\') for base, pattern, trim and lining; setTrimWidth(id, metres) (0 to 0.06); setPattern(id, { type, scale }) (type one of none, stripes, plaid, dots, knit, denim, camo; scale 0.25 to 4); setLining(id, true | false); setShading(id, \'toon\' | \'soft\'). A pattern, or trim of another colour than the base, is baked into a texture per part, the same on the stage and in the item; a flat look stays one colour. Print and an image pattern wait for pictures.',
+      stitches: 'Rows of thread, painted: commands.setStitch(id, { edges, seams, length, colour }) (edges: along the hems and other free edges, seams: beside the side, shoulder, arm and leg seams, each none, single, double or zigzag; length of a stitch in metres, 0.002 to 0.012; colour #rrggbb, or null for the one that suits the cloth).',
+      pictures: 'A picture put on one place of the cloth, over what is there: commands.addPicture(id, picture, { side, width, turn }) → its number (picture as for setPicture, kept at 512 pixels a side at most; side front, back, left or right, the wearer\'s; width in metres, 0.01 to 0.6). commands.changePicture(id, number, { side, across, up, width, turn, source }) moves or changes it (across and up are metres over the cloth), commands.removePlaced(id, number) takes it off, commands.picturesOn(id) lists them. A garment has 12 at most, the last on top. A person drags them on the garment while the Look panel is open.',
+      paint: 'commands.saveSheet(id) → { name, png }: every part of the garment flat on one clear PNG, 2048 pixels a side, with lines and names round the parts and what is painted so far. Painted and given back with commands.openSheet(id, png), what lies inside the lines is on the cloth, under its stitches and the pictures put on it; commands.setPaint(id, null) takes it off.',
       details: 'Painted details, baked with the look: commands.setClosure(id, { type, colour }) (type buttons, double, zip, lacing or braid, or null for none; tops, outer layers and dresses; along the edge of an open front. Braid is bars of cord across the chest with a button at each end; on an open front, a bar from each edge to its button. A boot takes lacing alone, up the front of each shaft: the catalog\'s garment.closure row lists a garment\'s kinds); setCuffButtons(id, { on, colour, count }) (count 1 to 3, 0 for none: buttons at each sleeve\'s end in a row up the arm, on the cuff where the garment has cuffs; garments with sleeves); setBelt(id, { on, colour, width, buckle }) (width in metres, 0.01 to 0.08; buckle a colour, true or false; tops, outer layers, dresses, skirts and legs); setBow(id, \'#rrggbb\' | null) (tops and dresses); setStripes(id, { count, colour, at }) (count 0 to 3, at the edges they follow); setTrimAt(id, [edges] | null) (the edges that take the trim band; null for every edge). A garment\'s edges are some of neck, cuff, front, waist, side, hem and sole (the catalog\'s garment.trimAt row lists them).',
       border: 'An ornamental border, painted: commands.setBorder(id, { on, colour, width, motif, at }) (motif diamonds, zigzag, waves or key; width in metres, 0.012 to 0.06, the motif\'s height; at the edges it follows). The motif repeats along the edge in whole repeats, in from any lace, trim and stripes on that edge. It follows the edges lace can (the catalog\'s garment.borderAt row lists a garment\'s); a collar\'s, a cuff\'s or a frill\'s edge is that part\'s, where the border is as wide as the part has room for and left out under 8 mm. Nothing of it is cut out.',
       lace: 'A lace edge, painted with its holes cut out (the part\'s texture has alpha and its material is cut out at one half): commands.setLace(id, { on, colour, width, at }) (width in metres, 0.012 to 0.03; at the edges it follows). It takes the outer band of the cloth along an edge: trim and stripes on that edge start where it ends, and the skin under it shows through. A garment\'s edges take it, except a sole, an open front, and the waist of a dress, a robe or an apron; a hat takes none (the catalog\'s garment.laceAt row lists a garment\'s). At a hem with a petticoat the lace is on the petticoat; with a frill and no petticoat, on the frill. A lined part\'s lining has the same holes.',
@@ -71,8 +78,8 @@ export function installHandle({ outfit, stage, preview, tailor, commands, panel 
       // the part's own look: a collar or cuffs may be painted where the cloth is flat, or flat where it is painted
       let look = partLooks(JSON.parse(JSON.stringify(g.recipe.look)), built.parts)[part];
       // (a picture the outfit doesn't hold: the cloth without it, as the stage shows it)
-      const tiles = outfit.tiles(), pic = look?.pattern?.type === 'image' ? look.pattern.image : null;
-      if (pic && !tiles[pic]) look = { ...look, pattern: { ...look.pattern, type: 'none' } };
+      const tiles = outfit.tiles();
+      look = lookHeld(look, tiles);
       if (!needsBake(look)) return null;
       const b = bakePart(built.parts[part], look, { pictures: tiles });
       // (with its alpha where a lace edge is cut out, as the item's picture)

@@ -10,9 +10,9 @@
 //         item it was made into before); others get a new one
 //   keep: { garmentId: { meta, type?, slot? } }: what stays as it is on the item a garment came from: who made it and its
 //         licence, and a type of its own if it has one (./visit.js)
-//   pictures: { id: PNG bytes }: the pictures the garments' looks name as their pattern (the outfit's pictures()); each
+//   pictures: { id: PNG bytes }: the pictures the garments' looks paint with (the outfit's pictures()); each
 //         item keeps its own beside its recipe
-import { outfitItem, outfitBody, underOf, wornOver, buildOutfit, pictureOf, itemTypeOf, PRESETS, FAMILIES } from '@vrmxa-core/outfit/index.js';
+import { outfitItem, outfitBody, underOf, wornOver, buildOutfit, picturesIn, itemTypeOf, PRESETS, FAMILIES } from '@vrmxa-core/outfit/index.js';
 import { checkItem } from '@vrmxa-core/checker.js';
 
 /** A file name from a garment's name: lower case, words joined by hyphens. */
@@ -34,8 +34,7 @@ export async function exportItems(spec, garments, { meta, body, ids = null, refs
   const recipes = garments.map((g) => g.recipe);
   // a picture pattern without its picture stops the export before anything is built, naming the garment
   for (const g of garments) {
-    const pic = (!ids || ids.includes(g.id)) && pictureOf(g.recipe);
-    if (pic && !(pictures[pic] instanceof Uint8Array)) throw new Error(`${g.recipe.name || PRESETS[g.recipe.preset]?.label || FAMILIES[g.recipe.family].label} names a picture this outfit doesn't hold: choose it again (Look, Pattern)`);
+    if ((!ids || ids.includes(g.id)) && picturesIn(g.recipe.look).some((p) => !(pictures[p.id] instanceof Uint8Array))) throw new Error(`${g.recipe.name || PRESETS[g.recipe.preset]?.label || FAMILIES[g.recipe.family].label} names a picture this outfit doesn't hold: choose it again (Look, Pattern)`);
   }
   // a garment VRMX-W has no item type for (vrmx-core ITEM_TYPE_OF `open` with no type; none today) stops the export
   // before anything is built, naming it, so the others can be exported on their own (Export Selected)
