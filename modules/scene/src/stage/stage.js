@@ -49,8 +49,9 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
   // ---- the camera ----------------------------------------------------------------------------------------------------
   const orbit = new OrbitControls(camera, canvas), round = new LookRound(camera, canvas, { onUse: () => taken() });
   Object.assign(orbit, { enableDamping: true, dampingFactor: 0.12, screenSpacePanning: true, zoomToCursor: true, minDistance: 0.3, maxPolarAngle: Math.PI * 0.53, enabled: false });
-  orbit.addEventListener('start', () => taken());
-  orbit.addEventListener('change', () => { state.dirty = true; });
+  let held = false; // by the pointer or the wheel: a click that turns nothing leaves the view the one it is
+  orbit.addEventListener('start', () => { held = true; }); orbit.addEventListener('end', () => { held = false; });
+  orbit.addEventListener('change', () => { state.dirty = true; if (held) taken(); });
   /** The person moved the camera: it isn't at one of the views any more. */
   function taken() { if (state.flight || state.own) return; state.own = true; onView(null); }
   const aspect = () => Math.max(0.2, (host.clientWidth || 1) / (host.clientHeight || 1));
@@ -221,6 +222,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
         walk.present(); resize();
         handOver(rh.renderer, picturesOf([walk.she.vrm.scene]));
         await rh.warmUp(rh.scene);   // her clothes and hair are compiled before she is seen
+        orbit.enabled = false; round.stop();   // fitting the view into its window has switched them on again; the scene's own camera stays where it is
         last = performance.now(); state.walk = walk;
       } else {
         rh.camera = camera; rh.interpolate = false; rh.attach(state.world.tree); applyLook(state.world, state.look, kit);
