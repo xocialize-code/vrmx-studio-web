@@ -232,7 +232,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app hs sc" :style="{ '--dock': `${dock}px` }" @dragover.prevent="ui.over = true" @dragleave.self="ui.over = false" @drop.prevent="onDrop">
-    <main :class="['hs-main', { 'left-out-top': topHosted }]">
+    <main :class="['hs-main', { 'left-out-top': topHosted, 'left-out-dock': !scene }]">
       <header v-if="!topHosted" class="hs-top">
         <MenuBar :menus="menus" />
         <div v-if="shell" class="hs-modules"><component :is="shell.switcher" /></div>
@@ -273,9 +273,10 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <div class="hs-edge" role="separator" aria-orientation="vertical" aria-label="Dock width" @pointerdown="dragEdge"></div>
+      <!-- with nothing open the stage lists the scenes itself -->
+      <div v-if="scene" class="hs-edge" role="separator" aria-orientation="vertical" aria-label="Dock width" @pointerdown="dragEdge"></div>
 
-      <aside class="hs-dock sc-dock" :aria-label="ui.panel === 'scene' ? 'This Scene' : 'Scenes'">
+      <aside v-if="scene" class="hs-dock sc-dock" :aria-label="ui.panel === 'scene' ? 'This Scene' : 'Scenes'">
         <div class="hs-panel hs-right">
           <div class="hs-tabs"><button type="button" class="on">{{ ui.panel === 'scene' ? 'This Scene' : 'Scenes' }}</button></div>
           <div class="hs-panel-body">

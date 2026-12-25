@@ -33,9 +33,10 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
   const state = { world: /** @type {any} */ (null), view: /** @type {string | null} */ (null), own: false, lens: /** @type {any} */ (null), look: 'finished', chosen: /** @type {string | null} */ (null), flight: /** @type {any} */ (null), active: true, dirty: true, disposed: false };
 
   let kit = lookKit(shown);
-  const tint = new MeshBasicMaterial({ transparent: true, opacity: 0.24, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, toneMapped: false });
+  const tint = new MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, toneMapped: false });
   const frame = new LineBasicMaterial({ transparent: true, opacity: 0.9, toneMapped: false }); // round what is chosen
-  const colour = () => { for (const m of [tint, frame]) m.color.copy(shown(ACCENT)); };
+  /** The WebGPU renderer mixes in linear light, where the same share of blue looks far stronger, over a dark room above all. */
+  const colour = () => { const linear = rh.renderer.isWebGPURenderer, dark = state.look === 'evening'; frame.color.copy(shown(ACCENT)); tint.color.set(ACCENT); tint.opacity = linear ? (dark ? 0.03 : 0.16) : (dark ? 0.14 : 0.24); };
   colour();
   function adopt(/** @type {any} */ h) {
     rh = h; rh.interpolate = false; rh.camera = camera; rh.renderer.setClearColor?.(0x000000, 0);
@@ -125,7 +126,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
   /** A thing moved, came or went: the shadows are drawn anew with the next picture. */
   function moved() { for (const v of rh.views.lights.values()) if (v.light.shadow) v.light.shadow.needsUpdate = true; state.dirty = true; }
   function draw() { rh.render(1, false); }
-  let raf = 0, last = 0, frames = 0;
+  let raf = 0, last = 0, frames = 0, once = false;
   function tick(/** @type {number} */ now) {
     raf = requestAnimationFrame(tick);
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
@@ -137,7 +138,9 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
       camera.position.lerpVectors(f.from.position, f.to.position, k); camera.quaternion.copy(new Quaternion().slerpQuaternions(f.from.quaternion, f.to.quaternion, k)); camera.fov = f.from.fov + (f.to.fov - f.from.fov) * k;
       span(); state.dirty = true; if (f.t === 1) arrive(f.to);
     } else if (orbit.enabled) { if (orbit.update()) { span(); state.dirty = true; } } else if (round.update(dt)) state.dirty = true;
-    if (state.dirty) { state.dirty = false; draw(); frames++; }
+    // Every change is drawn twice: the WebGPU renderer reads a light's values once per frame of its own, so a picture made
+    // soon after another can still show the old light, and nothing would draw the next one.
+    if (state.dirty || once) { once = state.dirty; state.dirty = false; draw(); frames++; }
   }
   raf = requestAnimationFrame(tick);
   function resize() {
@@ -178,7 +181,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     /** Show a scene, or nothing. Resolves once it is on the screen. */
     async show(/** @type {any} */ world, { view = 'outside' } = {}) {
       select(null); state.flight = null; orbit.enabled = false; round.stop(); rh.detach(); rh.views.reset(); state.world = null; state.view = null;
-      if (!world) { rh.renderer.clear?.(); return; }
+      if (!world) { canvas.style.visibility = 'hidden'; return; }   // clearing it isn't enough: a renderer made anew after a lost card left the last picture
       // still shadows: `moved` says when they have to be drawn again
       for (const n of world.tree.all()) if (/Light$/.test(n.type)) n.props = { ...n.props, shadowUpdate: 'once' };
       rh.attach(world.tree); state.world = world;
@@ -186,12 +189,12 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
       setView(view, { atOnce: true }); resize();
       handOver(rh.renderer, pictures());
       await rh.warmUp(rh.scene, { camera });
-      if (state.world === world) { moved(); draw(); frames++; }
+      if (state.world === world) { moved(); draw(); frames++; canvas.style.visibility = ''; }
     },
     setView, goTo, select, pickAt, resize,
     /** Something in the scene was changed: a lamp was lit. */
     changed() { if (state.chosen) select(state.chosen); moved(); },
-    setLook(/** @type {string} */ look) { if (!LOOKS.includes(look)) return false; state.look = look; if (state.world) { select(null); applyLook(state.world, look, kit); } moved(); return true; },
+    setLook(/** @type {string} */ look) { if (!LOOKS.includes(look)) return false; state.look = look; colour(); if (state.world) { select(null); applyLook(state.world, look, kit); } moved(); return true; },
     key: (/** @type {string} */ code, /** @type {boolean} */ on) => state.active && round.key(code, on),
     release: () => round.release(),
     get inside() { return !!state.world && !orbit.enabled && !state.flight?.to.target; },
@@ -202,6 +205,8 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     async picture({ width = 1920, height = 0 } = {}) {
       if (!state.world) throw new Error('No scene is open.');
       if (state.flight) arrive(state.flight.to);
+      // what was just changed has to be on the screen first (above); a page behind another window draws nothing
+      for (let i = 0; i < 12 && (state.dirty || once); i++) await new Promise((done) => setTimeout(done, 20));
       const w = Math.round(Math.min(4096, Math.max(64, width))), h = Math.round(Math.min(4096, height || w / aspect())), chosen = state.chosen, dpr = rh.renderer.getPixelRatio(), had = camera.fov;
       const sheet = document.createElement('canvas'); sheet.width = w; sheet.height = h;
       select(null);
