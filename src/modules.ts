@@ -93,5 +93,6 @@ export const MODULES: StudioModule[] = [
     edits: { holds: 'x-xocialize.outfit-recipe', verb: 'Edit Shape', make: 'With Sliders', about: 'Tops, skirts, socks, gloves, shoes, hats and more, shaped by their lengths and widths.' },
     wardrobe: () => import('@item/wardrobe/index.js') as Promise<{ default: ModuleWardrobe }>,
     load: () => import('@item/module') },
+  { id: 'scene', name: 'Scenes', title: 'Scenes', icon: 'house', load: () => import('@scene/module') },
   ...more, // a host's own, from outside this repository (docs/MORE-MODULES.md); none on the web
 ];

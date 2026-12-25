@@ -13,7 +13,7 @@
     "prebuild": "node modules/hair/scripts/ensure-engine.mjs",
     "build": "vite build",
     "typecheck": "vue-tsc --noEmit -p .",
-    "test": "npm run test:shell && npm test -w packages/stage-effects && npm test -w modules/avatar && npm test -w modules/item && npm test -w modules/hair",
+    "test": "npm run test:shell && npm test -w packages/stage-effects && npm test -w modules/avatar && npm test -w modules/item && npm test -w modules/scene && npm test -w modules/hair",
     "test:shell": "node --test scripts/more-modules.test.mjs scripts/places.test.mjs",
     "check": "npm run check -w modules/hair"
   },

@@ -26,6 +26,7 @@ attribution.
 | `modules/hair/` | The hair designer: VRMXA Hair Editor 2.0 (alpha), on the VRMXG engine. Hair editor based on Stylized HairMesh Creator / HairHarpy by catarackta | Apache-2.0, with its [NOTICE](modules/hair/NOTICE) |
 | `modules/avatar/` | The Avatar Editor (VRMX-A): a character made from Spec, opened from and saved to a `.vrmxa`. Being built (phase 1); its [README](modules/avatar/README.md) says how far it is | Apache-2.0 |
 | `modules/item/` | The Item Designer (VRMX-W): an outfit of garments on Spec from vrmx-core's outfit recipes, exported as `.vrmxw` items. The shell is built; its [README](modules/item/README.md) says how far it is | Apache-2.0 |
+| `modules/scene/` | Scenes (VRMX-S): a whole place in one `.vrmxs` file, opened to look around in it, use what stands in it and take pictures of it. Walking through and furnishing come later; its [README](modules/scene/README.md) says how it is built | Apache-2.0 |
 
 ## One app: the shell
 
@@ -50,9 +51,9 @@ python3 -m http.server 5180 --bind 127.0.0.1 --directory dist   # or any static 
   port) is still there.
 - **Beside this repository** the build reads `VRMX/vrmx-specification` (Spec), `VRMX/vrmx-core` (read by path, never
   copied) and the engine (`modules/hair/vrmxg.json` pins it).
-- `npm test` runs the tests of the shell's build, `packages/stage-effects`, the Avatar Editor, the Item Designer and the hair module; `npm run check` runs the
+- `npm test` runs the tests of the shell's build, `packages/stage-effects`, the Avatar Editor, the Item Designer, Scenes and the hair module; `npm run check` runs the
   hair module's checks; `npm run typecheck` checks the shell and what it loads (the hair module's 13 known errors
-  included). The hair module can still be built on its own from its folder; the Avatar Editor and the Item Designer are built only here.
+  included). The hair module can still be built on its own from its folder; the Avatar Editor, the Item Designer and Scenes are built only here.
 
 ## Where the hair module came from
 

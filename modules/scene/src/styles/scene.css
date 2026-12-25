@@ -1,0 +1,45 @@
+/* Scenes' own few rules, inside the hair designer's frame (the .hs- regions); prefixed sc-. */
+.sc-dock .hs-kv dd { overflow-wrap: anywhere; text-align: right; }
+.sc-dock .hs-kv a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.sc-text { margin: 8px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--hs-para); }
+.sc-about .hs-btn { margin-top: 10px; }
+.sc-dock .hs-section h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--hs-label); }
+.sc-row .hs-select { width: 150px; }
+.sc-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.sc-things .hs-field { width: 100%; margin-bottom: 6px; }
+.sc-things ul { list-style: none; margin: 0; padding: 0; }
+.sc-things li button { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 4px 6px; border-radius: 4px; text-align: left; font-size: 12px; color: var(--hs-heading); }
+.sc-things li button:hover { background: #ffffff0d; }
+.sc-things li button.on { background: var(--hs-tool-on); color: var(--hs-tool-on-text); }
+.sc-things .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-things .sub { flex: none; font-size: 10.5px; color: var(--hs-para); }
+.sc-things li button.on .sub { color: inherit; opacity: .8; }
+
+/* the cards of the scenes there are: small in the dock, large on the empty stage */
+.sc-cards h3 { margin: 12px 0 6px; font-size: 11px; font-weight: 700; color: var(--hs-label); }
+.sc-cards:first-child h3 { margin-top: 0; }
+.sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.sc-grid.large { grid-template-columns: repeat(auto-fit, minmax(240px, 300px)); gap: 14px; justify-content: center; }
+.sc-card { display: flex; flex-direction: column; gap: 3px; padding: 5px; border-radius: 8px; background: #303030; border: 1px solid #404040; text-align: left; color: var(--hs-heading); }
+.sc-card:hover:not(:disabled) { background: #3a3a3a; }
+.sc-card:disabled { opacity: .6; cursor: default; }
+.sc-card.on { border-color: var(--c-accent); }
+.sc-card img, .sc-card .sc-blank { width: 100%; aspect-ratio: 16 / 10; border-radius: 5px; object-fit: cover; background: #262626; }
+.sc-card .sc-blank { display: flex; align-items: center; justify-content: center; color: var(--hs-label); }
+.sc-card .name { font-size: 12px; font-weight: 600; padding: 2px 3px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-card .sub { font-size: 10.5px; color: var(--hs-para); padding: 0 3px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-grid.large .name { font-size: 13px; }
+
+.sc-stage .sc-start { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 16px; padding: 24px; overflow-y: auto; text-align: center; }
+.sc-start > section { width: 100%; }
+.sc-start h1 { margin: 0; font-size: 18px; font-weight: 700; color: var(--hs-heading); }
+.sc-start p { margin: 0; max-width: 460px; font-size: 12.5px; line-height: 1.55; color: var(--hs-para); }
+.sc-stage.over { outline: 2px solid var(--c-accent); outline-offset: -2px; }
+.sc-stage .sc-problem { position: absolute; left: 50%; top: 50%; z-index: 7; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 12px; width: max-content; max-width: min(420px, calc(100% - 32px)); padding: 16px 18px; border-radius: 10px; background: #262626f2; border: 1px solid #ffffff1f; font-size: 12.5px; line-height: 1.5; text-align: center; color: var(--hs-heading); overflow-wrap: anywhere; }
+.sc-problem p { margin: 0; }
+/* what is chosen, at the foot of the view: its name and what one can do with it */
+.sc-stage .sc-bar { position: absolute; left: 50%; bottom: 14px; z-index: 6; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: calc(100% - 28px); padding: 6px 8px 6px 12px; border-radius: 8px; background: #262626ee; border: 1px solid #ffffff1a; font-size: 12px; color: var(--hs-heading); }
+.sc-bar .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.sc-bar .sub { flex: none; color: var(--hs-para); }
+.sc-bar .hs-btn { flex: none; height: 24px; padding: 0 9px; }
