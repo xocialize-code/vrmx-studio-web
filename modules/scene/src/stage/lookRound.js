@@ -1,6 +1,7 @@
 // Looking round from where one stands: a drag turns the head, the wheel and the arrow keys (or W A S D) take one a few
 // steps at the same height. Nothing is in the way yet: walking with a body, doors and chairs comes with Spec.
 import { Euler, Quaternion, Vector3 } from 'three';
+import { letGo } from './letGo.js';
 import { turnsOf } from './views.js';
 
 const KEYS = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] }, TURNS = { ArrowLeft: 1, ArrowRight: -1 };
@@ -14,13 +15,12 @@ export class LookRound {
     this.yaw = this.pitch = 0; this.held = new Set(); this.pace = [0, 0, 0]; this.pointers = new Map(); this.changed = false;
     this.off = [];
     const on = (/** @type {any} */ to, /** @type {string} */ name, /** @type {any} */ fn, /** @type {any} */ o) => { to.addEventListener(name, fn, o); this.off.push(() => to.removeEventListener(name, fn, o)); };
-    on(element, 'pointerdown', (e) => { if (!this.enabled || e.button > 0) return; this.pointers.set(e.pointerId, [e.clientX, e.clientY]); element.setPointerCapture?.(e.pointerId); });
+    on(element, 'pointerdown', (e) => { if (!this.enabled || e.button > 0) return; this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, gone: letGo() }); element.setPointerCapture?.(e.pointerId); });
     on(element, 'pointermove', (e) => {
       const was = this.pointers.get(e.pointerId); if (!this.enabled || !was) return;
-      if (!e.buttons) { this.pointers.delete(e.pointerId); return; }   // it was let go where the page didn't hear of it, such as over another window
+      if (was.gone(e)) { this.pointers.delete(e.pointerId); return; }
       const k = (this.camera.fov * Math.PI) / 180 / Math.max(1, element.clientHeight); // what is under the pointer stays under it
-      this.pointers.set(e.pointerId, [e.clientX, e.clientY]);
-      this.turn((e.clientX - was[0]) * k, (e.clientY - was[1]) * k); this.onUse();
+      this.turn((e.clientX - was.x) * k, (e.clientY - was.y) * k); was.x = e.clientX; was.y = e.clientY; this.onUse();
     });
     for (const n of ['pointerup', 'pointercancel']) on(element, n, (e) => this.pointers.delete(e.pointerId));
     on(element, 'wheel', (e) => { if (!this.enabled) return; e.preventDefault(); this.go(0, Math.max(-0.6, Math.min(0.6, -e.deltaY * 0.004))); this.onUse(); }, { passive: false });

@@ -6,6 +6,7 @@
 //   hands.busy                   something is held: the camera has to wait
 //
 // The rules of where a thing may stand are in edit/placing.js.
+import { letGo } from './letGo.js';
 import { BufferGeometry, CircleGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Matrix4, Mesh, MeshBasicMaterial, Plane, Quaternion, Raycaster, RingGeometry, Shape, ShapeGeometry, SphereGeometry, Vector2, Vector3 } from 'three';
 import { Placing, placementOf } from '../edit/placing.js';
 import { turnOf } from '../edit/furnish.js';
@@ -98,7 +99,7 @@ export function createHands({ host, canvas, camera, shown, getWorld, pick, may, 
     const x = e.clientX, y = e.clientY, point = signs.children.length ? pointAt(x, y) : null, on = (point ?? pick(x, y)) === node && !fixed(node), ringed = !on && onRing(x, y);
     if (!on && !ringed) return;
     const foot = new Vector3().setFromMatrixPosition(node.object3d.matrixWorld), [fx, fy] = onScreen(foot);
-    held = { id: e.pointerId, ringed, x, y, dx: fx - x, dy: fy - y, moved: false, placing: null, from: ringed ? angle(x, y) : 0, list: null };
+    held = { id: e.pointerId, ringed, x, y, dx: fx - x, dy: fy - y, moved: false, gone: letGo(), placing: null, from: ringed ? angle(x, y) : 0, list: null };
     canvas.setPointerCapture?.(e.pointerId); e.stopPropagation(); e.preventDefault();
     window.addEventListener('pointermove', drag, true); window.addEventListener('pointerup', lift, true); window.addEventListener('pointercancel', drop, true);
   };
@@ -107,7 +108,7 @@ export function createHands({ host, canvas, camera, shown, getWorld, pick, may, 
   const drag = (/** @type {PointerEvent} */ e) => {
     if (!held || e.pointerId !== held.id) return;
     e.stopPropagation();
-    if (!e.buttons) { put(); return; }   // let go where the page didn't hear of it: it stays where it was last
+    if (held.gone(e)) { put(); return; }   // it stays where it was last
     if (!held.moved) { if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < STILL) return; held.moved = true; held.placing = new Placing(getWorld(), node, { snap }); canvas.style.cursor = 'grabbing'; }
     // one place for each picture, however often the pointer says something
     waits = e; if (!asked) asked = requestAnimationFrame(() => { asked = 0; if (waits) step(waits); waits = null; });

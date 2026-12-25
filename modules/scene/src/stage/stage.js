@@ -13,6 +13,7 @@ import { RenderHost } from '@vrmxg/render';
 import { untone } from '@/stage/tonemap.js';
 import { eachSeen } from '../scene/world.js';
 import { applyLook, lookKit, LOOKS } from './looks.js';
+import { letGo } from './letGo.js';
 import { LookRound } from './lookRound.js';
 import { createHands } from './hands.js';
 import { goOnWhenCovered } from './covered.js';
@@ -142,12 +143,12 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     onLive: () => { const n = state.chosen ? state.world.thing(state.chosen) : null; if (n) outline(n); moved(); }, onMoved, onHold,
   });
   rh.scene.add(hands.aids);
-  let down = /** @type {number[] | null} */ (null);
-  const press = (/** @type {PointerEvent} */ e) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; if (state.walk && down) canvas.setPointerCapture?.(e.pointerId); };
+  let down = /** @type {number[] | null} */ (null), gone = letGo();
+  const press = (/** @type {PointerEvent} */ e) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; gone = letGo(); if (state.walk && down) canvas.setPointerCapture?.(e.pointerId); };
   /** Behind her a drag turns the view round her, as it does round the scene; through her eyes what is under the pointer stays there. */
   const drag = (/** @type {PointerEvent} */ e) => {
     if (!state.walk || !down) return;
-    if (!e.buttons) { down = null; return; }   // let go where the page didn't hear of it
+    if (gone(e)) { down = null; return; }
     const eyes = state.walk.eyes, k = (eyes ? (state.walk.camera.camera.fov * Math.PI) / 180 : Math.PI * 1.3) / Math.max(1, host.clientHeight);
     state.walk.look((down[0] - e.clientX) * k, (eyes ? down[1] - e.clientY : e.clientY - down[1]) * k); down = [e.clientX, e.clientY];
   };
