@@ -3,6 +3,7 @@
 //
 //   createAgent({ kit, page }) → (tool, given, who) => { text } | { picture: base64, text } | { refused: true, text }. It never throws: what is wrong is told in words.
 //   the tools: guide, list { filter, model }, new { name, place, settings }, open { name }, read { id }, build { steps }, look { views, look, size, marks }, save { name }
+//   for a file the host asks the person for: may { name } → { endings }, before anybody is asked, and bring { name, url }: from then on it is a model like the others
 //   and for the host itself: pack { author, picture } → { name, base64, from: [x, z] | null, held, wrong }: the scene as a file, to check it or to export it
 //   kit: useFurnish's; page: { scenes, state, begin, open, stage, save, picture, base64 }
 import { doneText, modelsText, readText, thingText, troubles } from './report.js';
@@ -10,6 +11,7 @@ import { GUIDE } from './guide.js';
 import { find, listed, modelOf, runSteps, settingSaid } from './steps.js';
 import { sheetOf, viewOf } from './views.js';
 import { LOOKS } from '../stage/looks.js';
+import { HEARD, PLACED } from '../edit/furnish.js';
 import { roomOf } from '../edit/room.js';
 
 /** So many steps in one call, and so many views in one picture. */
@@ -29,7 +31,7 @@ export function createAgent({ kit, page }) {
     return null;
   }
   const nothing = 'No scene is open. `scene_new` begins one, `scene_open` opens one that is there.';
-  const unsaved = () => (page.state().unsaved ? `“${kit.f.doc.name}” has changes that aren’t saved, and they would be lost. Save it under a new name with \`scene_save\`, or ask the person to save it.` : null);
+  const unsaved = () => (page.state().unsaved ? `“${kit.f.doc.name}” has changes that aren’t saved, and they would be lost. Save it with \`scene_save\`, or ask the person to save it.` : null);
   const about = () => ({ f: kit.f, world: kit.world, unsaved: page.state().unsaved, mine: page.state().mine });
 
   const tools = {
@@ -79,11 +81,30 @@ export function createAgent({ kit, page }) {
       const all = asked.map((/** @type {any} */ v) => viewOf(kit.world, v, 1 / 0.72)), { picture, without } = await sheetOf(page.stage(), kit.world, all, { width, look, marks: marks !== false });
       return { picture, text: `${all.map((/** @type {any} */ v) => v.name).join(', ')}${all.some((/** @type {any} */ v) => v.above) && marks !== false ? '. From above: a line every meter, x in yellow along the front, z in blue at the left, an orange dot in the middle of every thing' + (without ? `. ${without} of them had no room for a name: a larger \`size\`, or one thing from close by` : '') : ''}` };
     },
-    async save({ name } = {}) {
-      const why = !kit.f ? nothing : wait(); if (why) return refuse(why); const to = String(name ?? '').trim(); if (!to || to.length > 60) return refuse('`name` says what it is to be called, 1 to 60 letters');
-      if (page.scenes().some((/** @type {any} */ s) => same(s.name, to))) return refuse(`there is a scene called “${to}” already, and nothing is saved over: take another name, or ask the person to save theirs`);
-      const was = kit.f.doc.name; kit.rename(to); const r = await page.save(); if (r?.saved) return { text: `Saved in the person’s Library as “${r.saved}”, with a copy of everything in it. It stays open.` };
+    /** Under a new name, or over the scene it made itself (`agent` on its card): the host takes that mark away when somebody else saves it, and it isn't given to one that somebody else has worked on. */
+    async save({ name } = {}, who = 'Agent') {
+      const why = !kit.f ? nothing : wait(); if (why) return refuse(why); const given = String(name ?? '').trim(), all = page.scenes(), here = all.find((/** @type {any} */ s) => s.id === page.state().card), own = here?.agent === who;
+      const theirs = (/** @type {any} */ c) => `“${c.name}” is ${c.agent ? `a scene ${c.agent} made` : 'the person’s: they saved it or worked on it themselves'}, so only they save over it. Ask them to press Save, or take another name`;
+      if (!given && !own) return refuse(here?.kind === 'yours' ? theirs(here) : '`name` says what it is to be called, 1 to 60 letters');
+      const over = own && (!given || same(given, here.name)), to = given || kit.f.doc.name; if (to.length > 60) return refuse('`name` has 60 letters at most');
+      const there = all.find((/** @type {any} */ s) => same(s.name, to) && !(over && s === here));
+      if (there) return refuse(there === here && here.kind === 'yours' ? theirs(here) : there.agent === who ? `there is a scene called “${to}” already. You made it, but it isn’t the one that is open: take another name, or \`scene_open\` it first`
+        : `there is a scene called “${to}” already, and nothing of the person’s is saved over: take another name, or ask the person to save theirs`);
+      const others = kit.f.othersThan(who), was = kit.f.doc.name; if (!over) kit.rename(to); const r = await page.save({ over, by: who, agent: others ? undefined : who });
+      if (r?.saved) return { text: `${over ? `“${r.saved}” is saved again, over what you saved before` : `Saved in the person’s Library as “${r.saved}”, with a copy of everything in it`}. It stays open. ${others ? 'The person has worked on it by hand as well, so from now on it is theirs: only they save over it' : 'You can save it again, over itself, until the person works on it or saves it'}.` };
       kit.rename(was); return refuse(r?.failed ? `It wasn’t saved: ${r.failed}` : 'It wasn’t saved: the person hasn’t said who makes their models and scenes. They are asked when they save one themselves');
+    },
+    /** Whether a file of this name could be put in just now. */
+    async may({ name = '' } = {}) {
+      const ext = String(name).split('.').pop()?.toLowerCase() ?? '';
+      if (ext === 'vrmxs') return refuse('that is a scene of its own. Ask the person to open it, with File › Open Scene File…');
+      if ([...HEARD, 'mp3', 'm4a', 'aac', 'ogg'].includes(ext)) return refuse('a sound is something the person adds themselves, in Scenes under Light and Sound');
+      if (!PLACED.includes(ext)) return refuse(`a scene takes ${PLACED.map((e) => `.${e}`).join(', ')}, not ${JSON.stringify(name)}`);
+      const why = !kit.f ? nothing : wait(); return why ? refuse(why) : { text: '', endings: PLACED };
+    },
+    async bring({ name = '', url } = {}) {
+      if (!kit.f) return refuse(nothing); const { card, manifest } = await kit.bring(String(name), String(url)), by = [manifest?.meta?.authors ?? []].flat().map(String).join(', ');
+      return { text: `“${card.name}” can be put in now: { "do": "add", "model": ${JSON.stringify(card.name)} }.${by ? ` It is by ${by}${manifest.meta.allowRedistribution === true ? ', and may be passed on' : '. They haven’t said that it may be passed on, which the person is told before an export'}.` : ' It doesn’t say whose it is.'}` };
     },
     /** author: whose it is, for a file that goes out; picture: with one of it in the file */
     async pack({ author = null, picture = false } = {}) {

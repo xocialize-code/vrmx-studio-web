@@ -395,8 +395,8 @@ const actions: Record<string, (...a: any[]) => any> = {
 
 // ---- for an AI agent (agent/agent.js), through a host ------------------------------------------------------------------
 const agent = createAgent({ kit: furnish.kit, page: {
-  scenes: () => cards.value, state: () => ({ busy: ui.loading, asks: question.value?.title ?? null, walking: !!walk || !!entering, held: !!ui.held || !!furnish.furnishing?.session.gesturing, unsaved: furnish.unsaved.value, mine: furnish.state.value.mine }),
-  begin: newScene, open: async (id: string) => { await refresh(); return openScene(id); }, stage: () => stage.value, save: () => furnish.save({ asNew: true }), base64: (bytes: Uint8Array) => base64(bytes), picture: async () => new Uint8Array(await (await picture({ width: 640, height: 400 })).arrayBuffer()),
+  scenes: () => cards.value, state: () => ({ busy: ui.loading, asks: question.value?.title ?? null, walking: !!walk || !!entering, held: !!ui.held || !!furnish.furnishing?.session.gesturing, unsaved: furnish.unsaved.value, mine: furnish.state.value.mine, card: from.id }),
+  begin: newScene, open: async (id: string) => { await refresh(); return openScene(id); }, stage: () => stage.value, save: ({ over, by, agent }: { over: boolean; by: string; agent?: string }) => furnish.save({ asNew: !over, by, agent }), base64: (bytes: Uint8Array) => base64(bytes), picture: async () => new Uint8Array(await (await picture({ width: 640, height: 400 })).arrayBuffer()),
 } });
 /** One call after the other: the next begins when the one before it is done. */
 let line: Promise<any> = Promise.resolve();

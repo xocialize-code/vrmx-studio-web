@@ -14,14 +14,15 @@ import { problemOf, readable } from './scene/words.js';
 import { turnOf } from './scene/world.js';
 
 /** A model that can be added. place: it is a place itself, such as a room, and the scene begins with it. */
-export interface ModelCard { id: string; name: string; about?: string; group: string; picture?: string | null; kind: 'ready' | 'yours' | 'agent'; place?: boolean }
+export interface ModelCard { id: string; name: string; about?: string; group: string; picture?: string | null; kind: 'ready' | 'yours' | 'agent' | 'file'; place?: boolean }
 /** What the host makes of one: its files, the first the thing itself, and what can be set about it. */
 export interface Made { name?: string; pieces?: { url: string; ext: string; key?: string; name?: string; overhead?: boolean }[]; settings?: any[]; failed?: string }
 export interface FurnishHost {
   models?: () => Promise<ModelCard[]>;
   model?: (o: { id: string; settings: Record<string, string> }) => Promise<Made>;
   author?: () => Promise<string | null>;
-  save?: (o: { name: string; over: string | null; authors: string[]; picture: string | null; base64: string }) => Promise<any>;
+  /** by: the agent that saves it, when it isn't the person. agent: whose scene it is from now on, when nobody but that agent has worked on it */
+  save?: (o: { name: string; over: string | null; authors: string[]; picture: string | null; base64: string; by?: string; agent?: string }) => Promise<any>;
   export?: (o: { name: string; base64: string }) => Promise<any>;
 }
 
@@ -105,6 +106,7 @@ export function useFurnish(ctx: { stage: () => any; world: () => any; host: Furn
     if (way) f!.move([{ id: way.id, matrix: m }], 'Entrance'); else f!.add('Marker', { name: 'Entrance', matrix: m, props: { purpose: 'spawn' } });
   }
   async function make(id: string, settings: Record<string, string>) {
+    const own = brought.find((b) => b.card.id === id); if (own) return { made: { name: own.card.name, settings: [] } as Made, refs: [{ ref: await f!.take(own), key: '0' }] as Ref[] };
     const made = await host.model?.({ id, settings }); if (!made || made.failed || !made.pieces?.length) throw new Error(made?.failed ?? 'it can’t be made here');
     const refs: Ref[] = []; for (const [i, p] of made.pieces.entries()) refs.push({ ref: await f!.take({ bytes: await read(p.url), ext: p.ext }), key: p.key ?? String(i), name: p.name, overhead: p.overhead });
     return { made, refs };
@@ -279,14 +281,14 @@ export function useFurnish(ctx: { stage: () => any; world: () => any; host: Furn
   }
   const authorHere = () => localStorage.getItem('vrmx-scenes:author') || f!.doc.meta?.authors?.[0] || 'Unknown';
   let saving: Promise<any> | null = null;
-  function save(o: { asNew?: boolean } = {}) { saving ??= saveOnce(o).finally(() => { saving = null; }); return saving; }
-  async function saveOnce({ asNew = false } = {}) {
+  function save(o: { asNew?: boolean; by?: string; agent?: string } = {}) { saving ??= saveOnce(o).finally(() => { saving = null; }); return saving; }
+  async function saveOnce({ asNew = false, by, agent }: { asNew?: boolean; by?: string; agent?: string } = {}) {
     if (!may()) return { failed: 'Nothing is open.' };
     const was = f; ui.notice = ''; ui.kept = '';
     try {
       const p = await packed(asNew); if (!p || was !== f) return { cancelled: true };
       if (!host.save) { download(p.bytes, p.name); f!.keep(p.keys); from.fresh = true; ctx.told(); say(); return { saved: p.name }; }
-      const a = await host.save({ name: p.name, over: !asNew && String(from.id ?? '').startsWith('yours:') ? from.id : null, authors: p.authors, picture: await base64(p.thumbnail), base64: await base64(p.bytes) });
+      const a = await host.save({ name: p.name, over: !asNew && String(from.id ?? '').startsWith('yours:') ? from.id : null, authors: p.authors, picture: await base64(p.thumbnail), base64: await base64(p.bytes), ...(by ? { by } : {}), ...(agent ? { agent } : {}) });
       if (!a?.saved) { if (!a?.cancelled) ui.notice = `It wasn’t saved: ${a?.failed ?? 'no answer'}.`; return a ?? { failed: 'no answer' }; }
       if (was !== f) return a;
       f!.keep({ ...p.keys, name: a.saved }); Object.assign(from, { id: a.id, own: false, fresh: false, name: a.saved }); ui.kept = `Saved in your Library as “${a.saved}”.`; ctx.told(); say();
@@ -307,13 +309,21 @@ export function useFurnish(ctx: { stage: () => any; world: () => any; host: Furn
   function download(bytes: Uint8Array, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes as any])); a.download = `${name.replace(/[/\\:*?"<>|]+/g, ' ').trim() || 'Scene'}.vrmxs`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 
   // ---- for an agent (agent/agent.js) -------------------------------------------------------------------------------------------
+  /** Files somebody opened for it, the newest first: models it can put in by name, for as long as the page is there. */
+  const brought: { card: ModelCard; bytes: Uint8Array; ext: string }[] = [];
+  /** Take one in. A file that can't be read is found out now, and not when it is put somewhere. → its card, and what its maker says of it */
+  async function bring(file: string, bytes: Uint8Array) {
+    const ext = file.split('.').pop()?.toLowerCase() ?? '', ref = await f!.take({ bytes, ext }), manifest = ctx.world().items.files.get(ref)?.manifest ?? null;
+    const card: ModelCard = { id: `file:${ref}`, name: manifest?.name ?? file.replace(/\.[^.]+$/, ''), group: 'Files the person opened for you', kind: 'file' }, was = brought.findIndex((b) => b.card.id === card.id);
+    if (was >= 0) brought.splice(was, 1); brought.unshift({ card, bytes, ext }); return { card, manifest };
+  }
   /** What its steps are made of: the same as what the panels do, without the choosing. */
   const kit = {
-    get f() { return f; }, get world() { return ctx.world(); }, get may() { return may(); }, models: () => models.value, refreshModels,
+    get f() { return f; }, get world() { return ctx.world(); }, get may() { return may(); }, models: () => [...brought.map((b) => b.card), ...models.value], refreshModels, bring: async (file: string, url: string) => bring(file, await read(url)),
     make: async (id: string, s: Record<string, string>) => { const m = await make(id, s); if (m.made.settings) known.set(keyOf(id, s), m.made.settings); return m; },
     remake: (id: string, m: { refs: Ref[] }, made: { model: string; settings: Record<string, string> }) => remake(id, m.refs, made), piece, entrance, light: giveLight, rename: (name: string) => setName(name), authorsWith: (who: string) => authorsWith(who),
     /** What can be set about a model, without putting it anywhere. */
-    settingsFor: async (id: string, s: Record<string, string> = {}) => { const key = keyOf(id, s); if (!known.has(key) || id.startsWith('agent:')) { const m = await host.model?.({ id, settings: s }); if (m?.failed) throw new Error(m.failed); known.set(key, m?.settings ?? []); } return known.get(key)!; },
+    settingsFor: async (id: string, s: Record<string, string> = {}) => { if (id.startsWith('file:')) return []; const key = keyOf(id, s); if (!known.has(key) || id.startsWith('agent:')) { const m = await host.model?.({ id, settings: s }); if (m?.failed) throw new Error(m.failed); known.set(key, m?.settings ?? []); } return known.get(key)!; },
   };
 
   const state = computed(() => ({ unsaved: unsaved.value, mine: mine(), undo: past.value.undo, redo: past.value.redo, making: making.value || null, models: models.value.length, light: light.value, settings: settings.value ? settings.value.list.map((s: any) => [s.name, s.value]) : null, snap: snap.value, clipboard: !!kept.clip }));

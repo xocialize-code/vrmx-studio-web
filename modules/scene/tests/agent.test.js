@@ -16,9 +16,11 @@ const MODELS = [
   { id: 'ready:switch', name: 'Light Switch', group: 'Lamps', kind: 'ready', file: 'switch' }, { id: 'agent:1', name: 'Box', group: 'Drafts', kind: 'agent', file: 'prop' }, { id: 'ready:box', name: 'Box', group: 'Others', kind: 'ready', file: 'prop' },
 ];
 async function start({ open = true, who = 'Tester' } = {}) {
+  const scenes = [{ id: 'yours:a', name: 'Kitchen', kind: 'yours' }, { id: 'ready:b', name: 'Coffee Shop', kind: 'ready' }];
   let world = null; const saved = [], built = [], state = { busy: '', asks: null, walking: false, held: false }, ui = reactive({ notice: '', view: 'outside', kept: '' }), from = reactive({ id: null, own: false, fresh: false, name: '' });
   const host = {
-    models: async () => MODELS, author: async () => who, save: async (o) => { saved.push(o); return { saved: o.name, id: 'yours:new' }; },
+    models: async () => MODELS, author: async () => who, // what VRMX Studio does with one: a new entry or the old one, and the mark of an agent as it was sent
+    save: async (o) => { saved.push(o); let c = scenes.find((s) => s.id === o.over); if (!c) scenes.push(c = { id: `yours:${scenes.length}`, kind: 'yours' }); Object.assign(c, { name: o.name, agent: o.agent }); return { saved: o.name, id: c.id }; },
     model: async ({ id, settings }) => { const m = MODELS.find((x) => x.id === id); built.push([id, settings]); return settings.wood === 'jelly' ? { failed: 'there is no wood called jelly' } : { name: m.name, pieces: [{ url: url(m.file), ext: 'vrmxi', key: 'model' }], settings: [{ name: 'wood', label: 'Wood', kind: 'choice', value: settings.wood ?? 'oak', choices: ['oak', 'walnut'] }] }; },
   };
   const stage = { edited() {}, setView: () => true, pose: () => ({ position: { x: 0, y: 2, z: 5 } }) };
@@ -26,10 +28,10 @@ async function start({ open = true, who = 'Tester' } = {}) {
   const show = async (w, whence) => { world = w; Object.assign(from, whence); furnish.open(w); return { ok: true }; };
   if (open) await show(await openWorld(spec('fixtures-vrmxs/scenes/small-room.vrmxs'), { stubTextures: true }), { fresh: false, name: 'Small Room' });
   const agent = createAgent({ kit: furnish.kit, page: {
-    scenes: () => [{ id: 'yours:a', name: 'Kitchen' }, { id: 'ready:b', name: 'Coffee Shop' }], state: () => ({ ...state, unsaved: furnish.unsaved.value, mine: furnish.state.value.mine }),
-    begin: async (_place, _settings, name = 'My Scene') => show(await worldOf({ doc: furnish.fresh(name), files: new Map() }), { fresh: true, name }), open: async () => ({ ok: true }), stage: () => stage, save: () => furnish.save({ asNew: true }), base64: async (b) => Buffer.from(b).toString('base64'),
+    scenes: () => scenes, state: () => ({ ...state, unsaved: furnish.unsaved.value, mine: furnish.state.value.mine, card: from.id }),
+    begin: async (_place, _settings, name = 'My Scene') => show(await worldOf({ doc: furnish.fresh(name), files: new Map() }), { id: null, fresh: true, name }), open: async (id) => show(await openWorld(spec('fixtures-vrmxs/scenes/small-room.vrmxs'), { stubTextures: true }), { id, fresh: false, name: 'Small Room' }), stage: () => stage, save: ({ over, by, agent }) => furnish.save({ asNew: !over, by, agent }), base64: async (b) => Buffer.from(b).toString('base64'),
   } });
-  return { agent: (tool, given, name = 'Claude') => agent(tool, given, name), furnish, state, saved, built, get f() { return furnish.furnishing; }, get world() { return world; } };
+  return { agent: (tool, given, name = 'Claude') => agent(tool, given, name), furnish, state, saved, scenes, built, get f() { return furnish.furnishing; }, get world() { return world; } };
 }
 const ids = (t) => t.f.doc.nodes.map((n) => n.id);
 
@@ -111,6 +113,24 @@ describe('an agent furnishes', () => {
   });
 });
 
+describe('an agent is given a file', () => {
+  it('that it can put in like any model, with its maker’s name', async () => {
+    const t = await start(); expect((await t.agent('may', { name: 'Vase.vrmxi' })).endings).toEqual(['vrmxi', 'vrmxw', 'glb']);
+    const r = await t.agent('bring', { name: 'Stool.vrmxi', url: url('stool') }), name = JSON.parse(/"model": (".*?") }/.exec(r.text)[1]); expect(r.text).toContain('can be put in now'); expect(r.text).toMatch(/It is by .+/); expect(t.f.history.undo).toBe(null);
+    expect((await t.agent('list')).text).toContain('Files the person opened for you'); expect((await t.agent('list', { model: name })).text).toContain('It has no settings');
+    const put = await t.agent('build', { steps: [{ do: 'add', model: name, name: 'Theirs', at: [2, 0] }] }); expect(put.refused).toBeUndefined(); expect(t.f.madeFrom('theirs')).toBe(null); expect(t.built.length).toBe(0); expect(t.world.thing('theirs')).toBeTruthy();
+    expect((await t.agent('build', { steps: [{ do: 'add', model: name, settings: { wood: 'oak' } }] })).text).toContain('has no settings');
+    // in the next scene it is there still
+    await t.agent('save', { name: 'Den' }); await t.agent('new', { name: 'Yard' }); expect((await t.agent('build', { steps: [{ do: 'add', model: name, at: [0, 0] }] })).refused).toBeUndefined();
+  });
+  it('or is told why not, before anybody is asked', async () => {
+    const t = await start(), may = async (name) => { const r = await t.agent('may', { name }); expect(r.refused).toBe(true); return r.text; };
+    expect(await may('room.vrmxs')).toContain('scene of its own'); expect(await may('rain.mp3')).toContain('sound'); expect(await may('x.blend')).toContain('.vrmxi, .vrmxw, .glb'); t.state.walking = true; expect(await may('x.glb')).toContain('walking');
+    expect((await (await start({ open: false })).agent('may', { name: 'x.glb' })).text).toContain('No scene is open');
+    t.state.walking = false; const broken = await t.agent('bring', { name: 'x.vrmxi', url: 'data:application/octet-stream;base64,AAAA' }); expect(broken.refused).toBe(true); expect((await t.agent('list')).text).not.toContain('Files the person');
+  });
+});
+
 describe('an agent leaves the person’s work alone', () => {
   it('waits while they walk, hold something or are asked', async () => {
     const t = await start(); for (const [k, v, word] of [['walking', true, 'walking'], ['held', true, 'moving something'], ['asks', 'Save?', 'being asked'], ['busy', 'Opening…', 'still at it']]) { const was = t.state[k]; t.state[k] = v; const r = await t.agent('build', { steps: [{ do: 'add', model: 'Stool' }] }); expect(r.refused).toBe(true); expect(r.text).toContain(word); t.state[k] = was; }
@@ -122,6 +142,29 @@ describe('an agent leaves the person’s work alone', () => {
     expect((await t.agent('save', { name: 'Den' })).text).toContain('Saved in the person’s Library as “Den”'); expect(t.saved[0]).toMatchObject({ name: 'Den', over: null }); expect(t.f.unsaved(true)).toBe(false);
     expect((await t.agent('new', { name: 'Yard' })).text).toContain('“Yard”'); expect(t.f.history.undo).toBe(null);
     expect((await t.agent('new', { name: 'Other Yard' })).text).toContain('“Other Yard”');   // nothing was done in the first one: it can go
+  });
+  it('saves again over a scene it made, until somebody else works on it', async () => {
+    const t = await start(), add = (name) => t.agent('build', { steps: [{ do: 'add', model: 'Stool', name }] }), save = (given, who) => t.agent('save', given, who); await t.agent('new', { name: 'Den' }); await add('A');
+    expect((await save({})).text).toContain('`name` says');   // nowhere yet
+    expect((await save({ name: 'Den' })).text).toContain('You can save it again, over itself'); const id = t.scenes.at(-1).id; expect(t.saved[0]).toMatchObject({ over: null, by: 'Claude', agent: 'Claude' });
+    await add('B'); expect((await save({})).text).toContain('“Den” is saved again'); expect(t.saved[1]).toMatchObject({ name: 'Den', over: id, by: 'Claude', agent: 'Claude' });
+    await add('C'); expect((await save({ name: 'den' })).text).toContain('saved again'); expect(t.saved[2]).toMatchObject({ over: id }); expect(t.scenes.length).toBe(3);
+    await add('D'); const other = await save({}, 'Codex'); expect(other.refused).toBe(true); expect((await save({ name: 'Den' }, 'Codex')).text).toContain('a scene Claude made');
+    // under another name it is a copy, and the first one stays
+    expect((await save({ name: 'Den 2' })).text).toContain('as “Den 2”'); expect(t.saved.at(-1).over).toBe(null); expect((await save({ name: 'Den' })).text).toContain('it isn’t the one that is open');
+    // a lamp somebody lit is nothing; a chair they moved makes it theirs
+    t.f.tried.add(t.f.session.editor.history().at(-1)); expect(t.f.othersThan('Claude')).toBe(false); t.furnish.rename('a', 'My Chair'); expect(t.f.othersThan('Claude')).toBe(true);
+    const last = await save({}); expect(last.text).toContain('from now on it is theirs'); expect(t.saved.at(-1).agent).toBeUndefined(); expect(t.saved.at(-1).over).not.toBe(null);
+    await add('E'); const r = await save({ name: 'Den 2' }); expect(r.refused).toBe(true); expect(r.text).toContain('is the person’s'); expect((await save({ name: 'Den 3' })).refused).toBeUndefined();
+  });
+  it('never saves over a scene of the person’s, open or not', async () => {
+    const t = await start(); await t.agent('open', { name: 'Kitchen' }); await t.agent('build', { steps: [{ do: 'add', model: 'Stool' }] });
+    for (const name of ['Kitchen', undefined, 'Coffee Shop']) { const r = await t.agent('save', { name }); expect(r.refused).toBe(true); } expect(t.saved.length).toBe(0);
+    await t.furnish.save(); expect(t.saved[0]).toMatchObject({ over: 'yours:a' }); expect(t.saved[0].by).toBeUndefined();
+  });
+  it('gives up a scene that the person has saved', async () => {
+    const t = await start(); await t.agent('new', { name: 'Den' }); await t.agent('build', { steps: [{ do: 'add', model: 'Stool' }] }); await t.agent('save', { name: 'Den' }); await t.furnish.save();
+    expect(t.scenes.at(-1).agent).toBeUndefined(); expect((await t.agent('save', {})).refused).toBe(true); expect((await t.agent('save', { name: 'Den' })).text).toContain('is the person’s');
   });
   it('is told when nobody has said whose work it is, and the name stays', async () => { const t = await start({ who: null }), was = t.f.doc.name, r = await t.agent('save', { name: 'Den' }); expect(r.refused).toBe(true); expect(t.f.doc.name).toBe(was); });
   it('needs something open', async () => { const t = await start({ open: false }); expect((await t.agent('build', { steps: [{ do: 'add', model: 'Stool' }] })).text).toContain('No scene is open'); expect((await t.agent('list')).text).toContain('No scene is open'); });

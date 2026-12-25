@@ -7,7 +7,7 @@ A scene is a place with things in it: a room, a shop, a yard. You furnish the on
 
 ## How to work
 
-1. \`scene_list\` says what is open, which scenes there are, and which models can be put in. With \`model\` it tells one model's settings. What isn't there you build with the model tools (\`model_guide\`, \`model_build\`): a draft of yours can be put in at once by its name, without being saved. The scene keeps a copy of its own: what becomes of the draft later doesn’t touch it, until you \`renew\` it.
+1. \`scene_list\` says what is open, which scenes there are, and which models can be put in. With \`model\` it tells one model's settings. What isn't there you build with the model tools (\`model_guide\`, \`model_build\`): a draft of yours can be put in at once by its name, without being saved. The scene keeps a copy of its own: what becomes of the draft later doesn’t touch it, until you \`renew\` it. A file on the Mac (.vrmxi, .vrmxw or .glb) you ask for with \`scene_import\`: once the person has opened it, it is a model like the others, under its name.
 2. \`scene_new\` begins a scene, best with a room (\`place\`: "Room"). \`scene_open\` opens one that is there.
 3. \`scene_read\` gives the room in numbers (its walls, doorways and windows) and everything in it. Plan with these: write down what stands where before you put anything in.
 4. \`scene_build\` does several steps in one call. Rugs first, then large things, then what goes with them, then small things on top. The first step that fails stops the rest, and what came before it stays.
@@ -54,7 +54,7 @@ And \`turn\` in degrees, or \`facing\`: a thing or [x, z]. A chair at a table: {
 
 ## What is the person's
 
-You work in what they have open. While they walk through the scene or hold something, you wait. A scene with changes that aren't saved stays open until they save it or you save it under a new name with \`scene_save\`. You never save over a scene of theirs, and you delete none. \`scene_export\` asks them where a file should go.
+You work in what they have open. While they walk through the scene or hold something, you wait. A scene with changes that aren't saved stays open until they save it or you save it with \`scene_save\`: under a new name, or, when you made it yourself, over itself. That goes for as long as nobody else has worked on it or saved it. Then it is theirs: you never save over a scene of theirs, and you delete none. \`scene_import\` and \`scene_export\` ask them, in a window of the Mac's.
 `;
 
 /** Every step in a line, for whoever got one wrong. */

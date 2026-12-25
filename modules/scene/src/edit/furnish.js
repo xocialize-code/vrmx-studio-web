@@ -42,7 +42,7 @@ export class Furnishing {
     this.world = world; this.follower = new Follower(world); this.onChange = onChange;
     this.session = new EditorSession({ registry: world.tree.registry, doc: structuredClone(world.doc), prefabs: world.prefabs });
     world.doc = this.doc; // one document from here on: a new name shows although nothing else was changed
-    this.saved = this.text(); this.plain = this.text(true);
+    this.saved = this.text(); this.plain = this.text(true); this.tried = new WeakSet();
     this.session.on((/** @type {any} */ e) => { if (['edit', 'undo', 'redo'].includes(e.kind)) this.onChange({ ...this.follower.follow(this.doc), label: e.label }); });
   }
   /** The live scene was made anew from the same document: the graphics card was lost. Every step to undo stays. */
@@ -140,6 +140,7 @@ export class Furnishing {
     }
     if (!entries.length) return false;
     this.session.compose(label, () => this.session.setPropEach('state', entries));
+    this.tried.add(this.session.editor.history().at(-1));
     return true;
   }
 
@@ -171,6 +172,8 @@ export class Furnishing {
   undo() { this.end(); return this.session.undo(); }
   redo() { this.end(); return this.session.redo(); }
   get history() { const h = this.session.history(); return { undo: h.undo, redo: h.redo }; }
+  /** Whether anybody but this agent has furnished it since it was opened. A lamp somebody lit is no such step. @param {string} who */
+  othersThan(who) { return this.session.editor.history().some((/** @type {any} */ op) => !String(op.label ?? '').startsWith(`${who}: `) && !this.tried.has(op)); }
 
   // ---- saving ----------------------------------------------------------------------------------------------------------
   /**

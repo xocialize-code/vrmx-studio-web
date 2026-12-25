@@ -3,7 +3,8 @@
 import { computed } from 'vue';
 import Icon from '@/components/Icon.vue';
 
-export interface SceneCard { id: string; name: string; author?: string; picture?: string | null; kind: 'ready' | 'yours' }
+/** agent: whose it is, when an agent made it and nobody else has worked on it or saved it since. */
+export interface SceneCard { id: string; name: string; author?: string; picture?: string | null; kind: 'ready' | 'yours'; agent?: string }
 const props = defineProps<{ scenes: SceneCard[]; open: string | null; busy: boolean; large?: boolean }>();
 const emit = defineEmits<{ open: [id: string] }>();
 const groups = computed(() => [{ kind: 'ready', title: 'Ready-Made' }, { kind: 'yours', title: 'Yours' }].map((g) => ({ ...g, list: props.scenes.filter((s) => s.kind === g.kind) })).filter((g) => g.list.length));

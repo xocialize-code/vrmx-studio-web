@@ -53,9 +53,9 @@ export function find(world, /** @type {string} */ ref) {
   const views = world.views().filter((/** @type {any} */ v) => v.id === ref || same(v.name, ref));
   return all[0] ?? points[0] ?? (views[0] && world.tree.find(views[0].id)) ?? no(`there is nothing called ${JSON.stringify(ref)} in the scene. There are: ${listed([...world.names].map(([k, name]) => (same(k.id, name) ? k.id : `${k.id} (${name})`)))}`);
 }
-/** A model by its name or id, the agent's own drafts first. */
+/** A model by its name or id: a file somebody opened for the agent first, then its own drafts. */
 export function modelOf(/** @type {any[]} */ models, /** @type {string} */ ref) {
-  const kinds = ['agent', 'yours', 'ready'], hits = models.filter((m) => m.id === ref || same(m.name, ref)).sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
+  const kinds = ['file', 'agent', 'yours', 'ready'], hits = models.filter((m) => m.id === ref || same(m.name, ref)).sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
   return hits[0] ?? no(`there is no model called ${JSON.stringify(ref)}. There are: ${listed(models.map((m) => m.name), 80)}`);
 }
 /** The thing itself, for what is only a piece of one: a door of a room goes where the room goes. */
@@ -118,7 +118,7 @@ export function settingSaid(/** @type {any} */ s) {
 const one = {
   add(s, kit, made, models) {
     const { f, world } = kit, card = modelOf(models, s.model), name = s.name ?? made.made.name ?? card.name; known(made.made, s.settings, card.name);
-    const fixed = card.kind === 'yours' && !made.made.settings?.length, refs = made.refs, from = fixed ? undefined : { model: card.id, settings: texts(s.settings) };
+    const fixed = card.kind === 'file' || (card.kind === 'yours' && !made.made.settings?.length), refs = made.refs, from = fixed ? undefined : { model: card.id, settings: texts(s.settings) };
     const id = f.place(refs[0].ref, { name, made: from && refs.length > 1 ? { ...from, pieces: refs.slice(1).map((/** @type {any} */ r) => r.key) } : from }), node = world.tree.find(id);
     for (const r of refs.slice(1)) kit.piece(id, r, card.id, name);
     if (card.place && !WHERE.some((k) => s[k] !== undefined)) kit.entrance(id); else go(kit, node, s, 'Move');

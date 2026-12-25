@@ -99,11 +99,14 @@ is told in words, with what to do instead. The code is in `modules/scene/src/age
 | `read { id }` | The scene in numbers: the room from wall to wall, measured with rays (`edit/room.js`), its doorways and windows, every object with its place, and what stands wrong; or one object |
 | `build { steps }` | Up to 60 steps: `add`, `put`, `set`, `renew`, `remove`, `copy`, `rename`, `use`, `light`, `hour`, `name`, `entrance`, `view`, or `undo` alone |
 | `look { views, look, size, marks }` | Up to 8 views in one picture. The person's own view stays as it is |
-| `save { name }` | Into the host's Library under a name that is free |
+| `may { name }` → `{ endings }`, `bring { name, url }` | For a file the host asks the person for: whether one of this name could be put in, before anybody is asked, and then the file itself. From then on it is a model like the others, for as long as the page is there |
+| `save { name }` | Into the host's Library under a name that is free, or again over the open scene when this agent made it (its card's `agent`) |
 | `pack { author, picture }` | For the host itself: the scene as a file, with where one comes in, what stands wrong, and whose things may not be passed on |
 
 - **One call is one step of undo**, with the agent's name in front: "Claude Code: Add Sofa and 5 more". The first step that fails stops the rest, and nothing of it stays; what came before it does. An
   agent undoes only its own calls. The name of the scene is no step.
+- **A scene is an agent's own** for as long as nobody else has saved it or worked on it by hand. A lamp that somebody lit, or a door they opened, is no work (`Furnishing.othersThan`). Then it is the person's, and no
+  agent saves over it.
 - **It waits** while somebody walks through the scene, holds something or is being asked something.
 - **Places are said in words** (`edit/standing.js`): `wall`, `on`, `beside`, `at`, and `turn` or `facing`. What then stands in something else is told, not mended: `edit/overlap.js` compares the
   collision shapes, so it says what a game would feel.
@@ -116,13 +119,13 @@ is told in words, with what to do instead. The code is in `modules/scene/src/age
 
 | Part | Without a host | What it's for |
 |---|---|---|
-| `scenes()` → `[{ id, name, author, picture, kind }]` | none are listed | The scenes there are: `kind` is `ready` (they come with the app) or `yours`; `picture` an address |
+| `scenes()` → `[{ id, name, author, picture, kind, agent }]` | none are listed | The scenes there are: `kind` is `ready` (they come with the app) or `yours`; `picture` an address; `agent` as the last `save` gave it, or left out |
 | `open(id)` → `{ url, name }` or `{ failed }` | | Where the page can read one of them |
 | `keep({ name, id, authors, picture, base64 })` → `{ kept, id }`, `{ cancelled }` or `{ failed }` | no such button | Copies the open file into the Library. `picture` is what is seen now, as a PNG in base64; `base64` the file itself when the page was given it (chosen or dropped here), or null when the host opened it |
 | `models()` → `[{ id, name, about, group, picture, kind, place }]` | only files can be added | What somebody can put into a scene: `ready`, `yours`, or `agent`, a draft that an agent made and nobody has kept yet. `place`: a scene can begin with it, such as a room |
 | `model({ id, settings })` → `{ name, pieces, settings }` or `{ failed }` | | Makes one with these settings. `pieces`: `[{ url, ext, key, name, overhead }]`, the object itself first, then what belongs to it, by `key`, which stays the same whatever the settings. `settings`: `[{ name, label, kind, value, initial, number, least, most, choices, step }]`, where `kind` is `length`, `number`, `whole`, `choice`, `color`, `text` or `yes`, a length in metres |
 | `author()` → a name, or null when somebody would rather not say | a field in the panel | Who saves it |
-| `save({ name, over, authors, picture, base64 })` → `{ saved, id }`, `{ cancelled }` or `{ failed }` | a download | Writes it into the Library, over the scene `over` when there is one. `saved` is the name it got |
+| `save({ name, over, authors, picture, base64, by, agent })` → `{ saved, id }`, `{ cancelled }` or `{ failed }` | a download | Writes it into the Library, over the scene `over` when there is one. `saved` is the name it got. `by`: the agent that saves it, left out for the person; refuse it when `over` is another's. `agent`: whose the scene is from now on, to be kept with it; left out: the person's, and an older mark goes |
 | `export({ name, base64 })` → `{ exported }`, `{ cancelled }` or `{ failed }` | a download | One file for elsewhere |
 
 ## What it does and doesn't do yet
