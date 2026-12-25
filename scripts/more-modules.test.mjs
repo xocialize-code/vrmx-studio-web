@@ -86,7 +86,9 @@ test('what is wrong is said', () => {
   says('{', /can't be read/);
   says({ ...good, title: '' }, /names no title/);
   says({ ...good, id: 'My Notes' }, /isn't an id/);
-  says({ ...good, id: 'hair' }, /already/);
+  // every module of the page's own, so that a new one can't be forgotten here
+  const own = [...fs.readFileSync(path.join(root, 'src/modules.ts'), 'utf8').matchAll(/^ +\{ id: '([a-z-]+)', name:/gm)].map((m) => m[1]);
+  assert.ok(own.length >= 4 && own.includes('scene')); for (const id of own) says({ ...good, id }, /already/);
   says({ ...good, entry: 'src/none.ts' }, /no "src\/none.ts"/);
   says({ ...good, entry: '../../etc/hosts' }, /in its folder/);
   says({ ...good, alias: { '@x': '..' } }, /in its folder/);

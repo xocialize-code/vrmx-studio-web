@@ -26,7 +26,7 @@ import path from 'node:path';
 import { PLACES } from '../src/places.js';
 
 const LIST = 'virtual:vrmx-studio/more-modules';
-const OWN = ['hair', 'avatar', 'item'], EDITS = ['holds', 'verb', 'make', 'about'];
+const OWN = ['hair', 'avatar', 'item', 'scene'], EDITS = ['holds', 'verb', 'make', 'about'];
 /** The folders the build has beside its page without any module; what public/ brings is added to them. */
 const BESIDE = ['assets', 'models', 'samples'];
 
