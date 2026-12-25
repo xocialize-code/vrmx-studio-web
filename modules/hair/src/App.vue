@@ -54,6 +54,7 @@ import { eyeCheck, clearEyes } from './core/eyes.js';
 import { headSurface } from './core/scalp.js';
 import { ROOT_BRUSH, ROOT_LIMITS, areaSize, rootsOutside } from './core/roots.js';
 import { hairItem, hairGlb, documentFromItem, LICENCES } from './core/export.js';
+import { useAgent } from './useAgent';
 import { createLiveBuild } from './core/liveBuild.js';
 import { serializeDocument, getCurve, getWall, getGroup, getGuide, GROUP_COLORS, tubeOfCurve, ribbonOfCurve, curveTaken, newDocument, addGroup, fillDefaults, addCurve, addTube, parseDocument, LAYERS, layerOf, loopProblem } from './core/document.js';
 import { chainsFromGlb, strandsFromGlb, addChainsToDocument } from './core/fromGenerated.js';
@@ -788,6 +789,8 @@ const changes = ref(0);
 const unsavedStored = (() => { try { return localStorage.getItem(UNSAVED_KEY); } catch { return null; } })();
 const unsaved = ref(unsavedStored === '1');
 const unsavedUnknown = unsavedStored == null;
+// the change count when a copy of a ready-made hairstyle was opened: until somebody changes it there is nothing in it to lose
+const openedAt = ref(-1);
 let opening = 0;
 function setUnsaved(v: boolean) {
   unsaved.value = v;
@@ -867,6 +870,7 @@ async function openProjectFiles(text: Record<string, string>, o: { copy?: boolea
     });
   } finally { busy.value = false; }
   setUnsaved(!!o?.copy);
+  openedAt.value = o?.copy ? changes.value : -1;
   ed.ui.message = o?.copy ? `Opened a copy of ${r.project.name}: save it to keep it in your Library` : `Opened ${r.project.name}`;
   autosaveSoon();
   return { ok: true, id: project.id, name: exportForm.name };
@@ -1188,11 +1192,11 @@ async function doExport() {
 // same item at its next revision. The head accessories go as their own item, linked to the hair (VRMX-W §11 withHair).
 const manifestRef = (m: any) => (m?.id ? { id: m.id, revision: m.revision ?? 1, created: m.created } : null);
 let forAvatar: { rev: number, name: string, result: any } | null = null;
-async function itemsForAvatar() {
+async function itemsForAvatar(by = '') {
   if (ed.ui.drawing) ed.finishDrawing();
   const name = exportForm.name.trim() || 'Hair';
   if (forAvatar && forAvatar.rev === ed.ui.revision && forAvatar.name === name) return forAvatar.result;
-  const authors = exportForm.author.trim() ? [exportForm.author.trim()] : project.item?.meta?.authors;
+  const said = exportForm.author.trim() || (project.item?.meta?.authors?.length ? '' : by.trim()), authors = said ? [said] : project.item?.meta?.authors;
   if (!authors?.length) return { ok: false, needsAuthor: true, message: 'Who made this hair? An item names its authors: set it in the hair designer.' };
   const meta = { authors, licenseUrl: exportForm.licence };
   const body = await bodyForTryOn(), headBox = view.value?.head?.box || undefined;
@@ -1800,10 +1804,16 @@ async function copyText(text: string, done: string) {
   try { await navigator.clipboard.writeText(text); ed.ui.message = done; } catch { ed.ui.message = 'The clipboard isn\'t available here'; }
 }
 let takeBack: (() => void) | null = null;
+// for an AI agent, through whoever shows the page (docs/AGENTS.md)
+const agent = useAgent({
+  ed, view, ready: restored, sample: sampleDoc, body: bodyForTryOn, items: itemsForAvatar, colliders: () => useColliders.value, name: () => exportForm.name.trim() || 'Hair', licence: () => exportForm.licence, licences: () => project.licences,
+  state: () => ({ name: exportForm.name.trim() || 'Hair', unsaved: unsaved.value && changes.value !== openedAt.value, busy: busy.value, asks: !!dialog.value, wearing: tryOn.on || tryOn.busy, generated: !!guide.value }),
+  begin: async (kind, name) => { await clearProject(); if (kind !== 'empty') await newFrom(kind); exportForm.name = name; await nextTick(); openedAt.value = changes.value; },
+});
 async function onReady(r: any) {
   Object.assign(info, r); if (r.note) ed.ui.message = r.note; refsRev.value++; await restoreProject(); openFromAddress();
   // offered once the kept project is back, so the Avatar never takes an empty hairstyle by mistake
-  takeBack = shell?.provide?.('hair', { itemsForAvatar, openFromAvatar, askAuthor: () => openExport('avatar'), thumbnail: async (glb: Uint8Array) => (await view.value?.thumbnail(glb, { size: 256 })) || null, state: () => ({ curves: ed.document.curves.length, name: exportForm.name, item: project.item }), projectIcon: async () => { await Promise.race([restored, new Promise((r) => setTimeout(r, 15000))]); clearTimeout(iconTimer); await drawIcon(); return projectIcon.value ? { png: projectIcon.value.png, name: exportForm.name.trim() || 'Hair', locks: ed.document.curves.length } : null; } }) || null;
+  takeBack = shell?.provide?.('hair', { agent, itemsForAvatar, openFromAvatar, askAuthor: () => openExport('avatar'), thumbnail: async (glb: Uint8Array) => (await view.value?.thumbnail(glb, { size: 256 })) || null, state: () => ({ curves: ed.document.curves.length, name: exportForm.name, item: project.item }), projectIcon: async () => { await Promise.race([restored, new Promise((r) => setTimeout(r, 15000))]); clearTimeout(iconTimer); await drawIcon(); return projectIcon.value ? { png: projectIcon.value.png, name: exportForm.name.trim() || 'Hair', locks: ed.document.curves.length } : null; } }) || null;
 }
 // Links that open the editor in a given state, for showing a step in a browser that can't click (Craft Anything's panel)
 // or sharing it: ?example=1 (the example generated hair) · ?guide=PATH (a generated hair from this site, in place of the
@@ -2718,6 +2728,7 @@ const hostApi = createHostApi({
     // the project: which one, and whether it has changes not yet saved (the window's dot)
     project: { id: project.id, name: exportForm.name.trim() || 'Hair' },
     unsaved: unsaved.value,
+    touched: unsaved.value && changes.value !== openedAt.value,
   }),
   actions: {
     pickTool, useBrush,

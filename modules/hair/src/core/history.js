@@ -41,6 +41,8 @@ export function createHistory(doc, { max = MAX_STEPS, maxChars = MAX_CHARS, leas
       present = s.snap;
       return JSON.parse(present);
     },
+    /** Whether `doc` is as it was after the last step: not while something is being dragged. The next id doesn't count, which a drawing that was given up leaves behind. */
+    at(doc) { const bare = (d) => JSON.stringify({ ...d, nextId: 0 }); return JSON.stringify(doc) === present || bare(doc) === bare(JSON.parse(present)); },
     /** Start over from `doc` (a document opened). */
     reset(doc) { past = []; future = []; chars = 0; present = JSON.stringify(doc); },
     get undoName() { return past.length ? past[past.length - 1].name : null; },

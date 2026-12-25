@@ -1,0 +1,469 @@
+{
+  "id": "hair",
+  "title": "Hair",
+  "may": "design hairstyles in Hair",
+  "note": "It works on the hairstyle you have open, or begins a new one. It opens your saved hairstyles, but saves over none.",
+  "guide": "designing-hair",
+  "gives": [
+    "worn"
+  ],
+  "takes": [],
+  "tools": [
+    {
+      "name": "read",
+      "title": "Read the open hairstyle",
+      "does": "looks",
+      "runs": "beside",
+      "text": "The open hairstyle in numbers: its groups, every lock with where it grows, how long it is and where it ends, the colors, the look, the ornaments. Everything is in centimeters, and heights count from the chin. With `of` only some locks.",
+      "input": {
+        "of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          ],
+          "description": "A group, a lock such as c12, or a list of these"
+        }
+      }
+    },
+    {
+      "name": "do",
+      "title": "Change the open hairstyle",
+      "does": "changes",
+      "text": "Change the open hairstyle, step by step, while the person watches: color, length, a straight cut, waves, curls, braids, new locks, ornaments. The whole call is one step of their undo. The first step that fails stops the rest; what came before it stays. Lengths are in centimeters. The answer says what came of each step, and what is wrong with the hair now: in the eyes, through the head or the shoulders, bare scalp.",
+      "input": {
+        "steps": {
+          "description": "Such as [{\"do\": \"color\", \"color\": \"#7a4a2b\"}, {\"do\": \"length\", \"of\": \"Back\", \"by\": -8}, {\"do\": \"grow\", \"group\": \"Fringe\", \"around\": [-40, 40], \"down\": 30, \"count\": 7, \"length\": 14}]",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "around": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  }
+                ],
+                "description": "Where on the head, in degrees from the front to her left: 0 forehead, 90 left ear, 180 back, -90 right ear. For grow [first, last]"
+              },
+              "as": {
+                "description": "For grow and draw: round locks, flat strips, or (grow) one sheet",
+                "enum": [
+                  "lock",
+                  "flat",
+                  "sheet"
+                ],
+                "type": "string"
+              },
+              "at": {
+                "description": "For ornament: how far down that lock, 0 to 1. Default: 0.9",
+                "type": "number"
+              },
+              "back": {
+                "description": "For cut: degrees it rises to the back. For scalp: the hairline there, in degrees from the top",
+                "type": "number"
+              },
+              "by": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  }
+                ],
+                "description": "For length: longer by so much, or shorter with a minus. For bend: [x, y, z], where the tips go"
+              },
+              "color": {
+                "description": "#rrggbb",
+                "type": "string"
+              },
+              "count": {
+                "description": "How many locks to grow, or how many waves",
+                "type": "number"
+              },
+              "depth": {
+                "description": "Of waves in centimeters; of a braid 0.3 to 2, 1 being usual",
+                "type": "number"
+              },
+              "do": {
+                "enum": [
+                  "color",
+                  "look",
+                  "swing",
+                  "length",
+                  "width",
+                  "tips",
+                  "wave",
+                  "curl",
+                  "twist",
+                  "ringlet",
+                  "braid",
+                  "cut",
+                  "bend",
+                  "grow",
+                  "draw",
+                  "add",
+                  "scalp",
+                  "ornament",
+                  "group",
+                  "rename",
+                  "mirror",
+                  "remove",
+                  "eyes",
+                  "undo"
+                ],
+                "type": "string"
+              },
+              "down": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  }
+                ],
+                "description": "Degrees from the top of the head: 0 top, 50 hairline in front, 85 at the ears, 105 at the back. For grow also [first, last]. Default: 35"
+              },
+              "drag": {
+                "description": "For swing, 0 to 1",
+                "type": "number"
+              },
+              "end": {
+                "description": "How locks end",
+                "enum": [
+                  "point",
+                  "blunt"
+                ],
+                "type": "string"
+              },
+              "from": {
+                "description": "For length and bend: the share of the lock from its root that stays, 0 to 0.9",
+                "type": "number"
+              },
+              "front": {
+                "description": "For scalp: the hairline there, in degrees from the top",
+                "type": "number"
+              },
+              "gravity": {
+                "description": "For swing, 0 to 2",
+                "type": "number"
+              },
+              "group": {
+                "description": "For grow and draw: the group they go into, made when it isn't there",
+                "type": "string"
+              },
+              "height": {
+                "description": "For cut: centimeters from the chin, below it with a minus",
+                "type": "number"
+              },
+              "length": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  }
+                ],
+                "description": "Of new locks, or [first, last]"
+              },
+              "lift": {
+                "description": "For grow and scalp: how far off the head",
+                "type": "number"
+              },
+              "lines": {
+                "description": "For look: fine lines on each lock, 0 to 12",
+                "type": "number"
+              },
+              "lock": {
+                "description": "For ornament: the lock it sits on",
+                "type": "string"
+              },
+              "name": {
+                "description": "For group and rename",
+                "type": "string"
+              },
+              "of": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ],
+                "description": "Which locks: \"all\", a group, a lock such as c12, or a list of these. For color, cut and mirror: groups. Default: all"
+              },
+              "off": {
+                "description": "Take away what the step makes",
+                "type": "boolean"
+              },
+              "ornament": {
+                "description": "For ornament",
+                "enum": [
+                  "Small ball",
+                  "Bun ball",
+                  "Small bow",
+                  "Ribbon bow",
+                  "Big ribbon",
+                  "Hair pin",
+                  "Crossed pins",
+                  "Three pins",
+                  "Hair tie",
+                  "Scrunchie",
+                  "Small crown"
+                ],
+                "type": "string"
+              },
+              "out": {
+                "description": "For bend: away from the head, for more volume",
+                "type": "number"
+              },
+              "outline": {
+                "description": "For look: millimeters, 0 to 3",
+                "type": "number"
+              },
+              "pair": {
+                "description": "For ornament: another on the other side",
+                "type": "boolean"
+              },
+              "piece": {
+                "description": "For add",
+                "enum": [
+                  "Fringe",
+                  "Side locks",
+                  "Back",
+                  "Ringlet",
+                  "Upturned strand",
+                  "Flat lock",
+                  "Bun"
+                ],
+                "type": "string"
+              },
+              "plane": {
+                "description": "For wave: degrees to turn them from side to side (0) to in and out (90)",
+                "type": "number"
+              },
+              "points": {
+                "description": "For draw: from the root to the tip, each [x, y, z] from the chin: to her left, up, to the front",
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "maxItems": 40,
+                "minItems": 2,
+                "type": "array"
+              },
+              "radius": {
+                "description": "Of curls",
+                "type": "number"
+              },
+              "rim": {
+                "description": "For look: the light around the edge, 0 to 1",
+                "type": "number"
+              },
+              "root": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "description": "For color: at the roots, #rrggbb. For width: the root's share of the widest place"
+              },
+              "shade": {
+                "description": "For color: in the shadow, #rrggbb",
+                "type": "string"
+              },
+              "shine": {
+                "description": "For look, 0 to 1",
+                "type": "number"
+              },
+              "side": {
+                "description": "Of these, only the locks that grow on that half of the head",
+                "enum": [
+                  "left",
+                  "right",
+                  "front",
+                  "back"
+                ],
+                "type": "string"
+              },
+              "sides": {
+                "description": "For cut: degrees it rises to her left. For scalp: the hairline there",
+                "type": "number"
+              },
+              "size": {
+                "description": "For ornament",
+                "type": "number"
+              },
+              "stiffness": {
+                "description": "For swing, 0 to 4",
+                "type": "number"
+              },
+              "tail": {
+                "description": "Of a braid: the share after the tie, 0 to 0.4",
+                "type": "number"
+              },
+              "taper": {
+                "description": "For tips: the share of the length that gets narrower",
+                "type": "number"
+              },
+              "tight": {
+                "description": "Of a braid, 1 being usual",
+                "type": "number"
+              },
+              "times": {
+                "description": "For width: so many times as wide",
+                "type": "number"
+              },
+              "tip": {
+                "description": "For width: the tip's share of the widest place",
+                "type": "number"
+              },
+              "to": {
+                "description": "For length: so long",
+                "type": "number"
+              },
+              "turn": {
+                "description": "For ornament, in degrees",
+                "type": "number"
+              },
+              "turns": {
+                "description": "Of curls, twists and ringlets, over the whole lock",
+                "type": "number"
+              },
+              "vary": {
+                "description": "For grow: 0 all alike, 1 very uneven",
+                "type": "number"
+              },
+              "width": {
+                "description": "Of a lock at its widest",
+                "type": "number"
+              }
+            },
+            "required": [
+              "do"
+            ],
+            "type": "object"
+          },
+          "maxItems": 60,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ]
+    },
+    {
+      "name": "look",
+      "title": "Look at the open hairstyle",
+      "does": "looks",
+      "text": "A picture of the hair on the character's head from several places, side by side. The person's own view stays as it is. With `ids` each lock has its id on it.",
+      "input": {
+        "views": {
+          "description": "Each one of front, left, back, right, front-left, front-right, back-left, back-right, above, face, or {\"around\": 60, \"up\": 10, \"near\": \"c12\"}: degrees to her left, degrees up from level, and a lock, a group or \"face\" to come close to. Default: front, left and back",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "around": {
+                    "type": "number"
+                  },
+                  "near": {
+                    "type": "string"
+                  },
+                  "up": {
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        },
+        "ids": {
+          "description": "Whether each lock has its id written on it",
+          "type": "boolean"
+        },
+        "size": {
+          "description": "How many pixels wide each view is",
+          "maximum": 900,
+          "minimum": 240,
+          "type": "integer"
+        }
+      }
+    },
+    {
+      "name": "check",
+      "title": "Check the open hairstyle",
+      "does": "looks",
+      "text": "What a picture doesn't show: hair in the eyes, through the head or the body, bare scalp between the locks, too many triangles, and whether its file keeps to the format. Says what is wrong in words."
+    }
+  ],
+  "list": {
+    "text": "which hairstyle is open, and those there are to open: the person's own, and the ready-made ones."
+  },
+  "open": {
+    "text": "the hairstyle `name` from the Library; a ready-made one opens as a copy. With `new` a new one of that name: `start` is \"empty\", or \"sample\" for a short one to begin with."
+  },
+  "save": {
+    "text": "the open hairstyle, under a new `name`."
+  },
+  "export": {
+    "text": "the open hairstyle.",
+    "formats": {
+      "hair": "the hair as something a character wears, .vrmxw",
+      "ornaments": "its bows, pins and ties as something of their own, .vrmxw"
+    }
+  }
+}

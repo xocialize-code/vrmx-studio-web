@@ -429,6 +429,33 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     state.root = null; state.vrm = null; state.headBone = null; state.clay = false;
   }
 
+  /** `draw(root)` with the hair item (GLB bytes) worn at rest and everything else set aside: the view, the light, what is tried on. All of it is put back after. */
+  async function aside(bytes, draw) {
+    const was = { pos: camera.position.clone(), target: controls.target.clone(), near: camera.near, far: camera.far, shift };
+    const keep = state.tryOn; // something tried on: set aside, put back after
+    if (keep) { state.tryOn = null; keep.root.visible = false; for (const x of keep.helpers || []) x.visible = false; }
+    const gizmo = state.handles?.getHelper(), gizmoWas = gizmo?.visible;
+    if (gizmo) gizmo.visible = false;
+    state.lookHidden = true; // the item's own picture: not two hairs in one place
+    if (state.itemLook) state.itemLook.root.visible = false;
+    try {
+      await api.tryOn(bytes);
+      const root = state.tryOn.root;
+      stepTryOn(0);
+      root.updateMatrixWorld(true);
+      return await draw(root);
+    } finally {
+      endTryOn();
+      if (keep) { keep.root.visible = true; for (const x of keep.helpers || []) x.visible = true; state.tryOn = keep; }
+      if (gizmo) gizmo.visible = gizmoWas;
+      state.lookHidden = false;
+      shift = was.shift; resize();
+      camera.position.copy(was.pos); controls.target.copy(was.target); camera.near = was.near; camera.far = was.far;
+      camera.up.set(0, 1, 0); camera.lookAt(was.target); camera.updateProjectionMatrix(); controls.update();
+      aimLight();
+    }
+  }
+
   const api = {
     get renderer() { return rh.renderer; },
     get scene() { return scene; },
@@ -661,6 +688,24 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
       return parts;
     },
     /**
+     * Heights of the body that say how long hair is, in head-bone space (metres): → { chin, marks: [{ name, y }] }, from the top down. The chin is felt for from the front: the lowest place where the face still stands out before the neck.
+     * Measured once per head; a head without a body (the clay one) has its own only.
+     */
+    landmarks() {
+      if (!state.root || !state.headBone) return null;
+      if (state.markCache?.key === state.root.uuid) return state.markCache.marks;
+      const bone = state.headBone, front = (y) => { const h = api.bodyHits([0, y, 0.4], [0, y, -0.1])[0]; return h ? h.point[2] : null; }, marks = [];
+      const nose = front(0.05) ?? 0.08; let chin = -0.02; for (let y = 0.05; y > -0.09; y -= 0.0025) { const z = front(y); if (z == null || z < nose - 0.045) { chin = y + 0.0025; break; } }
+      let top = 0.2; for (let y = 0.35; y > 0.1; y -= 0.0025) if (api.bodyHits([0, y, 0.4], [0, y, -0.4]).length) { top = y; break; }
+      bone.updateWorldMatrix(true, false); marks.push({ name: 'top of the head', y: top });
+      const h = state.vrm?.humanoid, v = new THREE.Vector3();
+      for (const [name, ...bones] of [['eyes', 'leftEye'], ['shoulders', 'leftUpperArm'], ['chest', 'upperChest', 'chest'], ['waist', 'spine'], ['hips', 'hips'], ['knees', 'leftLowerLeg']]) {
+        const n = bones.map((b) => h?.getRawBoneNode(b)).find(Boolean); if (!n) continue; n.updateWorldMatrix(true, false); bone.worldToLocal(v.setFromMatrixPosition(n.matrixWorld)); marks.push({ name, y: v.y });
+      }
+      marks.splice(marks.findIndex((x) => x.y < chin) < 0 ? marks.length : marks.findIndex((x) => x.y < chin), 0, { name: 'chin', y: chin });
+      state.markCache = { key: state.root.uuid, marks: { chin, marks } }; return state.markCache.marks;
+    },
+    /**
      * Where the straight way from a to b (head-bone space, metres) crosses the body as it stands on the stage (gap plan
      * B1): → [{ t (0–1 along the way), point }] in order. Rays hit a posed copy of the body (bodySnapshot), the whole of
      * it even when the Bust look trims it, as V1's collision meshes count while hidden.
@@ -797,18 +842,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
      * picture (B14), where the hair is on the far side of the head from the front. → Uint8Array
      */
     async thumbnail(bytes, { size = 256, margin = 1.25, from = 'front' } = {}) {
-      const was = { pos: camera.position.clone(), target: controls.target.clone(), near: camera.near, far: camera.far, shift };
-      const keep = state.tryOn; // something tried on: set aside, put back after
-      if (keep) { state.tryOn = null; keep.root.visible = false; for (const x of keep.helpers || []) x.visible = false; }
-      const gizmo = state.handles?.getHelper(), gizmoWas = gizmo?.visible;
-      if (gizmo) gizmo.visible = false;
-      state.lookHidden = true; // the item's own picture: not two hairs in one place
-      if (state.itemLook) state.itemLook.root.visible = false;
-      try {
-        await api.tryOn(bytes);
-        const root = state.tryOn.root;
-        stepTryOn(0);
-        root.updateMatrixWorld(true);
+      return aside(bytes, async (root) => {
         const box = new THREE.Box3().setFromObject(root), c = box.getCenter(new THREE.Vector3()), dim = box.getSize(new THREE.Vector3());
         shift = 0; resize(); // centred: the crop is the middle of the canvas
         let w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
@@ -836,16 +870,33 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
         img.close();
         return new Uint8Array(await (await out.convertToBlob({ type: 'image/png' })).arrayBuffer());
-      } finally {
-        endTryOn();
-        if (keep) { keep.root.visible = true; for (const x of keep.helpers || []) x.visible = true; state.tryOn = keep; }
-        if (gizmo) gizmo.visible = gizmoWas;
-        state.lookHidden = false;
-        shift = was.shift; resize();
-        camera.position.copy(was.pos); controls.target.copy(was.target); camera.near = was.near; camera.far = was.far;
-        camera.lookAt(was.target); camera.updateProjectionMatrix(); controls.update();
-        aimLight();
-      }
+      });
+    },
+    /**
+     * The hair item worn on the head from several places (an agent's look, src/agent/views.js). `views`: { way: the unit direction to look from (head-bone space), at?: the middle of the picture (head-bone metres), size?: how many
+     * metres of it to show; without them, all of the hair and the head }. `each(canvas, i, camera, toWorld)` is called in the task that drew view i, so it can copy the canvas. Drawn on a canvas of its own size, whatever is on screen.
+     */
+    async shots(bytes, { views, width, height, each }) {
+      return aside(bytes, (root) => {
+        const bone = state.headBone.matrixWorld, turn = new THREE.Matrix4().extractRotation(bone), toWorld = (p) => new THREE.Vector3(...p).applyMatrix4(bone);
+        const all = new THREE.Box3().setFromObject(root); all.expandByPoint(toWorld([0, -0.09, 0.02])); all.expandByPoint(toWorld([0, 0.2, 0.02]));
+        shift = 0; rh.resize(width, height); camera.aspect = width / height; camera.clearViewOffset(); camera.updateProjectionMatrix(); // twice as fine as it is shown, where the screen is
+        const up = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), wide = up * camera.aspect, v = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3();
+        views.forEach(({ way, at, size }, i) => {
+          z.set(...way).applyMatrix4(turn).normalize(); const c = at ? toWorld(at) : all.getCenter(new THREE.Vector3());
+          camera.up.set(0, 1, 0); if (Math.abs(z.y) > 0.99) camera.up.set(0, 0, -1).applyMatrix4(turn);
+          camera.position.copy(c).add(z); camera.lookAt(c); camera.updateMatrixWorld(true); camera.matrixWorld.extractBasis(x, y, new THREE.Vector3());
+          // as near as every corner still fits, or `size` across the narrower way
+          let d = size ? size / 2 / Math.min(up, wide) : 0;
+          if (!size) for (let k = 0; k < 8; k++) { v.set(k & 1 ? all.max.x : all.min.x, k & 2 ? all.max.y : all.min.y, k & 4 ? all.max.z : all.min.z).sub(c); d = Math.max(d, v.dot(z) + (Math.max(Math.abs(v.dot(x)) / wide, Math.abs(v.dot(y)) / up)) * 1.04); }
+          camera.position.copy(c).addScaledVector(z, d); controls.target.copy(c); camera.near = Math.max(d / 200, 0.005); camera.far = d * 40; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+          aimLight(true);
+          // twice, each as a frame of its own: the camera and the lights are read once a frame, and a covered page has none
+          if (rh.backend !== 'webgl') canvas.width = canvas.width; // eslint-disable-line no-self-assign -- else WebGPU hands out the first view's picture until the task ends
+          for (let k = 0; k < 2; k++) { rh.renderer.updateFrame?.(); rh.render(1, false); }
+          each(canvas, i, camera, toWorld);
+        });
+      });
     },
 
     /** A PNG of the stage as it is drawn now (Uint8Array), read in the task that drew it. */

@@ -34,6 +34,7 @@ const CURL_R_MAX = 0.06, CURL_D_MAX = 8; // the curl sliders' reach (document.js
 /** Which way a curl winds: 1 or −1, from its first place that turns (a place may be 0). */
 export const curlWay = (c) => Math.sign(c.d.find((v) => v !== 0) || 1);
 const SAME_SPOT = 0.003; // metres
+const REST = 5000; // ms: something held this long without moving isn't being dragged any more
 
 export function createEditor({ storage = globalThis.localStorage, autosave = true, key = AUTOSAVE_KEY } = {}) {
   // key: where the document is kept between visits (the studio keeps one per character)
@@ -46,7 +47,9 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
   // library entry a click in the view puts on the hair (H2-14), or null
   const ui = reactive({ drawing: null, extending: null, undoName: null, redoName: null, message: '', revision: 0, lock: false, lockWidth: 0.012, view: [0, 0, 1], ribEnds: null, layer: 'mid', curtain: { ...CURTAIN_DEFAULTS }, placing: null });
 
+  let touched = -Infinity; // when the document changed last
   function changed() {
+    touched = performance.now();
     checkLattice();
     triggerRef(doc);
     ui.revision++;
@@ -1236,6 +1239,17 @@ export function createEditor({ storage = globalThis.localStorage, autosave = tru
       clearSelection();
       commit(name);
       return true;
+    },
+    /** Whether nothing is being dragged just now: the document is as the last step left it, or hasn't changed for a while. */
+    settled: () => performance.now() - touched > REST || history.at(doc.value),
+    /** The document changed as a whole, by somebody who worked on a copy of it (an agent), as one undo step. The selection stays, as far as it is still there. */
+    replaceWith(next, name) {
+      if (ui.drawing) api.finishDrawing();
+      if (!history.at(doc.value)) commit('Edit'); // what was changed before it and never made a step
+      doc.value = next;
+      lattice = null; ui.lattice = null;
+      prune();
+      commit(name);
     },
     clearAll() {
       doc.value = fillDefaults(newDocument());

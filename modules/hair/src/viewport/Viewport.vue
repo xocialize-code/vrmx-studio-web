@@ -820,12 +820,12 @@ async function setHead(bytes) {
 
 let thumbQueue = Promise.resolve();
 // the item's picture, with the drawing lines, the generated hair and the reference pictures set aside (thumbnail, below)
-async function takeThumbnail(bytes, o) {
+async function takeThumbnail(bytes, o, how = 'thumbnail') {
   const lines = overlay?.root.visible, guides = stage.value.guides.visible, pictures = refs?.group.visible;
   if (overlay) overlay.root.visible = false;
   stage.value.guides.visible = false;
   if (refs) refs.group.visible = false; // the reference pictures stay out of the item's picture
-  try { return await stage.value.thumbnail(bytes, o); } finally {
+  try { return await stage.value[how](bytes, o); } finally {
     if (overlay) overlay.root.visible = lines;
     if (stage.value) stage.value.guides.visible = guides;
     if (refs) refs.group.visible = pictures;
@@ -861,6 +861,12 @@ defineExpose({
    *  back, so a second begun meanwhile would put back the first one's changes. */
   thumbnail: (bytes, o = {}) => {
     const run = thumbQueue.then(() => takeThumbnail(bytes, o));
+    thumbQueue = run.catch(() => {});
+    return run;
+  },
+  /** The same from several places, for an agent (stage.shots). */
+  shots: (bytes, o) => {
+    const run = thumbQueue.then(() => takeThumbnail(bytes, o, 'shots'));
     thumbQueue = run.catch(() => {});
     return run;
   },
