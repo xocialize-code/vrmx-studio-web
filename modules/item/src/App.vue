@@ -438,7 +438,7 @@ watch(() => selected.value?.recipe.look?.placed?.length ?? 0, (n) => { if (workS
 let touch: ReturnType<typeof createTouch> | null = null;
 function touched() {
   const g = selected.value;
-  if (!g || ui.panel !== 'look' || !inFront()) return null;
+  if (!g || ui.panel !== 'look' || !inFront() || onlyStage.value) return null; // (beside a host's picture editor she is only turned)
   return {
     id: g.id, placed: JSON.parse(JSON.stringify(g.recipe.look?.placed || [])),
     tall: (image: string) => { const l = outfit.tiles()[image]?.levels[0]; return l ? l.h / l.w : 1; },
