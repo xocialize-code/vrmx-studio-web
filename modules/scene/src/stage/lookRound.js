@@ -17,6 +17,7 @@ export class LookRound {
     on(element, 'pointerdown', (e) => { if (!this.enabled || e.button > 0) return; this.pointers.set(e.pointerId, [e.clientX, e.clientY]); element.setPointerCapture?.(e.pointerId); });
     on(element, 'pointermove', (e) => {
       const was = this.pointers.get(e.pointerId); if (!this.enabled || !was) return;
+      if (!e.buttons) { this.pointers.delete(e.pointerId); return; }   // it was let go where the page didn't hear of it, such as over another window
       const k = (this.camera.fov * Math.PI) / 180 / Math.max(1, element.clientHeight); // what is under the pointer stays under it
       this.pointers.set(e.pointerId, [e.clientX, e.clientY]);
       this.turn((e.clientX - was[0]) * k, (e.clientY - was[1]) * k); this.onUse();

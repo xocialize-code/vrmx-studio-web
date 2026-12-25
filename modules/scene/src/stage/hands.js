@@ -107,6 +107,7 @@ export function createHands({ host, canvas, camera, shown, getWorld, pick, may, 
   const drag = (/** @type {PointerEvent} */ e) => {
     if (!held || e.pointerId !== held.id) return;
     e.stopPropagation();
+    if (!e.buttons) { put(); return; }   // let go where the page didn't hear of it: it stays where it was last
     if (!held.moved) { if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < STILL) return; held.moved = true; held.placing = new Placing(getWorld(), node, { snap }); canvas.style.cursor = 'grabbing'; }
     // one place for each picture, however often the pointer says something
     waits = e; if (!asked) asked = requestAnimationFrame(() => { asked = 0; if (waits) step(waits); waits = null; });
@@ -131,8 +132,9 @@ export function createHands({ host, canvas, camera, shown, getWorld, pick, may, 
   const lift = (/** @type {PointerEvent} */ e) => {
     if (!held || e.pointerId !== held.id) return;
     e.stopPropagation(); if (held.moved) step(e);
-    const was = done(); if (was.list) onMoved(was.list, was.ringed ? 'Turn' : 'Move');
+    put();
   };
+  function put() { const was = done(); if (was.list) onMoved(was.list, was.ringed ? 'Turn' : 'Move'); }
   /** Back to where it was: Escape, or another program took the pointer. */
   const drop = () => { if (!held) return false; const was = done(); if (was.placing) live(was.placing.all(was.placing.start)); return true; };
   host.addEventListener('pointerdown', press, true);   // before the camera's own controls hear of it

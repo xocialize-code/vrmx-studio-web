@@ -147,6 +147,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
   /** Behind her a drag turns the view round her, as it does round the scene; through her eyes what is under the pointer stays there. */
   const drag = (/** @type {PointerEvent} */ e) => {
     if (!state.walk || !down) return;
+    if (!e.buttons) { down = null; return; }   // let go where the page didn't hear of it
     const eyes = state.walk.eyes, k = (eyes ? (state.walk.camera.camera.fov * Math.PI) / 180 : Math.PI * 1.3) / Math.max(1, host.clientHeight);
     state.walk.look((down[0] - e.clientX) * k, (eyes ? down[1] - e.clientY : e.clientY - down[1]) * k); down = [e.clientX, e.clientY];
   };
