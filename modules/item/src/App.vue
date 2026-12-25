@@ -285,6 +285,7 @@ const hostedParts = computed(() => shell?.hosted?.value || []);
 const menusHosted = computed(() => hostedParts.value.includes('item-top'));
 // the host shows her beside its own picture editor, so there is room for the stage alone
 const onlyStage = computed(() => hostedParts.value.includes('all-but-stage'));
+watch(onlyStage, (only) => { if (!only) stage.value?.lookClose(null); });
 async function askHost(text: string) {
   if (host.confirm) { try { return !!(await host.confirm(text)); } catch { return false; } }
   return confirm(text);
@@ -782,6 +783,13 @@ function listen(source: () => unknown, fn: (v: any) => void) {
 const hostActions: Record<string, (...a: any[]) => any> = {
   // what is painted in the host's own picture editor, with every change: a sheet it was given (host part `paint`), as base64
   paintSheet: async (id: string, base64: string) => { await ready; try { return await work.paintSheet(id, fromBase64(base64)); } catch (e: any) { return { failed: e?.message || String(e) }; } },
+  // and she is seen from near while it is painted: the sheet's garment, from the front or the back
+  lookAtSheet: async (id: string, side = 'front') => {
+    await ready;
+    const g = work.garmentOf(id), box = g && preview.value?.boxOf(g);
+    if (box) stage.value?.lookClose({ box, side: side === 'back' ? 'back' : 'front' });
+    return { ok: !!box };
+  },
   runMenu,
   runCommand: (id: string, params: any) => runCatalog(id, params, catalogCtx()),
   saveProject: (asNew = false) => saveProject(!!asNew),

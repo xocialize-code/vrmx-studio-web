@@ -31,7 +31,7 @@ import { FIT_CONTROLS, adjustValue } from '@vrmxa-core/closet/fit.js';
 import { changeFunction, latticePoints } from '../clothes/place.js';
 import { STAGE_FOV, cameraFor, ringRadii, keyLightOffset } from '@/stage/framing.js';
 import { untone } from '@/stage/tonemap.js';
-import { VIEWS, RELAXED, COMPILE_WAIT_MS, rendererChoice, framingOf } from './views.js';
+import { VIEWS, RELAXED, COMPILE_WAIT_MS, rendererChoice, framingOf, closeOn } from './views.js';
 import { BLUSH_COLOUR } from '../states/show.js';
 
 // The expression state shown (VRMX-A §6.4) is two expressions of the stage's own, registered on the model while a state
@@ -127,7 +127,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
 
   let disposed = false;
   let loadSeq = 0; // each load's number: an older one that finishes parsing after a newer one began is dropped
-  const state = { vrm: null, root: null, box: null, head: null, view: 'front', live: null, lost: null, reveal: null, ready: null, expression: 'neutral', restHead: null, json: null };
+  const state = { vrm: null, root: null, box: null, head: null, view: 'front', close: null, live: null, lost: null, reveal: null, ready: null, expression: 'neutral', restHead: null, json: null };
   const blinking = { t: -1 };
   const BLINK_TIME = 0.22;
   const v3 = new THREE.Vector3();
@@ -214,8 +214,8 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
 
   function frame() {
     if (!state.box) return;
-    const f = framingOf(state.view);
-    const cam = cameraFor({ box: state.box, head: state.head }, f.framing, f.side, camera.fov);
+    const f = framingOf(state.view), c = state.close;
+    const cam = c ? cameraFor({ box: c.box }, closeOn(c.box, camera.aspect, c.side), c.side, camera.fov) : cameraFor({ box: state.box, head: state.head }, f.framing, f.side, camera.fov);
     controls.target.fromArray(cam.target);
     camera.position.fromArray(cam.position);
     camera.near = Math.max(cam.distance / 200, 0.005);
@@ -1183,8 +1183,14 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
     /** 'front' (the full figure), 'side' or 'face' (head and shoulders, close). Puts the camera back for it. */
     setView(view = 'front') {
       state.view = VIEWS.includes(view) ? view : 'front';
+      state.close = null;
       frame();
       return state.view;
+    },
+    /** One part of what is shown, whole and near ({ box: { min, max } in metres, side: 'front', 'back' or 'side' }), until a view is chosen; null: the view again. */
+    lookClose(close = null) {
+      state.close = close;
+      frame();
     },
     /** Put the camera back to the view's own placement. */
     reframe: () => frame(),

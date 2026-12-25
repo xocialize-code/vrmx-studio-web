@@ -11,6 +11,12 @@ export function framingOf(view) {
   return { framing: 'body', side: 'front' };
 }
 
+/** The framing (the kit's cameraFor) that shows one part of what stands there whole and as near as it goes: its box, on a stage this wide for its height. */
+export function closeOn({ min, max }, aspect = 1, side = 'front') {
+  const high = Math.max(max[1] - min[1], 1e-3), wide = side === 'side' ? max[2] - min[2] : max[0] - min[0];
+  return { anchor: 'box', worldHeight: Math.max(1, wide / aspect / high), offset: 0, height: 0.88, bottom: 0.06 };
+}
+
 // The display pose: arms relaxed down, as in the design pictures. Normalized bones rest in a T-pose in VRM 1.0, so this
 // gives the same pose whatever the model's own rest pose is (the old studio's).
 export const RELAXED = [['leftUpperArm', -1.12], ['rightUpperArm', 1.12]];

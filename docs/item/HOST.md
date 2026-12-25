@@ -15,7 +15,7 @@ the page works as on the web.
 | `onState(fn)` | Calls `fn(state)` when the snapshot changes, at most once a frame; returns a function that stops it |
 | `menus()` / `onMenus(fn)` | The menu bar as data: `[{ id, label, items }]`, an item `{ sep: true }` or `{ id, label, key, disabled, checked }`, the hair designer's shape (`docs/hair/HOST.md`) |
 | `catalog()` / `onCatalog(fn)` | Every control as a command (below) |
-| `do(name, ...args)` | Runs an action: `runMenu(id)`, `runCommand(id, params)`, `saveProject(asNew)`, `projectSnapshot({ name, asNew })`, `markSaved(mark)`, `openProjectFiles(files, { copy })`, `newOutfit({ name, presets })`, `paintSheet(id, base64)` ("Painting", below) |
+| `do(name, ...args)` | Runs an action: `runMenu(id)`, `runCommand(id, params)`, `saveProject(asNew)`, `projectSnapshot({ name, asNew })`, `markSaved(mark)`, `openProjectFiles(files, { copy })`, `newOutfit({ name, presets })`, `paintSheet(id, base64)` and `lookAtSheet(id, side)` ("Painting", below) |
 | `actions` | The actions' names |
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there |
 | `host()` | `{ parts }`: the parts a host has replaced |
@@ -44,6 +44,8 @@ A host with a picture editor of its own can open a garment's sheet in it (`src/o
 2. After each change the host gives the whole painted picture back: `do('paintSheet', id, base64)`. The garment wears it at once. What lies outside the parts is dropped, and an empty sheet takes the paint off.
 3. The answer is `{ ok: true, parts }`, `{ failed: why }` for a picture that can't be used (one that isn't square), or `{ stopped: why }` when the sheet belongs to nothing any more: its garment is gone, another
    sheet took its place, or the page was loaded again. The host then sends no more of it.
+
+`do('lookAtSheet', id, 'front' or 'back')` shows the sheet's garment whole and near on the stage, until a view is chosen or `all-but-stage` ends.
 
 All of one painting is one undo step, until something else is changed in between. Choosing Paint Details again goes on with the same `id` while the parts lie as they did and the garment wears what was
 painted there last; else it is a new sheet. A garment that is cut otherwise meanwhile keeps its paint on the same cloth. The page keeps only paint that the garment or an undo step still names.

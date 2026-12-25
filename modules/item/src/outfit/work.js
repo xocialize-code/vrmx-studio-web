@@ -93,6 +93,8 @@ export function createWork({ outfit, built, take, draw = sheetPng, drawParts = s
       }
       return { id: sheet, title: labelOf(id), ...drawParts(b, layout, tilesOf(id), recipeOf(id).look.colors?.base || '#ffffff') };
     },
+    /** The garment a sheet belongs to, or null once it belongs to nothing. */
+    garmentOf: (sheet) => { const g = open.get(sheet)?.garment; return outfit.state.garments.some((x) => x.id === g) ? g : null; },
     /**
      * What the sheet looks like now (a file, bytes, or pixels). An empty one takes the paint off. All that comes from one
      * sheet, with nothing else done in between, is one undo step.

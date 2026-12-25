@@ -1,13 +1,23 @@
 // The stage's plain parts: the views, the expressions menu and the appear animation's look.
 import { describe, it, expect } from 'vitest';
-import { VIEWS, framingOf, expressionMenu, stateOfValue, revealLook, rendererChoice } from '../src/stage/views.js';
-import { FRAMINGS } from '@/stage/framing.js';
+import { VIEWS, framingOf, closeOn, expressionMenu, stateOfValue, revealLook, rendererChoice } from '../src/stage/views.js';
+import { FRAMINGS, STAGE_FOV, cameraFor } from '@/stage/framing.js';
 
 describe('views', () => {
   it('maps each view to a framing the studio kit has', () => {
     for (const v of VIEWS) expect(FRAMINGS[framingOf(v).framing]).toBeTruthy();
     expect(framingOf('side')).toEqual({ framing: 'body', side: 'side' });
     expect(framingOf('nonsense')).toEqual(framingOf('front'));
+  });
+  it('shows one part whole and near, a wide one and a high one, on a narrow stage and a wide one', () => {
+    const half = Math.tan((STAGE_FOV * Math.PI) / 360);
+    for (const box of [{ min: [-0.6, 1, -0.1], max: [0.6, 1.4, 0.1] }, { min: [-0.2, 0.1, -0.2], max: [0.2, 1.1, 0.2] }]) for (const aspect of [0.8, 1.6]) for (const side of ['front', 'back']) {
+      const c = cameraFor({ box }, closeOn(box, aspect, side), side), up = half * c.distance, out = up * aspect, middle = (box.min[1] + box.max[1]) / 2;
+      expect(Math.sign(c.position[2])).toBe(side === 'back' ? -1 : 1);
+      expect(up).toBeGreaterThan((box.max[1] - box.min[1]) / 2 + Math.abs(c.target[1] - middle)); // all of its height
+      expect(out).toBeGreaterThan((box.max[0] - box.min[0]) / 2); // and its width
+      expect(Math.min(up / ((box.max[1] - box.min[1]) / 2), out / ((box.max[0] - box.min[0]) / 2))).toBeLessThan(1.2); // and no further away than that takes
+    }
   });
   it('takes the renderer from the address, else auto', () => {
     expect(rendererChoice('webgl')).toBe('webgl');

@@ -307,6 +307,13 @@ export function createOutfitPreview({ model, body, material, pictures = () => ({
     linings(id) { return shown.get(id)?.linings ?? []; },
     /** The meshes drawing a garment. */
     meshes(id) { return shown.get(id)?.meshes ?? []; },
+    /** Where a garment is on the stage, as she stands now: { min, max } in metres, or null. */
+    boxOf(id) {
+      const e = shown.get(id), b = new THREE.Box3();
+      if (!e) return null;
+      for (const m of e.meshes) b.expandByObject(m, true);
+      return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() };
+    },
     /** A swinging garment's own bones on the stage (rigOn's), or null. */
     rig(id) { return shown.get(id)?.rig ?? null; },
     /** Moves the swinging garments' own bones: once a frame, after the body's own update and before the frame is drawn. */
