@@ -22,7 +22,7 @@ const STEP = 1 / 60;
 const SURROUNDINGS = 'scene-page:surroundings';
 
 /** `switchedBy` (the engine's own list of behaviours names it): shown while an item is in a state, such as a lamp's light with its switch. */
-class SwitchedBy extends Behaviour {
+export class SwitchedBy extends Behaviour {
   ready() {
     const item = /** @type {any} */ (this.node.tree.find(this.params.item)), to = (/** @type {any} */ s) => { this.node.object3d.visible = s === (this.params.state ?? 'on'); };
     if (!item) return;

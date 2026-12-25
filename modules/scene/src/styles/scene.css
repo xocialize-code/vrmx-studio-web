@@ -44,3 +44,13 @@
 .sc-bar .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .sc-bar .sub { flex: none; color: var(--hs-para); }
 .sc-bar .hs-btn { flex: none; height: 24px; padding: 0 9px; }
+
+/* walking: what she could do now, and the keys */
+.sc-offer .hs-btn { display: inline-flex; align-items: center; gap: 7px; }
+.sc-stage .sc-offer { padding-left: 8px; }
+.hs-stage kbd, .sc-walk kbd { display: inline-block; min-width: 17px; padding: 1px 4px; border-radius: 4px; background: #00000040; border: 1px solid #ffffff2e; font: 600 10.5px/1.3 inherit; font-family: inherit; text-align: center; }
+.sc-keys dd { white-space: nowrap; }
+.sc-has { list-style: none; margin: 0; padding: 0; }
+.sc-has li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; font-size: 12px; color: var(--hs-heading); }
+.sc-has .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-has .hs-btn { flex: none; height: 22px; padding: 0 8px; }

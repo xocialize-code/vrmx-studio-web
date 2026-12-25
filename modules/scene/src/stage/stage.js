@@ -4,7 +4,9 @@
 //
 //   createSceneStage(element, { onPick, onUse, onView, onLost, onAgain (the card was lost: show the scene once more) }) →
 //     { show(world) (null: nothing), setView(id, { atOnce }), view, goTo(id), select(id), setLook(look), look, changed(),
-//       key(code, down), setActive(on), picture({ width, height }) → a PNG, measure(frames), figures(), backend, dispose() }
+//       walk(walk) (null: back to where one was), key(code, down), setActive(on), picture({ width, height }) → a PNG, measure(frames), figures(), backend, dispose() }
+//
+// While somebody walks (scene/walk.js) her world is drawn instead, by her own camera, with every frame; the scene waits as it is.
 import { BufferGeometry, Color, Float32BufferAttribute, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, Raycaster, Vector2, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RenderHost } from '@vrmxg/render';
@@ -22,15 +24,15 @@ const ease = (/** @type {number} */ t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 
 /** The renderer asked for in the address (`?renderer=webgpu|webgl`), else the engine's own choice. */
 const asked = () => { const v = new URLSearchParams(globalThis.location?.search || '').get('renderer'); return v === 'webgpu' || v === 'webgl' ? v : 'auto'; };
 
-/** @param {HTMLElement} host @param {{ onPick?: (id: string | null) => void, onUse?: (id: string) => void, onView?: (id: string | null) => void, onLost?: (message: string) => void, onAgain?: () => void, renderer?: any }} [o] */
-export async function createSceneStage(host, { onPick = () => {}, onUse = () => {}, onView = () => {}, onLost = () => {}, onAgain = () => {}, renderer = asked() } = {}) {
+/** @param {HTMLElement} host @param {{ onPick?: (id: string | null) => void, onUse?: (id: string) => void, onView?: (id: string | null) => void, onLost?: (message: string) => void, onAgain?: () => void, onWalk?: (over: boolean) => void, renderer?: any }} [o] onWalk: after each frame of a walk; over: the card was lost, and the walk with it */
+export async function createSceneStage(host, { onPick = () => {}, onUse = () => {}, onView = () => {}, onLost = () => {}, onAgain = () => {}, onWalk = () => {}, renderer = asked() } = {}) {
   const canvas = document.createElement('canvas');
   Object.assign(canvas.style, { display: 'block', width: '100%', height: '100%', touchAction: 'none' });
   host.appendChild(canvas);
   let rh = await RenderHost.create({ canvas, backend: renderer });
   const camera = new PerspectiveCamera(FOV.outside, 1, 0.05, 400), calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const shown = (/** @type {any} */ c) => { const color = new Color(c); return rh.renderer.isWebGPURenderer ? untone(color) : color; };
-  const state = { world: /** @type {any} */ (null), view: /** @type {string | null} */ (null), own: false, lens: /** @type {any} */ (null), look: 'finished', chosen: /** @type {string | null} */ (null), flight: /** @type {any} */ (null), active: true, dirty: true, disposed: false };
+  const state = { world: /** @type {any} */ (null), walk: /** @type {any} */ (null), before: { orbit: false }, view: /** @type {string | null} */ (null), own: false, lens: /** @type {any} */ (null), look: 'finished', chosen: /** @type {string | null} */ (null), flight: /** @type {any} */ (null), active: true, dirty: true, disposed: false };
 
   let kit = lookKit(shown);
   const tint = new MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, toneMapped: false });
@@ -111,26 +113,39 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     if (!state.world) return null;
     const r = canvas.getBoundingClientRect();
     ray.setFromCamera(new Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2), camera);
-    const hits = ray.intersectObject(state.world.tree.root.object3d, true).filter((h) => /** @type {any} */ (h.object).isMesh && seen(h.object));
+    // a ceiling that is left out because one looks in from above isn't in the way either
+    const away = new Set(rh.overhead.above(state.world.tree, camera.position.y).map((/** @type {any} */ n) => n.object3d)), there = (/** @type {any} */ o) => { for (let p = o; p; p = p.parent) if (away.has(p)) return false; return true; };
+    const hits = ray.intersectObject(state.world.tree.root.object3d, true).filter((h) => /** @type {any} */ (h.object).isMesh && seen(h.object) && there(h.object));
     const clear = (/** @type {any} */ h) => [h.object.userData.own ?? h.object.material].flat()[h.face?.materialIndex ?? 0]?.transparent;
     const hit = hits.find((h) => !clear(h)) ?? hits[0];
     return hit ? state.world.thingAt(hit.object)?.id ?? null : null;
   }
   let down = /** @type {number[] | null} */ (null);
-  const press = (/** @type {PointerEvent} */ e) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; };
-  const lift = (/** @type {PointerEvent} */ e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) onPick(pickAt(e.clientX, e.clientY)); down = null; };
-  const twice = (/** @type {MouseEvent} */ e) => { const id = pickAt(e.clientX, e.clientY); if (id) onUse(id); };
+  const press = (/** @type {PointerEvent} */ e) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; if (state.walk && down) canvas.setPointerCapture?.(e.pointerId); };
+  /** Behind her a drag turns the view round her, as it does round the scene; through her eyes what is under the pointer stays there. */
+  const drag = (/** @type {PointerEvent} */ e) => {
+    if (!state.walk || !down) return;
+    const eyes = state.walk.eyes, k = (eyes ? (state.walk.camera.camera.fov * Math.PI) / 180 : Math.PI * 1.3) / Math.max(1, host.clientHeight);
+    state.walk.look((down[0] - e.clientX) * k, (eyes ? down[1] - e.clientY : e.clientY - down[1]) * k); down = [e.clientX, e.clientY];
+  };
+  const wheel = (/** @type {WheelEvent} */ e) => { if (!state.walk) return; e.preventDefault(); state.walk.zoom(Math.max(-0.25, Math.min(0.25, e.deltaY * 0.004))); };
+  const lift = (/** @type {PointerEvent} */ e) => { if (state.walk) { down = null; return; } if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) onPick(pickAt(e.clientX, e.clientY)); down = null; };
+  const twice = (/** @type {MouseEvent} */ e) => { if (state.walk) return; const id = pickAt(e.clientX, e.clientY); if (id) onUse(id); };
   canvas.addEventListener('pointerdown', press); canvas.addEventListener('pointerup', lift); canvas.addEventListener('dblclick', twice);
+  canvas.addEventListener('pointermove', drag); canvas.addEventListener('pointercancel', () => { down = null; }); canvas.addEventListener('wheel', wheel, { passive: false });
 
   // ---- drawing -------------------------------------------------------------------------------------------------------
   /** A thing moved, came or went: the shadows are drawn anew with the next picture. */
   function moved() { for (const v of rh.views.lights.values()) if (v.light.shadow) v.light.shadow.needsUpdate = true; state.dirty = true; }
   function draw() { rh.render(1, false); }
+  /** Her world goes on by this much and is drawn. A wrong connection in a scene stops one step of it, not the walk. */
+  function stride(/** @type {number} */ dt) { const w = state.walk; w.quietly(() => rh.frame(dt, () => { w.stepped(); w.present(); })); }
   let raf = 0, last = 0, frames = 0, once = false;
   function tick(/** @type {number} */ now) {
     raf = requestAnimationFrame(tick);
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
     if (!state.active || !state.world || rh.lost) return;
+    if (state.walk) { stride(dt); frames++; onWalk(false); return; }
     if (state.world.step(dt)) { moved(); if (state.chosen) outline(state.world.thing(state.chosen)); }
     const f = state.flight;
     if (f) {
@@ -147,6 +162,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
     rh.resize(w, h);
     // a view stays the view it is in a window of another shape, until the person moves
+    if (state.walk) return;
     if (state.world && state.view && !state.own && !state.flight) { const p = poseOf(state.world, state.view, aspect()); if (p) arrive(p); }
     else if (state.lens) camera.fov = lensOf(state.lens, aspect());
     span(); state.dirty = true;
@@ -160,7 +176,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     recovering = true;
     console.warn(`[scene] the GPU was lost (${lost?.api}: ${lost?.reason ?? 'no reason'}: ${lost?.message}); drawing again`);
     try {
-      const old = rh; select(null); state.flight = null; old.detach(); state.world = null;
+      const old = rh; select(null); state.flight = null; old.detach(); if (state.walk) { state.walk = null; onWalk(true); } state.world = null;
       const next = await RenderHost.replace(old, { canvas, backends: [old.backend === 'webgl' ? 'webgl' : 'webgpu'] });
       if (state.disposed) { next.dispose(); return; }
       adopt(next); colour(); resize();
@@ -169,9 +185,10 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
   }
 
   /** Every picture the scene's models use, once. */
-  function pictures() {
-    const all = new Set(); if (!state.world) return all;
-    for (const n of state.world.things) n.model.traverse((/** @type {any} */ o) => { for (const m of [o.userData?.own ?? o.material].flat()) if (m) for (const v of Object.values(m)) if (v?.isTexture) all.add(v); });
+  const pictures = () => picturesOf(state.world ? state.world.things.map((/** @type {any} */ n) => n.model) : []);
+  function picturesOf(/** @type {any[]} */ models) {
+    const all = new Set(), take = (/** @type {any} */ v) => { if (v?.isTexture) all.add(v); };
+    for (const model of models) model.traverse((/** @type {any} */ o) => { for (const m of [o.userData?.own ?? o.material].flat()) if (m) { Object.values(m).forEach(take); for (const u of Object.values(m.uniforms ?? {})) take(/** @type {any} */ (u)?.value); } });
     return all;
   }
 
@@ -180,7 +197,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     get backend() { return rh.backend; }, /** the engine's render host, for tests */ get host() { return rh; }, get world() { return state.world; }, get view() { return state.view; }, get look() { return state.look; }, get frames() { return frames; }, get chosen() { return state.chosen; },
     /** Show a scene, or nothing. Resolves once it is on the screen. */
     async show(/** @type {any} */ world, { view = 'outside' } = {}) {
-      select(null); state.flight = null; orbit.enabled = false; round.stop(); rh.detach(); rh.views.reset(); state.world = null; state.view = null;
+      select(null); state.flight = null; orbit.enabled = false; round.stop(); rh.detach(); rh.views.reset(); state.walk = null; rh.camera = camera; rh.interpolate = false; state.world = null; state.view = null;
       if (!world) { canvas.style.visibility = 'hidden'; return; }   // clearing it isn't enough: a renderer made anew after a lost card left the last picture
       // still shadows: `moved` says when they have to be drawn again
       for (const n of world.tree.all()) if (/Light$/.test(n.type)) n.props = { ...n.props, shadowUpdate: 'once' };
@@ -192,14 +209,34 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
       if (state.world === world) { moved(); draw(); frames++; canvas.style.visibility = ''; }
     },
     setView, goTo, select, pickAt, resize,
+    /** Somebody walks through the scene (scene/walk.js) from now on, or nobody any more: then everything is as it was. */
+    async walk(/** @type {any} */ walk) {
+      if (!state.world || walk === state.walk) return;
+      if (state.flight) arrive(state.flight.to);
+      const before = state.walk ? state.before : { orbit: orbit.enabled };
+      select(null); orbit.enabled = false; round.stop(); rh.detach(); rh.views.reset(); state.walk = null; down = null;
+      if (walk) {
+        state.before = before; rh.camera = null; rh.interpolate = true; rh.attach(walk.tree);
+        if (state.look !== 'finished') applyLook(walk, state.look, kit);
+        walk.present(); resize();
+        handOver(rh.renderer, picturesOf([walk.she.vrm.scene]));
+        await rh.warmUp(rh.scene);   // her clothes and hair are compiled before she is seen
+        last = performance.now(); state.walk = walk;
+      } else {
+        rh.camera = camera; rh.interpolate = false; rh.attach(state.world.tree); applyLook(state.world, state.look, kit);
+        if (before.orbit) orbit.enabled = true; else round.start();
+        resize(); moved();
+      }
+    },
+    get walking() { return state.walk; },
     /** Something in the scene was changed: a lamp was lit. */
     changed() { if (state.chosen) select(state.chosen); moved(); },
-    setLook(/** @type {string} */ look) { if (!LOOKS.includes(look)) return false; state.look = look; colour(); if (state.world) { select(null); applyLook(state.world, look, kit); } moved(); return true; },
-    key: (/** @type {string} */ code, /** @type {boolean} */ on) => state.active && round.key(code, on),
-    release: () => round.release(),
+    setLook(/** @type {string} */ look) { if (!LOOKS.includes(look)) return false; state.look = look; colour(); if (state.walk) applyLook(state.walk, look, kit); else if (state.world) { select(null); applyLook(state.world, look, kit); } moved(); return true; },
+    key: (/** @type {string} */ code, /** @type {boolean} */ on) => state.active && (state.walk ? state.walk.key(code, on) : round.key(code, on)),
+    release: () => { round.release(); state.walk?.release(); },
     get inside() { return !!state.world && !orbit.enabled && !state.flight?.to.target; },
     /** Whether the page is the one in front: nothing is drawn while it isn't. */
-    setActive(/** @type {boolean} */ on) { state.active = on; if (on) { last = performance.now(); resize(); } else round.release(); },
+    setActive(/** @type {boolean} */ on) { state.active = on; if (on) { last = performance.now(); resize(); } else { round.release(); state.walk?.release(); } },
 
     /** What is on the screen as a PNG of this many pixels, without the marks of what is chosen. */
     async picture({ width = 1920, height = 0 } = {}) {
@@ -211,7 +248,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
       const sheet = document.createElement('canvas'); sheet.width = w; sheet.height = h;
       select(null);
       try {
-        rh.renderer.setPixelRatio(1); rh.resize(w, h); camera.aspect = w / h; if (state.lens) camera.fov = lensOf(state.lens, w / h); camera.updateProjectionMatrix(); draw();
+        rh.renderer.setPixelRatio(1); rh.resize(w, h); camera.aspect = w / h; if (state.lens && !state.walk) camera.fov = lensOf(state.lens, w / h); camera.updateProjectionMatrix(); draw();
         const g = /** @type {CanvasRenderingContext2D} */ (sheet.getContext('2d')); g.drawImage(canvas, 0, 0, w, h);   // at once: the canvas keeps its picture only until the page draws again
       } finally { rh.renderer.setPixelRatio(dpr); camera.fov = had; resize(); if (chosen) select(chosen); }
       const blob = /** @type {Blob | null} */ (await new Promise((done) => sheet.toBlob(done, 'image/png'))); if (!blob) throw new Error('The view gave no picture.');
@@ -222,6 +259,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     async measure(count = 60) {
       if (!state.world) return null;
       const time = async (/** @type {boolean} */ shadows) => { const all = []; for (let i = 0; i < count; i++) { if (shadows) moved(); const t = performance.now(); draw(); await rh.finish(); all.push(performance.now() - t); } all.sort((a, b) => a - b); return { middle: +all[count >> 1].toFixed(2), worst: +all[Math.floor(count * 0.95)].toFixed(2) }; };
+      if (state.walk) { const all = []; for (let i = 0; i < count; i++) { const t = performance.now(); stride(1 / 60); await rh.finish(); all.push(performance.now() - t); } all.sort((a, b) => a - b); return { walking: +all[count >> 1].toFixed(2), slowest: +all[count - 1].toFixed(2), size: rh.drawingBufferSize(), backend: rh.backend }; }
       return { still: await time(false), moving: await time(true), size: rh.drawingBufferSize(), backend: rh.backend };
     },
     /** What the scene costs: drawing steps, triangles drawn, and its pictures with their size on the graphics card. */

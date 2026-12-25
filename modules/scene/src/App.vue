@@ -8,11 +8,13 @@ import Icon from '@/components/Icon.vue';
 import { openWorld } from './scene/world.js';
 import { problemOf } from './scene/words.js';
 import { createSceneStage } from './stage/stage.js';
+import { walkKit } from './stage/walkKit.js';
 import { LOOKS, LOOK_NAMES } from './stage/looks.js';
 import { viewList } from './stage/views.js';
 import { installHandle } from './handle.js';
 import SceneCards, { type SceneCard } from './panels/SceneCards.vue';
 import ScenePanel from './panels/ScenePanel.vue';
+import WalkPanel from './panels/WalkPanel.vue';
 
 const MODULE_ID = 'scene';
 const shell = inject<{ switcher: Component; active?: { value: string }; hosted?: { value: string[] }; provide?: (id: string, h: object) => () => void } | null>('vrmx-studio-shell', null);
@@ -53,6 +55,7 @@ async function openBytes(bytes: Uint8Array, o: { name?: string; id?: string | nu
   const mine = ++turn;
   await ready;
   if (!stage.value) return { failed: ui.failed };
+  await stopWalking();
   ui.failed = ''; ui.notice = ''; ui.kept = '';
   try {
     const next = await openWorld(bytes, { onStep: (what) => { if (mine === turn) ui.loading = what; } });
@@ -100,10 +103,60 @@ async function openScene(id: string) {
 }
 async function closeScene() {
   turn++; ui.loading = ''; ui.failed = ''; ui.notice = ''; ui.kept = '';
-  choose(null); await stage.value?.show(null); world?.dispose(); world = null; scene.value = null; ui.panel = 'scenes'; ui.view = null;
+  await stopWalking(); choose(null); await stage.value?.show(null); world?.dispose(); world = null; scene.value = null; ui.panel = 'scenes'; ui.view = null;
   Object.assign(from, { id: null, own: false, name: '' }); given = null; address = null;
   void refresh();
 }
+
+// ---- walking through it ----------------------------------------------------------------------------------------------
+const walking = shallowRef<any>(null); // what she could do now, what she has (scene/walk.js describe), or null when nobody walks
+let walk: any = null, entering: Promise<any> | null = null;
+/** Spec comes in at the scene's entrance. The code for it, and she herself, are read the first time. */
+async function startWalking() {
+  if (walk || entering || !world || !stage.value) return !!walk;
+  const mine = turn;
+  ui.failed = ''; ui.notice = ''; ui.loading = 'She is on her way…';
+  (document.activeElement as HTMLElement | null)?.blur?.(); // the space bar is hers, not the button's
+  entering = (async () => {
+    let next: any = null;
+    try {
+      const [{ startWalk }, kit] = await Promise.all([import('./scene/walk.js'), walkKit()]);
+      next = await startWalk(world, { ...kit, mtoonMaterial: stage.value.host.mtoonMaterial });
+      if (mine !== turn) { next.dispose(); return false; }
+      choose(null); await stage.value.walk(next);
+      if (mine !== turn || stage.value.walking !== next) { await stage.value.walk(null); next.dispose(); return false; }
+      walk = markRaw(next); walked(false);
+      return true;
+    } catch (e: any) { console.warn('[scene]', e); if (mine === turn) { await stage.value?.walk(null); ui.notice = `Nobody can walk here: ${e?.message ?? e}`; } next?.dispose(); return false; } finally { if (mine === turn) ui.loading = ''; entering = null; }
+  })();
+  return entering;
+}
+/** She goes, and the scene is as it was before she came. */
+async function stopWalking() {
+  await entering;
+  if (!walk) return false;
+  const was = walk; walk = null; walking.value = null; said = '';
+  if (stage.value?.walking === was) await stage.value.walk(null);
+  was.dispose();
+  return true;
+}
+let said = '';
+/** After each picture: what the page says about her, when it is something else than before. over: the card was lost. */
+function walked(over: boolean) {
+  if (!walk) return;
+  if (over) { const was = walk; walk = null; walking.value = null; said = ''; was.dispose(); return; }
+  const now = walk.describe(), text = JSON.stringify(now); if (text !== said) { said = text; walking.value = now; }
+}
+/** Press one of her keys, or hold it for some seconds: for the prompt's buttons and for a host. → what she could do afterwards, and where she is */
+async function press(code: string, seconds = 0) {
+  if (!walk) return null;
+  stage.value.key(code, true); if (seconds > 0) await new Promise((done) => setTimeout(done, seconds * 1000)); stage.value?.key(code, false);
+  await new Promise((done) => setTimeout(done, 120));
+  return walk ? plain({ ...walk.describe(), ...walk.where() }) : null;
+}
+const putDown = (id?: string) => { const done = !!walk?.putDown(id); if (done) walked(false); return done; };
+const setEyes = (on: boolean) => { walk?.setEyes(on); walked(false); return !!walk; };
+const toEntrance = () => { walk?.toEntrance(); return !!walk; };
 
 // ---- its things ------------------------------------------------------------------------------------------------------
 function choose(id: string | null) { chosen.value = id && world ? world.about(id) : null; stage.value?.select(chosen.value?.id ?? null); if (chosen.value) ui.panel = 'scene'; return chosen.value; }
@@ -115,8 +168,9 @@ function putBack() { if (!world) return; world.reset(); told(); }
 function useOnStage(id: string) { choose(id); use(id); }
 
 // ---- how it is looked at ---------------------------------------------------------------------------------------------
-const setView = (id: string) => !!stage.value?.setView(id);
-const goTo = (id: string) => { if (chosen.value?.id !== id) choose(id); return !!stage.value?.goTo(id); };
+/** A view of the scene is one without her. */
+const setView = (id: string) => { if (walk) { void stopWalking().then(() => stage.value?.setView(id)); return views.value.some((v) => v.id === id); } return !!stage.value?.setView(id); };
+const goTo = (id: string) => { if (walk) return false; if (chosen.value?.id !== id) choose(id); return !!stage.value?.goTo(id); };
 function setLook(look: string) { if (!(LOOKS as string[]).includes(look)) return false; ui.look = look; stage.value?.setLook(look); if (chosen.value) stage.value?.select(chosen.value.id); return true; }
 
 async function picture(o: { width?: number; height?: number } = {}) { if (!stage.value) throw new Error('No scene is open.'); return stage.value.picture(o) as Promise<Blob>; }
@@ -149,14 +203,15 @@ const menus = computed(() => [
     ...(host.keep ? [{ id: 'sc-keep', label: 'Keep in Library', disabled: !scene.value || !from.own, action: () => void keep() }] : []),
   ] },
   { id: 'view', label: 'View', items: [
-    ...views.value.map((v, i) => ({ id: `sc-view-${v.id}`, label: v.name, key: i < 9 ? String(i + 1) : undefined, checked: ui.view === v.id, action: () => { setView(v.id); } })),
+    { id: 'sc-walk', label: walking.value ? 'Stop Walking' : 'Walk Through', key: walking.value ? 'Esc' : '↩', disabled: !scene.value, action: () => void (walking.value ? stopWalking() : startWalking()) }, { sep: true },
+    ...views.value.map((v, i) => ({ id: `sc-view-${v.id}`, label: v.name, key: i < 9 ? String(i + 1) : undefined, checked: ui.view === v.id && !walking.value, action: () => { setView(v.id); } })),
     ...(views.value.length ? [{ sep: true }] : []),
     ...(LOOKS as string[]).map((l) => ({ id: `sc-look-${l}`, label: (LOOK_NAMES as any)[l], checked: ui.look === l, action: () => { setLook(l); } })),
   ] },
   { id: 'object', label: 'Object', items: [
     ...(chosen.value?.uses ?? []).map((u: any) => ({ id: `sc-use-${u.verb}`, label: u.label, action: () => { use(chosen.value.id, u.verb); } })),
     { id: 'sc-go', label: 'Go There', key: 'F', disabled: !chosen.value, action: () => { goTo(chosen.value.id); } }, { sep: true },
-    { id: 'sc-back', label: 'Put Everything Back', disabled: !scene.value, action: () => putBack() },
+    { id: 'sc-back', label: 'Put Everything Back', disabled: !scene.value || !!walking.value, action: () => putBack() },
   ] },
 ] as any[]);
 const menuData = computed(() => menus.value.map((m) => ({ id: m.id, label: m.label, items: m.items.map((it: any) => (it.sep ? { sep: true } : { id: it.id, label: it.label, key: it.key ?? null, disabled: !!it.disabled, checked: it.checked ?? null })) })));
@@ -168,9 +223,15 @@ function onKey(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o' && !topHosted.value) { e.preventDefault(); fileInput.value?.click(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey || !scene.value) return;
   if (stage.value?.key(e.code, true)) { e.preventDefault(); return; }
+  if (walk) {
+    if (e.repeat) return;
+    if (e.key === 'Escape') void stopWalking(); else if (e.code === 'KeyC') setEyes(!walk.eyes); else if (e.code === 'KeyG') putDown(); else return;
+    e.preventDefault(); return;
+  }
   const n = /^Digit([1-9])$/.exec(e.code);
   if (n && views.value[Number(n[1]) - 1]) setView(views.value[Number(n[1]) - 1].id);
   else if (e.key === 'Escape') choose(null);
+  else if (e.key === 'Enter' && !(e.target as HTMLElement)?.closest?.('button, a, summary')) void startWalking();   // on a button it is the button's
   else if (e.key.toLowerCase() === 'f' && chosen.value) goTo(chosen.value.id);
   else return;
   e.preventDefault();
@@ -189,7 +250,7 @@ function dragEdge(e: PointerEvent) {
   el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
 }
 const topHosted = computed(() => (shell?.hosted?.value ?? []).includes('scene-top'));
-const hint = computed(() => (!scene.value ? '' : ui.view === 'outside' || ui.view === 'above' || (ui.view === null && !inside.value) ? 'Drag to turn it, scroll to come closer. Click an object to choose it, double-click to use it.' : 'Drag to look around, scroll or W A S D to move. Click an object to choose it, double-click to use it.'));
+const hint = computed(() => (!scene.value ? '' : walking.value ? 'W A S D to walk, drag to look around, E to use what she stands before. Esc to stop.' : ui.view === 'outside' || ui.view === 'above' || (ui.view === null && !inside.value) ? 'Drag to turn it, scroll to come closer. Click an object to choose it, double-click to use it.' : 'Drag to look around, scroll or W A S D to move. Click an object to choose it, double-click to use it.'));
 const inside = ref(false);
 
 // ---- what a host reads -----------------------------------------------------------------------------------------------
@@ -197,7 +258,7 @@ const state = computed(() => ({
   module: MODULE_ID, ready: !!stage.value, busy: ui.loading || null, error: ui.failed || null,
   open: scene.value ? { name: scene.value.name, id: scene.value.id, card: from.id, own: from.own, authors: scene.value.authors, size: scene.value.size, triangles: scene.value.triangles, things: scene.value.things.length, notShown: scene.value.notShown } : null,
   chosen: chosen.value ? { id: chosen.value.id, name: chosen.value.name, state: chosen.value.state, states: chosen.value.states, uses: chosen.value.uses } : null,
-  views: views.value, view: ui.view, look: ui.look, panel: ui.panel, scenes: cards.value.length, hosted: [...(shell?.hosted?.value ?? [])],
+  walking: walking.value, views: views.value, view: walking.value ? null : ui.view, look: ui.look, panel: ui.panel, scenes: cards.value.length, hosted: [...(shell?.hosted?.value ?? [])],
 }));
 function listen(get: () => any, fn: (v: any) => void) {
   let queued = false, last = '';
@@ -207,6 +268,7 @@ const plain = (v: any) => JSON.parse(JSON.stringify(v));
 const base64 = async (blob: Blob) => { const b = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
 const actions: Record<string, (...a: any[]) => any> = {
   openUrl, openScene, openFile, close: closeScene, choose: (id: string | null) => plain(choose(id)), use, setState, goTo, putBack, setView, setLook,
+  walk: startWalking, stopWalking, press, putDown, setEyes, toEntrance,
   picture: async (o: any) => base64(await picture(o)), savePicture, keep, runMenu, refresh,
 };
 
@@ -216,7 +278,7 @@ onMounted(async () => {
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKeyUp); window.addEventListener('blur', onBlur);
   takeBack = shell?.provide?.(MODULE_ID, { openUrl }) ?? null;
   try {
-    const s = await createSceneStage(stageHost.value as HTMLElement, { onPick: choose, onUse: useOnStage, onView: (v: string | null) => { ui.view = v; inside.value = !!stage.value?.inside; }, onLost: (m: string) => (ui.failed = m), onAgain: () => void again() });
+    const s = await createSceneStage(stageHost.value as HTMLElement, { onPick: choose, onUse: useOnStage, onView: (v: string | null) => { ui.view = v; inside.value = !!stage.value?.inside; }, onLost: (m: string) => (ui.failed = m), onWalk: walked, onAgain: () => void again() });
     stage.value = markRaw(s); s.setActive(inFront());
   } catch (e: any) { console.error('[scene]', e); ui.failed = `This browser can’t draw scenes: ${e?.message ?? e}`; }
   markReady();
@@ -226,7 +288,7 @@ if (shell?.active) watch(shell.active as any, () => { stage.value?.setActive(inF
 onBeforeUnmount(() => {
   takeBack?.();
   window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', onBlur);
-  turn++; stage.value?.dispose(); world?.dispose();
+  turn++; stage.value?.dispose(); walk?.dispose(); world?.dispose();
 });
 </script>
 
@@ -243,11 +305,12 @@ onBeforeUnmount(() => {
       <div class="hs-options" role="toolbar" aria-label="How the scene is looked at">
         <span class="hs-opt-title"><Icon name="house" />Scene</span>
         <div v-if="views.length" id="sc-views" class="hs-seg2" role="group" aria-label="View">
-          <button v-for="(v, i) in views" :key="v.id" type="button" :data-view="v.id" :class="{ on: ui.view === v.id }" :aria-pressed="ui.view === v.id" :title="i < 9 ? `${v.name} (${i + 1})` : v.name" @click="setView(v.id)">{{ v.name }}</button>
+          <button v-for="(v, i) in views" :key="v.id" type="button" :data-view="v.id" :class="{ on: ui.view === v.id && !walking }" :aria-pressed="ui.view === v.id && !walking" :title="i < 9 ? `${v.name} (${i + 1})` : v.name" @click="setView(v.id)">{{ v.name }}</button>
         </div>
         <div v-if="scene" id="sc-looks" class="hs-seg2" role="group" aria-label="Look">
           <button v-for="l in LOOKS" :key="l" type="button" :data-look="l" :class="{ on: ui.look === l }" :aria-pressed="ui.look === l" @click="setLook(l)">{{ (LOOK_NAMES as any)[l] }}</button>
         </div>
+        <button v-if="scene" id="sc-walk-btn" type="button" :class="['hs-btn', { primary: !walking }]" :disabled="!!ui.loading" :title="walking ? 'Back to looking at the scene (Esc)' : 'Walk through the scene as Spec (Return)'" @click="walking ? stopWalking() : startWalking()"><Icon name="footprints" /><span>{{ walking ? 'Stop Walking' : 'Walk Through' }}</span></button>
         <span class="grow"></span>
         <button v-if="scene" id="sc-picture-btn" type="button" class="hs-btn" title="Save what you see as a picture" @click="savePicture"><Icon name="image" /><span>Save Picture</span></button>
       </div>
@@ -266,7 +329,15 @@ onBeforeUnmount(() => {
           <p>A scene is a whole place in one file (.vrmxs). Look around in it, step inside, open its doors and light its lamps. Drop a file here, or choose one.</p>
           <button id="sc-open-btn" type="button" class="hs-btn primary" @click="fileInput?.click()"><Icon name="folder-open" /><span>Open Scene File…</span></button>
         </div>
-        <div v-if="chosen && !ui.loading && !ui.failed" id="sc-bar" class="sc-bar" role="group" :aria-label="chosen.name">
+        <div v-if="walking && !ui.loading && !ui.failed && (walking.offer || walking.has.length)" id="sc-offer" class="sc-bar sc-offer" role="status">
+          <template v-if="walking.offer">
+            <button id="sc-offer-do" type="button" class="hs-btn primary" @click="press('KeyE')"><kbd>E</kbd><span>{{ walking.offer.label }}</span></button>
+            <button v-if="walking.offer.more.length" type="button" class="hs-btn" @click="press('KeyQ')"><kbd>Q</kbd><span>{{ walking.offer.more[0] }}</span></button>
+            <span class="name">{{ walking.offer.of }}</span>
+          </template>
+          <button v-if="walking.has.length" id="sc-offer-down" type="button" class="hs-btn" @click="putDown()"><kbd>G</kbd><span>Put Down {{ walking.has[0].name }}</span></button>
+        </div>
+        <div v-else-if="chosen && !ui.loading && !ui.failed" id="sc-bar" class="sc-bar" role="group" :aria-label="chosen.name">
           <span class="name">{{ chosen.name }}</span>
           <button v-for="u in chosen.uses" :key="u.verb" type="button" class="hs-btn primary" @click="use(chosen.id, u.verb)">{{ u.label }}</button>
           <button type="button" class="hs-btn" title="Come close to it (F)" @click="goTo(chosen.id)">Go There</button>
@@ -280,7 +351,8 @@ onBeforeUnmount(() => {
         <div class="hs-panel hs-right">
           <div class="hs-tabs"><button type="button" class="on">{{ ui.panel === 'scene' ? 'This Scene' : 'Scenes' }}</button></div>
           <div class="hs-panel-body">
-            <ScenePanel v-if="ui.panel === 'scene' && scene" :scene="scene" :chosen="chosen" :can-keep="!!host.keep && from.own" :kept="ui.kept" @choose="choose" @go="goTo" @use="use" @state="setState" @keep="keep" />
+            <WalkPanel v-if="walking && ui.panel === 'scene'" :walk="walking" @stop="stopWalking" @back="toEntrance" @eyes="setEyes" @down="putDown" />
+            <ScenePanel v-else-if="ui.panel === 'scene' && scene" :scene="scene" :chosen="chosen" :can-keep="!!host.keep && from.own" :kept="ui.kept" @choose="choose" @go="goTo" @use="use" @state="setState" @keep="keep" />
             <div v-else class="hs-section">
               <SceneCards :scenes="cards" :open="from.id" :busy="!!ui.loading" @open="openScene" />
               <p v-if="!cards.length" class="sc-text">No scenes are listed here. Open a scene file (.vrmxs), or drop one on the stage.</p>

@@ -26,7 +26,7 @@ attribution.
 | `modules/hair/` | The hair designer: VRMXA Hair Editor 2.0 (alpha), on the VRMXG engine. Hair editor based on Stylized HairMesh Creator / HairHarpy by catarackta | Apache-2.0, with its [NOTICE](modules/hair/NOTICE) |
 | `modules/avatar/` | The Avatar Editor (VRMX-A): a character made from Spec, opened from and saved to a `.vrmxa`. Being built (phase 1); its [README](modules/avatar/README.md) says how far it is | Apache-2.0 |
 | `modules/item/` | The Item Designer (VRMX-W): an outfit of garments on Spec from vrmx-core's outfit recipes, exported as `.vrmxw` items. The shell is built; its [README](modules/item/README.md) says how far it is | Apache-2.0 |
-| `modules/scene/` | Scenes (VRMX-S): a whole place in one `.vrmxs` file, opened to look around in it, use what stands in it and take pictures of it. Walking through and furnishing come later; its [README](modules/scene/README.md) says how it is built | Apache-2.0 |
+| `modules/scene/` | Scenes (VRMX-S): a whole place in one `.vrmxs` file, opened to look around in it, walk through it as Spec, use what stands in it and take pictures of it. Furnishing comes later; its [README](modules/scene/README.md) says how it is built | Apache-2.0 |
 
 ## One app: the shell
 

@@ -19,6 +19,8 @@ import { fromEngine, oneCopy } from './modules/hair/scripts/vite-engine.mjs';
 import { enginePath } from './modules/hair/scripts/engine.mjs';
 // @ts-ignore
 import { moreModules } from './scripts/more-modules.mjs';
+// @ts-ignore
+import { walker } from './modules/scene/scripts/walker.mjs';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const engine = enginePath();
@@ -39,6 +41,25 @@ function coreAt(dir: string): Plugin {
       const target = path.resolve(path.dirname(importer.split('?')[0]), file);
       if (!target.startsWith(beside)) return null;
       return this.resolve(`${dir}${target.slice(beside.length)}${query ? `?${query}` : ''}`, importer, { skipSelf: true });
+    },
+  };
+}
+
+/** Where Spec's file is, if anywhere: the hair module's own copy, $VRMXA_SPEC_VRM, or the specification beside this repository. */
+const specFile = () => [hair('public/models/spec.vrm'), (process.env.VRMXA_SPEC_VRM ?? '').replace(/^~(?=\/)/, process.env.HOME || '~'), here('../vrmx-specification/assets/spec/spec.vrm')].find((p) => p && fs.existsSync(p));
+
+/** Who walks through a scene (modules/scene): Spec, dressed, and the engine's free motions. Without Spec's file the page has nobody to walk with, and says so. */
+function walkerFiles(): Plugin {
+  return {
+    name: 'vrmx-studio-web:walker',
+    apply: 'build',
+    async generateBundle() {
+      const spec = specFile(), motions = `${engine}/content/starter/`;
+      if (!spec) { this.warn('Spec (spec.vrm) not found: nobody can walk through a scene in this build (set VRMXA_SPEC_VRM)'); return; }
+      const put = (name: string, source: Uint8Array) => this.emitFile({ type: 'asset', fileName: `models/walker/${name}`, source });
+      put('walker.vrm', await walker({ spec: new Uint8Array(fs.readFileSync(spec)), core }));
+      put('animations.json', fs.readFileSync(`${motions}animations.json`));
+      for (const c of JSON.parse(fs.readFileSync(`${motions}animations.json`, 'utf8')).clips) put(c.file, fs.readFileSync(`${motions}${c.file}`));
     },
   };
 }
@@ -69,7 +90,7 @@ function specModel(): Plugin {
 export default defineConfig({
   base: '/',
   publicDir: hair('public'),
-  plugins: [coreAt(core), fromEngine({ engine, without: ['@vrmxg/post'] }), more.plugin, vue(), specModel(), oneCopy({ engine })],
+  plugins: [coreAt(core), fromEngine({ engine, without: ['@vrmxg/post'] }), more.plugin, vue(), specModel(), walkerFiles(), oneCopy({ engine })],
   resolve: {
     alias: {
       ...more.alias,

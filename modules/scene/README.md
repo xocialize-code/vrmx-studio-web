@@ -1,12 +1,14 @@
 # Scenes
 
 A module of VRMX Studio for the web: opens a scene (VRMX-S, one `.vrmxs` file with everything in it) with the VRMX
-Engine, to look around in it, step inside, use what stands in it and take pictures of it. The host's side of it is in
+Engine, to look around in it, step inside, walk through it as Spec, use what stands in it and take pictures of it. The host's side of it is in
 [`docs/scene/HOST.md`](../../docs/scene/HOST.md).
 
 | File | What |
 |---|---|
 | `src/scene/world.js` | A scene as the engine has it: the file read and held to its own list (`@vrmxg/scene/container`), its objects placed, their states and connections working. No page and no graphics card, so the tests run it as the page does |
+| `src/scene/walk.js` | Somebody walks through it: a second tree made from the files that are open already, with physics, Spec, a camera behind her and the engine's interaction. No picture, so the tests walk as the page does. Loaded only when somebody walks: the physics alone are 4 MB |
+| `src/stage/walkKit.js`, `scripts/walker.mjs` | What a walk needs besides the scene; and the build step that dresses her (5 seconds the first time, then from `node_modules/.cache`) |
 | `src/scene/joints.js` | Doors and drawers that hang on a joint, moved without physics |
 | `src/scene/words.js` | What the page says: names, sizes, what went wrong, what isn't shown |
 | `src/stage/stage.js` | The view. It draws only when something changed, and the shadows only when something moved: a room at rest costs nothing |
@@ -17,7 +19,8 @@ Engine, to look around in it, step inside, use what stands in it and take pictur
 **Objects** in the page are the scene's Item and Model nodes. Clicking one through a window means what is behind the
 glass. A double click does the first thing it offers.
 
-**Two traps.** `RenderHost` sets a light's values from its node's `props`, so the evening changes the live nodes' props and
+**Three traps.** The walk shares the open scene's geometry, materials and pictures, whose copies in memory are gone once the card has them
+(`pictures.js`): whatever ends a walk must free only what is hers. `RenderHost` sets a light's values from its node's `props`, so the evening changes the live nodes' props and
 keeps the scene's own beside them (`dayProps`). And the shadows are frozen (`shadowUpdate: 'once'`): whoever changes
 something that throws a shadow has to call `changed()`.
 
