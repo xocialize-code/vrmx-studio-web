@@ -91,11 +91,11 @@ when she goes. Things begin in the state they are in when she comes in, not in t
 ## For an AI agent
 
 A host with a door for agents passes their calls on: `do('agent', tool, given, who)` → `{ text }`, `{ picture, text }` (a PNG in base64) or `{ refused: true, text }`. It never throws: what is wrong
-is told in words, with what to do instead. The code is in `modules/scene/src/agent/`; `guide` is all an agent has to read.
+is told in words, with what to do instead. The code is in `modules/scene/src/agent/`. What an agent reads first is
+`modules/scene/agent/furnishing-scenes/SKILL.md`, a skill in the Agent Skills format: a host hands it out itself, so it needs no page for that.
 
 | Tool | What |
 |---|---|
-| `guide` | How to furnish, on one page |
 | `list { filter, model }` | What is open, the scenes, the models; or one model with its settings |
 | `new { name, place, settings }`, `open { name }` | Begins or opens a scene. Refused while the open one has changes that aren't saved: the page asks nobody |
 | `read { id }` | The scene in numbers: the room from wall to wall, measured with rays (`edit/room.js`), its doorways and windows, every object with its place, and what stands wrong, leaves that come through a wall as well; or one object |

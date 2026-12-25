@@ -13,7 +13,8 @@ Engine, to look around in it, step inside, walk through it as Spec, furnish it, 
 | `src/edit/placing.js` | Where a thing may stand: on a floor, on a table, against a wall or on one, under the ceiling |
 | `src/edit/daylight.js`, `glow.js`, `sound.js` | The hour as sun and sky; the light of a lamp; a sound made into a WAV |
 | `src/edit/standing.js`, `room.js`, `overlap.js` | For whoever furnishes without seeing it: a place said in words ("against the back wall", "on the table"), the room in numbers, and what stands in what |
-| `src/agent/` | The tools for an AI agent: `agent.js` (what there is, and when it has to wait), `steps.js` (what it does), `report.js` (the scene in words), `views.js` (what it looks at), `guide.js` (what it is told). No page needed but for pictures: `tests/agent.test.js` furnishes through them |
+| `src/agent/` | The tools for an AI agent: `agent.js` (what there is, and when it has to wait), `steps.js` (what it does), `report.js` (the scene in words), `views.js` (what it looks at). No page needed but for pictures: `tests/agent.test.js` furnishes through them |
+| `agent/furnishing-scenes/` | How to furnish well, for an AI agent: a skill in the Agent Skills format. A host serves it (VRMX Studio on the Mac does, over MCP), and a test holds it to the steps there are |
 | `src/useFurnish.ts` | What the panels and menus do with them, and the host's models, saving and exporting |
 | `src/stage/hands.js` | Dragging and the ring, and the signs of lights and of the entrance |
 | `src/scene/joints.js` | Doors and drawers that hang on a joint, moved without physics |

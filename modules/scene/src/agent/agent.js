@@ -2,12 +2,12 @@
 // one call is one step of undo with the agent's name on it, it undoes only its own, and nothing is closed, saved over or asked. Nothing here waits for a frame: an agent's own window mostly covers this one.
 //
 //   createAgent({ kit, page }) → (tool, given, who) => { text } | { picture: base64, text } | { refused: true, text }. It never throws: what is wrong is told in words.
-//   the tools: guide, list { filter, model }, new { name, place, settings }, open { name }, read { id }, build { steps }, look { views, look, size, marks }, save { name }
+//   how to furnish well is in ../../agent/furnishing-scenes, which a host hands to the agent before the first call
+//   the tools: list { filter, model }, new { name, place, settings }, open { name }, read { id }, build { steps }, look { views, look, size, marks }, save { name }
 //   for a file the host asks the person for: may { name } → { endings }, before anybody is asked, and bring { name, url }: from then on it is a model like the others
 //   and for the host itself: pack { author, picture } → { name, base64, from: [x, z] | null, held, wrong }: the scene as a file, to check it or to export it
 //   kit: useFurnish's; page: { scenes, state, begin, open, stage, save, picture, base64 }
 import { doneText, modelsText, readText, thingText, troubles } from './report.js';
-import { GUIDE } from './guide.js';
 import { find, listed, modelOf, runSteps, said, settingSaid } from './steps.js';
 import { sheetOf, viewOf } from './views.js';
 import { LOOKS } from '../stage/looks.js';
@@ -38,7 +38,6 @@ export function createAgent({ kit, page }) {
   const sizeSaid = (/** @type {number[] | undefined} */ size) => (size ? ` It is ${size.map(said).join(' × ')} m (wide, high, deep).` : '');
 
   const tools = {
-    async guide() { return { text: GUIDE }; },
     async list({ filter = '', model } = {}) {
       await kit.refreshModels(); const models = kit.models();
       if (model) {

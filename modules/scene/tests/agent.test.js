@@ -7,7 +7,7 @@ import { reactive } from 'vue';
 import { openWorld, worldOf } from '../src/scene/world.js';
 import { useFurnish } from '../src/useFurnish.ts';
 import { createAgent } from '../src/agent/agent.js';
-import { GUIDE } from '../src/agent/guide.js';
+import { readFileSync } from 'node:fs';
 import { misfit, settingSaid, TAKES } from '../src/agent/steps.js';
 
 const spec = (name) => new Uint8Array(readFileSync(fileURLToPath(new URL(`../../../../vrmx-specification/${name}`, import.meta.url))));
@@ -39,7 +39,10 @@ async function start({ open = true, who = 'Tester' } = {}) {
 const ids = (t) => t.f.doc.nodes.map((n) => n.id);
 
 describe('an agent reads', () => {
-  it('knows every step from the guide', () => { for (const k of Object.keys(TAKES)) expect(GUIDE).toContain(`\`${k}\``); });
+  it('has every step in the guide for agents, with all that it takes', () => {
+    const guide = readFileSync(new URL('../agent/furnishing-scenes/SKILL.md', import.meta.url), 'utf8');
+    for (const [step, takes] of Object.entries(TAKES)) { expect(guide).toContain(`\`${step}\``); for (const t of takes) expect(guide, `${step}: ${t}`).toContain(t); }
+  });
   it('says a setting in the unit it has', () => {
     expect(settingSaid({ name: 'back', label: 'Height of the back', kind: 'length', value: '400mm', least: 0.25, most: 0.6 })).toBe('back = 400mm (Height of the back: 250mm to 600mm)');
     expect(settingSaid({ name: 'ww', label: 'Window width', kind: 'length', value: '1.2m', least: 0.7000000000000001, most: 2.4 })).toBe('ww = 1.2m (Window width: 0.7m to 2.4m)');
