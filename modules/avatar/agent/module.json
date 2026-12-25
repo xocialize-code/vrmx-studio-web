@@ -2,6 +2,316 @@
   "id": "avatar",
   "title": "the Avatar Editor",
   "use": "Use on Avatar",
-  "gives": ["character"],
-  "takes": ["worn", "eyes"]
+  "may": "make and dress characters in Avatar and Clothes",
+  "note": "It works on the character you have open, or begins a new one. It never saves: you choose where a character's file goes.",
+  "guide": "dressing-characters",
+  "gives": [
+    "character"
+  ],
+  "takes": [
+    "worn",
+    "eyes"
+  ],
+  "tools": [
+    {
+      "name": "read",
+      "title": "Read the open character",
+      "does": "looks",
+      "runs": "beside",
+      "text": "The open character in words: her figure, face, colors, eyes, hair, what she wears and her expressions. With `of` one part of her with everything that can be set there and how it is now; \"wardrobe\" lists all there is to wear.",
+      "input": {
+        "of": {
+          "description": "One part of her. Left out: all of her in short",
+          "type": "string",
+          "enum": [
+            "body",
+            "face",
+            "mouth",
+            "eyes",
+            "hair",
+            "clothes",
+            "wardrobe",
+            "expressions"
+          ]
+        }
+      }
+    },
+    {
+      "name": "do",
+      "title": "Change the open character",
+      "does": "changes",
+      "text": "Change the open character, step by step, while the person watches: her figure and face, skin and eyes, her hair, what she wears and in which cloth, pattern, color and length, her expressions. The whole call is one step of their undo. The first step that fails stops the rest; what came before it stays. Clothes that can't be worn together take each other's place, and the answer says so.",
+      "input": {
+        "steps": {
+          "description": "Such as [{\"do\": \"wear\", \"what\": \"Hoodie\"}, {\"do\": \"change\", \"what\": \"Hoodie\", \"color\": \"#4f7cac\"}, {\"do\": \"eyes\", \"design\": \"Preset 2\", \"color\": \"#3f7a5a\"}, {\"do\": \"body\", \"set\": {\"height\": 0.3}}]",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "do"
+            ],
+            "properties": {
+              "do": {
+                "type": "string",
+                "enum": [
+                  "figure",
+                  "body",
+                  "face",
+                  "color",
+                  "eyes",
+                  "hair",
+                  "wear",
+                  "off",
+                  "change",
+                  "expression",
+                  "reset",
+                  "undo"
+                ]
+              },
+              "to": {
+                "description": "For figure: Spec, Spec-F, Spec-M, Slender, Tall or Petite",
+                "type": "string"
+              },
+              "set": {
+                "description": "For body, face and color: what to set to what, such as {\"height\": 0.3}, {\"head\": \"heart\", \"noseSize\": -0.4} or {\"skin\": \"#f2c9a8\"}. null is how Spec has it",
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "number",
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "design": {
+                "description": "For eyes: a design by name. null: Spec's own",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "side": {
+                "description": "For eyes: her own left or right. Default: both",
+                "type": "string",
+                "enum": [
+                  "left",
+                  "right",
+                  "both"
+                ]
+              },
+              "shading": {
+                "description": "For eyes, 0 to 1",
+                "type": "number"
+              },
+              "highlight": {
+                "description": "For eyes, 0 to 1",
+                "type": "number"
+              },
+              "wear": {
+                "description": "For hair: which one, by name. null: none",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "clear": {
+                "description": "For hair: bring it out of her head, as little as it takes",
+                "type": "boolean"
+              },
+              "fit": {
+                "description": "For hair: such as {\"up\": 0.5, \"size\": 1.03}, in centimeters, degrees and times as large. null: as it was made",
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "what": {
+                "description": "For wear: a garment or an outfit. For off: what she wears, or \"all\". For change: what she wears. For reset: body, face, skin, mouth, eyes, hair fit or expressions",
+                "type": "string"
+              },
+              "cut": {
+                "description": "For wear: which cut of it",
+                "type": "string"
+              },
+              "part": {
+                "description": "For change: which of its cloths, when it has several",
+                "type": "string"
+              },
+              "cloth": {
+                "description": "For change: such as Denim",
+                "type": "string"
+              },
+              "pattern": {
+                "description": "For change: such as Stripes, or Plain",
+                "type": "string"
+              },
+              "color": {
+                "description": "#rrggbb. For eyes the iris, for hair the whole of it, for change the cloth, or {\"Print\": \"#rrggbb\"} for its other colors",
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "length": {
+                "description": "For change: in the unit avatar_read gives. null: as it was made",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "size": {
+                "description": "For change: in the unit avatar_read gives. null: as it was made",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "of": {
+                "description": "For expression",
+                "type": "string",
+                "enum": [
+                  "default",
+                  "happy",
+                  "angry",
+                  "sad",
+                  "confused",
+                  "love",
+                  "scared"
+                ]
+              },
+              "face": {
+                "description": "For expression: VRM's faces and the face's own shapes, each 0 to 1, such as {\"happy\": 0.7, \"BRW_Surprised\": 0.3}. null: as Spec's",
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "number"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mouth": {
+                "description": "For expression: mouth shapes such as {\"MTH_Fun\": 0.6}. null: as Spec's",
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "number"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "blush": {
+                "description": "For expression, 0 to 1. null: her own",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "steps"
+      ]
+    },
+    {
+      "name": "look",
+      "title": "Look at the open character",
+      "does": "looks",
+      "text": "A picture of her from several places, side by side. The person's own view stays as it is. While she wears nothing over her chest or hips, her body is drawn as a plain mannequin's.",
+      "input": {
+        "views": {
+          "description": "Each one of front, left, back, right, front-left, front-right, back-left, back-right, face, face-left, eyes, hands, feet, or {\"around\": 60, \"up\": 10, \"near\": \"Hoodie\", \"expression\": \"happy\"}: degrees to her left, degrees up from level, a part of her (face, eyes, hands, feet) or something she wears to come close to, and an expression. Default: front, left and back",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "view": {
+                    "type": "string"
+                  },
+                  "around": {
+                    "type": "number"
+                  },
+                  "up": {
+                    "type": "number"
+                  },
+                  "near": {
+                    "type": "string"
+                  },
+                  "expression": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "size": {
+          "description": "How many pixels wide each view is",
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 900
+        }
+      }
+    },
+    {
+      "name": "check",
+      "title": "Check the open character",
+      "does": "looks",
+      "runs": "late",
+      "text": "What a picture doesn't show: hair in her head, skin that comes through her clothes, clothes that were left off, where she wears nothing yet, and whether her file keeps to the format. Says what is wrong in words."
+    }
+  ],
+  "open": {
+    "text": "with `new` a new character of that name. `start` is a figure: Spec-F (the usual one), Spec-M, Slender, Tall, Petite, or Spec, an android. Characters there are already are files of the person's: `studio_import` asks for one."
+  },
+  "import": {
+    "text": "a character (.vrmxa), which is opened, or something for her to wear (.vrmxw)."
+  },
+  "send": {
+    "text": "she puts it on: hair, or clothes."
+  },
+  "export": {
+    "text": "the open character.",
+    "formats": {
+      "character": "the character with all she has, .vrmxa",
+      "vrm": "a VRM for other apps, .vrm"
+    }
+  }
 }

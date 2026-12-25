@@ -429,6 +429,13 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     state.root = null; state.vrm = null; state.headBone = null; state.clay = false;
   }
 
+  // the picture as everything is now, to be read from the canvas in the same task, whether a frame comes or not
+  function drawNow() {
+    if (rh.backend !== 'webgl') canvas.width = canvas.width; // eslint-disable-line no-self-assign -- else WebGPU hands out the first picture of the task until it ends
+    // twice, each as a frame of its own: the camera and the lights are read once a frame, and a covered page has none
+    for (let k = 0; k < 2; k++) { rh.renderer.updateFrame?.(); rh.render(1, false); }
+  }
+
   /** `draw(root)` with the hair item (GLB bytes) worn at rest and everything else set aside: the view, the light, what is tried on. All of it is put back after. */
   async function aside(bytes, draw) {
     const was = { pos: camera.position.clone(), target: controls.target.clone(), near: camera.near, far: camera.far, shift };
@@ -861,7 +868,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
         camera.near = Math.max(d / 200, 0.005); camera.far = d * 40;
         camera.up.set(0, 1, 0); camera.lookAt(c); camera.updateProjectionMatrix(); controls.update();
         aimLight(true); // lit from its own camera, whatever the view's light: every item's picture alike
-        rh.render(1, false);
+        drawNow();
         const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
         if (!blob) throw new Error('the stage could not be read as a picture');
         const img = await createImageBitmap(blob), side = Math.min(img.width, img.height);
@@ -891,9 +898,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
           if (!size) for (let k = 0; k < 8; k++) { v.set(k & 1 ? all.max.x : all.min.x, k & 2 ? all.max.y : all.min.y, k & 4 ? all.max.z : all.min.z).sub(c); d = Math.max(d, v.dot(z) + (Math.max(Math.abs(v.dot(x)) / wide, Math.abs(v.dot(y)) / up)) * 1.04); }
           camera.position.copy(c).addScaledVector(z, d); controls.target.copy(c); camera.near = Math.max(d / 200, 0.005); camera.far = d * 40; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
           aimLight(true);
-          // twice, each as a frame of its own: the camera and the lights are read once a frame, and a covered page has none
-          if (rh.backend !== 'webgl') canvas.width = canvas.width; // eslint-disable-line no-self-assign -- else WebGPU hands out the first view's picture until the task ends
-          for (let k = 0; k < 2; k++) { rh.renderer.updateFrame?.(); rh.render(1, false); }
+          drawNow();
           each(canvas, i, camera, toWorld);
         });
       });

@@ -84,7 +84,7 @@ agent(tool, given, who, app, tell) → { text } | { picture, text } | { refused:
 
 The host asks the person for every file, in a window of the Mac's, and comes to the front only when nobody is busy with something else. A module never does that itself.
 
-**Nothing may wait for a frame.** An agent's own window mostly covers the page, and WebKit then draws none. See `modules/scene/src/stage/covered.js` for a way to draw all the same.
+**Nothing may wait for a frame.** An agent's own window mostly covers the page, and WebKit then draws none. See `src/studio/stage/covered.js` for a way to draw all the same.
 
 ## Trying it
 

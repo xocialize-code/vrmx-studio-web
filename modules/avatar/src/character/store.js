@@ -31,7 +31,7 @@ import { baseEyes, presetState, withPresetState, readEyes, withSideSettings, pre
 import { newEdits, readEdits, editsForSave, editsHash, editsChangeLook, changedPaths, bakeAvatar, setEdit as setDocEdit, setEdits as setDocEdits, editLabel, faceInfo } from '@vrmxa-core/edit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { parents } from '@vrmxa-core/math.js';
-import { fitWorn, wornApart, specContext, specContextFor, specModelFor, itemGeometry, fitMerged } from '@vrmxa-core/fit/index.js';
+import { fitWorn, skinThroughWorn, wornApart, specContext, specContextFor, specModelFor, itemGeometry, fitMerged } from '@vrmxa-core/fit/index.js';
 import { recipeOfItem, remadeOver, outfitBody } from '@vrmxa-core/outfit/index.js';
 import * as closetOps from '@vrmxa-core/closet/index.js';
 import { newCharacterMeta, writeShownPermissions, exportVrm as exportVrmOf, copyBundle, vrmLeavesOut } from '@vrmxa-core/character/index.js';
@@ -548,39 +548,16 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
    * are missing or of another body, the permissions as shown, a new revision; then vrmx-core's checker on the bytes
    * written. → { bytes, fileName, size, sha256, problems }
    */
-  async function saveCharacter({ download: give = true } = {}) {
+  async function saveCharacter({ download: give = true, hand = download } = {}) {
     if (!state.open) throw new Error('no character is open');
     state.error = '';
     state.busy = 'Saving…';
     const b = raw.bundle;
     const start = { bundle: copyBundle(b), doc: raw.doc, eyes: raw.eyesDoc, states: raw.statesDoc, closet: raw.closet };
     try {
-      const { lookChanged, eyesChanged } = await writeLook(b);
-      // the thumbnail, when the look changed or the file has none (VRMX-A §3.3): the stage's picture where it shows the
-      // saved look, else vrmx-core's own drawing of avatar.vrm; a picture that can't be made never stops the Save
-      if (lookChanged || !b.entries.has(b.manifest.thumbnail || 'thumbnail.png')) {
-        const avatar = b.entries.get(b.manifest.avatar?.file || 'avatar.vrm');
-        let pic = null;
-        try { pic = (thumbnail && (await thumbnail(avatar))) || drawThumbnail(avatar, { size: 512 }); } catch { pic = null; }
-        if (!pic) { try { pic = drawThumbnail(avatar, { size: 512 }); } catch { pic = null; } }
-        if (pic) { setEntry(b, 'thumbnail.png', pic); b.manifest.thumbnail = 'thumbnail.png'; }
-      }
-      // the measurements, when the file's are missing or not of this base and edit document
-      const had = b.docs.measurements;
-      const editsSha = b.docs.edits ? await editsHash(b.docs.edits) : null;
-      if (canMeasure() && !(had?.of?.base === raw.specSha && (had.of.edits ?? null) === editsSha)) {
-        const m = await measurementsFor(b);
-        if (m) setDocument(b, 'measurements', m);
-      }
-      // permissions never chosen and taken over from Spec are written as shown: nothing allowed (VRMX-A §5.3)
-      writeShownPermissions(b);
-      // `revision` counts saves, from 1 (VRMX-A §4): a character never saved is at none yet (createBundle starts at 1)
-      if (state.revision === 0) b.manifest.revision = 0;
-      touchBundle(b, { now: new Date(now()).toISOString() });
-      const bytes = await writeBundle(b);
-      const problems = await checkBundle(bytes);
+      const { bytes, problems, lookChanged, eyesChanged } = await written(b);
       let fileName = fileNameFor(state.name, state.fileName);
-      const kept = give && download ? answerOf(await download(bytes, fileName)) : null;
+      const kept = give && hand ? answerOf(await hand(bytes, fileName)) : null;
       if (kept && !kept.saved) {
         putBack(b, start);
         if (kept.failed) throw new Error(kept.failed);
@@ -589,8 +566,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       }
       if (kept?.name) fileName = kept.name;
       const result = {
-        bytes, fileName, size: bytes.length, sha256: await sha256(bytes), redrawn: lookChanged,
-        problems: problems.map(({ severity, code, message, where }) => ({ severity, code, message, where })),
+        bytes, fileName, size: bytes.length, sha256: await sha256(bytes), redrawn: lookChanged, problems,
       };
       // what was saved is what it was when Save began: a change made while the person chose a place is still unsaved
       raw.savedDoc = start.doc;
@@ -611,6 +587,44 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     } finally {
       state.busy = '';
     }
+  }
+
+  /**
+   * The character's file as Save would write it now. Nothing of the character changes: it isn't saved, and keeps its revision and its undo list.
+   * → { bytes, fileName, problems (vrmx-core's findings) }
+   */
+  async function fileNow() {
+    if (!state.open) throw new Error('no character is open');
+    const { bytes, problems } = await written(copyBundle(raw.bundle));
+    return { bytes, fileName: fileNameFor(state.name, state.fileName), problems };
+  }
+
+  // a bundle's look, picture, measurements and permissions written, and the bundle with them. → { bytes, problems, lookChanged, eyesChanged }
+  async function written(b) {
+    const { lookChanged, eyesChanged } = await writeLook(b);
+    // the thumbnail, when the look changed or the file has none (VRMX-A §3.3): the stage's picture where it shows the
+    // saved look, else vrmx-core's own drawing of avatar.vrm; a picture that can't be made never stops the Save
+    if (lookChanged || !b.entries.has(b.manifest.thumbnail || 'thumbnail.png')) {
+      const avatar = b.entries.get(b.manifest.avatar?.file || 'avatar.vrm');
+      let pic = null;
+      try { pic = (thumbnail && (await thumbnail(avatar))) || drawThumbnail(avatar, { size: 512 }); } catch { pic = null; }
+      if (!pic) { try { pic = drawThumbnail(avatar, { size: 512 }); } catch { pic = null; } }
+      if (pic) { setEntry(b, 'thumbnail.png', pic); b.manifest.thumbnail = 'thumbnail.png'; }
+    }
+    // the measurements, when the file's are missing or not of this base and edit document
+    const had = b.docs.measurements;
+    const editsSha = b.docs.edits ? await editsHash(b.docs.edits) : null;
+    if (canMeasure() && !(had?.of?.base === raw.specSha && (had.of.edits ?? null) === editsSha)) {
+      const m = await measurementsFor(b);
+      if (m) setDocument(b, 'measurements', m);
+    }
+    // permissions never chosen and taken over from Spec are written as shown: nothing allowed (VRMX-A §5.3)
+    writeShownPermissions(b);
+    // `revision` counts saves, from 1 (VRMX-A §4): a character never saved is at none yet (createBundle starts at 1)
+    if (state.revision === 0) b.manifest.revision = 0;
+    touchBundle(b, { now: new Date(now()).toISOString() });
+    const bytes = await writeBundle(b);
+    return { bytes, problems: (await checkBundle(bytes)).map(({ severity, code, message, where }) => ({ severity, code, message, where })), lookChanged, eyesChanged };
   }
 
   // what a download said became of the file; null when it said nothing (a browser's download)
@@ -663,11 +677,15 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   }
 
   // a step on the undo list, before the change; changes with the same key within COALESCE_MS join the last step
+  let one = null; // the step that several changes are joined in (asOne): { label, step }
   function record(label, key) {
+    if (one?.step) return; // it holds how everything was before the first of them
     const t = now();
     const last = raw.undo[raw.undo.length - 1];
-    if (last && key && last.key === key && t - last.at < COALESCE_MS && !raw.redo.length) { last.at = t; return; }
-    raw.undo.push({ label, key, at: t, doc: raw.doc, eyes: raw.eyesDoc, closet: raw.closet, states: raw.statesDoc });
+    if (!one && last && key && last.key === key && t - last.at < COALESCE_MS && !raw.redo.length) { last.at = t; return; }
+    const step = { label: one?.label ?? label, key: one ? null : key, at: t, doc: raw.doc, eyes: raw.eyesDoc, closet: raw.closet, states: raw.statesDoc };
+    raw.undo.push(step);
+    if (one) one.step = step;
     if (raw.undo.length > UNDO_LIMIT) raw.undo.shift();
     raw.redo = [];
     showHistory();
@@ -700,6 +718,25 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     canEdit();
     return take(setDocEdits(raw.doc, changes), label, null);
   }
+
+  /**
+   * Everything that `run` changes, as one step on the undo list. The page is kept from changing anything meanwhile (its `busy`). What was changed before `run` throws stays, as that step.
+   * label: the step's name, or what gives it once all is done. → what `run` gives
+   * @param {string | (() => string)} label @param {() => Promise<any>} run
+   */
+  async function asOne(label, run) {
+    if (one) throw new Error('something is being changed already');
+    const mine = one = { label: typeof label === 'string' ? label : '', step: /** @type {any} */ (null) };
+    try { return await run(); } finally {
+      one = null;
+      if (mine.step && typeof label !== 'string') { mine.step.label = label(); showHistory(); }
+    }
+  }
+  /** Whether the last change rests: a slider still being drawn joins its changes into one step. */
+  const settled = () => { const last = raw.undo[raw.undo.length - 1]; return !last?.key || now() - last.at >= COALESCE_MS; };
+  /** How the character is now, to be asked later whether it still is (`stillIs`). */
+  const asItIs = () => [raw.bundle, raw.doc, raw.eyesDoc, raw.statesDoc, raw.closet];
+  const stillIs = (was) => asItIs().every((x, i) => x === was[i]);
 
   // the documents and the closet as a step had them
   function goTo(e) {
@@ -1425,19 +1462,28 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   async function fitShown(bytes) {
     const b = raw.bundle;
     if (!b || !bytes) return null;
-    const closet = closetOps.closetOf(b);
-    if (!closet.worn.items.length) return null;
-    const items = [];
+    if (!closetOps.closetOf(b).worn.items.length) return null;
+    const items = await wornList(b);
+    // (a backpack or a belt without a source is laid against her own body and over her clothes, VRMX-W W58)
+    const reshaped = editsReshape(state.edits), laid = items.some((it) => closetOps.settles(it.manifest, it.fitting));
+    if (!reshaped && !wornApart(items).length && !(laid && items.some((it) => it.manifest.kind !== 'pin'))) return null;
+    if (!laid && !items.some((it) => closetOps.methodFor(it.manifest, it.fitting) === 'spec-fit' || it.recipe)) return null;
+    const { fit, ms } = await fittedNow(bytes, items, { reshaped, moved: !reshaped });
+    return markRaw({ accessors: fit.accessors, items: fit.items, ms });
+  }
+  // the worn items as vrmx-core's fitting asks for them
+  async function wornList(b) {
+    const closet = closetOps.closetOf(b), items = [];
     for (const id of closet.worn.items) {
       const e = closet.items.find((x) => x.id === id);
       const item = await closetOps.itemOf(b, id);
       // (every worn item's recipe is read: it says what is worn under what, vrmx-core wornPlan)
       items.push({ id, manifest: item.manifest, fitting: e?.fitting || null, recipe: await recipeOfItem(item) });
     }
-    // (a backpack or a belt without a source is laid against her own body and over her clothes, VRMX-W W58)
-    const reshaped = editsReshape(state.edits), laid = items.some((it) => closetOps.settles(it.manifest, it.fitting));
-    if (!reshaped && !wornApart(items).length && !(laid && items.some((it) => it.manifest.kind !== 'pin'))) return null;
-    if (!laid && !items.some((it) => closetOps.methodFor(it.manifest, it.fitting) === 'spec-fit' || it.recipe)) return null;
+    return items;
+  }
+  // moved: only what moves on a body left as Spec's is fitted; otherwise all of it, as a measure needs it
+  async function fittedNow(bytes, items, { reshaped, moved }) {
     if (raw.fitParsed?.bytes !== bytes) raw.fitParsed = markRaw({ bytes, ...parseGlb(bytes) });
     // (Spec's model as vrmx-core parses it once for these bytes: the one shownModel's pieces were prepared with, so
     // the garments built on Spec are built once for both)
@@ -1447,8 +1493,22 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     const e = state.edits;
     const t0 = performance.now();
     // (on a body left as Spec's the fitted shapes are in Spec's space as they are: no lift to take out again)
-    const r = fitWorn(raw.fitParsed.json, raw.fitParsed.bin, items, { body: e.body, bones: e.face?.bones, lift: reshaped ? shownLift() : 0 }, { spec: raw.specCtx, specModel: raw.specModel, cache: raw.fitCache, moved: !reshaped });
-    return markRaw({ accessors: r.accessors, items: r.items, ms: Math.round(performance.now() - t0) });
+    const r = fitWorn(raw.fitParsed.json, raw.fitParsed.bin, items, { body: e.body, bones: e.face?.bones, lift: reshaped ? shownLift() : 0 }, { spec: raw.specCtx, specModel: raw.specModel, cache: raw.fitCache, moved });
+    return { fit: r, ms: Math.round(performance.now() - t0) };
+  }
+
+  /**
+   * How much of the skin that her clothes cover comes out through them, on her body as it is (vrmx-core skinThroughWorn, FITTING.md §8).
+   * → null when nothing she wears is fitted to her, else { covered, through (points of the skin), share, of: the names of the clothes it comes through }
+   */
+  async function skinShowing() {
+    const b = raw.bundle;
+    if (!b || !closetOps.closetOf(b).worn.items.length) return null;
+    const bytes = await shownModel(), items = await wornList(b), { fit } = await fittedNow(bytes, items, { reshaped: editsReshape(state.edits), moved: false });
+    const r = skinThroughWorn(fit);
+    if (!r) return null;
+    const of = r.through ? fit.items.filter((x) => x.fitted && skinThroughWorn({ ...fit, items: [x] })?.through).map((x) => items.find((i) => i.id === x.id)?.manifest.name).filter(Boolean) : [];
+    return { covered: r.covered, through: r.through, share: r.share, of };
   }
 
   /**
@@ -1728,6 +1788,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     state,
     newCharacter, openCharacter, saveCharacter, exportVrm, measureNow,
     setEdit, setEdits, undo, redo,
+    asOne, settled, asItIs, stillIs, fileNow, skinShowing,
     setEyePreset, setEyeSettings,
     editState, setStateDoc, setStateEyePreset, setStateEyeSettings, resetStateEyes, stateEyes,
     stateMouth, stateMouthStart, setStateMouth, resetStateMouth,

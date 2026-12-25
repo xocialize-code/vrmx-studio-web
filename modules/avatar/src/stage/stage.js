@@ -31,6 +31,7 @@ import { FIT_CONTROLS, adjustValue } from '@vrmxa-core/closet/fit.js';
 import { changeFunction, latticePoints } from '../clothes/place.js';
 import { STAGE_FOV, cameraFor, ringRadii, keyLightOffset } from '@/stage/framing.js';
 import { untone } from '@/stage/tonemap.js';
+import { goOnWhenCovered } from '@/stage/covered.js';
 import { VIEWS, RELAXED, COMPILE_WAIT_MS, rendererChoice, framingOf, closeOn } from './views.js';
 import { BLUSH_COLOUR } from '../states/show.js';
 
@@ -41,6 +42,9 @@ const STATE_PARTS = 'vrmxa-state-parts';
 const STATE_EXPRESSIONS = new Set([STATE_FACE, STATE_PARTS]);
 
 export { VIEWS, rendererChoice };
+
+// three.js waits for a frame between two objects when it compiles, and a covered window has none
+goOnWhenCovered();
 
 // The stage's world, in the engine's scene format: the old studio's (the sample scenes' look on a transparent
 // background, so the page's own stage colours show behind the model), and one key light that follows the camera.
@@ -55,6 +59,9 @@ const STAGE_DOC = {
     { id: 'stage', type: 'Node3D', parent: 'root' },
   ],
 };
+
+// Spec's body, and any made from it: its skin's material by name
+const BODY_SKIN = /(^|_)Body_\d+_SKIN/i;
 
 /**
  * Make a stage in `host` (an element): resolves once its renderer is ready.
@@ -108,6 +115,11 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
     if (exact && l.bandColor != null) l.bandColor = shown(l.bandColor);
     return playReveal(obj, { renderer: rh.renderer, nodes, ...l });
   };
+
+  // her body as a mannequin's, for a picture in which she wears nothing over it yet (shots)
+  let plain = null, unseenOne = null;
+  const plainMaterial = () => (plain ??= new THREE.MeshStandardMaterial({ name: 'mannequin', color: 0xb8b2a8, roughness: 0.95, metalness: 0 }));
+  const unseenMaterial = () => (unseenOne ??= new THREE.MeshBasicMaterial({ name: 'unseen', visible: false }));
 
   const rings = new THREE.Group();
   rings.name = 'floor-rings';
@@ -227,6 +239,24 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
 
   // hidden: the module isn't in front (the shell keeps it mounted, display: none) or the page is hidden
   const hidden = () => host.clientWidth === 0 || host.clientHeight === 0;
+  // nobody sees the stage: hidden, or another window covers this one (an AI agent's own mostly does). No frame comes then, so nothing is played: what was playing is finished at once
+  const unseen = () => document.hidden || hidden();
+  // the picture as everything is now, to be read from the canvas in the same task, whether a frame comes or not
+  function drawNow() {
+    if (rh.backend !== 'webgl') canvas.width = canvas.width; // eslint-disable-line no-self-assign -- else WebGPU hands out the first picture of the task until it ends
+    // twice, each as a frame of its own: the camera and the lights are read once a frame, and a covered page has none
+    for (let k = 0; k < 2; k++) { rh.renderer.updateFrame?.(); rh.render(1, false); }
+  }
+  // hair and skirts where they come to rest: with the page covered no frame has moved them since she changed, and right after a change they are still on their way
+  function settle() {
+    if (!state.vrm) return;
+    state.vrm.update(0); state.live?.step(0); state.root.updateMatrixWorld(true);
+    if (unseen()) state.vrm.springBoneManager?.reset();
+    for (let i = 0; i < 75; i++) { state.vrm.springBoneManager?.update(1 / 50); state.live?.step(1 / 50); }
+  }
+  const endReveal = () => { const r = state.reveal; state.reveal = null; r?.cancel(); };
+  const onCovered = () => { if (document.hidden) endReveal(); };
+  document.addEventListener('visibilitychange', onCovered);
   function resize() {
     if (hidden()) return; // nothing to size to: kept as it was until shown again
     const w = host.clientWidth, h = host.clientHeight;
@@ -764,11 +794,12 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
         noteSkins(root);
         const compileMs = await compileAll(COMPILE_WAIT_MS);
         if (disposed || state.root !== root) return null;
-        const r = revealOpts ? reveal(root, { kind: 'model', autoplay: false, ...(typeof revealOpts === 'object' ? revealOpts : {}) }) : null;
+        const r = revealOpts && !unseen() ? reveal(root, { kind: 'model', autoplay: false, ...(typeof revealOpts === 'object' ? revealOpts : {}) }) : null;
         state.reveal = r;
         const revealCompileMs = r ? await compileAll(COMPILE_WAIT_MS) : 0;
         if (disposed || state.root !== root) return null;
         hiddenModel.restore();
+        if (r && unseen()) endReveal(); // covered while it compiled
         dropLeaving();
         refreshSkins();
         resyncFit();
@@ -974,6 +1005,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
      * it now (hidden, lost, nothing loaded, or the build-up still playing).
      */
     async thumbnail({ size = 512 } = {}) {
+      if (unseen()) endReveal();
       if (disposed || rh.lost || hidden() || !state.root || !state.box || state.reveal) return null;
       const em = state.vrm?.expressionManager;
       const was = { pos: camera.position.clone(), target: controls.target.clone(), near: camera.near, far: camera.far, expression: state.expression, blink: em?.getValue('blink') ?? 0 };
@@ -988,7 +1020,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
           liveTextures(false);
           if (mood.blush != null && lastEdits) state.live?.apply(lastEdits, { lift });
         }
-        state.vrm?.update(0);
+        if (unseen()) settle(); else state.vrm?.update(0);
         const c = cameraFor({ box: state.box, head: state.head }, 'bust', 'front', camera.fov);
         camera.position.fromArray(c.position);
         controls.target.fromArray(c.target);
@@ -998,7 +1030,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
         camera.updateProjectionMatrix();
         camera.updateMatrixWorld(true);
         aimLight(controls.target, camera.position.clone().sub(controls.target).normalize());
-        rh.render(1, false);
+        drawNow();
         const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
         if (!blob) return null;
         const img = await createImageBitmap(blob), side = Math.min(img.width, img.height);
@@ -1026,6 +1058,62 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
         camera.updateProjectionMatrix();
         controls.update();
       }
+    },
+
+    /**
+     * Pictures from several places, for an AI agent: whatever the person looks at, and whether the window is seen or covered. Nothing here waits for a frame, and everything goes back as it was.
+     *   views: [{ way: the unit direction to look from, at?: a place in metres, size?: how much of it to show, before?: () => void, such as an expression state to show in this one }]
+     *   plain: her body is drawn as a plain mannequin's; each: (canvas, i) => void, in the task that drew it
+     * @param {{ views: { way: number[], at?: number[], size?: number, before?: () => void }[], width: number, height: number, plain?: boolean, each: (canvas: HTMLCanvasElement, i: number) => void }} o
+     */
+    async shots({ views, width, height, plain: asPlain = false, each }) {
+      await state.ready;
+      if (state.reveal && !unseen()) await Promise.race([state.reveal.finished, new Promise((res) => setTimeout(res, 2500))]);
+      if (disposed || rh.lost || !state.root) throw new Error('the stage can’t draw just now');
+      endReveal();
+      const was = { pos: camera.position.clone(), target: controls.target.clone(), near: camera.near, far: camera.far, up: camera.up.clone(), moved };
+      const aside = [rings, fit.tc?.getHelper(), place.tc?.getHelper(), place.points, marks.mesh].filter(Boolean).map((o) => [o, o.visible]), bodies = [];
+      try {
+        for (const [o] of aside) o.visible = false;
+        if (asPlain) state.root.traverse((o) => { if (o.isMesh && [].concat(o.material).some((m) => BODY_SKIN.test(m?.name || ''))) { bodies.push([o, o.material]); o.material = Array.isArray(o.material) ? o.material.map((_, i) => (i ? unseenMaterial() : plainMaterial())) : plainMaterial(); } });
+        settle();
+        rh.resize(width, height); camera.aspect = width / height; camera.updateProjectionMatrix();
+        const up = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), wide = up * camera.aspect, v = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(), c = new THREE.Vector3();
+        views.forEach(({ way, at, size, before }, i) => {
+          before?.(); state.vrm?.update(0); state.live?.step(0); if (!i) measure(); for (const [o] of aside) o.visible = false;
+          const { min, max } = state.box; z.fromArray(way).normalize();
+          if (at) c.fromArray(at); else c.set((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+          camera.up.set(0, 1, 0); if (Math.abs(z.y) > 0.99) camera.up.set(0, 0, -1);
+          camera.position.copy(c).add(z); camera.lookAt(c); camera.updateMatrixWorld(true); camera.matrixWorld.extractBasis(x, y, new THREE.Vector3());
+          // `size` across the narrower way, or as near as every corner still fits
+          let d = size ? size / 2 / Math.min(up, wide) : 0;
+          if (!size) for (let k = 0; k < 8; k++) { v.set(k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]).sub(c); d = Math.max(d, v.dot(z) + Math.max(Math.abs(v.dot(x)) / wide, Math.abs(v.dot(y)) / up) * 1.05); }
+          camera.position.copy(c).addScaledVector(z, d); controls.target.copy(c); camera.near = Math.max(d / 200, 0.005); camera.far = d * 40; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+          aimLight(c, z);
+          drawNow();
+          each(canvas, i);
+        });
+      } finally {
+        for (const [o, m] of bodies) o.material = m;
+        for (const [o, shows] of aside) o.visible = shows;
+        camera.up.copy(was.up); camera.position.copy(was.pos); controls.target.copy(was.target); camera.near = was.near; camera.far = was.far;
+        moved = true; resize(); moved = was.moved; // sized as it was, and not framed anew
+        camera.lookAt(was.target); camera.updateProjectionMatrix(); controls.update();
+      }
+    },
+
+    /** Where a part of what is shown is, as posed: 'head', 'hands', 'feet', or the closet items' ids. → { at: its middle, size: how far it reaches at most }, or null */
+    whereIs(what) {
+      if (!state.root) return null;
+      state.vrm?.update(0); state.root.updateMatrixWorld(true);
+      const box = new THREE.Box3(), bone = (n) => state.vrm?.humanoid?.getRawBoneNode(n)?.getWorldPosition(new THREE.Vector3());
+      const around = (names, r) => { for (const n of names) { const p = bone(n); if (p) box.expandByPoint(p.clone().addScalar(r)).expandByPoint(p.clone().addScalar(-r)); } };
+      if (what === 'head') { const p = bone('head'); if (p) box.set(p.clone().add(new THREE.Vector3(-0.1, -0.02, -0.1)), p.clone().add(new THREE.Vector3(0.1, 0.2, 0.12))); }
+      else if (what === 'hands') around(['leftHand', 'rightHand', 'leftMiddleProximal', 'rightMiddleProximal'], 0.08);
+      else if (what === 'feet') around(['leftFoot', 'rightFoot', 'leftToes', 'rightToes'], 0.08);
+      else state.root.traverse((o) => { if (o.isMesh && what.includes((o.userData.vrmxaFit ?? o.parent?.userData.vrmxaFit)?.item)) { if (o.isSkinnedMesh) o.computeBoundingBox(); box.expandByObject(o); } });
+      if (box.isEmpty()) return null;
+      return { at: box.getCenter(new THREE.Vector3()).toArray(), size: Math.max(...box.getSize(new THREE.Vector3()).toArray()) };
     },
 
     /**
@@ -1073,7 +1161,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
         camera.near = Math.max(d / 200, 0.005); camera.far = d * 40;
         camera.up.set(0, 1, 0); camera.lookAt(c); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
         aimLight(c, camera.position.clone().sub(c).normalize());
-        rh.render(1, false);
+        drawNow();
         const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
         if (!blob) return null;
         const img = await createImageBitmap(blob), side = Math.min(img.width, img.height);
@@ -1169,7 +1257,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
      * paused, for a session to `seek(t)` it; it is compiled before it is handed back either way.
      */
     async appear({ autoplay = true, ...o } = {}) {
-      if (!state.root) return null;
+      if (!state.root || (autoplay && unseen())) return null;
       state.reveal?.cancel();
       const r = reveal(state.root, { kind: 'model', autoplay: false, ...o });
       state.reveal = r;
@@ -1205,6 +1293,8 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
       api.endPlace();
       clearTimeout(remeasureTimer);
       disposed = true;
+      document.removeEventListener('visibilitychange', onCovered);
+      plain?.dispose();
       cancelAnimationFrame(raf);
       timer.dispose();
       ro.disconnect();

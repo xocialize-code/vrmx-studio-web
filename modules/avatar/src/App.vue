@@ -29,6 +29,8 @@ import { createCharacterStore, editsSummary } from './character/store.js';
 import * as lookTable from './character/look.js';
 import { LOOK_PANELS, panelPaths } from './character/look.js';
 import { createStage } from './stage/stage.js';
+import { pause } from '@/stage/covered.js';
+import { useAgent } from './useAgent';
 import { VIEWS, VIEW_NAMES, expressionMenu, revealLook, stateValue, stateOfValue } from './stage/views.js';
 import { installHandle } from './handle.js';
 import { HAIR_PRESETS, readHairPreset } from './hair/presets-browser.js';
@@ -158,7 +160,7 @@ async function loadShown() {
   const key = ch.shownKey;
   const hairId = ch.hair?.id || null;
   // a recolour swaps the model in place, without the build-up, and so does every change of clothes in the Clothes panel
-  const quiet = quietLoad || (panel.value === 'clothes' && ch.opened === shownOpened);
+  const quiet = quietLoad || atWork.value || (panel.value === 'clothes' && ch.opened === shownOpened);
   quietLoad = false;
   shownOpened = ch.opened;
   try {
@@ -180,7 +182,21 @@ async function loadShown() {
     console.error('[avatar]', e);
   }
 }
-watch(() => ch.shownKey, () => { if (stage.value?.model && ch.shownKey !== loadedKey) loadShown(); });
+let showing: Promise<any> = Promise.resolve();
+watch(() => ch.shownKey, () => { if (stage.value?.model && ch.shownKey !== loadedKey) showing = loadShown(); });
+/** Everything of the store on the stage, now: the model of what she wears, the edits, the fit of her clothes, her eyes. */
+async function showAll() {
+  const s = stage.value;
+  if (!s) return;
+  await showing;
+  if (ch.shownKey !== loadedKey) await loadShown();
+  s.applyEdits(ch.edits);
+  s.applyFitting(store.shownAdjusts());
+  clearTimeout(refitTimer);
+  await refit();
+  showEyes();
+  showMood();
+}
 
 // the first character (a new one from Spec) is in place: what opens or makes a character waits for it, or it would be
 // replaced by that first New when it lands
@@ -217,12 +233,12 @@ async function startStage() {
 }
 
 // every change of the edits (a slider, a preset, undo, redo) is shown on the stage at once, at most once a frame; no
-// appear animation for an edit
+// appear animation for an edit (with the window covered no frame comes, and pause() goes on without one)
 let applyQueued = false;
 watch(() => ch.edits, () => {
   if (applyQueued || !stage.value?.model) return;
   applyQueued = true;
-  requestAnimationFrame(() => { applyQueued = false; stage.value?.applyEdits(ch.edits); });
+  void pause().then(() => { applyQueued = false; stage.value?.applyEdits(ch.edits); });
   refitSoon();
 });
 
@@ -236,7 +252,7 @@ function showEyes() {
 watch(() => ch.eyes, () => {
   if (eyesQueued) return;
   eyesQueued = true;
-  requestAnimationFrame(() => { eyesQueued = false; showEyes(); });
+  void pause().then(() => { eyesQueued = false; showEyes(); });
 });
 
 function setView(v: string) { ui.view = stage.value?.setView(v) ?? v; }
@@ -305,7 +321,7 @@ let moodQueued = false;
 watch(() => [ui.expression, ui.intensity, ch.states, ch.eyes], () => {
   if (moodQueued) return;
   moodQueued = true;
-  requestAnimationFrame(() => { moodQueued = false; showMood(); });
+  void pause().then(() => { moodQueued = false; showMood(); });
 });
 // the panel's lists: the eye states (name and kind) and mouth states the character has
 const eyeStates = computed(() => { void ch.eyes; return ((store.eyesDoc() as any)?.states || []).map((x: any) => ({ name: x.name, kind: stateKind(x) })); });
@@ -391,7 +407,7 @@ async function readDesign(id: string | null) {
 const editEyes = computed(() => (host.editEyes ? (id: string) => { void host.editEyes!({ id: id.slice(designId('').length) }); } : null));
 // what the host's Eye Designer hands over with Use on Avatar: a design as it is there now, saved or not, on both eyes of the open character, one undo step → { ok, name } or { ok: false, message }
 async function wearHostEyes({ id, name, preset, icon, template, files }: { id: string; name: string; preset?: string; icon?: string; template: any; files: Record<string, string> }) {
-  await ready;
+  await turn();
   try {
     // a ready-made design that is one of the presets here is worn as that, if it hasn't been painted on since
     const design = await store.presets!.add(hostDesign({ id: designId(id), name }, { template, files }, fromBase64)), same = preset && store.presets!.isBundled(preset) ? await store.presets!.load(preset) : null;
@@ -518,7 +534,7 @@ async function editInDesigner() {
 let sentToDesigner: { source: string; from: string } | null = null;
 // what the hair designer's Use on Avatar calls: the items worn by the open character, one undo step → { ok, message }
 async function wearHairItems({ hair, accessories = null, source = 'the hair designer' }: { hair: Uint8Array; accessories?: Uint8Array | null; source?: string }) {
-  await ready;
+  await turn();
   try {
     if (!ch.open) { await store.newCharacter(); await showCharacter(); }
     // the designer's project is still the preset sent there, and that preset is still worn: the fit goes over
@@ -536,7 +552,7 @@ async function wearHairItems({ hair, accessories = null, source = 'the hair desi
 // she wears none of yet take the place of all her clothes → { ok, message, ids, removed, left }
 // (left: of the items given, those the wearing rules left off, each with what took its place; the Clothes panel says so)
 async function wearOutfitItems({ items, drop = [], follow = [], source = 'the Item Designer', label = null, outfit = false }: { items: Uint8Array[]; drop?: string[]; follow?: string[]; source?: string; label?: string | null; outfit?: boolean }) {
-  await ready;
+  await turn();
   try {
     if (!ch.open) { await store.newCharacter(); await showCharacter(); }
     const r = await store.wearItems(items, { source, drop, follow, replace: outfit ? 'new' : false, label: label ? label : source === 'the Item Designer' ? 'Wear the Item Designer\'s outfit' : `Wear the outfit from ${source}` });
@@ -547,7 +563,7 @@ async function wearOutfitItems({ items, drop = [], follow = [], source = 'the It
 // the host's own designer: Use on Avatar there puts on what it made, a project of the Library or a ready-made one; or a file
 // somebody opened with the host, { file: base64, name }, hair too → { ok, name } or { ok: false, message }
 async function wearHostClothes(of: { id?: string; ready?: string; cut?: string; file?: string; name?: string }) {
-  await ready;
+  await turn();
   try {
     if (!ch.open) { await store.newCharacter(); await showCharacter(); }
     if (of.file) {
@@ -882,8 +898,8 @@ const hairAct = {
   wearCloset: (id: string) => hairStep('Changing the hair…', () => store.wearClosetHair(id)),
   takeOff: () => hairStep('Taking the hair off…', () => store.takeOffHair()),
 };
-function undo() { return store.undo(); }
-function redo() { return store.redo(); }
+function undo() { return atWork.value ? null : store.undo(); }
+function redo() { return atWork.value ? null : store.redo(); }
 /** Put a panel's own edits back to Spec's (never another panel's). */
 function resetPanel(id: string) {
   const p = LOOK_PANELS.find((x) => x.id === id);
@@ -895,6 +911,14 @@ function resetPanel(id: string) {
   }
   return setEdits(panelPaths(id, ch.morphs).map((path: string) => [path, null] as [string, any]), `Reset ${p.name.toLowerCase()} to Spec`);
 }
+// ---- for an AI agent, through whoever shows the page (docs/AGENTS.md) ----------------------------------------------
+const { agent, atWork, turn } = useAgent({
+  store, clothes, stage, ready, show: showAll, showMood, eyesOf: (eyes) => stateEyes(store.eyesDoc(), eyes, baseTargets),
+  now: () => ({ unsaved: !!unsaved(), busy: ch.busy || clothesBusy.value || hairBusy.value || eyeBusy.value, at: placing.value ? `placing ${placing.value.name} on her` : fitMode.value ? 'fitting the hair' : null }),
+  begin: async ({ name, body }) => { await store.newCharacter({ name, body }); await showCharacter(); }, openFile: openBytes,
+  designs: async () => { if (host.eyes) designs.value = hostDesigns(await host.eyes()); return [...designs.value.map((d) => ({ id: d.id, name: d.name, own: true })), ...(store.presets?.list || []).map((d: any) => ({ id: d.id, name: d.name, own: false }))]; }, readDesign,
+  hairs: () => [...ch.hairs.map((h: any) => ({ closet: h.id, name: h.name })), ...HAIR_PRESETS.filter((x) => !ch.hairs.some((h: any) => h.id === x.item)).map((x) => ({ id: x.id, name: x.name }))], wearPreset, recolor: recolourNow, resetPanel,
+});
 const canEdit = computed(() => ch.open && !ch.refusal && !ch.busy);
 const panelEdited = (id: string) => {
   if (id === 'eyes' && ch.eyes.kind !== 'spec' && !ch.eyesLock) return true;
@@ -948,8 +972,8 @@ const menus = computed(() => [
     { id: 'av-export-vrm', label: 'Export VRM…', key: '⇧⌘E', action: exportVrm, disabled: !ch.open || !!ch.busy },
   ] },
   { id: 'avEdit', label: 'Edit', items: [
-    { id: 'av-undo', label: undoLabel.value ? `Undo ${undoLabel.value}` : 'Undo', key: '⌘Z', action: undo, disabled: !undoLabel.value },
-    { id: 'av-redo', label: redoLabel.value ? `Redo ${redoLabel.value}` : 'Redo', key: '⇧⌘Z', action: redo, disabled: !redoLabel.value },
+    { id: 'av-undo', label: undoLabel.value ? `Undo ${undoLabel.value}` : 'Undo', key: '⌘Z', action: undo, disabled: !undoLabel.value || atWork.value },
+    { id: 'av-redo', label: redoLabel.value ? `Redo ${redoLabel.value}` : 'Redo', key: '⇧⌘Z', action: redo, disabled: !redoLabel.value || atWork.value },
     { sep: true },
     ...LOOK_PANELS.map((p) => ({ id: `av-reset-${p.id}`, label: `Reset ${p.name} to Spec`, action: () => resetPanel(p.id), disabled: !canEdit.value || !panelEdited(p.id) })),
   ] },
@@ -1121,7 +1145,7 @@ onMounted(() => {
     },
   });
   window.addEventListener('keydown', onKey);
-  takeBack = shell?.provide?.(MODULE_ID, { wearHairItems, wearOutfitItems, wearHostClothes, take, itemRevisions, place, showPlace }) || null;
+  takeBack = shell?.provide?.(MODULE_ID, { agent, wearHairItems, wearOutfitItems, wearHostClothes, take, itemRevisions, place, showPlace }) || null;
   startStage();
 });
 let takeBack: (() => void) | null = null;

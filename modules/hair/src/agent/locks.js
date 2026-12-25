@@ -5,17 +5,13 @@
 //                 down: degrees from the top of the head: 0 the top, about 50 the hairline in front, 85 at the ears, 105 at the back
 //   in the air    [x, y, z] in centimeters from the chin: x to the character's left, y up, z to the front. A height is a y: below the chin it is negative
 // The document keeps metres from the head bone; only this file turns the one into the other.
+import { listed, many, no, said, same } from '@/words.js';
 import { sampleCurves } from '../core/wall.js';
 import { locksOf, getGroup, getCurve } from '../core/document.js';
 import { polylineLength } from '../core/curve.js';
 import { add, sub, scale, length, normalize } from '../core/vec.js';
 
 const DEG = Math.PI / 180;
-export const no = (/** @type {string} */ text) => { throw new Error(text); };
-export const said = (/** @type {number} */ v, digits = 1) => `${+v.toFixed(digits) + 0}`;
-export const listed = (/** @type {any[]} */ all, most = 40) => (all.length ? all.slice(0, most).join(', ') + (all.length > most ? ` and ${all.length - most} more` : '') : 'none');
-export const many = (/** @type {number} */ n, /** @type {string} */ one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
-export const same = (/** @type {string} */ a, /** @type {string} */ b) => a.trim().localeCompare(b.trim(), undefined, { sensitivity: 'base' }) === 0;
 
 // ---- places ----
 /** Head-bone metres → centimeters from the chin, and back. */
@@ -96,3 +92,4 @@ export function pickGroups(doc, of, what) {
 }
 export const curvesOf = (/** @type {any[]} */ locks) => [...new Set(locks.flatMap((l) => l.curves))];
 export { getCurve, normalize };
+export { listed, many, no, said, same };

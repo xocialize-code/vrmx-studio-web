@@ -16,7 +16,7 @@ import { applyLook, lookKit, LOOKS } from './looks.js';
 import { letGo } from './letGo.js';
 import { LookRound } from './lookRound.js';
 import { createHands } from './hands.js';
-import { goOnWhenCovered } from './covered.js';
+import { goOnWhenCovered } from '@/stage/covered.js';
 import { handOver } from './pictures.js';
 import { FOV, lensOf, poseOf, poseOfThing } from './views.js';
 

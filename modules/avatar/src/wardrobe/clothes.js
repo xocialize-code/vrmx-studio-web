@@ -44,11 +44,12 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
   /** For each that a module can open again, which one. */
   const madeIn = ref(/** @type {Record<string, { module: string, verb: string }>} */ ({}));
   let read = 0;
-  watch(() => ch.clothes.map((c) => `${c.id}:${c.model}`).join(), async () => {
+  async function readMadeIn() {
     const n = ++read, all = makers.length ? await store.clothesAsItems().catch(() => []) : [];
     if (n !== read) return; // a newer read is under way
     madeIn.value = Object.fromEntries(all.flatMap((c) => { const m = makers.find((x) => c.holds.includes(x.holds)); return m ? [[c.id, { module: m.id, verb: m.verb }]] : []; }));
-  }, { immediate: true });
+  }
+  watch(() => ch.clothes.map((c) => `${c.id}:${c.model}`).join(), readMadeIn, { immediate: true });
   /** A print of what an item was made from, for those that a project of the Library says it was worn as. */
   const prints = ref(/** @type {Record<string, string>} */ ({}));
   const printed = new Map();
@@ -203,6 +204,11 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
     if (!key) return;
     try { const of = await changerOf(id).choices(store.itemBytes(id)); if (n === asked) choices.value = { id, ...of }; } catch (e) { if (n === asked) choices.value = null; console.error('[avatar] what can be changed', e); }
   }, { immediate: true });
+  /** What can be changed about a garment she wears, whichever is chosen, and how it is now: the module's choices, or null when it can't be changed here. */
+  async function choicesOf(id) {
+    await open(); await readMadeIn();
+    return (await changerOf(id)?.choices(store.itemBytes(id))) ?? null;
+  }
   const WORDS = { cloth: 'fabric', print: 'fabric', color: 'color', length: 'length', size: 'size' };
   async function changeOnce(id, set) {
     await open();
@@ -262,5 +268,5 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
     }
     pictures.want([...jobs.values()]);
   }
-  return { open, wardrobe, library, madeIn: computed(() => ({ ...madeIn.value, ...modelled.value })), editModel, wearHost, ofCard, own, wornCards, outfits, chosen, making, choices, changing, changeGarment, wearCut, wearOwn, wearOutfit, putOn, pictureOf, seen };
+  return { open, wardrobe, library, madeIn: computed(() => ({ ...madeIn.value, ...modelled.value })), editModel, wearHost, ofCard, own, wornCards, outfits, chosen, making, choices, choicesOf, changing, changeGarment, wearCut, wearOwn, wearOutfit, putOn, pictureOf, seen };
 }

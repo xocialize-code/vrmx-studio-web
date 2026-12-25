@@ -10,7 +10,7 @@ const declared = fs.readdirSync(root).map((id) => path.join(root, id, 'agent/mod
 test('what takes something has a `take` in its handle, and what is for agents has an `agent`', () => {
   assert.ok(declared.length >= 2);
   for (const { card, app } of declared) {
-    const handle = /provide\?\.\(MODULE_ID, \{([^}]*)\}/.exec(app)?.[1] ?? '', offers = (name) => new RegExp(`\\b${name}\\b`).test(handle);
+    const handle = /provide\?\.\((?:MODULE_ID|'[a-z]+'), \{([^}]*)\}/.exec(app)?.[1] ?? '', offers = (name) => new RegExp(`\\b${name}\\b`).test(handle);
     for (const kind of [...card.gives ?? [], ...card.takes ?? []]) assert.ok(KINDS.includes(kind), `${card.id}: ${kind}`);
     assert.equal(offers('take'), !!card.takes?.length, `${card.id}: take`); assert.equal(offers('agent'), !!card.may, `${card.id}: agent`);
     // one without a word on what agents may do there is only for handing things on

@@ -1,5 +1,6 @@
 // What an agent looks at (agent.js): from where, how near, and the locks' ids over the picture so that it can tell them apart.
 import { Vector3 } from 'three';
+import { note, pictureSheet } from '@/stage/sheet.js';
 import { allLocks, listed, offHead, pick, said, wayTo } from './locks.js';
 
 /** Where one looks from, as degrees round the head to its own left and up from level. */
@@ -35,16 +36,10 @@ function drawIds(/** @type {any} */ g, doc, head, /** @type {any} */ camera, toW
   }
   return without;
 }
-function note(/** @type {any} */ g, /** @type {string} */ words, /** @type {number} */ x, /** @type {number} */ y, high = 18) { const w = g.measureText(words).width + 8; g.fillStyle = 'rgba(12,16,22,.72)'; g.fillRect(x - w / 2, y - high / 2, w, high); g.fillStyle = '#ffffff'; g.fillText(words, x, y + 0.5); }
 
 /** Several views in one picture, up to four in a row, each with its name. shots: the stage's (stage.js) → { picture: a PNG as base64, without: how many locks got no id } */
 export async function sheetOf(shots, doc, head, /** @type {any} */ bytes, /** @type {any[]} */ views, { width, ids = false }) {
-  const height = Math.round(width * 1.1), many = Math.min(4, views.length === 4 ? 4 : views.length > 4 ? Math.ceil(views.length / 2) : views.length), sheet = document.createElement('canvas'); sheet.width = width * many; sheet.height = height * Math.ceil(views.length / many);
-  const g = /** @type {CanvasRenderingContext2D} */ (sheet.getContext('2d')); let without = 0;
-  await shots(bytes, { views, width, height, each: (/** @type {any} */ canvas, /** @type {number} */ i, /** @type {any} */ camera, /** @type {any} */ toWorld) => {
-    g.save(); g.translate((i % many) * width, Math.floor(i / many) * height); g.beginPath(); g.rect(0, 0, width, height); g.clip(); g.imageSmoothingQuality = 'high'; g.drawImage(canvas, 0, 0, width, height);
-    if (ids) without = Math.max(without, drawIds(g, doc, head, camera, toWorld, width, height));
-    g.font = '600 13px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; note(g, views[i].name, 10 + g.measureText(views[i].name).width / 2, 15); g.restore();
-  } });
-  return { picture: sheet.toDataURL('image/png').split(',')[1], without };
+  const height = Math.round(width * 1.1), sheet = pictureSheet(views.map((v) => v.name), width, height); let without = 0;
+  await shots(bytes, { views, width, height, each: (/** @type {any} */ canvas, /** @type {number} */ i, /** @type {any} */ camera, /** @type {any} */ toWorld) => sheet.put(canvas, i, ids ? (g) => { without = Math.max(without, drawIds(g, doc, head, camera, toWorld, width, height)); } : null) });
+  return { picture: sheet.picture(), without };
 }
