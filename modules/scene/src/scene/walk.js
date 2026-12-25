@@ -9,6 +9,7 @@
 //
 // She walks in a copy of the scene, made from the file that is open already (its models and pictures are shared, not read
 // twice). So the scene itself stays as it was, whatever she does, and is simply shown again when she has gone.
+import { installAudio } from '@vrmxg/audio';
 import { installCameras } from '@vrmxg/camera';
 import { installCharacters } from '@vrmxg/character';
 import { SceneTree } from '@vrmxg/core';
@@ -48,9 +49,9 @@ export const WALK_KEYS = new Set(Object.values(ACTIONS).flatMap((a) => a.binding
 /**
  * Put her into the open scene, at its entrance.
  * @param {import('./world.js').World} world
- * @param {{ body: Uint8Array, motions: { doc: any, clips: Map<string, Uint8Array> }, stubTextures?: boolean, mtoonMaterial?: any }} o body: her VRM; motions: an animations document and its clips by their sha256
+ * @param {{ body: Uint8Array, motions: { doc: any, clips: Map<string, Uint8Array> }, stubTextures?: boolean, mtoonMaterial?: any, output?: any }} o body: her VRM; output: where the scene's sounds are heard (@vrmxg/audio), or null; motions: an animations document and its clips by their sha256
  */
-export async function startWalk(world, { body, motions, stubTextures = false, mtoonMaterial = null }) {
+export async function startWalk(world, { body, motions, stubTextures = false, mtoonMaterial = null, output = null }) {
   const rapier = await loadRapier(), from = world.tree;
   const tree = new SceneTree({ registry: m0Registry(), behaviours: new Map([['switchedBy', SwitchedBy]]), prefabs: from.prefabs });
   const input = installInput(tree, { actions: ACTIONS }), physics = installPhysics(tree, rapier);
@@ -61,6 +62,7 @@ export async function startWalk(world, { body, motions, stubTextures = false, mt
   characters.setAnimations(BODY, { doc: withFreeFeet(motions.doc), clips: motions.clips });
   const { interact, inventory } = installInteraction(tree);
   installCameras(tree);
+  const audio = installAudio(tree, { resolve: (/** @type {string} */ ref) => { const b = world.files.get(ref); if (!b) throw new Error(`the scene has no ${ref}`); return b; }, output });
 
   const doc = structuredClone(world.doc), start = placeFor(world), low = world.box.min.y, middle = world.box.getCenter(new Vector3());
   // nobody else is there: a character of the scene's own is a bare place, as it is when one looks at the scene
@@ -75,8 +77,9 @@ export async function startWalk(world, { body, motions, stubTextures = false, mt
     { id: CAMERA, type: 'Camera', props: { player: 1, preset: 'follow', target: WALKER, focalLength: 18, near: 0.06, far, rig: { distance: BEHIND.distance, height: BEHIND.height, side: 0, yaw: (yaw * 180) / Math.PI, pitch: 9 } } },
   );
   await characters.prepare({ ...doc, nodes: doc.nodes.filter((/** @type {any} */ n) => n.id === WALKER) });
+  await audio.prepare(doc).catch((/** @type {any} */ e) => console.info('[scene] a sound:', e?.message ?? e));   // a scene without its sound can still be walked through
   tree.instantiate(doc);
-  return new Walk({ world, tree, input, physics, interact, inventory, items, start });
+  return new Walk({ audio, world, tree, input, physics, interact, inventory, items, start });
 }
 
 /** Using and taking are done with the arms alone, so that whoever has opened a door can walk on: the whole motion takes 2.5 seconds. */
@@ -95,8 +98,8 @@ function placeFor(world) {
 }
 
 export class Walk {
-  constructor({ world, tree, input, physics, interact, inventory, items, start }) {
-    this.world = world; this.tree = tree; this.input = input; this.physics = physics; this.interact = interact; this.inventory = inventory; this.items = items; this.start = start;
+  constructor({ audio, world, tree, input, physics, interact, inventory, items, start }) {
+    this.audio = audio; this.world = world; this.tree = tree; this.input = input; this.physics = physics; this.interact = interact; this.inventory = inventory; this.items = items; this.start = start;
     this.she = tree.find(WALKER); this.camera = tree.find(CAMERA); this.camera.makeCurrent();
     this.device = input.addDevice(new VirtualDevice()); this.fresh = new Set(); this.late = new Set(); this.wanted = BEHIND.distance; this.said = new Set();
     /** The same things as the scene's own, for the looks (stage/looks.js). */
@@ -218,7 +221,7 @@ export class Walk {
 
   /** She goes, and with her what only she used. The models and pictures of the scene stay: they are the open one's. */
   dispose() {
-    this.release();
+    this.release(); this.audio.dispose();
     const gone = new Set();
     this.she.vrm.scene.traverse((/** @type {any} */ o) => {
       o.geometry?.dispose(); o.skeleton?.dispose?.();

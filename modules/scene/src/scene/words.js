@@ -17,11 +17,11 @@ export function spokenSize(size) {
 
 /** What each type of node is called when the page doesn't show or play it. Types that say nothing to the person who looks are left out. */
 const NOT_SHOWN = {
-  Character: ['character', 'characters'], AudioPlayer: ['sound', 'sounds'], AudioPlayer3D: ['sound', 'sounds'], ParticleEmitter: ['effect', 'effects'],
+  Character: ['character', 'characters'], ParticleEmitter: ['effect', 'effects'],
   AnimationPlayer: ['film sequence', 'film sequences'], GameRules: ['set of game rules', 'sets of game rules'], GameCounter: ['game rule', 'game rules'], GameTimer: ['game rule', 'game rules'],
   GameGoal: ['goal', 'goals'], Checkpoint: ['checkpoint', 'checkpoints'], Dialogue: ['conversation', 'conversations'], SpeechBubble: ['speech bubble', 'speech bubbles'],
 };
-const QUIET = new Set(['Node3D', 'Item', 'Model', 'Instance', 'Marker', 'Camera', 'Environment', 'DirectionalLight', 'PointLight', 'SpotLight', 'Path3D', 'RigidBody', 'Collider', 'Area', 'BoneAttachment', 'VirtualCamera', 'CameraBrain']);
+const QUIET = new Set(['Node3D', 'AudioPlayer', 'AudioPlayer3D', 'Item', 'Model', 'Instance', 'Marker', 'Camera', 'Environment', 'DirectionalLight', 'PointLight', 'SpotLight', 'Path3D', 'RigidBody', 'Collider', 'Area', 'BoneAttachment', 'VirtualCamera', 'CameraBrain']);
 
 /**
  * What the scene holds that this page doesn't show, counted, in words: ["2 characters", "1 sound"].

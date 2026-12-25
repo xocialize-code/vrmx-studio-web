@@ -3,7 +3,7 @@
 // shadows only when a thing moved: a room at rest costs nothing.
 //
 //   createSceneStage(element, { onPick, onUse, onView, onLost, onAgain (the card was lost: show the scene once more) }) →
-//     { show(world) (null: nothing), setView(id, { atOnce }), view, goTo(id), select(id), setLook(look), look, changed(),
+//     { show(world) (null: nothing), edited(change) (its document was changed), setView(id, { atOnce }), view, goTo(id), select(id), setLook(look), look, changed(),
 //       walk(walk) (null: back to where one was), key(code, down), setActive(on), picture({ width, height }) → a PNG, measure(frames), figures(), backend, dispose() }
 //
 // While somebody walks (scene/walk.js) her world is drawn instead, by her own camera, with every frame; the scene waits as it is.
@@ -14,6 +14,7 @@ import { untone } from '@/stage/tonemap.js';
 import { eachSeen } from '../scene/world.js';
 import { applyLook, lookKit, LOOKS } from './looks.js';
 import { LookRound } from './lookRound.js';
+import { createHands } from './hands.js';
 import { handOver } from './pictures.js';
 import { FOV, lensOf, poseOf, poseOfThing } from './views.js';
 
@@ -24,8 +25,8 @@ const ease = (/** @type {number} */ t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 
 /** The renderer asked for in the address (`?renderer=webgpu|webgl`), else the engine's own choice. */
 const asked = () => { const v = new URLSearchParams(globalThis.location?.search || '').get('renderer'); return v === 'webgpu' || v === 'webgl' ? v : 'auto'; };
 
-/** @param {HTMLElement} host @param {{ onPick?: (id: string | null) => void, onUse?: (id: string) => void, onView?: (id: string | null) => void, onLost?: (message: string) => void, onAgain?: () => void, onWalk?: (over: boolean) => void, renderer?: any }} [o] onWalk: after each frame of a walk; over: the card was lost, and the walk with it */
-export async function createSceneStage(host, { onPick = () => {}, onUse = () => {}, onView = () => {}, onLost = () => {}, onAgain = () => {}, onWalk = () => {}, renderer = asked() } = {}) {
+/** @param {HTMLElement} host @param {{ onPick?: (id: string | null) => void, onUse?: (id: string) => void, onView?: (id: string | null) => void, onLost?: (message: string) => void, onAgain?: () => void, onWalk?: (over: boolean) => void, onMoved?: (list: any, what: string) => void, onHold?: (h: any) => void, bound?: (id: string) => boolean, renderer?: any }} [o] bound: what belongs to its place, as a room's doors do, and isn't dragged; onWalk: after each frame of a walk; over: the card was lost, and the walk with it */
+export async function createSceneStage(host, { onPick = () => {}, onUse = () => {}, onView = () => {}, onLost = () => {}, onAgain = () => {}, onWalk = () => {}, onMoved = () => {}, onHold = () => {}, bound = () => false, renderer = asked() } = {}) {
   const canvas = document.createElement('canvas');
   Object.assign(canvas.style, { display: 'block', width: '100%', height: '100%', touchAction: 'none' });
   host.appendChild(canvas);
@@ -43,7 +44,9 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
   function adopt(/** @type {any} */ h) {
     rh = h; rh.interpolate = false; rh.camera = camera; rh.renderer.setClearColor?.(0x000000, 0);
     rh.onLost = (/** @type {any} */ l) => recover(l);
+    if (hands) rh.scene.add(hands.aids);
   }
+  let hands = /** @type {ReturnType<typeof createHands> | null} */ (null);
   adopt(rh);
 
   // ---- the camera ----------------------------------------------------------------------------------------------------
@@ -89,14 +92,23 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
 
   // ---- what is chosen ------------------------------------------------------------------------------------------------
   let marks = /** @type {any[]} */ ([]), lines = /** @type {any} */ (null);
+  /** What is as large as the place itself, such as its walls: it is chosen, and never dragged by accident. */
+  function fixed(/** @type {any} */ n) {
+    if (!n.model || !state.world) return false;
+    if (n.tags?.includes('overhead')) return true;
+    const a = state.world.boxOf(n).getSize(new Vector3()), all = state.world.box.getSize(new Vector3());
+    return a.x * a.z > 4 && a.x * a.z > all.x * all.z * 0.3 && state.world.things.length > 1;
+  }
   function select(/** @type {string | null} */ id) {
     for (const m of marks) m.removeFromParent();
     lines?.removeFromParent(); lines?.geometry.dispose(); lines = null;
     marks = []; state.chosen = null; state.dirty = true;
-    const n = id ? state.world?.thing(id) : null; if (!n) return;
+    const n = id ? state.world?.thing(id) ?? state.world?.point(id) : null;
+    hands?.take(n ?? null);
+    if (!n) return;
     state.chosen = n.id;
-    const whole = state.world.boxOf(n).getSize(new Vector3()).length() > state.world.box.getSize(new Vector3()).length() * 0.6;
-    if (!whole) eachSeen(n.model, (o) => { const m = new Mesh(o.geometry, tint); m.userData.aid = true; m.raycast = () => {}; m.renderOrder = 5; marks.push(m); o.add(m); }); // the walls themselves aren't painted blue
+    if (!n.model) return;   // a light: its sign says it
+    if (!fixed(n)) eachSeen(n.model, (o) => { const m = new Mesh(o.geometry, tint); m.userData.aid = true; m.raycast = () => {}; m.renderOrder = 5; marks.push(m); o.add(m); }); // the walls themselves aren't painted blue
     outline(n);
   }
   /** The edges of the room it takes, as it is now: a chest's lid takes them along. */
@@ -112,6 +124,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
   /** The thing under a place on the canvas. Through a window one means what is behind it. */
   function pickAt(/** @type {number} */ x, /** @type {number} */ y) {
     if (!state.world) return null;
+    const point = hands?.pointAt(x, y); if (point) return point.id;
     const r = canvas.getBoundingClientRect();
     ray.setFromCamera(new Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2), camera);
     // a ceiling that is left out because one looks in from above isn't in the way either
@@ -121,6 +134,12 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     const hit = hits.find((h) => !clear(h)) ?? hits[0];
     return hit ? state.world.thingAt(hit.object)?.id ?? null : null;
   }
+  hands = createHands({
+    host, canvas, camera, shown, getWorld: () => state.world, fixed: (n) => fixed(n) || bound(n.id), may: () => !!state.world && !state.walk && !state.flight,
+    pick: (x, y) => { const id = pickAt(x, y); return id ? state.world.thing(id) ?? state.world.point(id) : null; },
+    onLive: () => { const n = state.chosen ? state.world.thing(state.chosen) : null; if (n) outline(n); moved(); }, onMoved, onHold,
+  });
+  rh.scene.add(hands.aids);
   let down = /** @type {number[] | null} */ (null);
   const press = (/** @type {PointerEvent} */ e) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; if (state.walk && down) canvas.setPointerCapture?.(e.pointerId); };
   /** Behind her a drag turns the view round her, as it does round the scene; through her eyes what is under the pointer stays there. */
@@ -147,7 +166,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
     if (!state.active || !state.world || rh.lost) return;
     if (state.walk) { stride(dt); frames++; onWalk(false); return; }
-    if (state.world.step(dt)) { moved(); if (state.chosen) outline(state.world.thing(state.chosen)); }
+    if (state.world.step(dt)) { moved(); const n = state.chosen ? state.world.thing(state.chosen) : null; if (n) outline(n); }
     const f = state.flight;
     if (f) {
       f.t = Math.min(1, f.t + dt / FLIGHT); const k = ease(f.t);
@@ -180,7 +199,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
       const old = rh; select(null); state.flight = null; old.detach(); if (state.walk) { state.walk = null; onWalk(true); } state.world = null;
       const next = await RenderHost.replace(old, { canvas, backends: [old.backend === 'webgl' ? 'webgl' : 'webgpu'] });
       if (state.disposed) { next.dispose(); return; }
-      adopt(next); colour(); resize();
+      adopt(next); colour(); hands?.recolour(); resize();
       onAgain();   // the pictures went with the card, and the page keeps no copies: the scene has to be read again
     } catch (e) { onLost(`The graphics card was lost and the scene couldn’t be drawn again (${/** @type {any} */ (e)?.message ?? e}). Reload the page and open it again.`); } finally { recovering = false; }
   }
@@ -193,15 +212,17 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     return all;
   }
 
+  /** Still shadows: `moved` says when they have to be drawn again. */
+  function still(/** @type {any} */ world) { for (const n of world.tree.all()) if (/Light$/.test(n.type) && n.props.shadowUpdate !== 'once') n.props = { ...n.props, shadowUpdate: 'once' }; }
+
   const api = {
-    canvas, camera,
+    canvas, camera, get hands() { return hands; },
     get backend() { return rh.backend; }, /** the engine's render host, for tests */ get host() { return rh; }, get world() { return state.world; }, get view() { return state.view; }, get look() { return state.look; }, get frames() { return frames; }, get chosen() { return state.chosen; },
     /** Show a scene, or nothing. Resolves once it is on the screen. */
     async show(/** @type {any} */ world, { view = 'outside' } = {}) {
       select(null); state.flight = null; orbit.enabled = false; round.stop(); rh.detach(); rh.views.reset(); state.walk = null; rh.camera = camera; rh.interpolate = false; state.world = null; state.view = null;
       if (!world) { canvas.style.visibility = 'hidden'; return; }   // clearing it isn't enough: a renderer made anew after a lost card left the last picture
-      // still shadows: `moved` says when they have to be drawn again
-      for (const n of world.tree.all()) if (/Light$/.test(n.type)) n.props = { ...n.props, shadowUpdate: 'once' };
+      still(world);
       rh.attach(world.tree); state.world = world;
       if (state.look !== 'finished') applyLook(world, state.look, kit);
       setView(view, { atOnce: true }); resize();
@@ -209,13 +230,14 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
       await rh.warmUp(rh.scene, { camera });
       if (state.world === world) { moved(); draw(); frames++; canvas.style.visibility = ''; }
     },
-    setView, goTo, select, pickAt, resize,
+    setView, goTo, select, pickAt, resize, fixed: (/** @type {string} */ id) => { const n = state.world?.thing(id); return !!n && fixed(n); },
     /** Somebody walks through the scene (scene/walk.js) from now on, or nobody any more: then everything is as it was. */
     async walk(/** @type {any} */ walk) {
       if (!state.world || walk === state.walk) return;
       if (state.flight) arrive(state.flight.to);
       const before = state.walk ? state.before : { orbit: orbit.enabled };
       select(null); orbit.enabled = false; round.stop(); rh.detach(); rh.views.reset(); state.walk = null; down = null;
+      hands.aids.visible = !walk;
       if (walk) {
         state.before = before; rh.camera = null; rh.interpolate = true; rh.attach(walk.tree);
         if (state.look !== 'finished') applyLook(walk, state.look, kit);
@@ -231,8 +253,28 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
       }
     },
     get walking() { return state.walk; },
+    /**
+     * The scene's document was changed, and the live scene follows it already (edit/follow.js): what is new gets the look there
+     * is, and its pictures go to the graphics card.
+     */
+    edited(/** @type {{ came: any[], gone: string[], moved: string[], lit: string[] }} */ change) {
+      const { world } = state; if (!world || state.walk) return;
+      if (state.chosen && !world.thing(state.chosen) && !world.point(state.chosen)) select(null);
+      if (change.came.length || change.lit.length || change.gone.length) { still(world); applyLook(world, state.look, kit); }
+      if (change.came.length) handOver(rh.renderer, picturesOf(change.came.flatMap((n) => (n.model ? [n.model] : []))));
+      if (state.chosen) { const n = world.thing(state.chosen); if (change.came.some((c) => c.id === state.chosen) || !n) select(state.chosen); else outline(n); }
+      hands?.follow(); moved();
+    },
+    /** What the pointer is over as a ray, for what is let go there. */
+    rayAt: (/** @type {number} */ x, /** @type {number} */ y) => /** @type {any} */ (hands).rayAt(x, y),
+    /** The same for the middle of the picture, a little below it: where one looks. */
+    rayAhead() { const r = canvas.getBoundingClientRect(); return /** @type {any} */ (hands).rayAt(r.left + r.width / 2, r.top + r.height * 0.56); },
+    /** Lights and the way in get their signs, or only the one that is chosen does. */
+    setMarks(/** @type {boolean} */ on) { hands?.marks(on); state.dirty = true; },
+    /** Where the camera is, as a node of the scene would have it. */
+    pose: () => ({ position: camera.position.clone(), quaternion: camera.quaternion.clone(), fov: camera.fov, aspect: aspect() }),
     /** Something in the scene was changed: a lamp was lit. */
-    changed() { if (state.chosen) select(state.chosen); moved(); },
+    changed() { if (state.chosen) select(state.chosen); hands?.follow(); moved(); },
     setLook(/** @type {string} */ look) { if (!LOOKS.includes(look)) return false; state.look = look; colour(); if (state.walk) applyLook(state.walk, look, kit); else if (state.world) { select(null); applyLook(state.world, look, kit); } moved(); return true; },
     key: (/** @type {string} */ code, /** @type {boolean} */ on) => state.active && (state.walk ? state.walk.key(code, on) : round.key(code, on)),
     release: () => { round.release(); state.walk?.release(); },
@@ -248,11 +290,11 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
       for (let i = 0; i < 12 && (state.dirty || once); i++) await new Promise((done) => setTimeout(done, 20));
       const w = Math.round(Math.min(4096, Math.max(64, width))), h = Math.round(Math.min(4096, height || w / aspect())), chosen = state.chosen, dpr = rh.renderer.getPixelRatio(), had = camera.fov;
       const sheet = document.createElement('canvas'); sheet.width = w; sheet.height = h;
-      select(null);
+      select(null); if (hands) hands.aids.visible = false;
       try {
         rh.renderer.setPixelRatio(1); rh.resize(w, h); camera.aspect = w / h; if (state.lens && !state.walk) camera.fov = lensOf(state.lens, w / h); camera.updateProjectionMatrix(); draw();
         const g = /** @type {CanvasRenderingContext2D} */ (sheet.getContext('2d')); g.drawImage(canvas, 0, 0, w, h);   // at once: the canvas keeps its picture only until the page draws again
-      } finally { rh.renderer.setPixelRatio(dpr); camera.fov = had; resize(); if (chosen) select(chosen); }
+      } finally { rh.renderer.setPixelRatio(dpr); camera.fov = had; if (hands) hands.aids.visible = true; resize(); if (chosen) select(chosen); }
       const blob = /** @type {Blob | null} */ (await new Promise((done) => sheet.toBlob(done, 'image/png'))); if (!blob) throw new Error('The view gave no picture.');
       return blob;
     },
@@ -273,7 +315,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     dispose() {
       state.disposed = true; cancelAnimationFrame(raf); watch.disconnect(); select(null); orbit.dispose(); round.dispose();
       canvas.removeEventListener('pointerdown', press); canvas.removeEventListener('pointerup', lift); canvas.removeEventListener('dblclick', twice);
-      for (const m of [tint, frame, ...Object.values(kit)]) m.dispose();
+      hands?.dispose(); for (const m of [tint, frame, ...Object.values(kit)]) m.dispose();
       rh.dispose(); canvas.remove();
     },
   };

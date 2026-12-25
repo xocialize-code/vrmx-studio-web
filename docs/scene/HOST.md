@@ -1,13 +1,13 @@
 # Scenes and its host
 
 Scenes (`modules/scene`) opens a scene, a whole place in one file (`.vrmxs`, VRMX-S in
-[vrmx-specification](https://github.com/xocialize-code/vrmx-specification)), to look around in it, walk through it as Spec, use what stands in it
+[vrmx-specification](https://github.com/xocialize-code/vrmx-specification)), to look around in it, walk through it as Spec, furnish it, use what stands in it
 and take pictures of it. It runs on its own in a browser, where a file is opened or dropped in, and inside VRMX Studio on
-the Mac, which lends it the scenes it has, puts its menus in the Mac's menu bar and opens files from the Finder. This is
+the Mac, which lends it the scenes and the models it has, saves what somebody furnishes, puts its menus in the Mac's menu bar and opens files from the Finder. This is
 what the page offers that host.
 
-Nothing is changed in a file. What somebody does with an object (a door opened, a lamp lit) lasts until the scene is
-opened again or **Put Everything Back**.
+A file is only written by Save and Export. What somebody does with an object (a door opened, a lamp lit) belongs to the scene from then on, and
+is saved with it; **Put Everything Back** gives everything the state it began in. In somebody else's scene that alone doesn't count as a change to save.
 
 ## The handle
 
@@ -16,8 +16,8 @@ opened again or **Put Everything Back**.
 | Member | What |
 |---|---|
 | `ready` | A promise: the view is there |
-| `state()` / `onState(fn)` | A JSON-safe snapshot, and its changes at most once a frame: `ready`, `busy` (what it is doing, in words, or null), `error` (a sentence, or null), `open` (`name`, `id`, `card`: what the host calls it, `own`: a file that isn't in the host's Library yet, `authors`, `size` in metres, `triangles`, `things`, `notShown`), `chosen` (`id`, `name`, `state`, `states`, `uses`), `walking` (below, or null), `views`, `view`, `look`, `panel`, `hosted` |
-| `menus()` / `onMenus(fn)` | The menu bar as data, in the hair designer's shape (`docs/hair/HOST.md`): `file`, `view`, `object` |
+| `state()` / `onState(fn)` | A JSON-safe snapshot, and its changes at most once a frame: `ready`, `busy` (what it is doing, in words, or null), `error` (a sentence, or null), `open` (`name`, `id`, `card`: what the host calls it, `own`: a file that isn't in the host's Library yet, `authors`, `size` in metres, `triangles`, `things`, `notShown`), `chosen` (`id`, `name`, `kind`, `state`, `states`, `uses`, `at` in metres, `turn` in degrees, `own`: it can be moved and deleted), `furnish` (below), `notice` (what came of the last step, in words, or null), `asks` (the question the page waits for, or null), `walking` (below, or null), `views`, `view`, `look`, `panel`, `hosted` |
+| `menus()` / `onMenus(fn)` | The menu bar as data, in the hair designer's shape (`docs/hair/HOST.md`): `file`, `edit`, `view`, `object` |
 | `do(name, ...args)` | Runs an action (below); `actions` lists them |
 | `about(id)` | One object: its name, what it is, its size, author, states, and `uses`: what a character could do with it now and would see happen |
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there |
@@ -35,8 +35,21 @@ opened again or **Put Everything Back**.
 | `walk()`, `stopWalking()` | Spec comes in at the scene's entrance; she goes, and everything is as it was. → whether somebody walks |
 | `press(code, seconds)` | One of her keys, tapped or held for some seconds: `KeyW` `KeyA` `KeyS` `KeyD` or the arrows, `ShiftLeft` runs, `Space` jumps, `KeyE` does what she is offered, `KeyQ` goes on to the next thing offered. → `walking` afterwards, with `at` (metres) and `yaw` (radians) |
 | `putDown(id)`, `setEyes(on)`, `toEntrance()` | Puts down what she took (the last thing, without an id); looks through her eyes or from behind her; brings her back to where she came in |
+| `newScene(place)` | A new scene: with a place of the host's in it (a room), or, without one, ground and daylight |
+| `document()` | The scene's document as it is now (VRMX-S §4) |
+| `addModel(id, { x, y }, settings)`, `addFile(file, { x, y })` | Puts one of the host's models, or a `.vrmxi`, `.vrmxw` or `.glb`, where the pointer is on the page, or two metres ahead. → its node's id |
+| `put(id, { x, y, z, turn })` | Moves and turns it by numbers, whatever is given |
+| `duplicate(id)`, `copy(id)`, `paste()`, `remove(id)`, `rename(id, name)` | The same as the Edit menu, for the chosen object when no id is given |
+| `setSetting(id, name, value)` | A setting of a thing that the host made (a sofa's colour, a room's width): the host makes it anew, and it stays where it is |
+| `addLight()`, `setHour(hour)`, `setSound(file)`, `addView()`, `addEntrance()`, `setName(name)` | A light; the time of day, 0 to 24; a sound in the background; what is seen now as a view; where one comes in; the scene's name |
+| `undo()`, `redo()` | One step |
+| `save({ asNew })`, `exportFile()` | Through the host's `save` and `export` |
+| `setSnap(on)`, `setPanel(id)`, `answer('yes' \| 'no' \| 'cancel')` | Steps and touching while something is moved; the panel at the right; the answer to `asks` |
 | `picture({ width, height })`, `savePicture()` | What is seen, as a PNG in base64; or as a download |
 | `keep()`, `refresh()`, `runMenu(id)` | Keeps the open file in the host's Library; asks the host again which scenes there are; runs a menu item |
+
+`state().furnish`: `undo` and `redo` (what each would do, or null), `unsaved`, `mine` (made here or in the Library), `making` (what the host is making, or null), `models` (how many
+the host has), `light` (`hour`, `views`, `sound`, `entrance`), `settings` (of the chosen object, when the host made it), `snap`, `clipboard`.
 
 `?hosted=scene-top` (or `window.__studio.setHosted`) leaves out the page's menu row.
 
@@ -58,6 +71,20 @@ when she goes. Things begin in the state they are in when she comes in, not in t
 - **What hangs overhead** (the tag `overhead`, VRMX-S §6), such as a ceiling, is left out of the picture while the camera is above it.
 - **A thing with a way to be carried** (`carry`, VRMX-I §9) is shown in her hands. Anything else she takes is only listed.
 
+## Furnishing
+
+- **Dragging.** What is chosen is dragged across the floor, onto a table, along a wall, and what stands on it goes along. Near a wall or another object it touches it, and it
+  is never put into one. The ring round it turns it in steps of 15 degrees. Option leaves out the steps and the touching.
+- **What hangs** (`placement`, VRMX-I §4.1) goes onto the wall under the pointer or up to the ceiling.
+- **A room is several objects:** its walls, a ceiling (`overhead`), and each door, so that a door opens on its own and the ceiling steps aside. They belong together: they are moved
+  with numbers, never by a stray pull, and a setting of the room changes all of them.
+- **What the host made** keeps from which model and with which settings in its node, `extensions["x-vrmx-studio.model"]` (VRMX-S §11, S11): `{ model, settings, pieces }`, or
+  `{ model, piece }` for what belongs to it.
+- **A lamp** gets a light of the scene's where it glows (VRMX-S S5), on in the states in which it does.
+- **A new scene** has solid ground (a `Collider`), so nobody falls who goes out of the door in a game.
+- **What the page doesn't show** (characters, rules, effects) stays in the document and is saved again as it was.
+- **Whose it is.** Whoever saves is added to the authors that are there. Before an export the page says which things in it others haven't allowed to be passed on.
+
 ## The host
 
 | Part | Without a host | What it's for |
@@ -65,10 +92,15 @@ when she goes. Things begin in the state they are in when she comes in, not in t
 | `scenes()` → `[{ id, name, author, picture, kind }]` | none are listed | The scenes there are: `kind` is `ready` (they come with the app) or `yours`; `picture` an address |
 | `open(id)` → `{ url, name }` or `{ failed }` | | Where the page can read one of them |
 | `keep({ name, id, authors, picture, base64 })` → `{ kept, id }`, `{ cancelled }` or `{ failed }` | no such button | Copies the open file into the Library. `picture` is what is seen now, as a PNG in base64; `base64` the file itself when the page was given it (chosen or dropped here), or null when the host opened it |
+| `models()` → `[{ id, name, about, group, picture, kind, place }]` | only files can be added | What somebody can put into a scene, `ready` or `yours`. `place`: a scene can begin with it, such as a room |
+| `model({ id, settings })` → `{ name, pieces, settings }` or `{ failed }` | | Makes one with these settings. `pieces`: `[{ url, ext, key, name, overhead }]`, the object itself first, then what belongs to it, by `key`, which stays the same whatever the settings. `settings`: `[{ name, label, kind, value, initial, number, least, most, choices, step }]`, where `kind` is `length`, `number`, `whole`, `choice`, `color`, `text` or `yes`, a length in metres |
+| `author()` → a name, or null when somebody would rather not say | a field in the panel | Who saves it |
+| `save({ name, over, authors, picture, base64 })` → `{ saved, id }`, `{ cancelled }` or `{ failed }` | a download | Writes it into the Library, over the scene `over` when there is one. `saved` is the name it got |
+| `export({ name, base64 })` → `{ exported }`, `{ cancelled }` or `{ failed }` | a download | One file for elsewhere |
 
 ## What it does and doesn't do yet
 
-It is the third step of VRMX Studio's plan for scenes: looking, and walking through. While one only looks there are no physics:
-nothing falls, and a door has nothing to push against. Characters, sounds, effects, game rules and films in a scene aren't shown; the
-page says what is missing, and it stays in the file. Clothes and hats that lie about can be taken but not put on. Furnishing by hand and
-agents' tools are the later steps.
+It is the fourth step of VRMX Studio's plan for scenes: looking, walking through, and furnishing by hand. While one furnishes there are no physics:
+nothing falls, and a door has nothing to push against. Nothing is scaled, a room has one storey, and several objects can't be chosen at once. Characters, sounds, effects, game rules and films in a scene aren't shown; the
+page says what is missing, and it stays in the file. Clothes and hats that lie about can be taken but not put on. Agents' tools
+are the next step.
