@@ -17,7 +17,7 @@ import HairPanel from './panels/HairPanel.vue';
 import ClothesPanel from './panels/ClothesPanel.vue';
 import WardrobeShelf from './panels/WardrobeShelf.vue';
 import StatesPanel from './panels/StatesPanel.vue';
-import { toBase64 } from '@hair/host.js';
+import { fromBase64, toBase64 } from '@hair/host.js';
 import { askToKeep } from './host.js';
 import { stateShow, restBlush, createStateEyes, stateKeyOf, DEFAULT_INTENSITY, STATES, STATE_NAMES, bandOf } from './states/show.js';
 import { stateKind } from '@vrmxa-core/layers/documents.js';
@@ -499,11 +499,19 @@ async function wearOutfitItems({ items, drop = [], follow = [], source = 'the It
     return { ok: true, ids: r.ids, removed: r.removed, left: r.left };
   } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
 }
-// the host's own designer: Use on Avatar there puts on what it made, a project of the Library or a ready-made one → { ok, name } or { ok: false, message }
-async function wearHostClothes(of: { id?: string; ready?: string; cut?: string }) {
+// the host's own designer: Use on Avatar there puts on what it made, a project of the Library or a ready-made one; or a file
+// somebody opened with the host, { file: base64, name }, hair too → { ok, name } or { ok: false, message }
+async function wearHostClothes(of: { id?: string; ready?: string; cut?: string; file?: string; name?: string }) {
   await ready;
   try {
     if (!ch.open) { await store.newCharacter(); await showCharacter(); }
+    if (of.file) {
+      const bytes = fromBase64(of.file), source = of.name || 'the file', hair = (await store.slotOf(bytes, source)) === 'hair';
+      const r: any = hair ? await store.wearHair(bytes, { source }) : await store.wearItems([bytes], { source });
+      if (!hair) chosenItem.value = r.ids[0];
+      showPanel(hair ? 'hair' : 'clothes');
+      return { ok: true, name: (hair ? ch.hair?.name : ch.clothes.find((c) => c.id === r.ids[0])?.name) || '' };
+    }
     const r: any = await clothes.wearHost(of);
     showPanel('clothes');
     return { ok: true, name: ch.clothes.find((c) => c.id === r.id)?.name || '' };

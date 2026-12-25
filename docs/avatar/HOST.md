@@ -36,6 +36,7 @@ they look like, so it wears them as they come and leaves the changing to the hos
   `(await window.__studio.handle('avatar')).wearHostClothes({ id })`, or `{ ready, cut }` for a ready-made one that nobody
   changed. She puts it on, in place of the older version if she wears that, and the Clothes panel comes up →
   `{ ok: true, name }` or `{ ok: false, message }`. A page without an open character starts a new one.
+- **A file somebody opened with the host** goes the same way: `wearHostClothes({ file: base64, name })`. A hair item is worn as her hair.
 - **One hat, one pair of glasses and one bag at a time.** The format allows any number of accessories (VRMX-A §7.2), but two
   hats are a mistake far more often than a wish: the one she wears comes off, whoever made it, in the same undo step.
 

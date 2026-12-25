@@ -212,3 +212,58 @@ describe('the work in files, items and commands', () => {
     for (const r of catalogRows(ctx)) expect(r.schema.type, r.id).toBe('object');
   }, 30000);
 });
+
+describe('painting in a host\'s own picture editor', () => {
+  // what an editor gives back: the paint it was given, with a square of a colour on the front of the body
+  const ready = (...presets) => {
+    const w = wearing(...presets), parts = (b, layout, paint, cloth) => ({ paint: pngOf(sheetPixels(b, layout, paint, null, { lines: false })), guide: pngOf(sheetPixels(b, layout, null, null, { cloth })) });
+    return { ...w, work: createWork({ outfit: w.outfit, built: w.built, take: (s, max) => keptPicture(s, max), draw: () => new Uint8Array(), drawParts: parts }) };
+  };
+  const dab = (sheet, layout, part, colour, size = 40) => {
+    const p = decodePng(sheet), pl = layout.places.find((x) => x.part === part), data = new Uint8ClampedArray(p.data), x0 = Math.round(pl.x + pl.w / 2), y0 = Math.round(pl.y + pl.h / 2);
+    for (let y = y0; y < y0 + size; y++) for (let x = x0; x < x0 + size; x++) data.set(colour, (y * p.width + x) * 4);
+    return { width: p.width, height: p.height, data };
+  };
+  const paintOn = (w, id) => w.outfit.state.garments.find((g) => g.id === id).recipe.look.paint;
+
+  it('hands over the paint alone, and what helps to paint apart from it', () => {
+    const w = ready('tshirt'), [tee] = w.ids; w.c.setColour(tee, 'base', '#336699');
+    const s = w.work.startPainting(tee), paint = decodePng(s.paint), guide = decodePng(s.guide);
+    expect(s.title).toBe(w.outfit.labelOf(w.outfit.state.garments[0]));
+    expect(paint.data.every((v) => v === 0)).toBe(true);
+    const seen = new Set(); for (let i = 0; i < guide.data.length; i += 4) if (guide.data[i + 3]) seen.add([...guide.data.slice(i, i + 3)].join());
+    expect(seen).toEqual(new Set(['51,102,153', '120,128,140'])); // the cloth's colour, and the lines
+  }, 60000);
+
+  it('is one undo step however often it comes, and keeps only the paint that is worn', async () => {
+    const w = ready('tshirt'), [tee] = w.ids, s = w.work.startPainting(tee), layout = layoutOf(w.built(tee)), n = () => Object.keys(w.outfit.state.pictures).length;
+    for (const [k, colour] of [RED, BLUE, [10, 200, 90, 255]].entries()) {
+      expect((await w.work.paintSheet(s.id, dab(s.paint, layout, 'shell', colour, 40 + k))).parts).toEqual(['shell']);
+      expect(n()).toBe(1);
+    }
+    expect(w.outfit.state.undoLabel).toMatch(/painted$/);
+    // the same sheet goes on, with the paint in it; another change in between makes a step of its own
+    const again = w.work.startPainting(tee); expect(again.id).toBe(s.id); expect(decodePng(again.paint).data.some((v) => v > 0)).toBe(true);
+    w.c.setColour(tee, 'base', '#101010');
+    await w.work.paintSheet(s.id, dab(s.paint, layout, 'shell', RED));
+    expect(n()).toBe(2); // (the one before the colour is an undo step's)
+    w.c.undo(); expect(paintOn(w, tee)).toBeTruthy(); w.c.undo(); w.c.undo(); expect(paintOn(w, tee)).toBeFalsy();
+    w.c.redo(); expect(w.outfit.state.pictures[paintOn(w, tee).shell.image]).toBeTruthy();
+    // an empty sheet takes the paint off
+    const blank = { width: layout.size, height: layout.size, data: new Uint8ClampedArray(layout.size ** 2 * 4) };
+    expect(await w.work.paintSheet(s.id, blank)).toEqual({ ok: true, parts: [] }); expect(paintOn(w, tee)).toBeFalsy();
+  }, 120000);
+
+  it('keeps to its garment: another cut, a second sheet, a garment that is gone', async () => {
+    const w = ready('tshirt', 'pants'), [tee, legs] = w.ids, s = w.work.startPainting(tee), layout = layoutOf(w.built(tee)), one = dab(s.paint, layout, 'shell', RED), t = w.work.startPainting(legs);
+    expect(t.id).not.toBe(s.id);
+    await w.work.paintSheet(s.id, one); expect(paintOn(w, legs)).toBeFalsy();
+    // cut otherwise since, the paint still goes to the same cloth
+    w.c.setValue(tee, 'length', 0.9); await w.work.paintSheet(s.id, dab(s.paint, layout, 'shell', BLUE)); expect(Object.keys(paintOn(w, tee))).toEqual(['shell']);
+    // taken off in the meantime: the sheet that is open isn't what she wears, so another one is begun and the old one is done with
+    w.c.setPaint(tee, null); const next = w.work.startPainting(tee); expect(next.id).not.toBe(s.id);
+    expect((await w.work.paintSheet(s.id, one)).stopped).toMatch(/Paint Details again/); expect(paintOn(w, tee)).toBeFalsy();
+    w.c.remove(tee); expect((await w.work.paintSheet(next.id, one)).stopped).toMatch(/isn’t open/);
+    await expect(w.work.paintSheet(t.id, { width: 64, height: 32, data: new Uint8ClampedArray(64 * 32 * 4) })).rejects.toThrow(/square/);
+  }, 120000);
+});

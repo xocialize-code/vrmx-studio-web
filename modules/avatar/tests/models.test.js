@@ -123,3 +123,11 @@ describe('a person’s own finished things', () => {
     expect(modelOfKey('socks/knee')).toBeNull();
   });
 });
+
+describe('a file somebody opened with the host', () => {
+  it('says where it is worn, so that hair goes on as hair, or why it can’t be', async () => {
+    const t = await start();
+    expect(await t.store.slotOf(await thing('beanie', 'Hat'), 'Hat.vrmxw')).toBe('accessory');
+    await expect(t.store.slotOf(new Uint8Array([1, 2, 3]), 'Hat.vrmxw')).rejects.toThrow(/^Hat\.vrmxw is not an item/);
+  });
+});

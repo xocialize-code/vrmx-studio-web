@@ -17,7 +17,7 @@
 //                setStitch(id, { edges?, seams?, length?, colour? }) (rows of thread: none, single, double or zigzag),
 //                addPlaced(id, { picture | image, spot, width?, turn? }) → its number, setPlaced(id, number, { spot?, width?,
 //                turn?, picture? }), removePlaced(id, number) (pictures put on one place of the cloth; spot: ./spots.js),
-//                setPaint(id, { part: { id, png, rect } } | null) (what was painted on the garment's sheet, ./sheet.js),
+//                setPaint(id, { part: { id, png, rect } } | null, { hold }) (what was painted on the garment's sheet, ./sheet.js),
 //                setBandColour(id, 'collar' | 'cuff' | 'hood' | 'frill' | 'petticoat', '#rrggbb' | true | null) (that part's own colour;
 //                null for the cloth's), rename(id, name), setName(name),
 //                undo(), redo(), setItems(refs, worn) (not an undo step: which items the garments were made into, and
@@ -194,6 +194,13 @@ export function createOutfit({ now = () => Date.now() } = {}) {
     if (state.pictures[picture.id]) return false;
     state.pictures = { ...state.pictures, [picture.id]: toBase64(picture.png) };
     return true;
+  }
+  // pictures that nothing names any more, neither a garment nor an undo step, are let go: paint that comes with every stroke
+  // would fill the memory
+  function letGo(ids) {
+    const named = new Set([state.garments, ...[...undoList, ...redoList].map((s) => s.before.garments)].flat().flatMap((g) => [g.recipe.look?.pattern?.image, ...picturesIn(g.recipe.look).map((p) => p.id)]));
+    const gone = ids.filter((x) => state.pictures[x] && !named.has(x));
+    if (gone.length) state.pictures = Object.fromEntries(Object.entries(state.pictures).filter(([x]) => !gone.includes(x)));
   }
   const vec = (v, what) => { if (!Array.isArray(v) || v.length !== 3 || !v.every((x) => Number.isFinite(x))) throw new Error(`${what} is three numbers`); return [...v]; };
   const spotOf = (s) => ({ at: vec(s?.at, 'a place\'s `at`'), facing: vec(s?.facing, 'a place\'s `facing`'), up: vec(s?.up, 'a place\'s `up`') });
@@ -610,14 +617,19 @@ export function createOutfit({ now = () => Date.now() } = {}) {
       const g = garment(id), look = g.recipe.look, list = placedOf(g, index);
       change(`${labelOf(g)} picture off`, () => { const left = list.filter((_, i) => i !== index); if (left.length) look.placed = left; else delete look.placed; });
     },
-    /** What is painted on the garment's sheet: { part: { id, png, rect } } (./sheet.js paintFrom), in place of what was; null for none. */
-    setPaint(id, paint) {
+    /**
+     * What is painted on the garment's sheet: { part: { id, png, rect } } (./sheet.js paintFrom), in place of what was; null
+     * for none. hold: what is being painted now, by name (./painting.js): all of it is one undo step, however long it takes.
+     */
+    setPaint(id, paint, { hold: held = null } = {}) {
       const g = garment(id), look = g.recipe.look, parts = Object.entries(paint || {});
       for (const [part, p] of parts) if (!/^[a-z]+$/.test(part) || !Array.isArray(p?.rect) || p.rect.length !== 4) throw new Error('paint is given as { part: { id, png, rect } }');
       for (const [, p] of parts) hold(p);
       const next = parts.length ? Object.fromEntries(parts.map(([part, p]) => [part, { image: p.id, rect: [...p.rect] }])) : null;
       if (JSON.stringify(next) === JSON.stringify(look.paint || null)) return;
-      change(`${labelOf(g)} ${next ? 'painted' : 'paint off'}`, () => { if (next) look.paint = next; else delete look.paint; });
+      const was = Object.values(look.paint || {}).map((p) => p.image);
+      change(`${labelOf(g)} ${next ? 'painted' : 'paint off'}`, () => { if (next) look.paint = next; else delete look.paint; }, held ? `hold:paint:${held}` : null);
+      if (held) letGo(was);
     },
     /** The edges that take the trim band, of those the garment has; null, or all of them, for every edge. */
     setTrimAt(id, edges) {

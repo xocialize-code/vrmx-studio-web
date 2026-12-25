@@ -17,7 +17,7 @@ const props = defineProps<{
   work: {
     state: { picked: number; where: string; error: string; note: string; busy: boolean };
     pick: (i: number) => void; add: (f: Blob) => any; change: (i: number, o: Record<string, any>, p?: object) => any;
-    saveSheet: () => any; openSheet: (f: Blob) => any;
+    saveSheet: () => any; openSheet: (f: Blob) => any; paint: null | (() => any);
   };
 }>();
 const look = computed(() => props.garment.recipe.look || {});
@@ -104,7 +104,12 @@ function taken(e: Event, fn: (f: Blob) => any) {
   </template>
 
   <h3>Paint</h3>
-  <p class="caption">{{ painted ? 'This garment is painted. Save its sheet to go on painting.' : 'Every part lies flat on one sheet. Save it, paint on it in any picture editor that keeps a PNG clear, and open it here again.' }}</p>
+  <template v-if="work.paint">
+    <p class="caption">Every part lies flat on one sheet in the Pixel Editor, and the character wears what you paint as you paint it.</p>
+    <div class="it-acts"><button id="it-paint" type="button" class="hs-btn primary" :disabled="disabled || work.state.busy" @click="work.paint()"><Icon name="paintbrush" />Paint Details</button></div>
+    <p class="caption">Or paint it somewhere else: save the sheet, and open it here again.</p>
+  </template>
+  <p v-else class="caption">{{ painted ? 'This garment is painted. Save its sheet to go on painting.' : 'Every part lies flat on one sheet. Save it, paint on it in any picture editor that keeps a PNG clear, and open it here again.' }}</p>
   <input ref="sheetInput" type="file" aria-label="Open a painted sheet" accept="image/png,image/webp" hidden @change="taken($event, work.openSheet)" />
   <div class="it-acts">
     <button id="it-sheet-save" type="button" class="hs-btn" :disabled="disabled || work.state.busy" @click="work.saveSheet()"><Icon name="download" />Save the Sheet…</button>

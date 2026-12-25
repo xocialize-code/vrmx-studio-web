@@ -3,7 +3,7 @@
 // so switching modules never moves the frame. vrmx-studio Docs/plans/OUTFIT-PLAN.md step 3 slice 4, the shell: Spec on
 // the Avatar Editor's stage wearing the outfit, built live by vrmx-core's builders; the Outfit, Tailor, Look and Export
 // panels; undo and redo; the outfit file; and the handle (window.__itemDesigner). The rail shows only built panels.
-import { computed, inject, markRaw, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch, type Component } from 'vue';
+import { computed, inject, markRaw, onBeforeUnmount, onMounted, reactive, ref, shallowReactive, shallowRef, watch, type Component } from 'vue';
 import MenuBar from '@hair/components/MenuBar.vue';
 import Icon from '@/components/Icon.vue';
 import { createStage } from '@avatar/stage/stage.js';
@@ -214,6 +214,11 @@ function offerDownload(bytes: Uint8Array, name: string, type = 'application/octe
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
+/** A file for the person to keep: through the host, which says what became of it, or as a download. → { saved, name }, { cancelled } or { failed } */
+async function keepFile(bytes: Uint8Array, name: string, type: string): Promise<{ saved?: boolean; name?: string; cancelled?: boolean; failed?: string }> {
+  if (!host.saveFile) { offerDownload(bytes, name, type); return { saved: true, name }; }
+  try { return (await host.saveFile({ name, base64: toBase64(bytes), type })) || { failed: 'the app gave no answer' }; } catch (e: any) { return { failed: e?.message || String(e) }; }
+}
 const fileInput = ref<HTMLInputElement | null>(null);
 const notice = ref('');
 const error = ref('');
@@ -241,14 +246,16 @@ async function openText(text: string, name = 'outfit') {
   catch (e: any) { error.value = e?.message || String(e); return false; }
 }
 function saveFile({ download = true } = {}) {
-  const file = outfit.commands.toFile();
+  const file = outfit.commands.toFile(), mark = os.changes;
   if (download) {
     const slug = os.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'outfit';
-    offerDownload(new TextEncoder().encode(outfitText(file)), `${slug}${OUTFIT_FILE_SUFFIX}`, 'application/json');
-  }
-  // a file is where the web keeps an outfit; a host that keeps projects keeps them in its Library, not in a download
-  if (!host.save) outfit.commands.markSaved();
-  notice.value = download ? 'Saved the outfit file.' : '';
+    notice.value = '';
+    void keepFile(new TextEncoder().encode(outfitText(file)), `${slug}${OUTFIT_FILE_SUFFIX}`, 'application/json').then((r) => {
+      // a file is where the web keeps an outfit; a host that keeps projects keeps them in its Library, not in a download
+      if (r.saved) { notice.value = 'Saved the outfit file.'; error.value = ''; if (!host.save) outfit.commands.markSaved(mark); }
+      else if (r.failed) { error.value = `The outfit file wasn’t saved: ${r.failed.replace(/\.$/, '')}.`; showPanel('export'); }
+    });
+  } else { notice.value = ''; if (!host.save) outfit.commands.markSaved(); }
   return file;
 }
 async function newOutfit() {
@@ -265,7 +272,10 @@ function startOutfit(o: { name?: string; presets?: string[] } = {}) {
 // ---- the host (VRMX Studio on the Mac; docs/item/HOST.md) ---------------------------------------------------------------
 // What the page can't do itself: keep projects (Save, Save As…), write several items at once, ask. Each part may be
 // async; the page awaits it. With none, the page works as on the web.
-const host = reactive<{ save: null | ((o: { asNew: boolean }) => any); exportItems: null | ((items: { name: string; base64: string }[]) => any); confirm: null | ((text: string) => any) }>({ save: null, exportItems: null, confirm: null });
+const host = reactive<{
+  save: null | ((o: { asNew: boolean }) => any); exportItems: null | ((items: { name: string; base64: string }[]) => any); confirm: null | ((text: string) => any);
+  saveFile: null | ((file: { name: string; base64: string; type: string }) => any); paint: null | ((sheet: { module: string; id: string; title: string; paint: string; guide: string }) => any);
+}>({ save: null, exportItems: null, confirm: null, saveFile: null, paint: null });
 function setHost(parts: Partial<typeof host>) {
   const before = { ...host };
   for (const k of Object.keys(parts) as (keyof typeof host)[]) if (k in host) (host as any)[k] = parts[k] ?? null;
@@ -273,6 +283,8 @@ function setHost(parts: Partial<typeof host>) {
 }
 const hostedParts = computed(() => shell?.hosted?.value || []);
 const menusHosted = computed(() => hostedParts.value.includes('item-top'));
+// the host shows her beside its own picture editor, so there is room for the stage alone
+const onlyStage = computed(() => hostedParts.value.includes('all-but-stage'));
 async function askHost(text: string) {
   if (host.confirm) { try { return !!(await host.confirm(text)); } catch { return false; } }
   return confirm(text);
@@ -389,7 +401,7 @@ async function working(where: string, fn: () => any, what: string) {
   catch (e: any) { workState.error = `${what}: ${e?.message || e}.`; return null; } finally { workState.busy = false; }
 }
 const pickPlaced = (i: number) => { workState.picked = i; };
-const workTools = {
+const workTools = shallowReactive({
   state: workState,
   pick: pickPlaced,
   add: async (f: Blob) => { const i = await working('placed', () => work.addPicture(selected.value!.id, f), 'The picture wasn’t put on'); if (i != null) pickPlaced(i); },
@@ -399,16 +411,26 @@ const workTools = {
     workState.error = ''; workState.where = 'placed';
     return work.changePicture(selected.value!.id, i, o, p).catch((e: any) => { workState.error = `The picture wasn’t moved: ${e?.message || e}.`; });
   },
-  saveSheet: () => working('paint', () => {
-    const { name, png } = work.saveSheet(selected.value!.id);
-    offerDownload(png, name, 'image/png');
-    workState.note = `Saved ${name}. Paint on it, then open it here again.`;
+  saveSheet: () => working('paint', async () => {
+    const { name, png } = work.saveSheet(selected.value!.id), kept = await keepFile(png, name, 'image/png');
+    if (kept.failed) throw new Error(kept.failed.replace(/\.$/, ''));
+    if (kept.saved) workState.note = `Saved ${kept.name || name}. Paint on it, then open it here again.`;
   }, 'The sheet wasn’t saved'),
+  // the host's own picture editor, where there is one: she wears what is painted there as it is painted
+  paint: null as null | (() => any),
   openSheet: (f: Blob) => working('paint', async () => {
     const parts = await work.openSheet(selected.value!.id, f);
     workState.note = parts.length ? 'The paint is on the cloth.' : 'The sheet is empty, so the paint is off.';
   }, 'The sheet wasn’t opened'),
-};
+});
+async function paintDetails(id = selected.value?.id ?? null) {
+  if (!host.paint) throw new Error('there is no picture editor here: save the sheet and paint it elsewhere');
+  if (!id) throw new Error('choose a garment first');
+  const { paint, guide, ...sheet } = work.startPainting(id), answer = await host.paint({ module: MODULE_ID, ...sheet, paint: toBase64(paint), guide: toBase64(guide) });
+  if (!answer?.painting) throw new Error(String(answer?.failed || 'the picture editor gave no answer').replace(/\.$/, ''));
+  return { id: sheet.id };
+}
+watch(() => !!host.paint, (can) => { workTools.paint = can ? () => working('paint', () => paintDetails(), 'The sheet wasn’t opened') : null; }, { immediate: true });
 // a picture that was undone or removed is no longer the chosen one
 watch(() => selected.value?.recipe.look?.placed?.length ?? 0, (n) => { if (workState.picked >= n) workState.picked = n - 1; });
 // what a press on the stage may take hold of: the selected garment's pictures, while the Look panel shows them
@@ -730,7 +752,7 @@ const catalogCtx = () => ({
   outfit, menus: menuData.value, view: ui.view, views: [...VIEWS], viewNames: VIEW_NAMES, panel: ui.panel, panels: PANELS.map((p) => p.id),
   motion: ui.motion, motions: [...MOTIONS], motionNames: MOTION_NAMES, motionHelp: MOTION_HELP,
   busy: exportState.busy, exportForm, licences: LICENCES.map((l: any) => l.url),
-  act: { setView, setMotion, showPanel, runMenu: (id: string) => runMenu(id), newOutfit: startOutfit, setPicture, addPicture: work.addPicture, changePicture: work.changePicture, saveSheet: () => { showPanel('look'); return workTools.saveSheet(); }, openSheet: async (id: string, b64: string) => work.openSheet(id, fromBase64(String(b64).replace(/^data:[^,]*,/, ''))) },
+  act: { setView, setMotion, showPanel, runMenu: (id: string) => runMenu(id), newOutfit: startOutfit, setPicture, addPicture: work.addPicture, changePicture: work.changePicture, saveSheet: () => { showPanel('look'); return workTools.saveSheet(); }, paintDetails: host.paint ? () => paintDetails() : null, openSheet: async (id: string, b64: string) => work.openSheet(id, fromBase64(String(b64).replace(/^data:[^,]*,/, ''))) },
 });
 const catalog = computed(() => catalogRows(catalogCtx()));
 function runMenu(id: string) {
@@ -758,6 +780,8 @@ function listen(source: () => unknown, fn: (v: any) => void) {
   });
 }
 const hostActions: Record<string, (...a: any[]) => any> = {
+  // what is painted in the host's own picture editor, with every change: a sheet it was given (host part `paint`), as base64
+  paintSheet: async (id: string, base64: string) => { await ready; try { return await work.paintSheet(id, fromBase64(base64)); } catch (e: any) { return { failed: e?.message || String(e) }; } },
   runMenu,
   runCommand: (id: string, params: any) => runCatalog(id, params, catalogCtx()),
   saveProject: (asNew = false) => saveProject(!!asNew),
@@ -839,7 +863,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app hs av it" :style="{ '--dock': `${dock}px` }" @dragover.prevent @drop.prevent="onDropAnywhere">
-    <main :class="['hs-main', { 'left-out-top': menusHosted }]">
+    <main :class="['hs-main', { 'left-out-top': menusHosted, 'only-stage': onlyStage }]">
       <header v-if="!menusHosted" class="hs-top">
         <MenuBar :menus="menus" />
         <div v-if="shell" class="hs-modules"><component :is="shell.switcher" /></div>

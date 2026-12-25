@@ -1101,6 +1101,12 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   const rootOf = (b, id) => (id ? closetOps.closetOf(b).items.find((e) => e.id === id)?.origin?.recolourOf || id : null);
 
   /**
+   * Where a file's item is worn (its manifest's slot); throws in words if it isn't one that can be worn.
+   * @param {Uint8Array} bytes
+   * @param {string | null} [source]
+   */
+  async function slotOf(bytes, source = null) { return (await readWearable(bytes, await specBytes(), source)).manifest.slot; }
+  /**
    * Wear a hair item (a .vrmxw's bytes): added to the closet (or, already there, the same item worn again; a newer
    * revision of it replaces it), then worn as the hair (CLOSET §5.7). The hair it replaces goes when this session
    * brought it, and stays a spare when the file did. One undo step. → { id, changed }
@@ -1726,7 +1732,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     mouthDoc: () => raw.bundle?.docs?.mouth || null,
     /** The base's eye targets ({ [target]: { material } }), for a state's own eye art when the eyes are Spec's own. */
     baseEyeTargets: async () => (await base()).targets,
-    wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, restShapes, wearItems, takeOffItem, putOnItem, wornWith, wearOnly, removeSpare, setMakesAgain, placeInfoOf, changeItemPlace, clearItemPlace, itemBytes, clothesAsItems, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
+    slotOf, wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, restShapes, wearItems, takeOffItem, putOnItem, wornWith, wearOnly, removeSpare, setMakesAgain, placeInfoOf, changeItemPlace, clearItemPlace, itemBytes, clothesAsItems, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
     /** A closet entry's thumbnail (PNG bytes), by its path in the bundle. */
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),
     /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */

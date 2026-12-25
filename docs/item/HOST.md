@@ -15,7 +15,7 @@ the page works as on the web.
 | `onState(fn)` | Calls `fn(state)` when the snapshot changes, at most once a frame; returns a function that stops it |
 | `menus()` / `onMenus(fn)` | The menu bar as data: `[{ id, label, items }]`, an item `{ sep: true }` or `{ id, label, key, disabled, checked }`, the hair designer's shape (`docs/hair/HOST.md`) |
 | `catalog()` / `onCatalog(fn)` | Every control as a command (below) |
-| `do(name, ...args)` | Runs an action: `runMenu(id)`, `runCommand(id, params)`, `saveProject(asNew)`, `projectSnapshot({ name, asNew })`, `markSaved(mark)`, `openProjectFiles(files, { copy })`, `newOutfit({ name, presets })` |
+| `do(name, ...args)` | Runs an action: `runMenu(id)`, `runCommand(id, params)`, `saveProject(asNew)`, `projectSnapshot({ name, asNew })`, `markSaved(mark)`, `openProjectFiles(files, { copy })`, `newOutfit({ name, presets })`, `paintSheet(id, base64)` ("Painting", below) |
 | `actions` | The actions' names |
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there |
 | `host()` | `{ parts }`: the parts a host has replaced |
@@ -32,6 +32,21 @@ base64, or pixels); a host does it through the catalog's `garment.picture`, belo
 | `save({ asNew })` → `{ saved, name }`, `{ cancelled }` or `{ failed }` | none: Save writes the outfit file | Save (⌘S) and Save As… (⇧⌘S) into a Library. With it the File menu offers Save, Save As… and Save Outfit File…, and unsaved means "not in the Library": a downloaded outfit file no longer marks it saved |
 | `exportItems(items)` → `{ saved, folder }`, `{ cancelled }` or `{ failed }` | one download for each item | Export: every item at once (`items`: `{ name, base64 }`), so a host asks for one folder, not one place for each |
 | `confirm(text)` → boolean | `window.confirm` | Before New Outfit or Open Outfit File over unsaved changes |
+| `saveFile({ name, base64, type })` → `{ saved, name }`, `{ cancelled }` or `{ failed }` | the browser's download, which counts as saved | Save Outfit File… and Save the Sheet…: the host puts the file where the person chooses and says what became of it, so a cancelled one isn't called saved |
+| `paint({ module, id, title, paint, guide })` → `{ painting: true }` or `{ failed }` | no Paint Details button | A garment's sheet for the host's own picture editor ("Painting", below) |
+
+## Painting
+
+A host with a picture editor of its own can open a garment's sheet in it (`src/outfit/work.js`, `startPainting` and `paintSheet`):
+
+1. **Paint Details** in the Look panel (`garment.paintDetails` in the catalog, listed only with a `paint` part) hands over two PNGs of the same square, as base64:
+   `paint`, what is painted so far, clear everywhere else; and `guide`, the parts filled in the cloth's color with their lines and names, to show beneath it. `id` names the sheet.
+2. After each change the host gives the whole painted picture back: `do('paintSheet', id, base64)`. The garment wears it at once. What lies outside the parts is dropped, and an empty sheet takes the paint off.
+3. The answer is `{ ok: true, parts }`, `{ failed: why }` for a picture that can't be used (one that isn't square), or `{ stopped: why }` when the sheet belongs to nothing any more: its garment is gone, another
+   sheet took its place, or the page was loaded again. The host then sends no more of it.
+
+All of one painting is one undo step, until something else is changed in between. Choosing Paint Details again goes on with the same `id` while the parts lie as they did and the garment wears what was
+painted there last; else it is a new sheet. A garment that is cut otherwise meanwhile keeps its paint on the same cloth. The page keeps only paint that the garment or an undo step still names.
 
 ## Projects
 
@@ -101,6 +116,7 @@ answers `{ readingQuestion, reading, openReading, … }`.
 
 ## Leaving parts out
 
+`all-but-stage` leaves everything out but the stage, for a host that shows the character small, beside something of its own. The Item Designer follows it; another module does when it reads the list for it.
 `item-top` in the shell's hosted list (`?hosted=` or `window.__studio.setHosted`) leaves the page's menu row out, for a
 host that shows the menus itself. The shell's list applies to every module, so the Item Designer's parts are named
 `item-…`, apart from the hair designer's.
@@ -146,7 +162,7 @@ when it is off. Params are always an object of named fields: a setting takes `{ 
   "width": metres, "turn": degrees }`, all but the picture optional; it answers the picture's number, and the row's
   `display` lists those there are), and with one on it `garment.changePicture` (`{ "index", … }`: the same, `across` and
   `up` in metres over the cloth, and `value` for another picture) and `garment.removePicture` (`{ "index" }`).
-- Its paint: `garment.saveSheet` (a dialog: the browser, or the host, saves the PNG), `garment.paint` (`{ "value": base64
+- Its paint: `garment.paintDetails` (with a host that has a picture editor), `garment.saveSheet` (a dialog: the browser, or the host, saves the PNG), `garment.paint` (`{ "value": base64
   of the painted PNG }`) and `garment.paintOff`. `addPicture`, `changePicture` and `paint` answer after the picture is
   decoded, as `garment.picture` does.
 - The selected garment's ornamental border, where it has an edge that takes one (the edges lace takes): `garment.border`

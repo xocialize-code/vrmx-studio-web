@@ -4,6 +4,8 @@
 //
 //   sheetPixels(built, layout, paint, labels?) → { width, height, data }   the sheet's RGBA; `labels` draws the names (a browser)
 //   sheetPng(built, layout, paint) → PNG bytes            (a browser: names are drawn with a canvas)
+//   sheetParts(built, layout, paint, cloth) → { paint, guide }   the same as two PNGs, for an editor with layers: what is painted
+//                                                          so far, and the lines and names, with the parts in the cloth's colour
 //   readSheet(fileOrBytes) → { width, height, data }      a painted sheet's pixels
 //   paintFrom(built, layout, pixels) → { part: { id, png, rect } }   what was painted, for the outfit's setPaint
 import { clothScale, paintOf, pictureId, sheetMask, sheetNames, sheetOf, PAINT_MAX } from '@vrmxa-core/outfit/index.js';
@@ -14,9 +16,13 @@ export const layoutOf = (built) => sheetOf(built.parts, clothScale);
 export const SHEET_SUFFIX = '-details.png';
 const LINE = [120, 128, 140, 255];
 
-/** paint: { part: { tile, rect } } (what the bake is given), or null. labels: (names, size) → RGBA of the names' drawing */
-export function sheetPixels(built, layout, paint = null, labels = null) {
+/**
+ * paint: { part: { tile, rect } } (what the bake is given), or null. labels: (names, size) → RGBA of the names' drawing.
+ * lines: whether the parts have a line round them; cloth: '#rrggbb' to fill them with
+ */
+export function sheetPixels(built, layout, paint = null, labels = null, { lines = true, cloth = null } = {}) {
   const S = layout.size, mask = sheetMask(built.parts, layout), data = new Uint8ClampedArray(S * S * 4);
+  if (cloth) { const n = parseInt(cloth.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255, 255]; for (let i = 0; i < S * S; i++) if (mask[i]) data.set(c, i * 4); }
   // what is painted so far, each part's in its place: the kept picture's own pixels, the nearest one
   layout.places.forEach((pl, k) => {
     const p = paint?.[pl.part];
@@ -33,7 +39,7 @@ export function sheetPixels(built, layout, paint = null, labels = null) {
     }
   });
   // a line round each part, two pixels wide and just outside it, so it is never taken for paint
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+  if (lines) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     if (mask[y * S + x]) continue;
     let by = false;
     for (let j = -2; j <= 2 && !by; j++) for (let i = -2; i <= 2 && !by; i++) if (i * i + j * j <= 5) { const xx = x + i, yy = y + j; if (xx >= 0 && yy >= 0 && xx < S && yy < S && mask[yy * S + xx]) by = true; }
@@ -56,6 +62,10 @@ function drawnNames(names, S) {
 }
 
 export const sheetPng = (built, layout, paint) => encodePng(sheetPixels(built, layout, paint, drawnNames));
+/** labels: as sheetPixels' (a browser draws the names; null leaves them out) */
+export const sheetParts = (built, layout, paint, cloth, labels = drawnNames) => ({
+  paint: encodePng(sheetPixels(built, layout, paint, null, { lines: false })), guide: encodePng(sheetPixels(built, layout, null, labels, { cloth })),
+});
 
 /** @param {Blob | Uint8Array | ArrayBuffer} file */
 export async function readSheet(file) {

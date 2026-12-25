@@ -164,6 +164,7 @@ export function catalogRows(ctx) {
       add({ id: 'garment.removePicture', label: 'Take a picture off', menu: ['Look', 'Pictures'], kind: 'instant', params: `{"index":0..${placed.length - 1}}`, schema: object({ index: INDEX }, ['index']), display: on });
     }
     add({ id: 'garment.saveSheet', label: 'Save the sheet to paint on…', menu: ['Look', 'Paint'], kind: 'dialog', ...TYPE.none(), help: `every part of the garment flat on one clear PNG, ${PAINT_MAX.sheet} pixels a side, with what is painted so far; paint inside the lines and give it back with garment.paint` });
+    if (ctx.act?.paintDetails) add({ id: 'garment.paintDetails', label: 'Paint details in the Pixel Editor', menu: ['Look', 'Paint'], kind: 'instant', ...TYPE.none(), help: 'the garment\'s sheet as a picture of its own in the Pixel Editor; the garment wears what is painted there as it is painted' });
     add({ id: 'garment.paint', label: 'Open a painted sheet', menu: ['Look', 'Paint'], kind: 'instant', params: '{"value":base64 of the painted PNG}', schema: valued({ type: 'string', maxLength: PICTURE_BASE64_MAX }),
       display: look.paint ? `painted: ${Object.keys(look.paint).join(', ')}` : 'not painted', help: 'the sheet garment.saveSheet saved, painted, still square and with its clear ground; it takes the place of what was painted' });
     add({ id: 'garment.paintOff', label: 'Take the paint off', menu: ['Look', 'Paint'], kind: 'instant', ...TYPE.none(), disabledReason: look.paint ? null : 'the garment is not painted' });
@@ -300,6 +301,7 @@ export function runCatalog(id, params, ctx) {
     }
     else if (id === 'garment.removePicture') c.removePlaced(g, p.index);
     else if (id === 'garment.saveSheet') act.saveSheet?.();
+    else if (id === 'garment.paintDetails') return Promise.resolve(act.paintDetails()).then((value) => ({ ran: true, value }), (e) => ({ ran: false, why: e?.message || String(e) }));
     else if (id === 'garment.paintOff') c.setPaint(g, null);
     else if (id === 'garment.patternScale') c.setPattern(g, { scale: v }, { coalesce: false });
     else if (id === 'garment.lining') { if (typeof v !== 'boolean') return { ran: false, why: 'lining is true or false' }; c.setLining(g, v); }

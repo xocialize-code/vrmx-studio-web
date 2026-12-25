@@ -80,6 +80,9 @@ body { font-family: var(--font); font-size: 12px; color: var(--c-text); -webkit-
 /* a host's own controls in place of these parts (App.vue, ?hosted=) */
 .hs-main.left-out-top { --top: 0px; } .hs-main.left-out-options { --opts: 0px; } .hs-main.left-out-rail { --rail: 0px; }
 .hs-main.left-out-dock { --dock: 0px; --edge: 0px; } .hs-main.left-out-status { --status: 0px; }
+/* a host that shows the stage alone, small, beside something of its own (?hosted=all-but-stage) */
+.hs-main.only-stage { display: block; } .hs-main.only-stage > :not(.hs-stage) { display: none !important; }
+.hs-main.only-stage > .hs-stage { position: absolute; inset: 0; margin: 0; } .hs-main.only-stage > .hs-stage > :not(.stage-canvas, .stage-message) { display: none; }
 .hs-panel-h2 { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #a6a6a6; margin: 2px 0 10px; }
 .hs-dialog .dh h2 { font-size: 14px; font-weight: 700; color: #eeeeee; }
 .hs-dh3 { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #a6a6a6; margin-bottom: 6px; }
