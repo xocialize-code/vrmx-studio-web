@@ -2,7 +2,7 @@
 // where one stands in it. It draws only when something changed (the camera, a door on its way, another look), and the
 // shadows only when a thing moved: a room at rest costs nothing.
 //
-//   createSceneStage(element, { onPick, onUse, onView, onLost }) →
+//   createSceneStage(element, { onPick, onUse, onView, onLost, onAgain (the card was lost: show the scene once more) }) →
 //     { show(world) (null: nothing), setView(id, { atOnce }), view, goTo(id), select(id), setLook(look), look, changed(),
 //       key(code, down), setActive(on), picture({ width, height }) → a PNG, measure(frames), figures(), backend, dispose() }
 import { BufferGeometry, Color, Float32BufferAttribute, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, Raycaster, Vector2, Vector3 } from 'three';
@@ -12,6 +12,7 @@ import { untone } from '@/stage/tonemap.js';
 import { eachSeen } from '../scene/world.js';
 import { applyLook, lookKit, LOOKS } from './looks.js';
 import { LookRound } from './lookRound.js';
+import { handOver } from './pictures.js';
 import { FOV, lensOf, poseOf, poseOfThing } from './views.js';
 
 /** How long the camera takes from one view to the next, seconds. */
@@ -21,8 +22,8 @@ const ease = (/** @type {number} */ t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 
 /** The renderer asked for in the address (`?renderer=webgpu|webgl`), else the engine's own choice. */
 const asked = () => { const v = new URLSearchParams(globalThis.location?.search || '').get('renderer'); return v === 'webgpu' || v === 'webgl' ? v : 'auto'; };
 
-/** @param {HTMLElement} host @param {{ onPick?: (id: string | null) => void, onUse?: (id: string) => void, onView?: (id: string | null) => void, onLost?: (message: string) => void, renderer?: any }} [o] */
-export async function createSceneStage(host, { onPick = () => {}, onUse = () => {}, onView = () => {}, onLost = () => {}, renderer = asked() } = {}) {
+/** @param {HTMLElement} host @param {{ onPick?: (id: string | null) => void, onUse?: (id: string) => void, onView?: (id: string | null) => void, onLost?: (message: string) => void, onAgain?: () => void, renderer?: any }} [o] */
+export async function createSceneStage(host, { onPick = () => {}, onUse = () => {}, onView = () => {}, onLost = () => {}, onAgain = () => {}, renderer = asked() } = {}) {
   const canvas = document.createElement('canvas');
   Object.assign(canvas.style, { display: 'block', width: '100%', height: '100%', touchAction: 'none' });
   host.appendChild(canvas);
@@ -156,10 +157,12 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     recovering = true;
     console.warn(`[scene] the GPU was lost (${lost?.api}: ${lost?.reason ?? 'no reason'}: ${lost?.message}); drawing again`);
     try {
-      const old = rh, next = await RenderHost.replace(old, { canvas, backends: [old.backend === 'webgl' ? 'webgl' : 'webgpu'] });
+      const old = rh; select(null); state.flight = null; old.detach(); state.world = null;
+      const next = await RenderHost.replace(old, { canvas, backends: [old.backend === 'webgl' ? 'webgl' : 'webgpu'] });
       if (state.disposed) { next.dispose(); return; }
       adopt(next); colour(); resize();
-    } catch (e) { onLost(`The graphics card was lost and the scene couldn’t be drawn again (${/** @type {any} */ (e)?.message ?? e}). Open it again.`); } finally { recovering = false; }
+      onAgain();   // the pictures went with the card, and the page keeps no copies: the scene has to be read again
+    } catch (e) { onLost(`The graphics card was lost and the scene couldn’t be drawn again (${/** @type {any} */ (e)?.message ?? e}). Reload the page and open it again.`); } finally { recovering = false; }
   }
 
   /** Every picture the scene's models use, once. */
@@ -171,7 +174,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
 
   const api = {
     canvas, camera,
-    get backend() { return rh.backend; }, get world() { return state.world; }, get view() { return state.view; }, get look() { return state.look; }, get frames() { return frames; }, get chosen() { return state.chosen; },
+    get backend() { return rh.backend; }, /** the engine's render host, for tests */ get host() { return rh; }, get world() { return state.world; }, get view() { return state.view; }, get look() { return state.look; }, get frames() { return frames; }, get chosen() { return state.chosen; },
     /** Show a scene, or nothing. Resolves once it is on the screen. */
     async show(/** @type {any} */ world, { view = 'outside' } = {}) {
       select(null); state.flight = null; orbit.enabled = false; round.stop(); rh.detach(); rh.views.reset(); state.world = null; state.view = null;
@@ -181,6 +184,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
       rh.attach(world.tree); state.world = world;
       if (state.look !== 'finished') applyLook(world, state.look, kit);
       setView(view, { atOnce: true }); resize();
+      handOver(rh.renderer, pictures());
       await rh.warmUp(rh.scene, { camera });
       if (state.world === world) { moved(); draw(); frames++; }
     },

@@ -21,7 +21,7 @@ opened again or **Put Everything Back**.
 | `do(name, ...args)` | Runs an action (below); `actions` lists them |
 | `about(id)` | One object: its name, what it is, its size, author, states, and `uses`: what a character could do with it now and would see happen |
 | `setHost(parts)` | Replaces parts of the host (below); returns a function that puts back what was there |
-| `stage()` | The view, for measurements: `measure(frames)` (milliseconds a picture takes, graphics card included, with still and with moving shadows) and `figures()` (drawing steps, triangles, pictures and their bytes on the graphics card) |
+| `stage()` | The view, for measurements: `measure(frames)` (milliseconds a picture takes, graphics card included, with still and with moving shadows) and `figures()` (drawing steps, triangles, pictures and their bytes on the graphics card). Once the card has the pictures the page lets go of its own copies, so a lost card means that the file is read again |
 
 | Action | What |
 |---|---|

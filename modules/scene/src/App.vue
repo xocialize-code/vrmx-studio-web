@@ -41,6 +41,7 @@ const scene = shallowRef<any>(null);   // what the scene says of itself (world.d
 const chosen = shallowRef<any>(null);  // one thing in it (world.about)
 const from = reactive({ id: null as string | null, own: false, name: '' });
 let given: File | null = null; // the file somebody chose or dropped here, for `keep`
+let address: string | null = null; // or where the file was read from
 const ui = reactive({ panel: 'scenes' as 'scenes' | 'scene', view: null as string | null, look: 'finished', loading: '', failed: '', notice: '', kept: '', over: false });
 let world: any = null, turn = 0;
 let markReady: () => void = () => {};
@@ -48,7 +49,7 @@ const ready = new Promise<void>((done) => { markReady = done; });
 const views = computed(() => (scene.value ? viewList(scene.value.views, scene.value.entrance) : []));
 
 /** Open a scene's bytes. id: what the host calls it; own: a file of the person's that isn't in the host's Library. */
-async function openBytes(bytes: Uint8Array, o: { name?: string; id?: string | null; own?: boolean; file?: File } = {}) {
+async function openBytes(bytes: Uint8Array, o: { name?: string; id?: string | null; own?: boolean; file?: File; url?: string } = {}) {
   const mine = ++turn;
   await ready;
   if (!stage.value) return { failed: ui.failed };
@@ -58,7 +59,7 @@ async function openBytes(bytes: Uint8Array, o: { name?: string; id?: string | nu
     if (mine !== turn) { next.dispose(); return { failed: 'another scene was opened meanwhile' }; }
     const old = world;
     choose(null); world = markRaw(next); scene.value = world.describe();
-    Object.assign(from, { id: o.id ?? null, own: !!o.own, name: o.name ?? scene.value.name }); given = o.file ?? null;
+    Object.assign(from, { id: o.id ?? null, own: !!o.own, name: o.name ?? scene.value.name }); given = o.file ?? null; address = o.url ?? null;
     ui.panel = 'scene';
     ui.loading = 'Drawing it…';
     await stage.value.show(world);
@@ -79,9 +80,17 @@ async function openUrl({ url, name, id = null, own = false }: { url: string; nam
     if (mine === turn) { ui.loading = ''; ui.failed = problemOf(e); }
     return { failed: problemOf(e) };
   }
-  return mine === turn ? openBytes(bytes, { name, id, own }) : { failed: 'another scene was opened meanwhile' };
+  return mine === turn ? openBytes(bytes, { name, id, own, url }) : { failed: 'another scene was opened meanwhile' };
 }
 async function openFile(file: File) { ui.loading = 'Opening…'; return openBytes(new Uint8Array(await file.arrayBuffer()), { name: file.name.replace(/\.vrmxs$/i, ''), own: true, file }); }
+/** The graphics card was lost and with it the scene's pictures: read the file again, and put things and the view as they were. */
+async function again() {
+  const { id, own, name } = from, was = scene.value?.things.map((t: any) => [t.id, t.state]) ?? [], view = ui.view, a: any = given ? await openFile(given) : address ? await openUrl({ url: address, name, id, own }) : null;
+  if (!a?.ok) return;
+  for (const [thing, state] of was) if (state && world.about(thing)?.state !== state) world.setState(thing, state);
+  if (view) stage.value?.setView(view, { atOnce: true });
+  told();
+}
 /** One of the host's. */
 async function openScene(id: string) {
   ui.loading = 'Opening…';
@@ -92,7 +101,7 @@ async function openScene(id: string) {
 async function closeScene() {
   turn++; ui.loading = ''; ui.failed = ''; ui.notice = ''; ui.kept = '';
   choose(null); await stage.value?.show(null); world?.dispose(); world = null; scene.value = null; ui.panel = 'scenes'; ui.view = null;
-  Object.assign(from, { id: null, own: false, name: '' }); given = null;
+  Object.assign(from, { id: null, own: false, name: '' }); given = null; address = null;
   void refresh();
 }
 
@@ -207,7 +216,7 @@ onMounted(async () => {
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKeyUp); window.addEventListener('blur', onBlur);
   takeBack = shell?.provide?.(MODULE_ID, { openUrl }) ?? null;
   try {
-    const s = await createSceneStage(stageHost.value as HTMLElement, { onPick: choose, onUse: useOnStage, onView: (v: string | null) => { ui.view = v; inside.value = !!stage.value?.inside; }, onLost: (m: string) => (ui.failed = m) });
+    const s = await createSceneStage(stageHost.value as HTMLElement, { onPick: choose, onUse: useOnStage, onView: (v: string | null) => { ui.view = v; inside.value = !!stage.value?.inside; }, onLost: (m: string) => (ui.failed = m), onAgain: () => void again() });
     stage.value = markRaw(s); s.setActive(inFront());
   } catch (e: any) { console.error('[scene]', e); ui.failed = `This browser can’t draw scenes: ${e?.message ?? e}`; }
   markReady();
