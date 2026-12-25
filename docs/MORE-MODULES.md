@@ -106,3 +106,7 @@ A build stops and says what is wrong when a folder has no such file, a path lead
 The build writes `more-modules.json` beside `index.html`: the added rows, for a host that lists the modules before the page is up. `window.__studio.modules` has them all, and `window.__studio.places` the selector's entries.
 
 The code is in `scripts/more-modules.mjs`; `npm run test:shell` tests it.
+
+## For AI agents
+
+A module can let agents work in it, by a declaration and one function: `docs/AGENTS.md`. `docs/example-module` is a small module with everything on this page that it needs, and on that one.

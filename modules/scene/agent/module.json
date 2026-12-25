@@ -1,0 +1,131 @@
+{
+  "id": "scene",
+  "title": "Scenes",
+  "may": "furnish rooms in Scenes",
+  "note": "It then works in the scene you have open, while you watch, with the ready-made models, yours, and what it builds itself. Each thing it does is one step you can undo. It can open your saved scenes, and save under a new name, but it can’t change or delete one that you saved. A scene it made itself it can save again, until you work on it or save it. To put a file into a scene, or to write one, it has to ask you: a window comes up each time.",
+  "guide": "furnishing-scenes",
+  "gives": ["scene", "picture"],
+  "takes": ["item", "worn", "model"],
+  "tools": [
+    {
+      "name": "read",
+      "title": "Read the open scene",
+      "does": "looks",
+      "runs": "beside",
+      "text": "The open scene in numbers: the room from wall to wall with its doorways and windows, every thing with its size, place and turn, the lights, and what stands wrong. With `id` one thing closer, with its settings.",
+      "input": {"id": {"description": "One thing, by its id or name", "type": "string"}}
+    },
+    {
+      "name": "do",
+      "title": "Furnish the open scene",
+      "does": "changes",
+      "runs": "late",
+      "text": "Change the open scene, step by step, while the person watches: put models in, move, turn, change, copy and remove them, set the light. The whole call is one step of their undo. The first step that fails stops the rest; what came before it stays. The answer says where everything went, and what stands in something else, in the air or in a doorway. The call waits up to 45 seconds. When the work takes longer, it goes on, and your next `scene_do` gives its answer first.",
+      "input": {
+        "steps": {
+          "description": "Such as [{\"do\": \"add\", \"model\": \"Sofa\", \"wall\": \"back\"}, {\"do\": \"add\", \"model\": \"Table\", \"beside\": \"sofa\", \"side\": \"front\", \"gap\": 0.65}]",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "along": {"description": "Where on the wall: x for back and front, z for left and right", "type": "number"},
+              "at": {
+                "description": "[x, z] on the floor or on what `on` names, or [x, y, z] with the height of its lowest point (with `on`: the shelf nearest to that height). Meters",
+                "items": {"type": "number"},
+                "maxItems": 3,
+                "minItems": 2,
+                "type": "array"
+              },
+              "beside": {"description": "Beside this thing", "type": "string"},
+              "color": {"description": "Of a light, such as #ffd9a8", "type": "string"},
+              "do": {"enum": ["add", "put", "set", "renew", "remove", "copy", "rename", "use", "light", "hour", "name", "entrance", "view", "undo"], "type": "string"},
+              "facing": {
+                "anyOf": [{"type": "string"}, {"description": "[x, z]", "items": {"type": "number"}, "maxItems": 2, "minItems": 2, "type": "array"}],
+                "description": "In place of `turn`: a thing, or [x, z]"
+              },
+              "from": {"description": "Of a view: [x, y, z]", "items": {"type": "number"}, "maxItems": 3, "minItems": 3, "type": "array"},
+              "gap": {"description": "Meters between the two. Default: 0.05", "type": "number"},
+              "hour": {"description": "0 to 24", "type": "number"},
+              "id": {"description": "Something in the scene, by its id or name from `scene_read`", "type": "string"},
+              "model": {"description": "For add: a model's name from `studio_list`, or a draft of yours", "type": "string"},
+              "name": {"description": "What it is called", "type": "string"},
+              "on": {"description": "On top of this thing", "type": "string"},
+              "reach": {"description": "Of a light: how far it shines", "type": "number"},
+              "settings": {"additionalProperties": {"type": "string"}, "description": "Of a model, by their names, such as {\"seats\": \"3\"}", "type": "object"},
+              "shift": {"description": "Meters to one's right along that side", "type": "number"},
+              "side": {"description": "Which side, as one looks at that thing's front", "enum": ["left", "right", "front", "back"], "type": "string"},
+              "state": {"description": "Such as open or lit", "type": "string"},
+              "strength": {"description": "Of a light: a lamp in a room about 9, a candle 2", "type": "number"},
+              "to": {"description": "Of a view: [x, y, z]", "items": {"type": "number"}, "maxItems": 3, "minItems": 3, "type": "array"},
+              "turn": {"description": "Degrees: 0 looks to the front, 90 to the right, 180 to the back, 270 to the left", "type": "number"},
+              "up": {"description": "How high the lowest point of what hangs is", "type": "number"},
+              "wall": {"description": "Against this wall of the room, or hung on it", "enum": ["back", "front", "left", "right"], "type": "string"}
+            },
+            "required": ["do"],
+            "type": "object"
+          },
+          "maxItems": 60,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": ["steps"]
+    },
+    {
+      "name": "look",
+      "title": "Look at the open scene",
+      "does": "looks",
+      "text": "A picture of the open scene from several places, side by side. From above it has the ids of the things and a line every meter. The person's own view stays as it is.",
+      "input": {
+        "look": {"description": "Default: finished. evening turns the daylight down, to see what the lamps do", "enum": ["finished", "evening", "clay", "wire"], "type": "string"},
+        "marks": {"description": "Whether the view from above has the ids and the lines. Default: true", "type": "boolean"},
+        "size": {"description": "How many pixels wide each view is", "maximum": 1000, "minimum": 240, "type": "integer"},
+        "views": {
+          "description": "Each one of above, outside, entrance, back-left, back-right, front-left, front-right (the corners look into the room), a view the scene has, the id of a thing to see it from close by, or {\"from\": [x, y, z], \"to\": [x, y, z]}. Default: above, entrance and two corners",
+          "items": {
+            "anyOf": [
+              {"type": "string"},
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "from": {"description": "[x, y, z]", "items": {"type": "number"}, "maxItems": 3, "minItems": 3, "type": "array"},
+                  "to": {"description": "[x, y, z]", "items": {"type": "number"}, "maxItems": 3, "minItems": 3, "type": "array"}
+                },
+                "required": ["from", "to"],
+                "type": "object"
+              }
+            ]
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        }
+      }
+    },
+    {
+      "name": "check",
+      "title": "Walk through the open scene",
+      "does": "looks",
+      "text": "Try the open scene as a game would: everything has to stay where it stands, a character walks from the entrance to everything she can use, sits down on every seat and gets up again, and the file has to keep to its format. Says what is wrong in words. She is 62 cm wide.",
+      "input": {
+        "stop": {"description": "Ways on which something has to stop her", "items": {"type": "string"}, "maxItems": 12, "type": "array"},
+        "walk": {
+          "description": "Ways she has to get through besides, such as \"0,1.5/2,0\": x,z from place to place",
+          "items": {"type": "string"},
+          "maxItems": 12,
+          "type": "array"
+        }
+      }
+    }
+  ],
+  "list": {
+    "text": "what is open, the scenes there are, and the models that can be put into one: ready-made, the person's own, and drafts of agents. With `name` one of these models: its settings, with what each can be."
+  },
+  "open": {
+    "text": "the scene `name`. With `new` a new one of that name, best with a room: `start` is {\"place\": \"Room\", \"settings\": {\"width\": \"5m\"}}, a model that is a place and its settings. Without `start` it is bare ground in daylight."
+  },
+  "save": {"text": "the open scene, under a new `name`; or, without `name`, again over itself when you made it. One that the person has worked on or saved is theirs."},
+  "import": {
+    "text": "something to put into the open scene: an item (.vrmxi), something worn or held (.vrmxw) or a model (.glb), no sound. From then on it is a model like the others: `scene_do` with `add` and the name the answer gives."
+  },
+  "export": {"text": "the open scene.", "formats": {"scene": "one file with everything in it, .vrmxs, for games made with the VRMX Engine and other VRMX apps"}}
+}

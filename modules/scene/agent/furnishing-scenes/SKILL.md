@@ -1,18 +1,18 @@
 ---
 name: furnishing-scenes
-description: Furnish rooms, shops, yards and other scenes in VRMX Studio with ready-made models and with models of your own, set lights and the time of day, and check that a character can walk through and use everything. Covers the steps of scene_build, how to say where something goes, the distances that work, and what makes a room look lived in. Use it whenever somebody wants a scene, a room or a level made, changed, tidied or checked in VRMX Studio, also when they only say make me a cozy reading room, put a lamp on the table, the sofa stands in the way, or it looks empty, and before the first use of scene_build. The single things in it are made with building-models.
+description: Furnish rooms, shops, yards and other scenes in VRMX Studio with ready-made models and with models of your own, set lights and the time of day, and check that a character can walk through and use everything. Covers the steps of scene_do, how to say where something goes, the distances that work, and what makes a room look lived in. Use it whenever somebody wants a scene, a room or a level made, changed, tidied or checked in VRMX Studio, also when they only say make me a cozy reading room, put a lamp on the table, the sofa stands in the way, or it looks empty, and before the first use of scene_do. The single things in it are made with building-models.
 ---
 
 # Scenes
 
-A scene is a place with things in it: a room, a shop, a yard. You furnish the one that is open in VRMX Studio, beside the person, who sees every change as you make it. Each call of `scene_build` is one step of their undo.
+A scene is a place with things in it: a room, a shop, a yard. You furnish the one that is open in VRMX Studio, beside the person, who sees every change as you make it. Each call of `scene_do` is one step of their undo.
 
 ## How to work
 
-1. `scene_list` says what is open, which scenes there are, and which models can be put in. With `model` it tells one model's settings. What isn't there you build with `model_build` (the guide `building-models`): a draft of yours can be put in at once by its name, without being saved. The scene keeps a copy of its own: what becomes of the draft later doesn't touch it, until you `renew` it or `set` something. Without its draft it stays as it is, but its settings can't be changed any more, so think of that before you delete one. A file on the Mac (.vrmxi, .vrmxw or .glb) you ask for with `scene_import`: once the person has opened it, it is a model like the others, under its name. While that window waits for them, nothing can be built or looked at. A sound is for the person to add, in Scenes under Light and Sound.
-2. `scene_new` begins a scene, best with a room (`place`: "Room"). `scene_open` opens one that is there.
+1. `studio_list` with `module`: "scene" says what is open, which scenes there are, and which models can be put in. With `name` it tells one model's settings. What isn't there you build with `model_build` (the guide `building-models`): a draft of yours can be put in at once by its name, without being saved. The scene keeps a copy of its own: what becomes of the draft later doesn't touch it, until you `renew` it or `set` something. Without its draft it stays as it is, but its settings can't be changed any more, so think of that before you delete one. A file on the Mac (.vrmxi, .vrmxw or .glb) you ask for with `studio_import`: once the person has opened it, it is a model like the others, under its name. While that window waits for them, nothing can be built or looked at. A sound is for the person to add, in Scenes under Light and Sound.
+2. `studio_open` opens a scene that is there. With `new` it begins one, best with a room: `start`: { "place": "Room", "settings": { … } }.
 3. `scene_read` gives the room in numbers (its walls, doorways and windows) and everything in it. Plan with these: write down what stands where before you put anything in.
-4. `scene_build` does several steps in one call. Rugs first, then large things, then what goes with them, then small things on top. The first step that fails stops the rest, and what came before it stays.
+4. `scene_do` does several steps in one call. Rugs first, then large things, then what goes with them, then small things on top. The first step that fails stops the rest, and what came before it stays.
 5. `scene_look` shows it. From above, with the ids and a grid of meters, one sees what is in the way; from the corners and the entrance one sees whether it looks like a place where somebody lives.
 6. `scene_check` sends a character through it: she walks from the entrance to everything she can use, and sits down on every seat. A scene is done when this passes.
 
@@ -56,4 +56,4 @@ And `turn` in degrees, or `facing`: a thing or [x, z]. A chair at a table: { "do
 
 ## What is the person's
 
-You work in what they have open. While they walk through the scene or hold something, you wait. A scene with changes that aren't saved stays open until they save it or you save it with `scene_save`: under a new name, or, when you made it yourself, over itself. That goes for as long as nobody else has worked on it or saved it. Then it is theirs: you never save over a scene of theirs, and you delete none. `scene_import` and `scene_export` ask them, in a window of the Mac's.
+You work in what they have open. While they walk through the scene or hold something, you wait. A scene with changes that aren't saved stays open until they save it or you save it with `studio_save`: under a new name, or, when you made it yourself, over itself. That goes for as long as nobody else has worked on it or saved it. Then it is theirs: you never save over a scene of theirs, and you delete none. `studio_import` and `studio_export` ask them, in a window of the Mac's.

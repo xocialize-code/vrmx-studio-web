@@ -62,7 +62,8 @@ export function modelOf(/** @type {any[]} */ models, /** @type {string} */ ref) 
 const whole = (/** @type {any} */ f, /** @type {any} */ n) => { const m = f.madeFrom(n.id); return m?.piece && n.parent ? n.parent : null; };
 const texts = (/** @type {any} */ s) => Object.fromEntries(Object.entries(s ?? {}).map(([k, v]) => [k, String(v)]));
 
-export async function runSteps(steps, kit, who = 'Agent') {
+/** tell: hears how far it is while the models are made, which is all that takes long */
+export async function runSteps(steps, kit, who = 'Agent', tell = /** @type {import('./agent.js').Tell} */ (() => {})) {
   const { f, world } = kit, ready = /** @type {any[]} */ ([]); let failed = /** @type {any} */ (null);
   const label = (/** @type {any} */ s) => ({ add: 'Add', put: 'Move', set: 'Change', renew: 'Change', remove: 'Delete', copy: 'Duplicate', rename: 'Rename', use: 'Use', light: 'Add', hour: 'Time of Day', name: 'Name', entrance: 'Entrance', view: 'Add' })[s.do] + (s.do === 'light' ? ` ${s.name ?? 'Light'}` : s.do === 'view' ? ` ${s.name}` : s.model ? ` ${s.name ?? s.model}` : s.id ? ` ${s.id}` : '');
   // first everything that takes time: the models are made and read, so that the steps themselves are done in one go
@@ -77,10 +78,13 @@ export async function runSteps(steps, kit, who = 'Agent') {
   for (const [i, s] of steps.entries()) {
     const why = misfit(s); if (why) { failed = { n: i + 1, what: s?.do ?? '?', why }; break; }
     ready.push(s);
-    if (s.do === 'add') soon.push([i, () => kit.make(modelOf(models, s.model).id, texts(s.settings))]);
-    if ((s.do === 'set' && s.settings) || s.do === 'renew') { const now = plan(s); if (now) soon.push([i, () => kit.make(now.model, now.settings, now.sliders)]); }
+    if (s.do === 'add') { const { id } = modelOf(models, s.model); soon.push([i, () => kit.make(id, texts(s.settings)), id, s.settings]); }
+    if ((s.do === 'set' && s.settings) || s.do === 'renew') { const now = plan(s); if (now) soon.push([i, () => kit.make(now.model, now.settings, now.sliders), now.model, s.settings]); }
   }
-  await Promise.all(soon.map(async ([i, make]) => { try { made.set(i, { ok: await make() }); } catch (e) { made.set(i, { why: /** @type {any} */ (e)?.message ?? String(e) }); } }));
+  let read = 0; if (soon.length) tell(0, soon.length + 1, 'making the models');
+  /** What the settings that were asked for take, since a refusal is all that an agent has to go by. */
+  const takes = async (/** @type {string} */ id, /** @type {any} */ asked) => { const its = ((await kit.settingsFor(id).catch(() => null)) ?? []).filter((/** @type {any} */ h) => asked && h.name in asked); return its.length ? ` It takes ${its.map(settingSaid).join('; ')}` : ''; };
+  await Promise.all(soon.map(async ([i, make, id, asked]) => { try { made.set(i, { ok: await make() }); } catch (e) { made.set(i, { why: ((/** @type {any} */ (e)?.message ?? String(e)) + await takes(id, asked)).replace(/\.$/, '') }); } tell(++read, soon.length + 1, 'making the models'); }));
   const done = /** @type {any[]} */ ([]); if (!ready.length) return { done, failed };
   if (kit.f !== f || !kit.may) return { done, failed: { n: 1, what: label(ready[0]), why: 'the person opened another scene, or went for a walk in this one, while it was made' } };
   const undo = f.session.editor, depth = () => undo.history().length;

@@ -1,0 +1,33 @@
+{
+  "id": "notes",
+  "title": "Notes",
+  "may": "write in Notes",
+  "note": "It then writes in the note you have open, while you watch. Each thing it does is one step you can undo.",
+  "guide": "taking-notes",
+  "gives": [],
+  "takes": [],
+  "tools": [
+    { "name": "read", "title": "Read the open note", "does": "looks", "runs": "beside", "text": "Every line of the note that is open, numbered." },
+    {
+      "name": "do",
+      "title": "Write in the open note",
+      "does": "changes",
+      "runs": "late",
+      "text": "Change the open note, step by step, while the person watches. The whole call is one step of their undo. The first step that fails stops the rest; what came before it stays.",
+      "input": {
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Such as [{\"do\": \"write\", \"text\": \"Milk\"}]. write adds a line, strike takes the line with that text away",
+          "items": { "type": "object", "required": ["do"], "additionalProperties": false, "properties": { "do": { "type": "string", "enum": ["write", "strike"] }, "text": { "type": "string" } } }
+        }
+      },
+      "required": ["steps"]
+    }
+  ],
+  "list": { "text": "the note that is open." },
+  "open": { "text": "with `new` an empty note of that name." },
+  "save": { "text": "the open note, under the `name` given or its own." },
+  "import": { "text": "a text (.txt, .md) whose lines are added to the open note." },
+  "export": { "text": "the open note.", "formats": { "text": "its lines as plain text, .txt" } }
+}

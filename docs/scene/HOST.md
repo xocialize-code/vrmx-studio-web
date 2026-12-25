@@ -46,7 +46,7 @@ is saved with it; **Put Everything Back** gives everything the state it began in
 | `save({ asNew })`, `exportFile()` | Through the host's `save` and `export` |
 | `setSnap(on)`, `setPanel(id)`, `answer('yes' \| 'no' \| 'cancel')` | Steps and touching while something is moved; the panel at the right; the answer to `asks` |
 | `picture({ width, height })`, `savePicture()` | What is seen, as a PNG in base64; or as a download |
-| `agent(tool, given, who)` | One of the tools for an AI agent (below) |
+| `agent(tool, given, who, app, tell)` | One of the tools for an AI agent (below) |
 | `keep()`, `refresh()`, `runMenu(id)` | Keeps the open file in the host's Library; asks the host again which scenes there are; runs a menu item |
 
 `state().furnish`: `undo` and `redo` (what each would do, or null), `unsaved`, `mine` (made here or in the Library), `making` (what the host is making, or null), `models` (how many
@@ -90,20 +90,20 @@ when she goes. Things begin in the state they are in when she comes in, not in t
 
 ## For an AI agent
 
-A host with a door for agents passes their calls on: `do('agent', tool, given, who)` → `{ text }`, `{ picture, text }` (a PNG in base64) or `{ refused: true, text }`. It never throws: what is wrong
-is told in words, with what to do instead. The code is in `modules/scene/src/agent/`. What an agent reads first is
-`modules/scene/agent/furnishing-scenes/SKILL.md`, a skill in the Agent Skills format: a host hands it out itself, so it needs no page for that.
+`docs/AGENTS.md` says what a host gives and gets: `agent(tool, given, who, app, tell)`, in the handle the module offers the others, and as `do('agent', …)` here. The code is in `modules/scene/src/agent/`. What an agent is told of the
+tools is in `modules/scene/agent/module.json`, and what it reads first in `modules/scene/agent/furnishing-scenes/SKILL.md`.
 
 | Tool | What |
 |---|---|
-| `list { filter, model }` | What is open, the scenes, the models; or one model with its settings |
-| `new { name, place, settings }`, `open { name }` | Begins or opens a scene. Refused while the open one has changes that aren't saved: the page asks nobody |
+| `list { filter }`, `list { name }` | What is open, the scenes, the models; or one model with its settings |
+| `open { name }`, `open { new, name, start: { place, settings } }` | Opens a scene, or begins one. Refused while the open one has changes that aren't saved: the page asks nobody |
 | `read { id }` | The scene in numbers: the room from wall to wall, measured with rays (`edit/room.js`), its doorways and windows, every object with its place, and what stands wrong, leaves that come through a wall as well; or one object |
-| `build { steps }` | Up to 60 steps: `add`, `put`, `set`, `renew`, `remove`, `copy`, `rename`, `use`, `light`, `hour`, `name`, `entrance`, `view`, or `undo` alone |
+| `do { steps }` | Up to 60 steps: `add`, `put`, `set`, `renew`, `remove`, `copy`, `rename`, `use`, `light`, `hour`, `name`, `entrance`, `view`, or `undo` alone |
 | `look { views, look, size, marks }` | Up to 8 views in one picture. The person's own view stays as it is |
-| `may { name }` → `{ endings }`, `bring { name, url }` | For a file the host asks the person for: whether one of this name could be put in, before anybody is asked, and then the file itself. From then on it is a model like the others, for as long as the page is there |
+| `check { walk, stop }` | The scene as a file for the host to try out, with where one comes in and what stands wrong |
+| `import { name, url }` | From then on the file is a model like the others, for as long as the page is there |
 | `save { name }` | Into the host's Library under a name that is free, or again over the open scene when this agent made it (its card's `agent`) |
-| `pack { author, picture }` | For the host itself: the scene as a file, with where one comes in, what stands wrong, and whose things may not be passed on |
+| `export` | The scene as a file, with whose things may not be passed on |
 
 - **One call is one step of undo**, with the agent's name in front: "Claude Code: Add Sofa and 5 more". The first step that fails stops the rest, and nothing of it stays; what came before it does. An
   agent undoes only its own calls. The name of the scene is no step.

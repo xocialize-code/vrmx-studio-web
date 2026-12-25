@@ -5,7 +5,7 @@
 import { computed, inject, markRaw, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch, type Component } from 'vue';
 import MenuBar from '@hair/components/MenuBar.vue';
 import Icon from '@/components/Icon.vue';
-import { createAgent } from './agent/agent.js';
+import { BESIDE, createAgent } from './agent/agent.js';
 import { openWorld, worldOf } from './scene/world.js';
 import { problemOf, readable } from './scene/words.js';
 import { createSceneStage } from './stage/stage.js';
@@ -28,7 +28,9 @@ const inFront = () => !shell?.active || shell.active.value === MODULE_ID;
 /** open: the scene's file, as an address this page may read; keep: the open file goes into the host's Library (picture: what is seen now, a PNG; base64: the file, when the page was given it and not the host). */
 interface Host extends FurnishHost { scenes?: () => Promise<SceneCard[]>; open?: (id: string) => Promise<{ url?: string; name?: string; failed?: string }>; keep?: (o: { name: string; id: string; authors: string[]; picture: string | null; base64: string | null }) => Promise<{ kept?: string; id?: string; failed?: string; cancelled?: boolean }> }
 const host = reactive<Host>({}) as Host;
+let isHosted = () => {}; const hosted = new Promise<void>((f) => { isHosted = f; });
 function setHost(parts: Host) {
+  isHosted();
   const was: any = {};
   for (const [k, v] of Object.entries(parts)) { was[k] = (host as any)[k]; (host as any)[k] = v; }
   const again = () => { void refresh(); void furnish.refreshModels(); }; again();
@@ -399,15 +401,19 @@ const agent = createAgent({ kit: furnish.kit, page: {
   seen: () => stage.value?.pose() ?? null,
   begin: newScene, open: async (id: string) => { await refresh(); return openScene(id); }, stage: () => stage.value, save: ({ over, by, agent }: { over: boolean; by: string; agent?: string }) => furnish.save({ asNew: !over, by, agent }), base64: (bytes: Uint8Array) => base64(bytes), picture: async () => new Uint8Array(await (await picture({ width: 640, height: 400 })).arrayBuffer()),
 } });
-/** One call after the other: the next begins when the one before it is done. */
+/** One call after the other, the next when the one before it is done; but what only reads waits for none. docs/AGENTS.md says what a host gives and gets. */
 let line: Promise<any> = Promise.resolve();
-actions.agent = (tool: string, given: any, who: string) => { const next = line.then(async () => { await ready; await refresh(); return agent(tool, given, who); }); line = next.catch(() => {}); return next; };
+actions.agent = (tool: string, given: any, who: string, app?: any, tell?: (done: number, of: number | null, words: string) => void) => {
+  // a host that hands something on for an agent says as well what there is, a moment after the page is up
+  const run = async () => { await ready; if (app) await hosted; await refresh(); return agent(tool, given, who, app, tell); }; if (BESIDE.includes(tool)) return run();
+  const next = line.then(run); line = next.catch(() => {}); return next;
+};
 
 let takeBack: (() => void) | null = null;
 onMounted(async () => {
   installHandle({ ready, state: () => plain(state.value), menus: () => plain(menuData.value), listen: (get, fn) => listen(get, fn), actions, setHost, host: () => ({ parts: Object.keys(host).filter((k) => (host as any)[k]) }), about: (id) => plain(world?.about(id) ?? null), stage: () => stage.value });
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKeyUp); window.addEventListener('blur', onBlur); document.addEventListener('copy', onCopy); document.addEventListener('cut', onCut); document.addEventListener('paste', onPaste);
-  takeBack = shell?.provide?.(MODULE_ID, { openUrl }) ?? null;
+  takeBack = shell?.provide?.(MODULE_ID, { openUrl, agent: actions.agent }) ?? null;
   try {
     const s = await createSceneStage(stageHost.value as HTMLElement, { onPick: choose, onUse: useOnStage, onMoved: (list: any, what: string) => furnish.moved(list, what), onHold, bound: boundTo, onView: (v: string | null) => { ui.view = v; inside.value = !!stage.value?.inside; }, onLost: (m: string) => (ui.failed = m), onWalk: walked, onAgain: () => void again() });
     stage.value = markRaw(s); s.setActive(inFront());

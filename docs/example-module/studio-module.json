@@ -1,0 +1,8 @@
+{
+  "id": "notes",
+  "name": "Notes",
+  "title": "Notes",
+  "icon": "file-text",
+  "entry": "src/module.ts",
+  "alias": { "@notes": "src" }
+}
