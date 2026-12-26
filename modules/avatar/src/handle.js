@@ -13,7 +13,7 @@
 //                   exportVrm({ download, forSharing }) → { bytes, fileName, notes, leavesOut }, measure(), thumbnail(),
 //                   vrmLoads(bytes) (plain three-vrm, no engine),
 //                   setEdit(path, value, { label, coalesce }), setEdits([[path, value], …], label), undo(), redo(),
-//                   bodyPreset(id), resetPanel(id), showPanel(id), eyePreset(side, id), eyeSettings(side, changes),
+//                   bodyPreset(id), resetPanel(id), rename(name), showPanel(id), eyePreset(side, id), eyeSettings(side, changes),
 //                   setView(view), setExpression(name), blink(), appear(o),
 //                   showState(name, intensity) → what the stage shows of it, editState(name, changes, { band }),
 //                   setStateDoc(name, doc | null), editFor(state | null), stateEyePreset(name, side, presetId | null,

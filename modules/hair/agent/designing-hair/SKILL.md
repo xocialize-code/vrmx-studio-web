@@ -74,7 +74,21 @@ A bob to the chin:
  {"do": "color", "color": "#7a4a2b"}]
 ```
 
-Long hair is the same without the cut: `length` 52 for the back and 66 for the top, pointed ends, `vary` 0.3, and a strand on each side in front of the ears. Such hair ends a little below the chest.
+Short hair with points, a boy's or a girl's:
+
+```json
+[{"do": "scalp"},
+ {"do": "grow", "group": "Nape", "around": [100, 260], "down": 70, "count": 10, "length": 12, "width": 3.8, "lift": 0.2, "vary": 0.4},
+ {"do": "grow", "group": "Back", "around": [72, 288], "down": 28, "count": 13, "length": 20, "width": 4.8, "lift": 0.9, "vary": 0.35},
+ {"do": "grow", "group": "Top", "around": [58, 302], "down": 4, "count": 13, "length": 20, "width": 4.8, "lift": 1.8, "vary": 0.5},
+ {"do": "grow", "group": "Fringe", "around": [-64, 64], "down": 7, "count": 9, "length": 23, "width": 4, "lift": 1.8, "vary": 0.35},
+ {"do": "bend", "of": "Fringe", "by": [3, 0, 0.5]},
+ {"do": "color", "color": "#4a3024"}]
+```
+
+Messier: more `vary`, and a few single locks of the Top bent out by 0.8. Short hair is long locks from the crown, not many short rows, which look like scales. Without the scalp cover the back is bald.
+
+Long hair is the bob without the cut: `length` 52 for the back and 66 for the top, pointed ends, `vary` 0.3, and a strand on each side in front of the ears. Such hair ends a little below the chest.
 
 Twin tails: a cap of short hair (`length` 24 from `down` 6), a fringe, and two wide locks on each side:
 

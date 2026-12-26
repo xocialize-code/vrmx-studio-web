@@ -42,7 +42,7 @@ function inHead(c, f, x, y, z) {
 
 // a primitive's vertices at rest in model space: a skinned one through its joints (Σ w · joint world · inverse bind),
 // else through its node. → for each vertex its matrix (16 floats), shared when a primitive has one
-function restMatrices(json, bin, nodeIndex, prim, W, cache = null) {
+export function restMatrices(json, bin, nodeIndex, prim, W, cache = null) {
   const key = `${nodeIndex}:${prim.attributes.POSITION}:${prim.attributes.JOINTS_0}:${prim.attributes.WEIGHTS_0}`;
   if (cache?.has(key)) return cache.get(key);
   const r = restMatricesOf(json, bin, nodeIndex, prim, W);
@@ -74,7 +74,7 @@ function restMatricesOf(json, bin, nodeIndex, prim, W) {
   }
   return { each };
 }
-const matrixOf = (r, i) => r.one || r.each.subarray(i * 16, i * 16 + 16);
+export const matrixOf = (r, i) => r.one || r.each.subarray(i * 16, i * 16 + 16);
 
 /**
  * What the clearance check measures on a drawn character (avatar.vrm's bytes, its hair's fit not yet written, as

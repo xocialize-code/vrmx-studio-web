@@ -57,6 +57,7 @@
               "do": {
                 "type": "string",
                 "enum": [
+                  "name",
                   "figure",
                   "body",
                   "face",
@@ -72,7 +73,7 @@
                 ]
               },
               "to": {
-                "description": "For figure: Spec, Spec-F, Spec-M, Slender, Tall or Petite",
+                "description": "For figure: Spec, Spec-F, Spec-M, Slender, Tall or Petite. For name: what she is called",
                 "type": "string"
               },
               "set": {

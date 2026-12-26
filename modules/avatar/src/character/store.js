@@ -246,7 +246,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   // closet's snapshot (closetSnapshot: its documents and files, shared bytes) and undo puts it back (restoreCloset).
   /** @typedef {{ label: string, key: string | null, at: number, doc: any, eyes: any, closet: any, states: any }} Step */
   /** @type {{ bundle: any, doc: any, savedDoc: any, skippedEdits: string | null, eyesDoc: any, savedEyesDoc: any, eyesPictures: Map<string, Uint8Array>, base: any, spec: Uint8Array | null, specSha: string | null, undo: Step[], redo: Step[], closet: any, savedCloset: any, addedHere: Set<string>, makesAgain: (entry: any) => boolean, statesDoc: Record<string, any>, savedStates: Record<string, any>, specJson: any, shownLift: number, fitParsed: any, specCtx: any, specModel: any, fitCache: Map<any, any> | null }} */
-  const raw = { bundle: null, doc: null, savedDoc: null, spec: null, specSha: null, undo: [], redo: [], skippedEdits: null, eyesDoc: null, savedEyesDoc: null, eyesPictures: new Map(), base: null, closet: null, savedCloset: null, addedHere: new Set(), makesAgain: (e) => e.source === WARDROBE, statesDoc: {}, savedStates: {}, specJson: null, shownLift: 0, fitParsed: null, specCtx: null, specModel: null, fitCache: null };
+  const raw = { bundle: null, doc: null, savedDoc: null, savedName: '', spec: null, specSha: null, undo: [], redo: [], skippedEdits: null, eyesDoc: null, savedEyesDoc: null, eyesPictures: new Map(), base: null, closet: null, savedCloset: null, addedHere: new Set(), makesAgain: (e) => e.source === WARDROBE, statesDoc: {}, savedStates: {}, specJson: null, shownLift: 0, fitParsed: null, specCtx: null, specModel: null, fitCache: null };
   /** the presets loaded so far (readEyes reads each layer's own strength from them) */
   let loadedPresets = [];
 
@@ -274,7 +274,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     remeasureSoon();
   }
   function showDirty() {
-    state.dirty = state.revision === 0 || raw.doc !== raw.savedDoc || raw.eyesDoc !== raw.savedEyesDoc || raw.closet !== raw.savedCloset || raw.statesDoc !== raw.savedStates;
+    state.dirty = state.revision === 0 || raw.doc !== raw.savedDoc || raw.eyesDoc !== raw.savedEyesDoc || raw.closet !== raw.savedCloset || raw.statesDoc !== raw.savedStates || state.name !== raw.savedName;
   }
   /** The expression states as now edited (documents never changed in place). */
   function takeStates(states) {
@@ -362,6 +362,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       state.closetLock = null;
       describe(raw.bundle);
       raw.savedDoc = null;
+      raw.savedName = state.name;
       raw.skippedEdits = null;
       raw.savedEyesDoc = null;
       raw.eyesPictures = new Map();
@@ -409,6 +410,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       const skipped = (bundle.skipped || []).find((x) => x.section === 'edits' || x.section === 'appearance');
       raw.skippedEdits = skipped ? `${skipped.reason}; the character opens without its edits, which stay in the file as they are` : null;
       raw.savedDoc = doc;
+      raw.savedName = state.name;
       // the eyes: a document vrmx-core skipped (newer than it reads, or in a newer appearance section) stays as it is
       const skippedEyes = (bundle.skipped || []).find((x) => x.section === 'eyes' || x.section === 'appearance');
       raw.savedEyesDoc = bundle.docs.eyes || null;
@@ -497,7 +499,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
         statesChanged = true;
       }
     }
-    const lookChanged = state.revision === 0 || eyesChanged || statesChanged || !(await closetOps.avatarIsCurrent(b));
+    const renamed = state.name !== raw.savedName;
+    if (renamed) b.manifest.title = state.name;
+    const lookChanged = state.revision === 0 || renamed || eyesChanged || statesChanged || !(await closetOps.avatarIsCurrent(b));
     if (lookChanged) await closetOps.redrawAvatar(b, { spec: s, meta: { name: state.name } });
     return { lookChanged, eyesChanged, statesChanged };
   }
@@ -553,7 +557,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     state.error = '';
     state.busy = 'Saving…';
     const b = raw.bundle;
-    const start = { bundle: copyBundle(b), doc: raw.doc, eyes: raw.eyesDoc, states: raw.statesDoc, closet: raw.closet };
+    const start = { bundle: copyBundle(b), doc: raw.doc, eyes: raw.eyesDoc, states: raw.statesDoc, closet: raw.closet, name: state.name };
     try {
       const { bytes, problems, lookChanged, eyesChanged } = await written(b);
       let fileName = fileNameFor(state.name, state.fileName);
@@ -570,6 +574,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
       };
       // what was saved is what it was when Save began: a change made while the person chose a place is still unsaved
       raw.savedDoc = start.doc;
+      raw.savedName = start.name;
       raw.savedStates = start.states;
       // Save may change what the closet's snapshot holds (corrections moved into the clips' fields): the closet as
       // saved is the bundle's now, and the steps before keep theirs
@@ -591,12 +596,12 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
 
   /**
    * The character's file as Save would write it now. Nothing of the character changes: it isn't saved, and keeps its revision and its undo list.
-   * → { bytes, fileName, problems (vrmx-core's findings) }
+   * → { bytes, fileName, problems (vrmx-core's findings), avatar (the avatar.vrm in it) }
    */
   async function fileNow() {
     if (!state.open) throw new Error('no character is open');
-    const { bytes, problems } = await written(copyBundle(raw.bundle));
-    return { bytes, fileName: fileNameFor(state.name, state.fileName), problems };
+    const b = copyBundle(raw.bundle), { bytes, problems } = await written(b);
+    return { bytes, fileName: fileNameFor(state.name, state.fileName), problems, avatar: b.entries.get(b.manifest.avatar?.file || 'avatar.vrm') };
   }
 
   // a bundle's look, picture, measurements and permissions written, and the bundle with them. → { bytes, problems, lookChanged, eyesChanged }
@@ -683,7 +688,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     const t = now();
     const last = raw.undo[raw.undo.length - 1];
     if (!one && last && key && last.key === key && t - last.at < COALESCE_MS && !raw.redo.length) { last.at = t; return; }
-    const step = { label: one?.label ?? label, key: one ? null : key, at: t, doc: raw.doc, eyes: raw.eyesDoc, closet: raw.closet, states: raw.statesDoc };
+    const step = { label: one?.label ?? label, key: one ? null : key, at: t, doc: raw.doc, eyes: raw.eyesDoc, closet: raw.closet, states: raw.statesDoc, name: state.name };
     raw.undo.push(step);
     if (one) one.step = step;
     if (raw.undo.length > UNDO_LIMIT) raw.undo.shift();
@@ -719,6 +724,18 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     return take(setDocEdits(raw.doc, changes), label, null);
   }
 
+  /** What the character is called: in her file, in a VRM made of her, and as the name of a file not saved yet. One undo step. → whether it changed */
+  function rename(name) {
+    if (!state.open) throw new Error('no character is open');
+    const called = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!called) throw new Error('a character needs a name');
+    if (called === state.name) return false;
+    record(`Name her ${called}`, null);
+    state.name = called;
+    showDirty();
+    return true;
+  }
+
   /**
    * Everything that `run` changes, as one step on the undo list. The page is kept from changing anything meanwhile (its `busy`). What was changed before `run` throws stays, as that step.
    * label: the step's name, or what gives it once all is done. → what `run` gives
@@ -735,12 +752,13 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   /** Whether the last change rests: a slider still being drawn joins its changes into one step. */
   const settled = () => { const last = raw.undo[raw.undo.length - 1]; return !last?.key || now() - last.at >= COALESCE_MS; };
   /** How the character is now, to be asked later whether it still is (`stillIs`). */
-  const asItIs = () => [raw.bundle, raw.doc, raw.eyesDoc, raw.statesDoc, raw.closet];
+  const asItIs = () => [raw.bundle, raw.doc, raw.eyesDoc, raw.statesDoc, raw.closet, state.name];
   const stillIs = (was) => asItIs().every((x, i) => x === was[i]);
 
   // the documents and the closet as a step had them
   function goTo(e) {
     if (e.closet !== raw.closet) { closetOps.restoreCloset(raw.bundle, e.closet); takeCloset(e.closet); }
+    state.name = e.name;
     takeEyes(e.eyes);
     takeStates(e.states);
     takeDoc(e.doc);
@@ -750,7 +768,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   function undo() {
     const e = raw.undo.pop();
     if (!e) return null;
-    raw.redo.push({ label: e.label, key: null, at: 0, doc: raw.doc, eyes: raw.eyesDoc, closet: raw.closet, states: raw.statesDoc });
+    raw.redo.push({ label: e.label, key: null, at: 0, doc: raw.doc, eyes: raw.eyesDoc, closet: raw.closet, states: raw.statesDoc, name: state.name });
     goTo(e);
     showHistory();
     return e.label;
@@ -760,7 +778,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   function redo() {
     const e = raw.redo.pop();
     if (!e) return null;
-    raw.undo.push({ label: e.label, key: null, at: 0, doc: raw.doc, eyes: raw.eyesDoc, closet: raw.closet, states: raw.statesDoc });
+    raw.undo.push({ label: e.label, key: null, at: 0, doc: raw.doc, eyes: raw.eyesDoc, closet: raw.closet, states: raw.statesDoc, name: state.name });
     goTo(e);
     showHistory();
     return e.label;
@@ -1797,7 +1815,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     mouthDoc: () => raw.bundle?.docs?.mouth || null,
     /** The base's eye targets ({ [target]: { material } }), for a state's own eye art when the eyes are Spec's own. */
     baseEyeTargets: async () => (await base()).targets,
-    slotOf, wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, restShapes, wearItems, takeOffItem, putOnItem, wornWith, wearOnly, removeSpare, setMakesAgain, placeInfoOf, changeItemPlace, clearItemPlace, itemBytes, clothesAsItems, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
+    slotOf, wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, restShapes, wearItems, takeOffItem, putOnItem, wornWith, wearOnly, removeSpare, setMakesAgain, placeInfoOf, changeItemPlace, clearItemPlace, itemBytes, clothesAsItems, rename, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
     /** A closet entry's thumbnail (PNG bytes), by its path in the bundle. */
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),
     /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */

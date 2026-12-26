@@ -345,6 +345,8 @@ const goOn = (what: string) => !unsaved() || confirm(`${ch.name} has changes tha
 // a reload or a closed tab would lose them too: the browser asks first (its own wording; the work isn't kept between visits)
 function onBeforeUnload(e: BeforeUnloadEvent) { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } }
 window.addEventListener('beforeunload', onBeforeUnload);
+/** The name typed in the Character panel. An empty one leaves her as she was. */
+function rename(field: HTMLInputElement) { if (field.value.trim()) store.rename(field.value); field.value = ch.name; }
 async function newCharacter() {
   await ready;
   if (!goOn('Make a new character')) return;
@@ -1087,6 +1089,7 @@ onMounted(() => {
         return store.setEdits(lookTable.presetChanges(p), `Body: ${p.name}`);
       },
       resetPanel: async (id: string) => { await ready; return resetPanel(id); },
+      rename: async (name: string) => { await ready; return store.rename(name); },
       eyePreset: async (side: string, id: string | null) => { await ready; return store.setEyePreset(side, id); },
       eyeSettings: async (side: string, changes: Record<string, any>) => { await ready; return store.setEyeSettings(side, changes); },
       wearHair: async (bytes: Uint8Array, source: string | null = null) => { await ready; return store.wearHair(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), { source }); },
@@ -1225,7 +1228,8 @@ onBeforeUnmount(() => {
             <EyesPanel v-else-if="panel === 'eyes'" :eyes="ui.editFor ? (stateEyesView || ch.eyes) : ch.eyes" :lock="ch.eyesLock || (ui.editFor ? ch.statesLock : null)" :presets="eyePicks" :thumb="eyeThumb" :edit-design="editEyes" :edits="ch.edits" :busy="eyeBusy" :disabled="!canEdit" :context="eyesContext" :act="ui.editFor ? stateEyeAct : eyeAct" />
             <template v-else>
             <section class="hs-section">
-              <h2 id="av-name">{{ ch.open ? ch.name : 'No character' }}</h2>
+              <h2 id="av-name" :class="{ 'sr-only': ch.open }">{{ ch.open ? ch.name : 'No character' }}</h2>
+              <input v-if="ch.open" id="av-rename" class="hs-field av-rename" :value="ch.name" aria-label="Her name" title="What she is called: in her file, and as its name when it is saved first" maxlength="60" spellcheck="false" :disabled="!!ch.busy" @change="rename(($event.target as HTMLInputElement))" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()" />
               <dl class="hs-kv">
                 <dt>File</dt><dd id="av-file">{{ ch.fileName || 'Not saved yet' }}</dd>
                 <dt>Revision</dt><dd id="av-revision">{{ ch.revision || '—' }}</dd>

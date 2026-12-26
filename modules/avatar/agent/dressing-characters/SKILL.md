@@ -24,6 +24,7 @@ Everything that takes `set` leaves alone what it doesn't name, and null puts a t
 
 Her body and face:
 
+- `name` { to }: what she is called, when `studio_open` had no `name` or the person thinks of another. Her file is named after it.
 - `figure` { to }: "Spec-F" is a woman's figure and "Spec-M" a man's, both of an adult's proportions; "Slender", "Tall" and "Petite" are variations. "Spec" is an android. It sets every slider of the body, so it comes before `body`.
 - `body` { set }: { "height": 0.3, "legLength": 0.2, "shoulderWidth": -0.2 }. Most sliders go from -1 to 1 with 0 in the middle, and 0.2 to 0.5 is a clear change. `avatar_read` with `of`: "body" lists all 20.
 - `face` { set }: `head` is a shape by name ("spec", "egg", "round", "oval", "heart", "square"), then sliders such as `noseSize`, `chinSlim`, `iris` (the size of the irises, 1 being usual), and how the face rests, such as "BRW_Angry": 0.3 for stern brows. Small numbers do: the face is an anime character's, and 0.3 is much.
@@ -75,11 +76,11 @@ Then `avatar_look` with `views`: ["front", "back", { "view": "face", "expression
 - Change little about the figure. Two or three sliders make somebody of their own; ten make somebody odd.
 - Look from the side and the back as well: a skirt that is too short, or hair that goes through a collar, isn't seen from the front.
 - Clothes are made for her as she is now, so set the figure first. After a change to the body look at them again.
-- When skin comes through a garment, give that garment more `size`, or take another cut. When hair goes through a hood or a high collar, choose another cut or shorter hair.
+- When skin comes through a garment, give that garment more `size`, or take another cut. When hair goes through a hood or a high collar, choose another cut or shorter hair. Hats sit close to the head, and hair with any body comes through them: look near after putting one on, and leave the hat of an outfit off when it does.
 
 ## What you can't do here
 
 - Sew new garments. Where VRMX Studio has a place for that, `studio_status` names it, and what you sew there comes here with `studio_send`.
 - Paint on clothes, move a hat on her head, or write who may use the character. The person does that in Clothes and in the Character panel.
-- Pose her or make her move: that is the Animation Studio, which takes her as a file.
+- Pose her or make her move. The Animation Studio does that with Spec, who stands in for her: no other character can stand there yet, so don't export her for it. Poses, motions and held things made on Spec fit her.
 - Change anything of the person's that is only in their Library: you put on copies.

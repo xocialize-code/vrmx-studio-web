@@ -11,6 +11,8 @@ import { viewOf, VIEWS } from '../src/agent/views.js';
 import { STATES } from '../src/states/show.js';
 import { OUTFITS, withCuts } from '../src/wardrobe/catalog.js';
 import { createClothes } from '../src/wardrobe/clothes.js';
+import { readBundle } from '@vrmxa-core/index.js';
+import { parseGlb } from '@vrmxa-core/glb.js';
 import { createCharacterStore } from '../src/character/store.js';
 import { createPresetLibrary } from '../src/eyes/presets.js';
 import designer from '../../item/src/wardrobe/index.js';
@@ -51,6 +53,17 @@ describe('changing her', () => {
   it('takes a set without the word, and null as how it was', async () => {
     const t = await start(); await t.doing({ do: 'body', height: 0.4, legLength: 0.2 }); expect(t.ch.edits.body.legLength).toBeCloseTo(0.2);
     await t.doing({ do: 'body', set: { height: null } }); expect([t.ch.edits.body.height ?? 0, t.ch.edits.body.legLength]).toEqual([0, 0.2]);
+  });
+  it('names her: in what she is called, in her file and in its name, and takes it back in one step', async () => {
+    const t = await start(); await expect(t.doing({ do: 'name', to: ' ' })).rejects.toThrow('what she is called');
+    expect(await t.doing({ do: 'body', set: { height: 0.2 } }, { do: 'name', to: '  Lady   Ash ' })).toContain('She is called Lady Ash');
+    const r = await t.agent('export'), b = await readBundle(new Uint8Array(Buffer.from(r.file.base64, 'base64')));
+    expect(r.file.name).toBe('Lady Ash.vrmxa'); expect(b.manifest.title).toBe('Lady Ash'); expect(parseGlb(b.entries.get('avatar.vrm')).json.extensions.VRMC_vrm.meta.name).toBe('Lady Ash');
+    t.store.undo(); expect(t.ch.name).toBe('Mira'); expect(t.ch.history.undo).toHaveLength(0); t.store.redo(); expect(t.ch.name).toBe('Lady Ash');
+    expect(t.store.rename('Lady Ash')).toBe(false); expect(t.ch.history.undo).toHaveLength(1);
+  });
+  it('says how something that isn’t saved yet comes over', async () => {
+    const t = await start(); await expect(t.doing({ do: 'eyes', design: 'Not saved' })).rejects.toThrow('from "eyes" to "avatar"'); await expect(t.doing({ do: 'hair', wear: 'Not saved' })).rejects.toThrow('from "hair" to "avatar"');
   });
   it('gives her eyes, one side too, and says when there is nothing to color', async () => {
     const t = await start(); await expect(t.doing({ do: 'eyes', color: '#3f7a5a' })).rejects.toThrow(/design/);
@@ -94,7 +107,7 @@ describe('dressing her', () => {
   it('says what there is when a name isn’t known, and stops there with what came before', async () => {
     const t = await start(), r = await t.agent('do', { steps: [{ do: 'wear', what: 'Hoodie' }, { do: 'wear', what: 'Spacesuit' }, { do: 'wear', what: 'Boots' }] });
     expect(r.refused).toBeUndefined(); expect(r.text).toMatch(/Step 2 failed.*Spacesuit/s); expect(t.worn()).toEqual(['Hoodie']); expect(t.ch.history.undo).toHaveLength(1);
-    for (const [step, why] of [[{ do: 'wear', what: 'Socks', cut: 'mini' }, /no cut of Socks/], [{ do: 'off', what: 'hat' }, /Hoodie/], [{ do: 'change', what: 'Hoodie', colour: '#fff' }, /no `colour`/], [{ do: 'body', set: { heigth: 1 } }, /It has: height/], [{ do: 'body', set: { height: 5 } }, /from -1 to 1/], [{ do: 'color', set: { skin: 'tan' } }, /"#8a5a3c"/], [{ do: 'dance' }, /There are: figure/]]) { const x = await t.agent('do', { steps: [step] }); expect(x.refused).toBe(true); expect(x.text).toMatch(why); }
+    for (const [step, why] of [[{ do: 'wear', what: 'Socks', cut: 'mini' }, /no cut of Socks/], [{ do: 'off', what: 'hat' }, /Hoodie/], [{ do: 'change', what: 'Hoodie', colour: '#fff' }, /no `colour`/], [{ do: 'body', set: { heigth: 1 } }, /It has: height/], [{ do: 'body', set: { height: 5 } }, /from -1 to 1/], [{ do: 'color', set: { skin: 'tan' } }, /"#8a5a3c"/], [{ do: 'dance' }, /There are: name, figure/]]) { const x = await t.agent('do', { steps: [step] }); expect(x.refused).toBe(true); expect(x.text).toMatch(why); }
     expect(t.ch.history.undo).toHaveLength(1);
   });
   it('stops where the person stopped it', async () => {
@@ -132,6 +145,12 @@ describe('looking, reading and checking', () => {
   it('reads all of her and each part', async () => {
     const t = await start(); await t.doing({ do: 'wear', what: 'School uniform' }); const all = (await t.agent('read')).text; expect(all).toMatch(/Clothes: Shirt, Pleated skirt/); for (const of of PARTS) { const r = await t.agent('read', { of }); expect(r.refused, of).toBeUndefined(); expect(r.text.length, of).toBeGreaterThan(20); }
     expect((await t.agent('read', { of: 'shoes' })).refused).toBe(true); expect((await t.agent('read', { of: 'clothes' })).text).toContain('- patterns: Plain, Stripes');
+  });
+  it('sees hair that comes through a hat, and not over what is open above', async () => {
+    const t = await start(); await t.doing({ do: 'wear', what: 'Swimsuit' }, { do: 'hair', wear: HAIRS[0].name }, { do: 'wear', what: 'Witch hat' });
+    expect((await t.agent('check')).text).toMatch(/Her hair comes through the Witch hat at [\d,]+ points/);
+    await t.doing({ do: 'off', what: 'Witch hat' }); expect((await t.agent('check')).text).not.toContain('comes through');
+    for (const c of cards.filter((x) => /band|horn|ears|tiara|crown|halo/i.test(x.name))) { await t.doing({ do: 'wear', what: c.name }); expect(`${c.name}: ${(await t.agent('check')).text}`).not.toContain('Her hair comes'); await t.doing({ do: 'off', what: c.name }); }
   });
   it('says what is wrong with her, and that she is fine when she is', async () => {
     const t = await start(); expect((await t.agent('check')).text).toContain('She wears nothing on her body yet'); await t.doing({ do: 'wear', what: 'Dress' }, { do: 'hair', wear: HAIRS[0].name });

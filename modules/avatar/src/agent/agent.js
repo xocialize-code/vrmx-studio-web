@@ -9,6 +9,7 @@
 //   page: { ready(), state(): { name, unsaved, busy, at: what the person is in the middle of, in words }, hold(words) → () => void: the panels keep still, begin({ name, body }), openFile(bytes, name), shown(): the stage shows what the
 //     store has, shots, whereIs: the stage's, mood(state | null): shows her with an expression, designs(), readDesign(id), bringEyes(eyes): their id, hairs(), wearPreset(id), recolor(hex), resetPanel(id) }
 import { listed, many, said, word } from '@/words.js';
+import { hairThroughHats } from '../hair/hats.js';
 import { offeredPresets } from '../character/look.js';
 import { named, runSteps, wornNow } from './steps.js';
 import { bare, bareSaid, doneText, partOf, PARTS, summary } from './report.js';
@@ -18,6 +19,8 @@ import { sheetOf, USUAL, viewOf } from './views.js';
 const MOST = 40, VIEWS = 8;
 /** At so few points of the skin under her clothes one sees nothing of it. */
 const FEW = 3;
+/** So many points of a hair may come through a hat: one strand's end. */
+const STRAY = 20;
 const base64 = (/** @type {Uint8Array} */ b) => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
 const upper = (/** @type {string} */ s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -82,10 +85,12 @@ export function createAgent({ store, clothes, page }) {
       tell?.(1, 3, 'her clothes');
       const s = await store.skinShowing(), where = s?.of.length ? listed(s.of) : 'her clothes'; let note = ch.hair ? '' : '\nNote: she has no hair.';
       if (s?.through > FEW) wrong.push(`Her skin comes through ${where} at ${many(s.through, 'point')} (${said(s.share * 100)} % of what they cover). Look near, and try another \`size\` or cut`);
-      else if (s?.through) note += `\nNote: at ${many(s.through, 'point')} of ${s.covered} her skin comes just through ${where}. That is too little to see, and needs nothing done.`;
+      else if (s?.through) note += `\nNote: at ${many(s.through, 'point')} of ${s.covered} her skin comes just through ${where}. That is seldom seen. If a picture shows a light spot there, as on dark cloth, give it 10 to 20 more \`size\`.`;
       for (const l of ch.left) wrong.push(`${l.name} is in her closet and not on her${l.by ? `: ${l.by.name} took its place` : ''}`);
       tell?.(2, 3, 'her file');
-      const f = await store.fileNow(); for (const p of f.problems) wrong.push(`Her file: ${p.message}${p.where ? ` (${p.where})` : ''}`);
+      const f = await store.fileNow(), named = (/** @type {string} */ id) => ch.clothes.find((/** @type {any} */ c) => c.id === id)?.name ?? 'hat';
+      if (ch.hair) for (const h of hairThroughHats(f.avatar)) if (h.points > STRAY) wrong.push(`Her hair comes through the ${named(h.item)} at ${many(h.points, 'point')}. Hats leave little room for hair, and no setting helps enough: take it off with { "do": "off", "what": "${named(h.item)}" }, or tell the person if they asked for it`);
+      for (const p of f.problems) wrong.push(`Her file: ${p.message}${p.where ? ` (${p.where})` : ''}`);
       const head = `“${ch.name}”, ${many(wornNow(ch).length, 'thing')} worn, ${said(f.bytes.length / 1048576)} MB.`;
       return { text: wrong.length ? [`${head} ${many(wrong.length, 'thing is', 'things are')} to see to:`, ...wrong.map((t) => `- ${t}`)].join('\n') : `${head} Good: she is dressed, no hair is in her head, no skin shows through her clothes, and her file keeps to its format (VRMX-A).${note}` };
     },

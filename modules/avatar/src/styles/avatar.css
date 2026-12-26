@@ -6,6 +6,7 @@
 .av-dock .hs-kv dd { overflow-wrap: anywhere; }
 .av-dock .av-worn { margin-top: 12px; }
 .av-dock .av-msg { margin-top: 10px; }
+.av-dock .av-rename { width: 100%; margin-bottom: 8px; font-weight: 600; }
 .av-findings { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 11px; line-height: 1.45; color: var(--hs-para); }
 .av-findings b { font-weight: 700; text-transform: capitalize; margin-right: 4px; color: var(--hs-heading); }
 .av-findings .error b { color: #ff9f8a; }

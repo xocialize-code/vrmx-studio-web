@@ -29,7 +29,8 @@ export function named(/** @type {any[]} */ all, /** @type {any} */ name, /** @ty
   const exact = all.filter((x) => same(x.name, n)); if (exact.length) return exact[0];
   const low = n.toLowerCase(), near = all.filter((x) => x.name.toLowerCase().includes(low)); if (near.length === 1) return near[0];
   const words = near.length ? near : all.filter((x) => (x.words ?? '').toLowerCase().split(/\s+/).includes(low)); if (words.length === 1) return words[0];
-  return no(words.length ? `“${n}” could be ${listed(words.map((x) => x.name))}. Say which` : `There is no ${what} “${n}”. There are: ${listed(all.map((x) => x.name), 80)}`);
+  const from = /** @type {any} */ ({ 'eye design': 'eyes', hair: 'hair' })[what];
+  return no(words.length ? `“${n}” could be ${listed(words.map((x) => x.name))}. Say which` : `There is no ${what} “${n}”${from ? ' in the Library' : ''}. There are: ${listed(all.map((x) => x.name), 80)}${from ? `. One that is open and not saved comes with \`studio_send\`, from "${from}" to "avatar"` : ''}`);
 }
 
 /** The changes of a body or face step: [[path, value]] and what they are in words. */
@@ -56,6 +57,8 @@ export async function wardrobeOf(/** @type {any} */ clothes) {
 
 /** @type {Record<string, (step: any, ctx: any) => Promise<string> | string>} */
 export const STEPS = {
+  /** What she is called. */
+  name(step, { store, ch }) { only(step, ['to']); if (typeof step.to !== 'string' || !step.to.trim()) no('`to` is what she is called, such as { "do": "name", "to": "Mira" }'); store.rename(step.to); return `She is called ${ch.name}`; },
   /** One of the starting figures: every body slider, as one change. */
   figure(step, { store, now }) { only(step, ['to']); const p = named(offeredPresets(now()), step.to, 'figure'); store.setEdits(presetChanges(p)); return `The figure is ${p.name}`; },
   body(step, { store }) {
