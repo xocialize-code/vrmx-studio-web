@@ -561,9 +561,10 @@ async function wearOutfitItems({ items, drop = [], follow = [], source = 'the It
   await turn();
   try {
     if (!ch.open) { await store.newCharacter(); await showCharacter(); }
+    const names = new Map(ch.clothes.map((c: any) => [c.id, c.name]));
     const r = await store.wearItems(items, { source, drop, follow, replace: outfit ? 'new' : false, label: label ? label : source === 'the Item Designer' ? 'Wear the Item Designer\'s outfit' : `Wear the outfit from ${source}` });
     showPanel('clothes');
-    return { ok: true, ids: r.ids, removed: r.removed, left: r.left };
+    return { ok: true, ids: r.ids, removed: r.removed, cameOff: r.removed.map((id: string) => names.get(id) || 'a garment'), left: r.left };
   } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
 }
 // the host's own designer: Use on Avatar there puts on what it made, a project of the Library or a ready-made one; or a file

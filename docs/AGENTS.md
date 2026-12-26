@@ -80,7 +80,7 @@ agent(tool, given, who, app, tell) → { text } | { picture, text } | { refused:
 | `save` | `name` | Nothing of the person's is ever replaced |
 | `may` | `name`, a file's | Asked before the person is: `endings`, what it takes, and `most`, how many megabytes (300 when left out); or refused |
 | `import` | `name`, `url`, and what else the agent gave | The person has opened the file: the page reads it at `url`. Of what isn't a file, handed on with `studio_send`: `kind` and what belongs to that kind, as `take` gets it (eyes: `id`, `data`, `icon`, `preset`) |
-| `export` | `format` | `file: { name, base64 }`, `words`: what it is, for the question ("the pose she is in"), and `note`: what the person should know before they agree. With `kept: true` the host says later that the file was kept |
+| `export` | `format`, `name` when the agent gave one, and `to` for `studio_send`: the id of the place it goes to | `file: { name, base64 }`, `words`: what it is, for the question ("the pose she is in"), and `note`: what the person should know before they agree. With `kept: true` the host says later that the file was kept. With `to`, a module that hands over more than one file at once does it itself, through `shell.handle(to)`, after asking that place's `may`: it answers `{ handed: true, text }`, where `text` says what became of it there, and the host only shows the place |
 | `kept` | `format`, `name` | After an `export` with `kept: true`, when the person has put the file somewhere: a module whose Save is that file counts it as saved, if nothing changed meanwhile |
 
 The host asks the person for every file, in a window of the Mac's, and comes to the front only when nobody is busy with something else. A module never does that itself.

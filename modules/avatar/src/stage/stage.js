@@ -247,10 +247,12 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
     // twice, each as a frame of its own: the camera and the lights are read once a frame, and a covered page has none
     for (let k = 0; k < 2; k++) { rh.renderer.updateFrame?.(); rh.render(1, false); }
   }
+  // her as a frame would show her, with no time passing: also as the page poses her around the model's own update, such as with her arms out for sewing
+  function asShown() { beforeStep?.(0, state.vrm); state.vrm?.update(0); state.live?.step(0); afterStep?.(0, state.vrm); }
   // hair and skirts where they come to rest: with the page covered no frame has moved them since she changed, and right after a change they are still on their way
   function settle() {
     if (!state.vrm) return;
-    state.vrm.update(0); state.live?.step(0); state.root.updateMatrixWorld(true);
+    asShown(); state.root.updateMatrixWorld(true);
     if (unseen()) state.vrm.springBoneManager?.reset();
     for (let i = 0; i < 75; i++) { state.vrm.springBoneManager?.update(1 / 50); state.live?.step(1 / 50); }
   }
@@ -1062,9 +1064,9 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
 
     /**
      * Pictures from several places, for an AI agent: whatever the person looks at, and whether the window is seen or covered. Nothing here waits for a frame, and everything goes back as it was.
-     *   views: [{ way: the unit direction to look from, at?: a place in metres, size?: how much of it to show, before?: () => void, such as an expression state to show in this one }]
-     *   plain: her body is drawn as a plain mannequin's; each: (canvas, i) => void, in the task that drew it
-     * @param {{ views: { way: number[], at?: number[], size?: number, before?: () => void }[], width: number, height: number, plain?: boolean, each: (canvas: HTMLCanvasElement, i: number) => void }} o
+     *   views: [{ way: the unit direction to look from, at?: a place in metres, size?: how much of it to show, box?: { min, max }: what to come as near to as it fits, instead of all of her, before?: () => void, such as an expression state to show in this one }]
+     *   plain: her body is drawn as a plain mannequin's; each: (canvas, i, across) => void, in the task that drew it; across: how many metres it shows, where she stands
+     * @param {{ views: { way: number[], at?: number[], size?: number, box?: { min: number[], max: number[] }, before?: () => void }[], width: number, height: number, plain?: boolean, each: (canvas: HTMLCanvasElement, i: number, across?: number) => void }} o
      */
     async shots({ views, width, height, plain: asPlain = false, each }) {
       await state.ready;
@@ -1079,9 +1081,9 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
         settle();
         rh.resize(width, height); camera.aspect = width / height; camera.updateProjectionMatrix();
         const up = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), wide = up * camera.aspect, v = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(), c = new THREE.Vector3();
-        views.forEach(({ way, at, size, before }, i) => {
-          before?.(); state.vrm?.update(0); state.live?.step(0); if (!i) measure(); for (const [o] of aside) o.visible = false;
-          const { min, max } = state.box; z.fromArray(way).normalize();
+        views.forEach(({ way, at, size, before, box = null }, i) => {
+          before?.(); asShown(); if (!i) measure(); for (const [o] of aside) o.visible = false;
+          const { min, max } = box ?? state.box; z.fromArray(way).normalize();
           if (at) c.fromArray(at); else c.set((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
           camera.up.set(0, 1, 0); if (Math.abs(z.y) > 0.99) camera.up.set(0, 0, -1);
           camera.position.copy(c).add(z); camera.lookAt(c); camera.updateMatrixWorld(true); camera.matrixWorld.extractBasis(x, y, new THREE.Vector3());
@@ -1091,7 +1093,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
           camera.position.copy(c).addScaledVector(z, d); controls.target.copy(c); camera.near = Math.max(d / 200, 0.005); camera.far = d * 40; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
           aimLight(c, z);
           drawNow();
-          each(canvas, i);
+          each(canvas, i, 2 * d * Math.min(up, wide)); // and how much it shows across, where she stands
         });
       } finally {
         for (const [o, m] of bodies) o.material = m;
@@ -1105,7 +1107,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
     /** Where a part of what is shown is, as posed: 'head', 'hands', 'feet', or the closet items' ids. → { at: its middle, size: how far it reaches at most }, or null */
     whereIs(what) {
       if (!state.root) return null;
-      state.vrm?.update(0); state.root.updateMatrixWorld(true);
+      asShown(); state.root.updateMatrixWorld(true);
       const box = new THREE.Box3(), bone = (n) => state.vrm?.humanoid?.getRawBoneNode(n)?.getWorldPosition(new THREE.Vector3());
       const around = (names, r) => { for (const n of names) { const p = bone(n); if (p) box.expandByPoint(p.clone().addScalar(r)).expandByPoint(p.clone().addScalar(-r)); } };
       if (what === 'head') { const p = bone('head'); if (p) box.set(p.clone().add(new THREE.Vector3(-0.1, -0.02, -0.1)), p.clone().add(new THREE.Vector3(0.1, 0.2, 0.12))); }

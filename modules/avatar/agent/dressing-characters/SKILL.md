@@ -79,6 +79,7 @@ Then `avatar_look` with `views`: ["front", "back", { "view": "face", "expression
 
 ## What you can't do here
 
-- Sew new garments, paint on clothes, move a hat on her head, or write who may use the character. The person does that in Clothes and in the Character panel.
+- Sew new garments. Where VRMX Studio has a place for that, `studio_status` names it, and what you sew there comes here with `studio_send`.
+- Paint on clothes, move a hat on her head, or write who may use the character. The person does that in Clothes and in the Character panel.
 - Pose her or make her move: that is the Animation Studio, which takes her as a file.
 - Change anything of the person's that is only in their Library: you put on copies.
