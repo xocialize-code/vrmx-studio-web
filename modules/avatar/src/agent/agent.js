@@ -4,11 +4,12 @@
 //
 //   createAgent({ store, clothes, page }) → (tool, given, who, app, tell) => { text } | { picture: base64, text } | { refused: true, text } …: what every module of the page gives a host for agents (docs/AGENTS.md). It never
 //   throws: what is wrong is told in words. How to dress a character well is in ../../agent/dressing-characters, and what is told of the tools in ../../agent/module.json.
-//   the tools: status, open { new, name, start }, read { of }, do { steps }, look { views, size }, check, may and import (a character, or something for her to wear), export { format }, kept { format, name }
+//   the tools: status, list, open { new, name, start }, read { of }, do { steps }, look { views, size }, check, may and import (a character, or something for her to wear), export { format }, kept { format, name }
 //   store: the character's; clothes: ../wardrobe/clothes.js's
 //   page: { ready(), state(): { name, unsaved, busy, at: what the person is in the middle of, in words }, hold(words) → () => void: the panels keep still, begin({ name, body }), openFile(bytes, name), shown(): the stage shows what the
-//     store has, shots, whereIs: the stage's, mood(state | null): shows her with an expression, designs(), readDesign(id), bringEyes(eyes): their id, hairs(), wearPreset(id), recolor(hex), resetPanel(id) }
+//     store has, shots, whereIs: the stage's, mood(state | null): shows her with an expression, sent(): the characters that went from here to other places of the studio, the last one first (src/studio/people.js), openSent(id): opens such a copy, designs(), readDesign(id), bringEyes(eyes): their id, hairs(), wearPreset(id), recolor(hex), resetPanel(id) }
 import { listed, many, said, word } from '@/words.js';
+import { skinOutside } from '@vrmxa-core/closet/hide.js';
 import { hairThroughHats } from '../hair/hats.js';
 import { offeredPresets } from '../character/look.js';
 import { named, runSteps, wornNow } from './steps.js';
@@ -17,12 +18,15 @@ import { sheetOf, USUAL, viewOf } from './views.js';
 
 /** So many steps in one call, and so many views in one picture. */
 const MOST = 40, VIEWS = 8;
-/** At so few points of the skin under her clothes one sees nothing of it. */
-const FEW = 3;
+/** So little skin outside her clothes, in square centimeters, that one doesn't see it. */
+const SPECK = 0.1;
 /** So many points of a hair may come through a hat: one strand's end. */
 const STRAY = 20;
 const base64 = (/** @type {Uint8Array} */ b) => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
 const upper = (/** @type {string} */ s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Their names, each once. */
+const sentNames = (/** @type {any[]} */ all) => [...new Set(all.map((p) => p.name))];
 
 /** @param {{ store: any, clothes: any, page: any }} o */
 export function createAgent({ store, clothes, page }) {
@@ -49,8 +53,22 @@ export function createAgent({ store, clothes, page }) {
   const tools = /** @type {Record<string, Function>} */ ({
     /** What is open, in a line. */
     async status() { if (!ch.open) return { text: 'no character is open' }; const n = wornNow(ch).length; return { text: `“${ch.name}” is open${page.state().unsaved ? ', with changes that aren’t saved' : ''}, wearing ${n ? many(n, 'thing') : 'nothing yet'}` }; },
+    /** Who is open, and who can be opened by name: a copy of each that went from here to another place of the studio is kept there, so that one whose file was never saved isn't lost. */
+    async list({ filter = '' } = /** @type {any} */ ({})) {
+      const all = sentNames(await page.sent()), some = all.filter((n) => n.toLowerCase().includes(String(filter).toLowerCase()));
+      return { text: [`Open: ${ch.open ? `“${ch.name}”${page.state().unsaved ? ', with changes that aren’t saved' : ''}` : 'no character'}`,
+        `Copies of characters that were sent from here to other places, as they were then: ${some.length ? listed(some.map((n) => `“${n}”`)) : `none${filter ? ` with “${filter}”` : ' yet'}`}${some.length ? '. `studio_open` opens one here by its `name`; the Animation Studio and Scenes show them as they are' : ''}`,
+        'All other characters are files of the person’s: `studio_import` asks them to open one'].join('\n') };
+    },
     async open({ new: fresh = false, name, start = 'Spec-F' } = /** @type {any} */ ({})) {
-      if (!fresh) return refuse('Characters are files of the person’s: `studio_import` asks them to open one. With `new` you begin a new one');
+      if (!fresh) {
+        const wanted = String(name ?? '').trim(), like = (/** @type {string} */ n) => n.toLowerCase() === wanted.toLowerCase(), all = await page.sent(), one = wanted ? all.find((/** @type {any} */ p) => like(p.name)) : null;
+        if (ch.open && wanted && like(ch.name)) return { text: `“${ch.name}” is the one that is open.\n${summary(ch, page.state(), await colorNow())}` };
+        if (!one) return refuse(`${wanted ? `No character called “${wanted}” was sent from here to another place${all.length ? `; there are ${listed(sentNames(all))}` : ''}. ` : ''}Characters are files of the person’s: \`studio_import\` asks them to open one. With \`new\` you begin a new one`);
+        const why = wait() ?? loses(); if (why) return refuse(why);
+        const r = await page.openSent(one.id); if (!r?.ok) return refuse(`“${one.name}” can’t be opened: ${r?.error ?? ch.error}`);
+        return { text: `“${ch.name}” is open: the copy that was kept when she was sent to another place. She counts as not saved: whether the person has her as a file as well isn’t known here.\n${summary(ch, page.state(), await colorNow())}` };
+      }
       const p = named(offeredPresets(), word(start), 'figure'), why = wait() ?? loses(); if (why) return refuse(why);
       await page.begin({ name: String(name ?? '').trim().slice(0, 60) || 'Untitled', body: p.values }); return { text: summary(ch, page.state(), null) };
     },
@@ -82,13 +100,12 @@ export function createAgent({ store, clothes, page }) {
       const why = shut(); if (why) return refuse(why); const wrong = /** @type {string[]} */ ([]), none = bare(ch);
       if (none.length) wrong.push(bareSaid(none));
       if (ch.hair) { const r = await store.hairClearance(); if (r?.inside) wrong.push(`${many(r.inside, 'point')} of her hair ${r.inside === 1 ? 'is' : 'are'} in her head, up to ${said(r.deepest * 1000)} mm. { "do": "hair", "clear": true } brings the hair out`); }
-      tell?.(1, 3, 'her clothes');
-      const s = await store.skinShowing(), where = s?.of.length ? listed(s.of) : 'her clothes'; let note = ch.hair ? '' : '\nNote: she has no hair.';
-      if (s?.through > FEW) wrong.push(`Her skin comes through ${where} at ${many(s.through, 'point')} (${said(s.share * 100)} % of what they cover). Look near, and try another \`size\` or cut`);
-      else if (s?.through) note += `\nNote: at ${many(s.through, 'point')} of ${s.covered} her skin comes just through ${where}. That is seldom seen. If a picture shows a light spot there, as on dark cloth, take another cut: \`size\` hardly moves it.`;
+      const note = ch.hair ? '' : '\nNote: she has no hair.';
       for (const l of ch.left) wrong.push(`${l.name} is in her closet and not on her${l.by ? `: ${l.by.name} took its place` : ''}`);
-      tell?.(2, 3, 'her file');
+      tell?.(1, 2, 'her file');
       const f = await store.fileNow(), named = (/** @type {string} */ id) => ch.clothes.find((/** @type {any} */ c) => c.id === id)?.name ?? 'hat';
+      // what is seen in the finished file: skin under her clothes is left out of it (VRMX-A D37), a spot that has come through them too
+      for (const s of skinOutside(f.avatar)) if (s.cm2 > SPECK) wrong.push(`Her skin comes through the ${named(s.item)}, about ${said(s.cm2)} cm² of it, ${s.at[2] < 0 ? 'at her back' : 'in front'}, ${Math.round(s.at[1] * 100)} cm up. Look near, and take another cut: \`size\` hardly moves it`);
       if (ch.hair) for (const h of hairThroughHats(f.avatar)) if (h.points > STRAY) wrong.push(`Her hair comes through the ${named(h.item)} at ${many(h.points, 'point')}. The hair under a hat is pressed down, so this hat keeps it from that or sits too low for it. Look near, and if it shows, take the hat off with { "do": "off", "what": "${named(h.item)}" }, or tell the person if they asked for it`);
       for (const p of f.problems) wrong.push(`Her file: ${p.message}${p.where ? ` (${p.where})` : ''}`);
       const head = `“${ch.name}”, ${many(wornNow(ch).length, 'thing')} worn, ${said(f.bytes.length / 1048576)} MB.`;

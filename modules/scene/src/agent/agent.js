@@ -75,7 +75,7 @@ export function createAgent({ kit, page }) {
         const m = modelOf(models, String(name)), settings = await kit.settingsFor(m.id);
         return { text: `${m.name}${m.about ? `: ${m.about}${/[.!?]$/.test(m.about) ? '' : '.'}` : ''}${m.place ? ' It is a place: a scene begins with it.' : ''}\n${settings?.length ? `Its settings, for \`add\`, \`set\` and as \`start\` of a new scene:\n${settings.map((/** @type {any} */ s) => `- ${settingSaid(s)}`).join('\n')}` : 'It has no settings.'}${sizeSaid(m.size)}` };
       }
-      const s = page.state(), scenes = page.scenes(), of = (/** @type {string} */ k) => scenes.filter((/** @type {any} */ c) => String(c.id).startsWith(k)).map((/** @type {any} */ c) => c.name), there = [kit.f ? `Open: “${kit.f.doc.name}”${s.unsaved ? ', with changes that aren’t saved' : ''}, ${kit.world.things.length} things.` : nothing, '', `Scenes, the person’s own: ${listed(of('yours:'))}`, `Scenes, ready-made: ${listed(of('ready:'))}`, `Characters, for a picture with \`scene_look\`: ${listed(page.who().names)}. ${page.who().name} is the one who walks when the person does`];
+      const s = page.state(), scenes = page.scenes(), of = (/** @type {string} */ k) => scenes.filter((/** @type {any} */ c) => String(c.id).startsWith(k)).map((/** @type {any} */ c) => (c.about ? `${c.name} (${c.about})` : c.name)), there = [kit.f ? `Open: “${kit.f.doc.name}”${s.unsaved ? ', with changes that aren’t saved' : ''}, ${kit.world.things.length} things.` : nothing, '', `Scenes, the person’s own: ${listed(of('yours:'))}`, `Scenes, ready-made: ${listed(of('ready:'))}`, `Characters, for a picture with \`scene_look\`: ${listed(page.who().names)}. ${page.who().name} is the one who walks when the person does`];
       return { text: [...there, ...(short ? [`Models that can be put in: ${models.length}. With \`module\`: "scene" they are listed`] : ['', `## Models that can be put in${filter ? `, with “${filter}”` : ''}`, modelsText(models, String(filter))])].join('\n') + unnamed(app) };
     },
     async open({ name, new: fresh = false, start } = /** @type {any} */ ({}), _who, app) {
@@ -88,7 +88,7 @@ export function createAgent({ kit, page }) {
         const r = await page.begin(card?.id ?? null, texts(settings), String(name ?? '').trim().slice(0, 60) || undefined); if (!r?.ok) return refuse(r?.failed ?? 'It didn’t come up'); return { text: readText(about()) + unnamed(app) };
       }
       if (!name) return refuse('`name` says which scene. With `new` it is a new one');
-      const all = page.scenes(), c = all.find((/** @type {any} */ s) => s.id === name) ?? all.find((/** @type {any} */ s) => same(s.name, String(name))); if (!c) return refuse(`There is no scene called ${JSON.stringify(name)}. There are: ${listed(all.map((/** @type {any} */ s) => s.name))}. With \`new\` it is a new one`);
+      const all = page.scenes(), by = all.filter((/** @type {any} */ s) => s.about && ` ${s.about} `.toLowerCase().includes(` ${String(name).toLowerCase()} `)), c = all.find((/** @type {any} */ s) => s.id === name) ?? all.find((/** @type {any} */ s) => same(s.name, String(name))) ?? (by.length === 1 ? by[0] : undefined); if (!c) return refuse(`There is no scene called ${JSON.stringify(name)}. There are: ${listed(all.map((/** @type {any} */ s) => s.name))}. With \`new\` it is a new one`);
       const r = await page.open(c.id); return r?.ok ? { text: readText(about()) + unnamed(app) } : refuse(r?.failed ?? 'It couldn’t be opened');
     },
     async read({ id } = {}) {

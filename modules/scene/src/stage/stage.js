@@ -12,7 +12,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RenderHost } from '@vrmxg/render';
 import { untone } from '@/stage/tonemap.js';
 import { eachSeen } from '../scene/world.js';
-import { applyLook, lookKit, LOOKS } from './looks.js';
+import { applyLook, daylightOf, dimRims, lookKit, LOOKS } from './looks.js';
 import { letGo } from './letGo.js';
 import { LookRound } from './lookRound.js';
 import { createHands } from './hands.js';
@@ -246,7 +246,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
       hands.aids.visible = !walk;
       if (walk) {
         state.before = before; rh.camera = null; rh.interpolate = true; rh.attach(walk.tree);
-        if (state.look !== 'finished') applyLook(walk, state.look, kit);
+        applyLook(walk, state.look, kit);   // also as it is: who walks here is lit by the hour
         walk.present(); resize();
         handOver(rh.renderer, picturesOf([walk.she.vrm.scene]));
         await rh.warmUp(rh.scene);   // her clothes and hair are compiled before she is seen
@@ -317,7 +317,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
       select(null); if (hands) hands.aids.visible = false;
       if (guest) { guest.traverse((/** @type {any} */ o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } }); rh.scene.add(guest); }
       try {
-        as(LOOKS.includes(look) ? look : state.look); moved(); rh.renderer.setPixelRatio(1); rh.resize(width, height);
+        as(LOOKS.includes(look) ? look : state.look); if (guest) dimRims(guest, daylightOf(state.world)); moved(); rh.renderer.setPixelRatio(1); rh.resize(width, height);
         poses.forEach((pose, i) => {
           camera.position.copy(pose.position); camera.quaternion.copy(pose.quaternion); camera.fov = pose.fov; camera.aspect = width / height; camera.near = 0.04; camera.far = Math.max(100, across * 5); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
           // twice, each as a frame of its own: the lights are read once a frame, and a covered page has none

@@ -55,6 +55,8 @@ The handle has `agent(tool, given, who, app, tell)`, as every module that agents
 - One call is one step of Undo with the agent's name on it. While it works the panels keep still, and what the person sends her from another place waits.
 - A character is a file of the person's, so there is no `save`. `export` hands the `.vrmxa` over with `kept: true`, and once the host says `kept`, she counts as saved, if nobody changed her meanwhile.
 - `import` takes a `.vrmxa` and a `.vrmxw`, and eyes that the host hands on as they are (`kind: 'eyes'`).
+- `list` names who is open and the characters that were sent from here to other places (`src/studio/people.js`), and `open` with such a `name` opens that copy. She counts as not saved then, since nobody here knows whether there is a file of her too.
+- `check` measures the finished file: skin that is seen outside a garment (`skinOutside`, vrmx-core), and hair through a hat.
 - While she wears nothing over chest or hips, the pictures for an agent show her body as a plain mannequin's.
 
 ## Eyes of a person's own

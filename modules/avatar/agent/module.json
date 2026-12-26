@@ -299,8 +299,11 @@
       "text": "What a picture doesn't show: hair in her head, skin that comes through her clothes, clothes that were left off, where she wears nothing yet, and whether her file keeps to the format. Says what is wrong in words."
     }
   ],
+  "list": {
+    "text": "who is open, and the characters that were sent from here to other places, which `studio_open` opens again by name."
+  },
   "open": {
-    "text": "with `new` a new character of that name. `start` is a figure: Spec-F (the usual one), Spec-M, Slender, Tall, Petite, or Spec, an android. Characters there are already are files of the person's: `studio_import` asks for one."
+    "text": "with `new` a new character of that name. `start` is a figure: Spec-F (the usual one), Spec-M, Slender, Tall, Petite, or Spec, an android. `name` alone: a character that was sent from here to another place, from the copy that was kept then. All others are files of the person's: `studio_import` asks for one."
   },
   "import": {
     "text": "a character (.vrmxa), which is opened, or something for her to wear (.vrmxw)."

@@ -30,6 +30,7 @@ import * as lookTable from './character/look.js';
 import { LOOK_PANELS, panelPaths } from './character/look.js';
 import { createStage } from './stage/stage.js';
 import { pause } from '@/stage/covered.js';
+import * as sentOn from '@/people.js';
 import { useAgent } from './useAgent';
 import { VIEWS, VIEW_NAMES, expressionMenu, revealLook, stateValue, stateOfValue } from './stage/views.js';
 import { installHandle } from './handle.js';
@@ -924,7 +925,9 @@ function resetPanel(id: string) {
 const { agent, atWork, turn } = useAgent({
   store, clothes, stage, ready, show: showAll, showMood, eyesOf: (eyes) => stateEyes(store.eyesDoc(), eyes, baseTargets),
   now: () => ({ unsaved: !!unsaved(), busy: ch.busy || clothesBusy.value || hairBusy.value || eyeBusy.value, at: placing.value ? `placing ${placing.value.name} on her` : fitMode.value ? 'fitting the hair' : null }),
-  begin: async ({ name, body }) => { await store.newCharacter({ name, body }); await showCharacter(); }, openFile: openBytes,
+  begin: async ({ name, body }) => { await store.newCharacter({ name, body }); await showCharacter(); }, openFile: openBytes, sent: sentOn.all,
+  // whether there is a file of her as well isn't known here, so she counts as not saved
+  openSent: async (id) => { const b = await sentOn.fileOf(id); if (!b) return { ok: false, error: 'her copy isn’t there any more' }; const r = await openBytes(b, `${(await sentOn.all()).find((p: any) => p.id === id)?.name ?? 'Untitled'}.vrmxa`); if (r.ok) ch.dirty = true; return r; },
   designs: async () => { if (host.eyes) designs.value = hostDesigns(await host.eyes()); return [...designs.value.map((d) => ({ id: d.id, name: d.name, own: true })), ...(store.presets?.list || []).map((d: any) => ({ id: d.id, name: d.name, own: false }))]; }, readDesign,
   bringEyes: async (eyes) => { const id = await bringEyes(eyes); if (ui.editFor) setEditFor(''); return id; },
   hairs: () => [...ch.hairs.map((h: any) => ({ closet: h.id, name: h.name })), ...HAIR_PRESETS.filter((x) => !ch.hairs.some((h: any) => h.id === x.item)).map((x) => ({ id: x.id, name: x.name }))], wearPreset, recolor: recolourNow, resetPanel,

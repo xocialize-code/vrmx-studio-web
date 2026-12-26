@@ -31,7 +31,7 @@ import { baseEyes, presetState, withPresetState, readEyes, withSideSettings, pre
 import { newEdits, readEdits, editsForSave, editsHash, editsChangeLook, changedPaths, bakeAvatar, setEdit as setDocEdit, setEdits as setDocEdits, editLabel, faceInfo } from '@vrmxa-core/edit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { parents } from '@vrmxa-core/math.js';
-import { fitWorn, skinThroughWorn, wornApart, specContext, specContextFor, specModelFor, itemGeometry, fitMerged } from '@vrmxa-core/fit/index.js';
+import { fitWorn, wornApart, specContext, specContextFor, specModelFor, itemGeometry, fitMerged } from '@vrmxa-core/fit/index.js';
 import { recipeOfItem, remadeOver, outfitBody } from '@vrmxa-core/outfit/index.js';
 import * as closetOps from '@vrmxa-core/closet/index.js';
 import { newCharacterMeta, writeShownPermissions, exportVrm as exportVrmOf, copyBundle, vrmLeavesOut } from '@vrmxa-core/character/index.js';
@@ -1528,20 +1528,6 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   }
 
   /**
-   * How much of the skin that her clothes cover comes out through them, on her body as it is (vrmx-core skinThroughWorn, FITTING.md §8).
-   * → null when nothing she wears is fitted to her, else { covered, through (points of the skin), share, of: the names of the clothes it comes through }
-   */
-  async function skinShowing() {
-    const b = raw.bundle;
-    if (!b || !closetOps.closetOf(b).worn.items.length) return null;
-    const bytes = await shownModel(), items = await wornList(b), { fit } = await fittedNow(bytes, items, { reshaped: editsReshape(state.edits), moved: false });
-    const r = skinThroughWorn(fit);
-    if (!r) return null;
-    const of = r.through ? fit.items.filter((x) => x.fitted && skinThroughWorn({ ...fit, items: [x] })?.through).map((x) => items.find((i) => i.id === x.id)?.manifest.name).filter(Boolean) : [];
-    return { covered: r.covered, through: r.through, share: r.share, of };
-  }
-
-  /**
    * The clothes worn beside those that are being edited in another module, as plain shapes for its stage (stage/rest.js):
    * without: the ids left out; body: the body values its figure has there ({}: Spec's), which they are fitted to.
    * → [{ id, name, type, slot, over: worn over a top (VRMX-W W59), piece: 'mesh/primitive' of Spec's body, whose skeleton the joints count, position, normal | null,
@@ -1818,7 +1804,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     state,
     newCharacter, openCharacter, saveCharacter, exportVrm, measureNow,
     setEdit, setEdits, undo, redo,
-    asOne, settled, asItIs, stillIs, marking, fileNow, skinShowing,
+    asOne, settled, asItIs, stillIs, marking, fileNow,
     setEyePreset, setEyeSettings,
     editState, setStateDoc, setStateEyePreset, setStateEyeSettings, resetStateEyes, stateEyes,
     stateMouth, stateMouthStart, setStateMouth, resetStateMouth,

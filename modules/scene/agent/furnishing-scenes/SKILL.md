@@ -30,7 +30,7 @@ Meters and degrees. +X is right, +Y up, +Z to the front, as one looks at the sce
 - `renew` { id }: after you changed a draft of yours with `model_build`: the newest version takes the old one's place.
 - `copy` { id, name?, …where }, `remove` { id }, `rename` { id, name }: its id stays what it was.
 - `use` { id, state }: how it is in the scene: a door open, a lamp lit.
-- `light` { at: [x, y, z], color?, strength?, reach? }, `hour` { hour }: the daylight, 0 to 24.
+- `light` { at: [x, y, z], color?, strength?, reach? }, `hour` { hour }: the daylight, 0 to 24. Around 19 it is dusk, and what a lamp does shows by itself; the look `evening` is for a scene that is set by day.
 - `entrance` { at: [x, z], turn }: where one comes in and which way one looks then.
 - `view` { name, from, to }: a place to look from, kept with the scene. The same name again moves it; `remove` takes it away. A scene opens seen from outside; your views are buttons beside Outside, Above and Entrance.
 - `name` { name }: what the scene is called.

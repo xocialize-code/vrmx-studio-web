@@ -11,7 +11,7 @@ A character is one file: a body made from one base figure, a face, eyes, hair, a
 
 ## How to work
 
-1. `avatar_read` says who is open and how she looks. `studio_open` with `module`: "avatar" and `new`: true begins a new character; `start` is the figure. A character the person has already is a file of theirs: `studio_import` asks them to open it.
+1. `avatar_read` says who is open and how she looks. `studio_open` with `module`: "avatar" and `new`: true begins a new character; `start` is the figure. `studio_list` with `module`: "avatar" has the characters that were sent from here to another place lately, such as one that you made earlier: `studio_open` opens one by its `name`. All others are files of the person's: `studio_import` asks them to open one.
 2. Read what there is before you choose: `avatar_read` with `of`: "wardrobe" lists all clothes and outfits with their cuts, "hair" the hairstyles, "eyes" the eye designs. Names count, so take them from there.
 3. `avatar_do` with several steps in one call: first the figure, then face and colors, then hair and eyes, then clothes, then what you change about them.
 4. `avatar_look` after each call. Numbers don't tell whether it looks good. Look at the whole of her first, then near at what you changed: { "near": "Hoodie" }, "face", "eyes".

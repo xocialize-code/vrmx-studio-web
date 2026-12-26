@@ -14,6 +14,7 @@ import { createClothes } from '../src/wardrobe/clothes.js';
 import { readBundle } from '@vrmxa-core/index.js';
 import { drawAvatar } from '@vrmxa-core/closet/index.js';
 import { hairThroughHats } from '../src/hair/hats.js';
+import { skinOutside } from '@vrmxa-core/closet/hide.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { createCharacterStore } from '../src/character/store.js';
 import { createPresetLibrary } from '../src/eyes/presets.js';
@@ -31,10 +32,11 @@ async function start({ now = { t: 1000 } } = {}) {
   const presets = createPresetLibrary({ list: EYES, read: async (id, f) => file(`${library}eyes/${id}/${f}`) }), store = createCharacterStore({ spec: async () => spec, now: () => now.t, presets }), ch = store.state, scope = effectScope(); scopes.push(scope);
   await store.newCharacter({ name: 'Mira' });
   const clothes = scope.run(() => createClothes({ store, makers: [{ id: 'item', holds: 'x-xocialize.outfit-recipe', verb: 'Edit Shape' }], load: async () => ({ cards, outfits: OUTFITS, more: { item: { ...designer, module: 'item' } } }) }));
-  const seen = { shown: 0, held: [], moods: [], shots: [], brought: [] }, person = { busy: '', at: null };
+  const seen = { shown: 0, held: [], moods: [], shots: [], brought: [], sent: [] }, person = { busy: '', at: null };
   const page = {
     ready: async () => {}, state: () => ({ name: ch.name, unsaved: ch.dirty && (ch.revision > 0 || ch.history.undo.length > 0), busy: ch.busy || person.busy, at: person.at }), shown: async () => { seen.shown++; },
     hold: (words) => { ch.busy = words; seen.held.push(words); return () => { ch.busy = ''; }; }, begin: (o) => store.newCharacter(o), openFile: (bytes, name) => store.openCharacter(bytes, name),
+    sent: async () => seen.sent, openSent: async (id) => { const p = seen.sent.find((x) => x.id === id), r = await store.openCharacter(p.bytes, `${p.name}.vrmxa`); if (r.ok) ch.dirty = true; return r; },
     shots: async (o) => { seen.shots.push(o); }, whereIs: (what) => (what === 'nowhere' ? null : { at: [0, 1.4, 0], size: 0.3 }), mood: (s) => { seen.moods.push(s); },
     designs: async () => EYES.map((e) => ({ ...e, own: false })), readDesign: async () => {}, bringEyes: async (e) => { seen.brought.push(e); return EYES[0].id; }, hairs: () => [...ch.hairs.map((h) => ({ closet: h.id, name: h.name })), ...HAIRS.filter((h) => !ch.hairs.some((x) => x.id === h.item))],
     wearPreset: async (id) => store.wearHair(file(`${library}hair/${id}/item.vrmxw`), { source: 'the presets' }), recolor: (hex) => store.recolourHair(hex), resetPanel: (id) => { seen.reset = id; },
@@ -63,6 +65,14 @@ describe('changing her', () => {
     expect(r.file.name).toBe('Lady Ash.vrmxa'); expect(b.manifest.title).toBe('Lady Ash'); expect(parseGlb(b.entries.get('avatar.vrm')).json.extensions.VRMC_vrm.meta.name).toBe('Lady Ash');
     t.store.undo(); expect(t.ch.name).toBe('Mira'); expect(t.ch.history.undo).toHaveLength(0); t.store.redo(); expect(t.ch.name).toBe('Lady Ash');
     expect(t.store.rename('Lady Ash')).toBe(false); expect(t.ch.history.undo).toHaveLength(1);
+  });
+  it('lists who is open and who was sent on, and opens such a copy by name, never over changes that aren’t saved', async () => {
+    const t = await start(); await t.doing({ do: 'body', set: { height: 0.2 } }); expect((await t.agent('list')).text).toMatch(/Open: “Mira”.*aren’t saved.*as they were then: none yet/s);
+    const mira = new Uint8Array(Buffer.from((await t.agent('export')).file.base64, 'base64')); t.seen.sent.push({ id: 'b', name: 'Ada', bytes: full }, { id: 'a', name: 'Rowan', bytes: mira }, { id: 'c', name: 'Rowan', bytes: full });
+    expect((await t.agent('list')).text).toContain('“Ada”, “Rowan”. `studio_open`'); expect((await t.agent('list', { filter: 'row' })).text).toContain('then: “Rowan”. `studio_open`'); expect((await t.agent('list', { filter: 'x' })).text).toContain('none with “x”');
+    const lost = await t.agent('open', { name: 'Rowan' }); expect(lost.refused).toBe(true); expect(lost.text).toContain('aren’t saved'); expect((await t.agent('open', { name: 'mira' })).text).toContain('is the one that is open');
+    const none = await t.agent('open', { name: 'Kai' }); expect(none.refused).toBe(true); expect(none.text).toMatch(/there are Ada, Rowan\. .*studio_import/);
+    await t.agent('kept', { format: 'character', name: 'Mira.vrmxa' }); t.ch.dirty = false; const r = await t.agent('open', { name: 'rowan' }); expect(r.refused).toBeUndefined(); expect(r.text).toContain('is open: the copy'); expect(t.ch.edits.body.height).toBeCloseTo(0.2); expect(t.page.state().unsaved).toBe(true);
   });
   it('says how something that isn’t saved yet comes over', async () => {
     const t = await start(); await expect(t.doing({ do: 'eyes', design: 'Not saved' })).rejects.toThrow('from "eyes" to "avatar"'); await expect(t.doing({ do: 'hair', wear: 'Not saved' })).rejects.toThrow('from "hair" to "avatar"');
@@ -108,6 +118,8 @@ describe('dressing her', () => {
     // a garment that was changed is one of the person’s own, by the same name, and has only the cut it was made in
     await t.doing({ do: 'change', what: 'Socks', color: '#203040' }, { do: 'off', what: 'Socks' }); expect(await t.doing({ do: 'wear', what: 'Socks' })).toContain('the person’s own');
     await t.doing({ do: 'off', what: 'Socks' }); expect(await t.doing({ do: 'wear', what: 'Socks', cut: 'mid-calf' })).toContain('cut “Mid-calf”');
+    // an outfit and a garment can have one name: a cut means the garment, and without one it says that there are both
+    expect(await t.doing({ do: 'wear', what: 'Long robe' })).toMatch(/the outfit “Long robe”.*say its `cut` for it alone/s); expect(await t.doing({ do: 'wear', what: 'Long robe', cut: 'Swinging' })).toContain('She wears Long robe, cut “Swinging”');
   });
   it('says what there is when a name isn’t known, and stops there with what came before', async () => {
     const t = await start(), r = await t.agent('do', { steps: [{ do: 'wear', what: 'Hoodie' }, { do: 'wear', what: 'Spacesuit' }, { do: 'wear', what: 'Boots' }] });
@@ -131,7 +143,7 @@ describe('beside the person', () => {
   });
   it('begins another character only when nothing is lost', async () => {
     const t = await start(); await t.doing({ do: 'wear', what: 'Boots' }); expect((await t.agent('open', { new: true, name: 'B' })).refused).toBe(true); expect((await t.agent('may', { name: 'x.vrmxa' })).refused).toBe(true);
-    await t.agent('do', { steps: [{ do: 'undo' }] }); const r = await t.agent('open', { new: true, name: 'Ben', start: 'Spec-M' }); expect(r.text).toMatch(/^“Ben”\nFigure: Spec-M/); expect((await t.agent('open', { name: 'Ben' })).refused).toBe(true);
+    await t.agent('do', { steps: [{ do: 'undo' }] }); const r = await t.agent('open', { new: true, name: 'Ben', start: 'Spec-M' }); expect(r.text).toMatch(/^“Ben”\nFigure: Spec-M/); expect((await t.agent('open', { name: 'Ben' })).text).toContain('is the one that is open'); expect((await t.agent('open', { name: 'Somebody' })).refused).toBe(true);
   });
 });
 
@@ -150,6 +162,12 @@ describe('looking, reading and checking', () => {
   it('reads all of her and each part', async () => {
     const t = await start(); await t.doing({ do: 'wear', what: 'School uniform' }); const all = (await t.agent('read')).text; expect(all).toMatch(/Clothes: Shirt, Pleated skirt/); for (const of of PARTS) { const r = await t.agent('read', { of }); expect(r.refused, of).toBeUndefined(); expect(r.text.length, of).toBeGreaterThan(20); }
     expect((await t.agent('read', { of: 'shoes' })).refused).toBe(true); expect((await t.agent('read', { of: 'clothes' })).text).toContain('- patterns: Plain, Stripes');
+  });
+  it('goes by what is seen of her skin in the finished file, where a spot that has come through is left out (2026-12-26)', async () => {
+    const t = await start(); await t.doing({ do: 'figure', to: 'Spec-M' }, { do: 'wear', what: 'Bandeau' }, { do: 'wear', what: 'Trousers' });
+    expect((await t.agent('check')).text).toMatch(/Good: she is dressed, .*no skin shows/);
+    // drawn without leaving out what lies under her clothes, it shows at the edge
+    const b = await readBundle((await t.store.fileNow()).bytes), [spot] = skinOutside((await drawAvatar(b, { spec, hideSkin: false })).bytes); expect(spot.cm2).toBeGreaterThan(0.1); expect(skinOutside(b.entries.get('avatar.vrm'))).toEqual([]);
   });
   it('sees hair that comes through a hat, and not over what is open above', async () => {
     const t = await start(); await t.doing({ do: 'wear', what: 'Swimsuit' }, { do: 'hair', wear: HAIRS[0].name }, { do: 'wear', what: 'Witch hat' });

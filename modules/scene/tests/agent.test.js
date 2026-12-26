@@ -19,7 +19,7 @@ const MODELS = [
 async function start({ open = true, who = 'Tester' } = {}) {
   /** Where the sliders of the draft stand in the 3D Builder, and the models there are. */
   const there = { sliders: {}, models: MODELS };
-  const scenes = [{ id: 'yours:a', name: 'Kitchen', kind: 'yours' }, { id: 'ready:b', name: 'Coffee Shop', kind: 'ready' }];
+  const scenes = [{ id: 'yours:a', name: 'Kitchen', kind: 'yours' }, { id: 'ready:b', name: 'The Copper Kettle', about: 'a coffee shop with a counter', kind: 'ready' }];
   let world = null; const saved = [], built = [], state = { busy: '', asks: null, walking: false, held: false }, ui = reactive({ notice: '', view: 'outside', kept: '' }), from = reactive({ id: null, own: false, fresh: false, name: '' });
   const host = {
     models: async () => there.models, author: async () => who, // what VRMX Studio does with one: a new entry or the old one, and the mark of an agent as it was sent
@@ -74,7 +74,7 @@ describe('an agent reads', () => {
   });
   it('finds the scenes and the models', async () => {
     const t = await start(), all = (await t.agent('list')).text;
-    for (const w of ['Kitchen', 'Coffee Shop', 'Stool: To sit on.', 'Drafts by agents']) expect(all).toContain(w);
+    for (const w of ['Kitchen', 'The Copper Kettle (a coffee shop with a counter)', 'Stool: To sit on.', 'Drafts by agents']) expect(all).toContain(w);
     expect((await t.agent('list', { filter: 'lamps' })).text).toContain('Light Switch');
     expect((await t.agent('list', { name: 'stool' })).text).toContain('wood = oak (Wood: oak | walnut)');
     expect(await t.agent('list', { name: 'Sofa' })).toEqual({ refused: true, text: expect.stringContaining('There is no model called "Sofa"') });
@@ -181,7 +181,7 @@ describe('an agent leaves the person’s work alone', () => {
   });
   it('opens and begins nothing over changes that aren’t saved, and saves only under a new name', async () => {
     const t = await start(); await t.agent('do', { steps: [{ do: 'add', model: 'Stool' }] });
-    for (const [tool, given] of [['open', { name: 'Kitchen' }], ['open', { new: true }]]) { const r = await t.agent(tool, given); expect(r.refused).toBe(true); expect(r.text).toContain('aren’t saved'); }
+    for (const [tool, given] of [['open', { name: 'Kitchen' }], ['open', { name: 'coffee shop' }], ['open', { new: true }]]) { const r = await t.agent(tool, given); expect(r.refused).toBe(true); expect(r.text).toContain('aren’t saved'); }
     expect((await t.agent('save', { name: 'kitchen' })).text).toContain('already'); expect(t.saved.length).toBe(0);
     expect((await t.agent('save', { name: 'Den' })).text).toContain('Saved in the person’s Library as “Den”'); expect(t.saved[0]).toMatchObject({ name: 'Den', over: null }); expect(t.f.unsaved(true)).toBe(false);
     expect((await t.agent('open', { new: true, name: 'Yard' })).text).toContain('“Yard”'); expect(t.f.history.undo).toBe(null);
@@ -203,7 +203,7 @@ describe('an agent leaves the person’s work alone', () => {
   });
   it('never saves over a scene of the person’s, open or not', async () => {
     const t = await start(); await t.agent('open', { name: 'Kitchen' }); await t.agent('do', { steps: [{ do: 'add', model: 'Stool' }] });
-    for (const name of ['Kitchen', undefined, 'Coffee Shop']) { const r = await t.agent('save', { name }); expect(r.refused).toBe(true); } expect(t.saved.length).toBe(0);
+    for (const name of ['Kitchen', undefined, 'The Copper Kettle']) { const r = await t.agent('save', { name }); expect(r.refused).toBe(true); } expect(t.saved.length).toBe(0);
     await t.furnish.save(); expect(t.saved[0]).toMatchObject({ over: 'yours:a' }); expect(t.saved[0].by).toBeUndefined();
   });
   it('gives up a scene that the person has saved', async () => {
