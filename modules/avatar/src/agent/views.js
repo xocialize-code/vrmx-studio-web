@@ -29,7 +29,7 @@ export function viewOf(/** @type {any} */ v, /** @type {{ whereIs: (what: string
     const near = String(o.near), place = PLACES.find((p) => same(p, near)), of = place ? null : named(wornNow(ch), near, `part of her or thing she wears (${PLACES.join(', ')})`), p = whereIs(place === 'eyes' || place === 'face' ? 'head' : place ?? [of.id]);
     if (!p) no(`${of?.name ?? place} can’t be found on the stage`);
     const at = [...(/** @type {any} */ (p)).at]; if (place === 'eyes') at[1] -= 0.035;
-    Object.assign(view, { at, size: place === 'eyes' ? 0.15 : place === 'face' ? 0.3 : Math.max(0.12, /** @type {any} */ (p).size * 1.2) }); if (typeof v !== 'string') view.name = `${of?.name ?? place}, ${view.name}`;
+    Object.assign(view, { at, size: place === 'eyes' ? 0.18 : place === 'face' ? 0.3 : Math.max(0.12, /** @type {any} */ (p).size * 1.2) }); if (typeof v !== 'string') view.name = `${of?.name ?? place}, ${view.name}`;
   }
   if (o.expression !== undefined) { view.state = STATES.find((/** @type {string} */ s) => same(s, String(o.expression))) ?? no(`\`expression\` is one of ${listed([...STATES])}`); view.name += `, ${view.state}`; }
   return view;

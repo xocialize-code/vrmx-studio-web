@@ -79,12 +79,15 @@ agent(tool, given, who, app, tell) → { text } | { picture, text } | { refused:
 | `open` | `name`, `new`, `start` | Refused while something open isn't saved |
 | `save` | `name` | Nothing of the person's is ever replaced |
 | `may` | `name`, a file's | Asked before the person is: `endings`, what it takes, and `most`, how many megabytes (300 when left out); or refused |
-| `import` | `name`, `url`, and what else the agent gave | The person has opened the file: the page reads it at `url` |
-| `export` | `format` | `file: { name, base64 }`, `words`: what it is, for the question ("the pose she is in"), and `note`: what the person should know before they agree |
+| `import` | `name`, `url`, and what else the agent gave | The person has opened the file: the page reads it at `url`. Of what isn't a file, handed on with `studio_send`: `kind` and what belongs to that kind, as `take` gets it (eyes: `id`, `data`, `icon`, `preset`) |
+| `export` | `format` | `file: { name, base64 }`, `words`: what it is, for the question ("the pose she is in"), and `note`: what the person should know before they agree. With `kept: true` the host says later that the file was kept |
+| `kept` | `format`, `name` | After an `export` with `kept: true`, when the person has put the file somewhere: a module whose Save is that file counts it as saved, if nothing changed meanwhile |
 
 The host asks the person for every file, in a window of the Mac's, and comes to the front only when nobody is busy with something else. A module never does that itself.
 
-**Nothing may wait for a frame.** An agent's own window mostly covers the page, and WebKit then draws none. See `src/studio/stage/covered.js` for a way to draw all the same.
+**Nothing may wait for a frame.** An agent's own window mostly covers the page, and WebKit then draws none. See `src/studio/stage/covered.js` for a way to draw all the same. Springs don't run either: a stage that moves hair lets them come to rest by itself before a picture (`settle` in `modules/avatar/src/stage.js`).
+
+**Shared by the modules:** `src/studio/words.js` for counting and listing in sentences, and `src/studio/stage/sheet.js`, which puts several views into one picture with their names on them.
 
 ## Trying it
 

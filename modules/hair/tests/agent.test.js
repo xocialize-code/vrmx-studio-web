@@ -1,6 +1,7 @@
 // The agent that works in the hair designer (src/agent), on a round head and without a page: what each step does, what it says, and what it never touches.
 import { describe, it, expect, beforeEach } from 'vitest';
 import card from '../agent/module.json';
+import guide from '../agent/designing-hair/SKILL.md?raw';
 import sampleText from '../src/samples/sample-hair.json?raw';
 import { createEditor } from '../src/editor.js';
 import { parseDocument, validateDocument } from '../src/core/document.js';
@@ -152,5 +153,15 @@ describe('what an agent is told', () => {
     expect([...props.do.enum].sort()).toEqual([...Object.keys(STEPS), 'undo'].sort()); expect(Object.keys(props).filter((k) => k !== 'do').sort()).toEqual([...new Set(Object.values(STEPS).flatMap((s) => Object.keys(s.takes)))].sort());
     expect(props.ornament.enum).toEqual(LIBRARY.map((e) => e.name)); expect(props.piece.enum).toEqual(BUILT_IN_ELEMENTS.map((p) => p.name)); expect(tool.input.steps.maxItems).toBe(60);
     for (const v of VIEWS) expect(card.tools.find((t) => t.name === 'look').input.views.description).toContain(v);
+  });
+});
+
+describe('the guide for agents', () => {
+  it('has every step, with all that it takes', () => {
+    for (const [step, { takes }] of Object.entries(STEPS)) { expect(guide, step).toContain(`\`${step}\``); for (const t of Object.keys(takes)) expect(guide, `${step}: ${t}`).toContain(t); }
+  });
+  it('has examples that work', async () => {
+    const all = [...guide.matchAll(/```json\n(.*?)\n```/gs)].map((m) => JSON.parse(m[1])); expect(all.length).toBeGreaterThan(1);
+    for (const steps of all) { ed.clearAll(); await doing(...steps); expect(locks().length).toBeGreaterThan(1); expect(validateDocument(ed.document)).toEqual({ ok: true, errors: [] }); }
   });
 });

@@ -27,12 +27,12 @@ async function start({ now = { t: 1000 } } = {}) {
   const presets = createPresetLibrary({ list: EYES, read: async (id, f) => file(`${library}eyes/${id}/${f}`) }), store = createCharacterStore({ spec: async () => spec, now: () => now.t, presets }), ch = store.state, scope = effectScope(); scopes.push(scope);
   await store.newCharacter({ name: 'Mira' });
   const clothes = scope.run(() => createClothes({ store, makers: [{ id: 'item', holds: 'x-xocialize.outfit-recipe', verb: 'Edit Shape' }], load: async () => ({ cards, outfits: OUTFITS, more: { item: { ...designer, module: 'item' } } }) }));
-  const seen = { shown: 0, held: [], moods: [], shots: [] }, person = { busy: '', at: null };
+  const seen = { shown: 0, held: [], moods: [], shots: [], brought: [] }, person = { busy: '', at: null };
   const page = {
     ready: async () => {}, state: () => ({ name: ch.name, unsaved: ch.dirty && (ch.revision > 0 || ch.history.undo.length > 0), busy: ch.busy || person.busy, at: person.at }), shown: async () => { seen.shown++; },
     hold: (words) => { ch.busy = words; seen.held.push(words); return () => { ch.busy = ''; }; }, begin: (o) => store.newCharacter(o), openFile: (bytes, name) => store.openCharacter(bytes, name),
     shots: async (o) => { seen.shots.push(o); }, whereIs: (what) => (what === 'nowhere' ? null : { at: [0, 1.4, 0], size: 0.3 }), mood: (s) => { seen.moods.push(s); },
-    designs: async () => EYES.map((e) => ({ ...e, own: false })), readDesign: async () => {}, hairs: () => [...ch.hairs.map((h) => ({ closet: h.id, name: h.name })), ...HAIRS.filter((h) => !ch.hairs.some((x) => x.id === h.item))],
+    designs: async () => EYES.map((e) => ({ ...e, own: false })), readDesign: async () => {}, bringEyes: async (e) => { seen.brought.push(e); return EYES[0].id; }, hairs: () => [...ch.hairs.map((h) => ({ closet: h.id, name: h.name })), ...HAIRS.filter((h) => !ch.hairs.some((x) => x.id === h.item))],
     wearPreset: async (id) => store.wearHair(file(`${library}hair/${id}/item.vrmxw`), { source: 'the presets' }), recolor: (hex) => store.recolourHair(hex), resetPanel: (id) => { seen.reset = id; },
   };
   const run = createAgent({ store, clothes, page }), agent = (tool, given = {}, who = 'Ada', tell) => run(tool, given, who, { author: 'Mira', library: true }, tell);
@@ -56,6 +56,15 @@ describe('changing her', () => {
     const t = await start(); await expect(t.doing({ do: 'eyes', color: '#3f7a5a' })).rejects.toThrow(/design/);
     await t.doing({ do: 'eyes', design: 'preset 2', color: '#3f7a5a' }, { do: 'eyes', design: 'Preset 1', side: 'left' }); expect([t.ch.eyes.left.name, t.ch.eyes.right.name]).toEqual(['Preset 1', 'Preset 2']);
     expect(t.ch.eyes.right.colour.map((v) => Math.round(v * 255))).toEqual([63, 122, 90]); await t.doing({ do: 'eyes', design: null }); expect(t.ch.eyes.kind).toBe('spec');
+  });
+  it('begins with a figure, also when its name comes wrapped', async () => {
+    for (const start_ of ['Tall', { figure: 'Tall' }]) { const t = await start(); t.ch.dirty = false; t.ch.history.undo.length = 0; const r = await t.agent('open', { new: true, name: 'Ada', start: start_ }); expect(r.refused, r.text).toBeFalsy(); expect(r.text).toContain('Tall'); }
+  });
+  it('takes eyes that another place hands over, as one step with the agent’s name', async () => {
+    const t = await start(), r = await t.agent('import', { kind: 'eyes', name: 'Sea Glass', id: 'x1', data: { template: { layers: [] }, files: {} }, icon: 'aWNvbg==' }, 'Claude Code');
+    expect(r).toEqual({ text: 'She has the eyes “Sea Glass” now, both of hers.' });
+    expect(t.seen.brought).toEqual([{ name: 'Sea Glass', id: 'x1', preset: undefined, icon: 'aWNvbg==', template: { layers: [] }, files: {} }]);
+    expect(t.ch.history.undo).toEqual(['Claude Code: Eyes “Sea Glass”']); expect(t.ch.eyes.left.preset ?? t.ch.eyes.preset ?? EYES[0].id).toBe(EYES[0].id);
   });
   it('puts hair on, colors it, fits it in centimeters and takes it off', async () => {
     const t = await start(); await expect(t.doing({ do: 'hair', color: '#5b3724' })).rejects.toThrow(/no hair yet/);
@@ -155,5 +164,14 @@ describe('what is declared', () => {
   });
   it('finds a name whatever its case, or says which could be meant', () => {
     const all = [{ name: 'Glasses' }, { name: 'Glasses (Model)' }, { name: 'Tank top', words: 'vest singlet' }]; expect(named(all, 'glasses', 'thing').name).toBe('Glasses'); expect(named(all, 'vest', 'thing').name).toBe('Tank top'); expect(() => named(all, 'glass', 'thing')).toThrow(/could be Glasses, Glasses \(Model\)/);
+  });
+});
+
+describe('the guide for agents', () => {
+  const guide = readFileSync(new URL('../agent/dressing-characters/SKILL.md', import.meta.url), 'utf8');
+  it('has every step', () => { for (const step of [...Object.keys(STEPS), 'undo']) expect(guide, step).toContain(`\`${step}\``); });
+  it('has examples that work', async () => {
+    const all = [...guide.matchAll(/```json\n(.*?)\n```/gs)].map((m) => JSON.parse(m[1])).map((x) => x.steps ?? x); expect(all.length).toBeGreaterThan(0);
+    for (const steps of all) { const t = await start(); await t.doing(...steps); expect(t.worn().length).toBeGreaterThan(1); }
   });
 });

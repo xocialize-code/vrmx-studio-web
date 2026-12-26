@@ -317,7 +317,7 @@
                 "type": "string"
               },
               "shine": {
-                "description": "For look, 0 to 1",
+                "description": "For look: the jagged band of light round the head, 0 (none) to 1",
                 "type": "number"
               },
               "side": {

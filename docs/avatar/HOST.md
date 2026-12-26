@@ -47,6 +47,15 @@ they look like, so it wears them as they come and leaves the changing to the hos
 - **One hat, one pair of glasses and one bag at a time.** The format allows any number of accessories (VRMX-A §7.2), but two
   hats are a mistake far more often than a wish: the one she wears comes off, whoever made it, in the same undo step.
 
+## AI agents
+
+The handle has `agent(tool, given, who, app, tell)`, as every module that agents work in (`docs/AGENTS.md`). It covers the character and her clothes. What it offers is declared in `modules/avatar/agent/module.json`, how to use it is in `modules/avatar/agent/dressing-characters/`, and the code is `modules/avatar/src/agent/`.
+
+- One call is one step of Undo with the agent's name on it. While it works the panels keep still, and what the person sends her from another place waits.
+- A character is a file of the person's, so there is no `save`. `export` hands the `.vrmxa` over with `kept: true`, and once the host says `kept`, she counts as saved, if nobody changed her meanwhile.
+- `import` takes a `.vrmxa` and a `.vrmxw`, and eyes that the host hands on as they are (`kind: 'eyes'`).
+- While she wears nothing over chest or hips, the pictures for an agent show her body as a plain mannequin's.
+
 ## Eyes of a person's own
 
 A host with an Eye Designer hands over a design with `take({ kind: 'eyes', id, name, icon, data: { template, files } })` of the handle, as it is there now, saved or not. One that is a bundled preset here says so with `preset`, and is worn as that if it still looks the same. It goes on both eyes as one undo step, and the Eyes panel comes up.

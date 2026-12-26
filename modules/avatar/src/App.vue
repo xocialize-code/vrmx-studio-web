@@ -406,19 +406,25 @@ async function readDesign(id: string | null) {
 }
 const editEyes = computed(() => (host.editEyes ? (id: string) => { void host.editEyes!({ id: id.slice(designId('').length) }); } : null));
 // what the host's Eye Designer hands over with Use on Avatar: a design as it is there now, saved or not, on both eyes of the open character, one undo step → { ok, name } or { ok: false, message }
-async function wearHostEyes({ id, name, preset, icon, template, files }: { id: string; name: string; preset?: string; icon?: string; template: any; files: Record<string, string> }) {
+type HostEyes = { id: string; name: string; preset?: string; icon?: string; template: any; files: Record<string, string> };
+async function wearHostEyes(eyes: HostEyes) {
   await turn();
   try {
-    // a ready-made design that is one of the presets here is worn as that, if it hasn't been painted on since
-    const design = await store.presets!.add(hostDesign({ id: designId(id), name }, { template, files }, fromBase64)), same = preset && store.presets!.isBundled(preset) ? await store.presets!.load(preset) : null;
-    const made = same && sameLook(same, design) ? same : design;
-    if (icon) handedIcons[designId(id)] = `data:image/png;base64,${icon}`;
+    const made = await bringEyes(eyes);
     if (!ch.open) { await store.newCharacter(); await showCharacter(); }
     if (ui.editFor) setEditFor('');
-    await store.setEyePreset('both', made.id);
+    await store.setEyePreset('both', made);
     showPanel('eyes');
     return { ok: true, name: ch.name };
   } catch (e: any) { return { ok: false, message: e?.message || String(e) }; }
+}
+// such a design among the presets here, for her to wear → its id
+async function bringEyes({ id, name, preset, icon, template, files }: HostEyes): Promise<string> {
+  // a ready-made design that is one of the presets here is worn as that, if it hasn't been painted on since
+  const design = await store.presets!.add(hostDesign({ id: designId(id), name }, { template, files }, fromBase64)), same = preset && store.presets!.isBundled(preset) ? await store.presets!.load(preset) : null;
+  const made = same && sameLook(same, design) ? same : design;
+  if (icon) handedIcons[designId(id)] = `data:image/png;base64,${icon}`;
+  return made.id;
 }
 // something finished from another place of the app (docs/AGENTS.md, "What others hand to it"): eyes, or something to wear
 async function take({ kind, id, name, preset, icon, data, url }: { kind: string; id?: string; name: string; preset?: string; icon?: string; data?: any; url?: string }) {
@@ -917,6 +923,7 @@ const { agent, atWork, turn } = useAgent({
   now: () => ({ unsaved: !!unsaved(), busy: ch.busy || clothesBusy.value || hairBusy.value || eyeBusy.value, at: placing.value ? `placing ${placing.value.name} on her` : fitMode.value ? 'fitting the hair' : null }),
   begin: async ({ name, body }) => { await store.newCharacter({ name, body }); await showCharacter(); }, openFile: openBytes,
   designs: async () => { if (host.eyes) designs.value = hostDesigns(await host.eyes()); return [...designs.value.map((d) => ({ id: d.id, name: d.name, own: true })), ...(store.presets?.list || []).map((d: any) => ({ id: d.id, name: d.name, own: false }))]; }, readDesign,
+  bringEyes: async (eyes) => { const id = await bringEyes(eyes); if (ui.editFor) setEditFor(''); return id; },
   hairs: () => [...ch.hairs.map((h: any) => ({ closet: h.id, name: h.name })), ...HAIR_PRESETS.filter((x) => !ch.hairs.some((h: any) => h.id === x.item)).map((x) => ({ id: x.id, name: x.name }))], wearPreset, recolor: recolourNow, resetPanel,
 });
 const canEdit = computed(() => ch.open && !ch.refusal && !ch.busy);

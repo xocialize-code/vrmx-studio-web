@@ -13,6 +13,8 @@ type Parts = {
   eyesOf: (eyes: any) => { pictures: any, hide: any[] }, showMood: () => void,
   begin: (o: { name: string, body: any }) => Promise<void>, openFile: (bytes: Uint8Array, name: string) => Promise<any>,
   designs: () => Promise<{ id: string, name: string, own: boolean }[]>, readDesign: (id: string) => Promise<void>,
+  /** Eyes that another place of the app hands over, among the designs here. → their id */
+  bringEyes: (eyes: any) => Promise<string>,
   hairs: () => { id?: string, closet?: string, name: string }[], wearPreset: (id: string) => Promise<any>, recolor: (hex: string) => Promise<any>, resetPanel: (id: string) => any,
 };
 export function useAgent(p: Parts) {
@@ -24,7 +26,7 @@ export function useAgent(p: Parts) {
   const agent = createAgent({ store: p.store, clothes: p.clothes, page: {
     ready: () => p.ready, state: () => ({ name: ch.name, ...p.now() }), shown: async () => { await nextTick(); await p.show(); },
     hold(words: string) { atWork.value = true; ch.busy = words; return () => { atWork.value = false; ch.busy = ''; }; },
-    begin: p.begin, openFile: p.openFile, designs: p.designs, readDesign: p.readDesign, hairs: p.hairs, wearPreset: p.wearPreset, recolor: p.recolor, resetPanel: p.resetPanel,
+    begin: p.begin, openFile: p.openFile, designs: p.designs, readDesign: p.readDesign, bringEyes: p.bringEyes, hairs: p.hairs, wearPreset: p.wearPreset, recolor: p.recolor, resetPanel: p.resetPanel,
     shots: (o: any) => p.stage.value.shots(o), whereIs: (what: any) => p.stage.value.whereIs(what),
     /** null: her face at rest; undefined: whatever the person looks at. */
     mood(state: string | null | undefined) {

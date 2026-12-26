@@ -1,6 +1,6 @@
 ---
 name: designing-hair
-description: Design hairstyles for characters in VRMX Studio: recolor, shorten, cut, curl, braid and reshape hair, grow new locks, a fringe or a ponytail, add bows and pins, and check that nothing hangs in the eyes or shows the scalp. Covers the steps of hair_do, how places on the head are said, which measures look right, and how whole hairstyles are built. Use it whenever somebody wants hair made or changed in VRMX Studio, also when they only say give her a bob, longer hair, bangs, make it wavy, a braid, blonde with dark roots, or her hair is in her eyes, and before the first use of hair_do. Putting the finished hair on the character is studio_send.
+description: Design hairstyles for characters in VRMX Studio. Recolor, shorten, cut, curl, braid and reshape hair, grow new locks, a fringe or a ponytail, add bows and pins, and check that nothing hangs in the eyes or shows the scalp. Covers the steps of hair_do, how places on the head are said, which measures look right, and how whole hairstyles are built. Use it whenever somebody wants hair made or changed in VRMX Studio, also when they only say give her a bob, longer hair, bangs, make it wavy, a braid, blonde with dark roots, or her hair is in her eyes, and before the first use of hair_do. Putting the finished hair on the character is studio_send.
 ---
 
 # Hair
@@ -32,7 +32,7 @@ Centimeters and degrees. Left is always the character's own left.
 Color and look, for whole groups or all the hair:
 
 - `color` { of?, color, root?, shade? }: "#rrggbb". The roots and the shadows are worked out from it unless you say them. For dark roots give `root`; for a streak give its locks a group of their own first.
-- `look` { shine, rim, outline, lines }: shine and rim light from 0 to 1, the outline in millimeters (0.8 is usual), fine lines on each lock (5 is usual).
+- `look` { shine, rim, outline, lines }: shine is the light band with jagged edges that goes round the head, as in drawn hair: it is meant to be there, 0.5 is usual, and 0 leaves it out. Rim is the light along the edges, 0 to 1. The outline is in millimeters (0.8 is usual), and lines are fine lines on each lock (5 is usual).
 - `swing` { stiffness, gravity, drag }: how it moves. 0.6, 0 and 0.4 are usual; short stiff hair wants a stiffness of 2 or more.
 
 Shape:
@@ -40,7 +40,7 @@ Shape:
 - `length` { of, by | to, from? }: longer or shorter by so much, or all of them so long. The first third from the root stays as it is.
 - `cut` { of, height, back?, sides? }: one straight line across whole groups, for a blunt fringe or a bob. It comes off again with `off`: true.
 - `width` { of, width | times, root?, tip? }, `tips` { of, end: "point" | "blunt", taper }.
-- `wave` { of, depth, count }: 0.5 to 1.5 deep looks natural, 2 to 4 waves on long hair. `curl` { of, radius, turns }: an open coil. `ringlet` { of, turns }: a tight one, 6 to 8 turns down to the waist. `twist` { of, turns }. All of these with `off`: true again.
+- `wave` { of, depth, count, plane? }: 0.5 to 1.5 deep looks natural, 2 to 4 waves on long hair. `plane` turns them from side to side (0) to in and out (90). `curl` { of, radius, turns }: an open coil. `ringlet` { of, turns }: a tight one, 6 to 8 turns down to the waist. `twist` { of, turns }. All of these with `off`: true again.
 - `braid` { of, tight, depth, tail }: makes one lock a braid of three strands. Give it one long wide lock and take the others there away.
 - `bend` { of, by: [x, y, z], out?, from? }: the tips go there and the roots stay, everything between follows. A fringe swept to her left: { "do": "bend", "of": "Fringe", "by": [4, 0, 0] }. `out` brings hair away from the head, for volume.
 

@@ -1,6 +1,6 @@
 ---
 name: dressing-characters
-description: Make and dress characters in VRMX Studio: choose a figure, shape the body and the face, color skin and eyes, put on hair and clothes, change a garment's pattern, color and length, set expressions, look at her from all sides and check that nothing comes through her clothes. Use it whenever somebody wants a character made, dressed or changed in VRMX Studio, also when they only say give her a school uniform, make him taller, blue eyes, a red hoodie, take off the hat, or I need her as a VRM, and before the first use of avatar_do. New hair is designed in Hair and hats or glasses in the 3D Builder; studio_send brings the finished thing.
+description: Make and dress characters in VRMX Studio. Choose a figure, shape the body and the face, color skin and eyes, put on hair and clothes, change a garment's pattern, color and length, set expressions, look at her from all sides and check that nothing comes through her clothes. Use it whenever somebody wants a character made, dressed or changed in VRMX Studio, also when they only say give her a school uniform, make him taller, blue eyes, a red hoodie, take off the hat, or I need her as a VRM, and before the first use of avatar_do. New hair is designed in Hair and hats or glasses in the 3D Builder; studio_send brings the finished thing.
 ---
 
 # Characters
@@ -32,7 +32,7 @@ Her body and face:
 Eyes and hair:
 
 - `eyes` { design, side?, color?, shading?, highlight? }: a design by name for both eyes, or for one `side`. `color` is the iris; the base figure's own eyes have none to change, so give her a design first.
-- `hair` { wear, color?, fit?, clear? }: a hairstyle by name, null for none. `color` colors all of it. `clear`: true brings hair out of her head after the head or the hair has changed. To cut, curl or grow hair, work in Hair (the guide designing-hair) and bring it with `studio_send`.
+- `hair` { wear, color?, fit?, clear? }: a hairstyle by name, null for none. `color` colors all of it, so choose by the cut and not by the color in its name. `clear`: true brings hair out of her head after the head or the hair has changed. To cut, curl or grow hair, work in Hair (the guide designing-hair) and bring it with `studio_send`.
 
 Clothes:
 

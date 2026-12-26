@@ -7,8 +7,8 @@
 //   the tools: status, open { new, name, start }, read { of }, do { steps }, look { views, size }, check, may and import (a character, or something for her to wear), export { format }, kept { format, name }
 //   store: the character's; clothes: ../wardrobe/clothes.js's
 //   page: { ready(), state(): { name, unsaved, busy, at: what the person is in the middle of, in words }, hold(words) → () => void: the panels keep still, begin({ name, body }), openFile(bytes, name), shown(): the stage shows what the
-//     store has, shots, whereIs: the stage's, mood(state | null): shows her with an expression, designs(), readDesign(id), hairs(), wearPreset(id), recolor(hex), resetPanel(id) }
-import { listed, many, said } from '@/words.js';
+//     store has, shots, whereIs: the stage's, mood(state | null): shows her with an expression, designs(), readDesign(id), bringEyes(eyes): their id, hairs(), wearPreset(id), recolor(hex), resetPanel(id) }
+import { listed, many, said, word } from '@/words.js';
 import { offeredPresets } from '../character/look.js';
 import { named, runSteps, wornNow } from './steps.js';
 import { bare, bareSaid, doneText, partOf, PARTS, summary } from './report.js';
@@ -16,6 +16,8 @@ import { sheetOf, USUAL, viewOf } from './views.js';
 
 /** So many steps in one call, and so many views in one picture. */
 const MOST = 40, VIEWS = 8;
+/** At so few points of the skin under her clothes one sees nothing of it. */
+const FEW = 3;
 const base64 = (/** @type {Uint8Array} */ b) => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
 const upper = (/** @type {string} */ s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -46,7 +48,7 @@ export function createAgent({ store, clothes, page }) {
     async status() { if (!ch.open) return { text: 'no character is open' }; const n = wornNow(ch).length; return { text: `“${ch.name}” is open${page.state().unsaved ? ', with changes that aren’t saved' : ''}, wearing ${n ? many(n, 'thing') : 'nothing yet'}` }; },
     async open({ new: fresh = false, name, start = 'Spec-F' } = /** @type {any} */ ({})) {
       if (!fresh) return refuse('Characters are files of the person’s: `studio_import` asks them to open one. With `new` you begin a new one');
-      const p = named(offeredPresets(), start, 'figure'), why = wait() ?? loses(); if (why) return refuse(why);
+      const p = named(offeredPresets(), word(start), 'figure'), why = wait() ?? loses(); if (why) return refuse(why);
       await page.begin({ name: String(name ?? '').trim().slice(0, 60) || 'Untitled', body: p.values }); return { text: summary(ch, page.state(), null) };
     },
     async read({ of } = /** @type {any} */ ({})) {
@@ -78,19 +80,26 @@ export function createAgent({ store, clothes, page }) {
       if (none.length) wrong.push(bareSaid(none));
       if (ch.hair) { const r = await store.hairClearance(); if (r?.inside) wrong.push(`${many(r.inside, 'point')} of her hair ${r.inside === 1 ? 'is' : 'are'} in her head, up to ${said(r.deepest * 1000)} mm. { "do": "hair", "clear": true } brings the hair out`); }
       tell?.(1, 3, 'her clothes');
-      const s = await store.skinShowing(); if (s?.through) wrong.push(`Her skin comes through ${s.of.length ? listed(s.of) : 'her clothes'} at ${many(s.through, 'point')} (${said(s.share * 100)} % of what they cover). Look near, and try another \`size\` or cut`);
+      const s = await store.skinShowing(), where = s?.of.length ? listed(s.of) : 'her clothes'; let note = ch.hair ? '' : '\nNote: she has no hair.';
+      if (s?.through > FEW) wrong.push(`Her skin comes through ${where} at ${many(s.through, 'point')} (${said(s.share * 100)} % of what they cover). Look near, and try another \`size\` or cut`);
+      else if (s?.through) note += `\nNote: at ${many(s.through, 'point')} of ${s.covered} her skin comes just through ${where}. That is too little to see, and needs nothing done.`;
       for (const l of ch.left) wrong.push(`${l.name} is in her closet and not on her${l.by ? `: ${l.by.name} took its place` : ''}`);
       tell?.(2, 3, 'her file');
       const f = await store.fileNow(); for (const p of f.problems) wrong.push(`Her file: ${p.message}${p.where ? ` (${p.where})` : ''}`);
       const head = `“${ch.name}”, ${many(wornNow(ch).length, 'thing')} worn, ${said(f.bytes.length / 1048576)} MB.`;
-      return { text: wrong.length ? [`${head} ${many(wrong.length, 'thing is', 'things are')} to see to:`, ...wrong.map((t) => `- ${t}`)].join('\n') : `${head} Good: she is dressed, no hair is in her head, no skin comes through her clothes, and her file keeps to its format (VRMX-A).` };
+      return { text: wrong.length ? [`${head} ${many(wrong.length, 'thing is', 'things are')} to see to:`, ...wrong.map((t) => `- ${t}`)].join('\n') : `${head} Good: she is dressed, no hair is in her head, no skin shows through her clothes, and her file keeps to its format (VRMX-A).${note}` };
     },
     may({ name = '' } = /** @type {any} */ ({})) {
       const why = wait() ?? (/\.vrmxa$/i.test(name) ? loses() : ch.closetLock ? `what she wears can’t be changed here: ${ch.closetLock}` : null);
       return why ? refuse(why) : { endings: ['vrmxa', 'vrmxw'], text: '' };
     },
-    async import({ name = '', url } = /** @type {any} */ ({}), who = 'Agent') {
+    async import({ name = '', url, kind, ...more } = /** @type {any} */ ({}), who = 'Agent') {
       const why = wait(); if (why) return refuse(why);
+      if (kind === 'eyes') { // no file: a design as the host's Eye Designer hands it over
+        if (!ch.open) await page.begin({ name: 'Untitled', body: null });
+        await changing(who, () => `${who}: Eyes “${name}”`, async () => { await store.setEyePreset('both', await page.bringEyes({ name, id: more.id ?? name, preset: more.preset, icon: more.icon, ...more.data })); });
+        return { text: `She has the eyes “${name}” now, both of hers.` };
+      }
       const read = await fetch(url), bytes = new Uint8Array(await read.arrayBuffer());
       if (/\.vrmxa$/i.test(name)) { const lost = loses(); if (lost) return refuse(lost); const r = await page.openFile(bytes, name); return r.ok ? { text: `“${ch.name}” is open.\n${summary(ch, page.state(), await colorNow())}` } : refuse(`${name} can’t be opened: ${r.error ?? ch.error}`); }
       if (!/\.vrmxw$/i.test(name)) return refuse('The Avatar Editor takes a character (.vrmxa) or something to wear (.vrmxw)');

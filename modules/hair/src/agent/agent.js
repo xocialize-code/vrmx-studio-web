@@ -11,6 +11,7 @@ import { runSteps } from './steps.js';
 import { doneText, readText } from './report.js';
 import { trianglesOf, troubles } from './check.js';
 import { sheetOf, USUAL, viewOf } from './views.js';
+import { word } from '@/words.js';
 import { allLocks, listed, many } from './locks.js';
 
 /** So many steps in one call, and so many views in one picture. */
@@ -39,10 +40,11 @@ export function createAgent({ ed, page }) {
     /** What is open, in a line. */
     async status() { const s = page.state(), n = allLocks(ed.document).length; return { text: `“${s.name}” is open${s.unsaved ? ', with changes that aren’t saved' : ''}, ${many(n, 'lock')}${s.generated ? ' and a generated hair' : ''}` }; },
     /** A new hairstyle: what is in the Library the host opens. */
-    async open({ new: fresh = false, name, start = 'empty' } = /** @type {any} */ ({})) {
+    async open({ new: fresh = false, name, start: begin = 'empty' } = /** @type {any} */ ({})) {
+      const start = word(begin);
       const s = page.state(), why = wait() ?? (s.unsaved && (allLocks(ed.document).length || s.generated) ? `“${s.name}” has changes that aren’t saved, and they would be lost. Save it with \`studio_save\`, or ask the person to save it.` : null); if (why) return refuse(why);
       if (!fresh) return refuse('`name` says which hairstyle of the Library. With `new` it is a new one');
-      if (!STARTS[start]) return refuse(`\`start\` is one of ${Object.keys(STARTS).join(', ')}`);
+      if (!STARTS[start]) return refuse(`\`start\` is a word, one of ${Object.keys(STARTS).join(', ')}`);
       await page.begin(STARTS[start], String(name ?? '').trim().slice(0, 60) || 'Hair'); return { text: readText(ed.document, page.head(), page.state(), allLocks(ed.document).length ? count() : 0) };
     },
     async read({ of } = /** @type {any} */ ({})) { return { text: readText(ed.document, page.head(), page.state(), count(), of) }; },

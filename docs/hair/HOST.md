@@ -205,6 +205,16 @@ The selector's entries are `places` (`{ id, name, title, module }`: Hair, Avatar
 modules: a module that makes clothes stands behind Clothes. `go(id)` goes to one, `place` is the one that is lit, and
 `onPlace` hears it change.
 
+## AI agents
+
+The handle has `agent(tool, given, who, app, tell)`, as every module that agents work in (`docs/AGENTS.md`). What it offers is declared in `modules/hair/agent/module.json`, how to use it is in `modules/hair/agent/designing-hair/`, and the code is `modules/hair/src/agent/`.
+
+- One call is one step of Undo with the agent's name on it, and an agent takes back only its own.
+- It waits while the person draws a lock, tries the hair on, or has a window open there.
+- The hairstyles are the host's: `list`, `open` by name and `save` never reach the page. `open` with `new` does.
+- `state().touched` is true when there are changes since the hairstyle was opened. A host asks it before it opens another one for an agent.
+- Pictures (`hair_look`), the thumbnail and the project's picture come out also while the page is covered.
+
 ## Not yet
 
 - A host that doesn't listen to `onWalk` leaves the walkthrough to the page, whose card says a control the host draws

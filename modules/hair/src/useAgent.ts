@@ -30,7 +30,7 @@ export function useAgent(p: Parts) {
     /** To check, by anybody and kept nowhere; or as it goes out. */
     async item(author: string, out: boolean) {
       if (!out) return { hair: (await hairItem(p.ed.document, { body: await p.body(), name: p.name(), meta: { authors: [author], licenseUrl: p.licence() }, colliders: p.colliders(), headBox: box(), licences: p.licences() })).bytes };
-      const r = await p.items(author); if (r.needsAuthor) return { refused: 'The person hasn’t said yet who their hair is by, which is written into the file. They say it once, in the hair designer under File › Export Hair Item…. Ask them to, and try again then.' };
+      const r = await p.items(author); if (r.needsAuthor) return { refused: 'The person hasn’t said yet who their hair is by, which is written into the file. They say it once: with File › Made By… in the 3D Builder or in Scenes, or in Hair under File › Export Hair Item…. Ask them to, and try again then.' };
       if (!r.ok) return { refused: r.message ?? 'the hair couldn’t be made into a file' };
       const terms = [...new Set(p.licences().map((l: any) => l.attribution).filter(Boolean))]; return { hair: r.hair, ornaments: r.accessories, name: r.name, note: terms.length ? `Whoever passes it on has to credit it: ${terms.join('; ')}.` : '' };
     },

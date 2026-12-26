@@ -498,6 +498,17 @@ How to add a note:
   starts on the sliders' hairline, so turning it on changes nothing; then move only the points that differ (one
   point dragged down the forehead went from 56° to 73°, and the cover dipped there). *Seen (H2-28).*
 
+### Whole hairstyles by numbers
+
+Found while an agent built hairstyles from nothing on Spec (2026-12-25), each looked at from the front, the side and the back. `down` is degrees from the top of the head.
+
+- **13 to 15 locks 5 cm wide go from one ear round the back to the other** without skin between them: neighbors then overlap by about a third. *Seen.*
+- **A fringe that grows at `down` 10 is 20 cm long to the eyebrows and 25 cm to the eyes.** *Measured.*
+- **A top layer and a fringe have to begin at `down` 5 to 12,** or a hole stays at the crown that only the scalp cover fills. *Seen.*
+- **Waves lift the hair at its root as well.** On hair that begins near the top more than 0.6 cm of depth makes a cap that stands off. Deeper waves go on lower layers and tails. *Seen.*
+- **Hair that grows at 45 to 65 degrees from the front falls before the shoulder,** from about 70 on behind it. *Seen.*
+- **A braid wants one lock about 4 cm wide,** and the hair round it shorter, or it goes under. *Seen.*
+
 ## Keeping the work
 
 - **Save Project (⌘S) at the end of a session, even though the browser keeps it.** The browser's copy holds one
