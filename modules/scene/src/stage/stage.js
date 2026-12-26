@@ -19,7 +19,7 @@ import { createHands } from './hands.js';
 import { goOnWhenCovered } from '@/stage/covered.js';
 import { ownFrames, pace } from '@/stage/pace.js';
 import { createNap } from '@/stage/nap.js';
-import { handOver } from './pictures.js';
+import { handOver, picturesOf } from './pictures.js';
 import { FOV, lensOf, poseOf, poseOfThing } from './views.js';
 
 /** How long the camera takes from one view to the next, seconds. */
@@ -244,11 +244,6 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
   const anew = () => { if (rh.backend !== 'webgl') canvas.width = canvas.width; };   // eslint-disable-line no-self-assign
   /** Every picture the scene's models use, once. */
   const pictures = () => picturesOf(state.world ? state.world.things.map((/** @type {any} */ n) => n.model) : []);
-  function picturesOf(/** @type {any[]} */ models) {
-    const all = new Set(), take = (/** @type {any} */ v) => { if (v?.isTexture) all.add(v); };
-    for (const model of models) model.traverse((/** @type {any} */ o) => { for (const m of [o.userData?.own ?? o.material].flat()) if (m) { Object.values(m).forEach(take); for (const u of Object.values(m.uniforms ?? {})) take(/** @type {any} */ (u)?.value); } });
-    return all;
-  }
 
   /** Still shadows: `moved` says when they have to be drawn again. */
   function still(/** @type {any} */ world) { for (const n of world.tree.all()) if (/Light$/.test(n.type) && n.props.shadowUpdate !== 'once') n.props = { ...n.props, shadowUpdate: 'once' }; }

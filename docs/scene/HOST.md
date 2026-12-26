@@ -128,6 +128,7 @@ tools is in `modules/scene/agent/module.json`, and what it reads first in `modul
 
 | Part | Without a host | What it's for |
 |---|---|---|
+| `pictures`: `'half'` or `'full'` | full | How large a scene's pictures are shown. `half`, where memory is short: each half as wide and half as high, a quarter of the memory (`stage/pictures.js`). Say it before a scene is opened. The files keep their pictures as they are, and so does everything that is saved or exported |
 | `scenes()` → `[{ id, name, author, picture, kind, agent }]` | none are listed | The scenes there are: `kind` is `ready` (they come with the app) or `yours`; `picture` an address; `agent` as the last `save` gave it, or left out |
 | `open(id)` → `{ url, name }` or `{ failed }` | | Where the page can read one of them |
 | `keep({ name, id, authors, picture, base64 })` → `{ kept, id }`, `{ cancelled }` or `{ failed }` | no such button | Copies the open file into the Library. `picture` is what is seen now, as a PNG in base64; `base64` the file itself when the page was given it (chosen or dropped here), or null when the host opened it |

@@ -17,6 +17,7 @@ import { openScene } from '@vrmxg/scene/container';
 import { readZip } from '@vrmxa-core/zip.js';
 import { sha256 } from '@vrmxa-core/hash.js';
 import { Box3, Matrix4, Vector3 } from 'three';
+import { halve, picturesOf } from '../stage/pictures.js';
 import { Joints } from './joints.js';
 import { notShown, readable } from './words.js';
 
@@ -37,19 +38,19 @@ export class SwitchedBy extends Behaviour {
 /**
  * Open a scene's file.
  * @param {Uint8Array} bytes
- * @param {{ stubTextures?: boolean, onStep?: (what: string) => void }} [o] stubTextures: leave the pictures out, for tests
+ * @param {{ stubTextures?: boolean, half?: boolean, onStep?: (what: string) => void }} [o] stubTextures: leave the pictures out, for tests; half: show them half as wide, where memory is short (stage/pictures.js)
  */
-export async function openWorld(bytes, { stubTextures = false, onStep = () => {} } = {}) {
+export async function openWorld(bytes, { stubTextures = false, half = false, onStep = () => {} } = {}) {
   onStep('Checking the file…');
-  return worldOf(await openScene(bytes, { readZip, sha256 }), { stubTextures, onStep });
+  return worldOf(await openScene(bytes, { readZip, sha256 }), { stubTextures, half, onStep });
 }
 
 /**
  * A scene from its parts: its document, the files it uses by the names the document gives them, and the scenes placed in it.
  * @param {{ doc: any, files: Map<string, Uint8Array>, prefabs?: Map<string, any> }} parts
- * @param {{ stubTextures?: boolean, onStep?: (what: string) => void }} [o]
+ * @param {{ stubTextures?: boolean, half?: boolean, onStep?: (what: string) => void }} [o]
  */
-export async function worldOf({ doc, files, prefabs = new Map() }, { stubTextures = false, onStep = () => {} } = {}) {
+export async function worldOf({ doc, files, prefabs = new Map() }, { stubTextures = false, half = false, onStep = () => {} } = {}) {
   const core = { readZip, sha256 }, resolve = (/** @type {string} */ ref) => { const data = files.get(ref); if (!data) throw new Error(`${ref} isn't in the scene`); return data; };
   const tree = new SceneTree({ registry: m0Registry(), behaviours: new Map([['switchedBy', SwitchedBy]]), prefabs });
   // whose file it was, when one can't be read: a scene has many
@@ -57,6 +58,8 @@ export async function worldOf({ doc, files, prefabs = new Map() }, { stubTexture
   const items = installItems(tree, { resolve, vrmxaCore: core, stubTextures }), models = installModels(tree, { resolve, prefabs, stubTextures });
   const load = items.load.bind(items);
   items.load = async (/** @type {string} */ ref) => { try { return await load(ref); } catch (e) { const n = named.get(ref); if (n) /** @type {any} */ (e).where = n.name ?? readable(n.id); throw e; } };
+  // also what is added later comes this way (edit/furnish.js, `take`)
+  if (half) for (const lib of /** @type {any[]} */ ([items, models])) { const read = lib.prepareNode.bind(lib); lib.prepareNode = async (/** @type {string} */ id, /** @type {string} */ ref) => { const had = lib.files.has(ref); await read(id, ref); if (!had) await halve(picturesOf([lib.files.get(ref)?.scene])); }; }
   onStep('Reading its models…');
   await Promise.all([items.prepare(doc), models.prepare(doc)]);
   onStep('Setting it up…');

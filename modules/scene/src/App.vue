@@ -27,8 +27,10 @@ const inFront = () => !shell?.active || shell.active.value === MODULE_ID;
 
 // ---- the host ------------------------------------------------------------------------------------------------------
 /** open: the scene's file, as an address this page may read; keep: the open file goes into the host's Library (picture: what is seen now, a PNG; base64: the file, when the page was given it and not the host). */
-interface Host extends FurnishHost { scenes?: () => Promise<SceneCard[]>; open?: (id: string) => Promise<{ url?: string; name?: string; failed?: string }>; keep?: (o: { name: string; id: string; authors: string[]; picture: string | null; base64: string | null }) => Promise<{ kept?: string; id?: string; failed?: string; cancelled?: boolean }> }
+interface Host extends FurnishHost { pictures?: 'half' | 'full'; scenes?: () => Promise<SceneCard[]>; open?: (id: string) => Promise<{ url?: string; name?: string; failed?: string }>; keep?: (o: { name: string; id: string; authors: string[]; picture: string | null; base64: string | null }) => Promise<{ kept?: string; id?: string; failed?: string; cancelled?: boolean }> }
 const host = reactive<Host>({}) as Host;
+/** Where memory is short, a scene's pictures are shown half as wide; its files keep them as they are (stage/pictures.js). */
+const smaller = () => ({ half: host.pictures === 'half' });
 let isHosted = () => {}; const hosted = new Promise<void>((f) => { isHosted = f; });
 function setHost(parts: Host) {
   isHosted();
@@ -67,7 +69,7 @@ async function openBytes(bytes: Uint8Array, o: { name?: string; id?: string | nu
   await stopWalking();
   ui.failed = ''; ui.notice = ''; ui.kept = '';
   try {
-    const next = await openWorld(bytes, { onStep: (what) => { if (mine === turn) ui.loading = what; } });
+    const next = await openWorld(bytes, { ...smaller(), onStep: (what) => { if (mine === turn) ui.loading = what; } });
     if (mine !== turn) { next.dispose(); return { failed: 'another scene was opened meanwhile' }; }
     given = o.file ?? null; address = o.url ?? null;
     return await showWorld(next, { id: o.id ?? null, own: !!o.own, fresh: false, name: o.name ?? next.doc.name });
@@ -94,7 +96,7 @@ async function newScene(place: string | null = null, settings: Record<string, st
   const mine = ++turn; await ready; if (!stage.value) return { failed: ui.failed };
   await stopWalking(); ui.failed = ''; ui.notice = ''; ui.kept = ''; ui.loading = 'Setting it up…';
   try {
-    const next = await worldOf({ doc: furnish.fresh(name), files: new Map() }); if (mine !== turn) { next.dispose(); return { failed: 'another scene was opened meanwhile' }; }
+    const next = await worldOf({ doc: furnish.fresh(name), files: new Map() }, smaller()); if (mine !== turn) { next.dispose(); return { failed: 'another scene was opened meanwhile' }; }
     given = null; address = null;
     await showWorld(next, { id: null, own: false, fresh: true, name }, 'add');
     if (place) { ui.loading = 'Building it…'; const id = await furnish.addModel(place, null, settings); if (typeof id !== 'string') return id ?? { failed: ui.notice }; choose(null); furnish.begun(); ui.panel = 'add'; stage.value.setView('outside', { atOnce: true }); }
@@ -130,7 +132,7 @@ async function again() {
   const f = furnish.furnishing, old = world, view = ui.view, mine = turn; if (!f || !old) return;
   ui.loading = 'Drawing it again…';
   try {
-    const next = await worldOf({ doc: structuredClone(f.doc), files: old.files, prefabs: old.prefabs }); if (mine !== turn) { next.dispose(); return; }
+    const next = await worldOf({ doc: structuredClone(f.doc), files: old.files, prefabs: old.prefabs }, smaller()); if (mine !== turn) { next.dispose(); return; }
     world = markRaw(next); f.adopt(world); await stage.value?.show(world); old.dispose(); ui.failed = '';
     if (view) stage.value?.setView(view, { atOnce: true });
     told(); if (chosen.value) stage.value?.select(chosen.value.id);
