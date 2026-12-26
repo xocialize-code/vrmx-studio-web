@@ -30,7 +30,7 @@ const OWN = ['hair', 'avatar', 'item', 'scene'], EDITS = ['holds', 'verb', 'make
 /** The folders the build has beside its page without any module; what public/ brings is added to them. */
 const BESIDE = ['assets', 'models', 'samples'];
 
-/** Reads the folders' studio-module.json files. → [{ id, name, title, icon, place?, edits?, folder, entry, wardrobe?, alias, files }], or throws saying what is wrong */
+/** Reads the folders' studio-module.json files. → [{ id, name, title, icon, place?, takes?, edits?, folder, entry, wardrobe?, alias, files }], or throws saying what is wrong */
 export function readModules(list, { own = OWN, beside = BESIDE } = {}) {
   const taken = new Set(own), places = new Set(beside), out = [];
   for (const given of String(list || '').split(':').map((x) => x.trim()).filter(Boolean)) {
@@ -57,11 +57,17 @@ export function readModules(list, { own = OWN, beside = BESIDE } = {}) {
       if (!at.startsWith(folder + path.sep) || (fs.existsSync(at) && !within(folder, at))) throw new Error(`${file}: files names "${from}", which isn't in its folder`);
       return { to, from: at };
     });
-    out.push({ id: m.id, name: m.name, title: m.title, icon: m.icon, ...(m.place ? { place: m.place } : {}), ...(m.edits ? { edits: Object.fromEntries(EDITS.map((k) => [k, m.edits[k]])) } : {}), folder, entry: inside(m.entry), ...(m.wardrobe !== undefined ? { wardrobe: inside(String(m.wardrobe)) } : {}), alias, files });
+    out.push({ id: m.id, name: m.name, title: m.title, icon: m.icon, ...(m.place ? { place: m.place } : {}), ...takesOf(folder, file), ...(m.edits ? { edits: Object.fromEntries(EDITS.map((k) => [k, m.edits[k]])) } : {}), folder, entry: inside(m.entry), ...(m.wardrobe !== undefined ? { wardrobe: inside(String(m.wardrobe)) } : {}), alias, files });
   }
   return out;
 }
 
+/** What the module takes from the others and what the button for that is called (docs/AGENTS.md), from the declaration it has for agents: it is the same for a person. → { takes, use? } or {} */
+function takesOf(folder, file) {
+  const at = path.join(folder, 'agent/module.json'); if (!fs.existsSync(at)) return {};
+  let takes, use; try { ({ takes, use } = JSON.parse(fs.readFileSync(at, 'utf8'))); } catch (e) { throw new Error(`${file}: its agent/module.json can't be read (${e.message})`); }
+  return Array.isArray(takes) && takes.length ? { takes: takes.map(String), ...(typeof use === 'string' && use ? { use } : {}) } : {};
+}
 /** Does a file or folder that is there lie in this folder, with every link followed? */
 function within(folder, at) { return fs.realpathSync(at).startsWith(fs.realpathSync(folder) + path.sep); }
 /** What is in a folder and the folders in it, as paths from it, hidden ones left out: files, and links, which aren't followed. */
@@ -74,7 +80,7 @@ const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'a
 
 /** For vite.config.ts: the plugin, and what resolve.alias and server.fs.allow need. root: this repository's folder. */
 export function moreModules({ root, list = process.env.VRMX_STUDIO_MODULES }) {
-  const shared = path.join(root, 'modules/hair/public'), modules = readModules(list, { beside: [...BESIDE, ...(fs.existsSync(shared) ? fs.readdirSync(shared) : [])] }), rows = modules.map(({ id, name, title, icon, place, edits }) => ({ id, name, title, icon, ...(place ? { place } : {}), ...(edits ? { edits } : {}) }));
+  const shared = path.join(root, 'modules/hair/public'), modules = readModules(list, { beside: [...BESIDE, ...(fs.existsSync(shared) ? fs.readdirSync(shared) : [])] }), rows = modules.map(({ id, name, title, icon, place, takes, use, edits }) => ({ id, name, title, icon, ...(place ? { place } : {}), ...(takes ? { takes } : {}), ...(use ? { use } : {}), ...(edits ? { edits } : {}) }));
   const beside = modules.flatMap((m) => m.files.map((f) => ({ ...f, id: m.id })));
   const theirs = (file) => { const f = String(file).replace(/^\0+/, '').split('?')[0]; return modules.some((m) => f.startsWith(m.folder + path.sep)); };
   return {

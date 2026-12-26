@@ -82,5 +82,5 @@ Then `avatar_look` with `views`: ["front", "back", { "view": "face", "expression
 
 - Sew new garments. Where VRMX Studio has a place for that, `studio_status` names it, and what you sew there comes here with `studio_send`.
 - Paint on clothes, move a hat on her head, or write who may use the character. The person does that in Clothes and in the Character panel.
-- Pose her or make her move. The Animation Studio does that with Spec, who stands in for her: no other character can stand there yet, so don't export her for it. Poses, motions and held things made on Spec fit her.
+- Pose her or make her move. That is the Animation Studio's: `studio_send` with `from`: "avatar" and `to`: "animation" puts her on the stage there, with what she holds. It needs no file, and she needn't be saved.
 - Change anything of the person's that is only in their Library: you put on copies.

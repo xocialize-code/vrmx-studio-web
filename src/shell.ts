@@ -14,6 +14,7 @@
 //              'switcher' is the selector above; the modules read the rest), from ?hosted= or window.__studio.setHosted
 //   handle(id)  a module's handle, mounting the module hidden first if it hasn't been opened (null if it offers none):
 //              how the Avatar asks the hair designer for its hair, or hands it one to edit
+//   offered(id)  the same handle if the module has offered one already, else null: for a question that isn't worth opening it for
 // A module that isn't in front stays mounted with its work as it was, only hidden: it should leave the keyboard alone
 // while `active` isn't its id.
 import type { Component, Ref } from 'vue';
@@ -33,5 +34,6 @@ export interface StudioShell {
   visitBar: Component;
   provide: (id: string, handle: object) => () => void;
   handle: <T = any>(id: string) => Promise<T | null>;
+  offered: <T = any>(id: string) => T | null;
   hosted: Ref<string[]>;
 }

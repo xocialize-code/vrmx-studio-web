@@ -596,12 +596,12 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
 
   /**
    * The character's file as Save would write it now. Nothing of the character changes: it isn't saved, and keeps its revision and its undo list.
-   * → { bytes, fileName, problems (vrmx-core's findings), avatar (the avatar.vrm in it) }
+   * → { id, bytes, fileName, problems (vrmx-core's findings), avatar (the avatar.vrm in it), picture (its thumbnail, a PNG, or null) }
    */
   async function fileNow() {
     if (!state.open) throw new Error('no character is open');
     const b = copyBundle(raw.bundle), { bytes, problems } = await written(b);
-    return { bytes, fileName: fileNameFor(state.name, state.fileName), problems, avatar: b.entries.get(b.manifest.avatar?.file || 'avatar.vrm') };
+    return { id: b.manifest.id, bytes, fileName: fileNameFor(state.name, state.fileName), problems, picture: b.entries.get(b.manifest.thumbnail || 'thumbnail.png') ?? null, avatar: b.entries.get(b.manifest.avatar?.file || 'avatar.vrm') };
   }
 
   // a bundle's look, picture, measurements and permissions written, and the bundle with them. → { bytes, problems, lookChanged, eyesChanged }
@@ -754,6 +754,9 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   /** How the character is now, to be asked later whether it still is (`stillIs`). */
   const asItIs = () => [raw.bundle, raw.doc, raw.eyesDoc, raw.statesDoc, raw.closet, state.name];
   const stillIs = (was) => asItIs().every((x, i) => x === was[i]);
+  let marked = null, marks = 0;
+  /** Who is open and how the character is now, as a word that is another one after every change. → { id, mark }, or null when none is open */
+  const marking = () => { if (!state.open) return null; if (!marked || !stillIs(marked)) { marked = asItIs(); marks++; } return { id: raw.bundle.manifest.id, mark: String(marks) }; };
 
   // the documents and the closet as a step had them
   function goTo(e) {
@@ -1815,7 +1818,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     state,
     newCharacter, openCharacter, saveCharacter, exportVrm, measureNow,
     setEdit, setEdits, undo, redo,
-    asOne, settled, asItIs, stillIs, fileNow, skinShowing,
+    asOne, settled, asItIs, stillIs, marking, fileNow, skinShowing,
     setEyePreset, setEyeSettings,
     editState, setStateDoc, setStateEyePreset, setStateEyeSettings, resetStateEyes, stateEyes,
     stateMouth, stateMouthStart, setStateMouth, resetStateMouth,

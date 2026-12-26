@@ -70,6 +70,10 @@ export interface StudioModule {
   icon: string;
   /** The selector's entry it stands behind, if not one of its own: 'clothes' (src/places.js). */
   place?: string;
+  /** What it takes from the others that is handed to it, by its kind (docs/AGENTS.md), as its agent/module.json says: 'character' puts it into the Avatar Editor's "Use in". */
+  takes?: string[];
+  /** What the button for that is called: "Use in Animation". Left out: "Use in" and its title. */
+  use?: string;
   /** For a module that makes garments: what the Clothes panel needs to send one back to it, and to start a new one. */
   edits?: {
     /** The extension by which an item of its making is known (it holds what the module needs to open it again). */

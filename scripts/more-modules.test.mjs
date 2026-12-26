@@ -41,6 +41,13 @@ test('a module that makes clothes says so', () => {
   assert.deepEqual(JSON.parse(said[0].source), [{ id: 'notes', name: 'Notes', title: 'The Notes', icon: 'file-text', place: 'clothes', edits }]);
 });
 
+test('what a module takes from the others is in its row, from its declaration for agents', () => {
+  const at = folder(good), row = () => { const said = []; moreModules({ root, list: at }).plugin.generateBundle.call({ emitFile: (f) => said.push(f) }); return JSON.parse(said[0].source)[0]; };
+  fs.mkdirSync(path.join(at, 'agent')); const says = (json) => fs.writeFileSync(path.join(at, 'agent/module.json'), json);
+  says(JSON.stringify({ id: 'notes', takes: ['character', 'held'], use: 'Use in Notes' })); assert.deepEqual([row().takes, row().use], [['character', 'held'], 'Use in Notes']);
+  says(JSON.stringify({ id: 'notes', takes: [] })); assert.ok(!('takes' in row())); says('{'); assert.throws(row, /agent\/module.json can't be read/);
+});
+
 test('a module with ready-made clothes names the file that lists them', () => {
   const at = folder({ ...good, place: 'clothes', wardrobe: 'src/wardrobe.js' }), said = [];
   assert.throws(() => readModules(at), /no "src\/wardrobe.js"/);

@@ -40,7 +40,7 @@ import { createPictures, figureInWorker } from './wardrobe/pictures.js';
 import { closetThumbs } from './wardrobe/thumbs.js';
 
 const MODULE_ID = 'avatar';
-const shell = inject<{ switcher: Component; modules?: { id: string; title: string; icon: string; wardrobe?: () => Promise<any>; edits?: { holds: string; verb: string; make: string; about: string } }[]; active?: { value: string }; hosted?: { value: string[] }; open?: (id: string) => void; provide?: (id: string, h: object) => () => void; handle?: (id: string) => Promise<any> } | null>('vrmx-studio-shell', null);
+const shell = inject<{ switcher: Component; modules?: { id: string; title: string; icon: string; takes?: string[]; use?: string; wardrobe?: () => Promise<any>; edits?: { holds: string; verb: string; make: string; about: string } }[]; active?: { value: string }; hosted?: { value: string[] }; open?: (id: string) => void; provide?: (id: string, h: object) => () => void; handle?: (id: string) => Promise<any> } | null>('vrmx-studio-shell', null);
 // inside the shell, the keys are this module's only while it is in front
 const inFront = () => !shell?.active || shell.active.value === MODULE_ID;
 
@@ -972,6 +972,22 @@ function showPlace(id: string) { if (id !== place()) showPanel(id === 'clothes' 
 const undoLabel = computed(() => ch.history.undo[ch.history.undo.length - 1] || '');
 const redoLabel = computed(() => ch.history.redo[ch.history.redo.length - 1] || '');
 
+// ---- to other places of the studio (docs/AGENTS.md, "What others hand to it"): the character as Save would write it, to a module that takes one
+const takers = (shell?.modules ?? []).filter((m: any) => m.id !== MODULE_ID && m.takes?.includes('character')).map((m: any) => ({ ...m, use: m.use ?? `Use in ${m.title}` }));
+/** The character for another module. Nothing of the character changes, and it needn't be saved. */
+async function personFile() {
+  if (!store.settled()) await new Promise((done) => setTimeout(done, 1200));   // a slider that is still moving
+  const { mark } = store.marking()!, f = await store.fileNow();
+  return { id: f.id, mark, name: f.fileName, bytes: f.bytes, picture: f.picture ? new Blob([f.picture], { type: 'image/png' }) : null };
+}
+async function useIn(m: any) {
+  if (!ch.open || ch.busy) return; ch.error = ''; ch.busy = `Sending ${ch.name} to ${m.title}…`;
+  try {
+    const f = await personFile(), to = await shell!.handle!(m.id), r = to?.take ? await to.take({ kind: 'character', ...f }) : { ok: false, message: `${m.title} couldn’t be opened.` };
+    if (!r?.ok) throw new Error(r?.message || `${m.title} didn’t take the character.`); shell!.open!(m.id);
+  } catch (e: any) { ch.error = e?.message || String(e); showPanel('character'); } finally { ch.busy = ''; }   // that panel says it
+}
+
 const menus = computed(() => [
   { id: 'avFile', label: 'File', items: [
     { id: 'av-new', label: 'New Character', action: newCharacter },
@@ -980,6 +996,7 @@ const menus = computed(() => [
     { id: 'av-save', label: 'Save', key: '⌘S', action: save, disabled: !ch.open || !!ch.busy },
     { sep: true },
     { id: 'av-export-vrm', label: 'Export VRM…', key: '⇧⌘E', action: exportVrm, disabled: !ch.open || !!ch.busy },
+    ...(takers.length ? [{ sep: true }, ...takers.map((m: any) => ({ id: `av-use-${m.id}`, label: m.use, action: () => useIn(m), disabled: !ch.open || !!ch.busy }))] : []),
   ] },
   { id: 'avEdit', label: 'Edit', items: [
     { id: 'av-undo', label: undoLabel.value ? `Undo ${undoLabel.value}` : 'Undo', key: '⌘Z', action: undo, disabled: !undoLabel.value || atWork.value },
@@ -1156,7 +1173,7 @@ onMounted(() => {
     },
   });
   window.addEventListener('keydown', onKey);
-  takeBack = shell?.provide?.(MODULE_ID, { agent, wearHairItems, wearOutfitItems, wearHostClothes, take, itemRevisions, place, showPlace }) || null;
+  takeBack = shell?.provide?.(MODULE_ID, { agent, wearHairItems, wearOutfitItems, wearHostClothes, take, person: () => store.marking(), personFile, itemRevisions, place, showPlace }) || null;
   startStage();
 });
 let takeBack: (() => void) | null = null;
@@ -1189,6 +1206,7 @@ onBeforeUnmount(() => {
         <span class="hs-select" style="width: 132px"><select id="av-expression" :value="ui.expression" aria-label="Expression" :disabled="!ui.expressions.length" @change="setExpression(($event.target as HTMLSelectElement).value)"><option v-for="x in expressions" :key="x.value" :value="x.value">{{ x.label }}</option></select><Icon name="chevron-down" class="chev" /></span>
         <button id="av-blink" type="button" class="hs-btn" :disabled="!ui.expressions.includes('blink')" title="Blink once" @click="stage?.blink()"><Icon name="eye" />Blink</button>
         <button id="av-appear-btn" type="button" class="hs-btn" :disabled="!stage?.model" title="Play the appear animation again" @click="stage?.appear()"><Icon name="sparkles" />Appear</button>
+        <button v-for="m in takers" :id="`av-use-${m.id}-btn`" :key="m.id" type="button" class="hs-btn" :disabled="!ch.open || !!ch.busy" :title="`This character in ${m.title}, as she is now. It needn’t be saved`" @click="useIn(m)"><Icon :name="m.icon" />{{ m.use }}</button>
       </div>
 
       <nav class="hs-rail" aria-label="Panels">

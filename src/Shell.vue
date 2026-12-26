@@ -66,11 +66,14 @@ function handle<T = any>(id: string): Promise<T | null> {
   });
 }
 
+/** The handle of a module that is there already. */
+const offered = <T = any>(id: string): T | null => handles.get(id) ?? null;
+
 // the entry that is lit; a module behind two of them says which (its handle's place())
 const place = computed(() => placeAt(places, active.value, handles.get(active.value)?.place?.() ?? null));
 watch([active, place], setAddress);
 
-provide<StudioShell>(SHELL_KEY, { modules: MODULES, active, open, places, place, go, switcher: markRaw(ModuleSwitch), visitBar: markRaw(VisitBar), provide: offer, handle, hosted });
+provide<StudioShell>(SHELL_KEY, { modules: MODULES, active, open, places, place, go, switcher: markRaw(ModuleSwitch), visitBar: markRaw(VisitBar), provide: offer, handle, offered, hosted });
 
 // window.__studio: the shell's handle for a host (VRMX Studio on the Mac shows its own module selector) and sessions.
 // onModule(fn) hears fn(id) whenever another module comes to the front; never reload the page to switch.

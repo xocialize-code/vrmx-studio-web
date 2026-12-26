@@ -51,6 +51,8 @@ take({ kind, name, url, … }) → { ok: true, name, place } | { ok: false, mess
 
 - `kind` is one of those it takes, and `name` what the thing is called. At `url` the page reads the file, whose ending the name has.
 - What isn't one file, or belongs to a host's Library, comes with more: eyes as `id` and `data` (`{ template, files }`, `docs/avatar/HOST.md`), something to wear as the `id` of its project, a model for a scene as `model` and `settings` (`docs/scene/HOST.md`), so that it can go on being changed there.
+- A character comes from the Avatar Editor, which has a button for each module that takes one. She is a copy, saved or not: `id`, `bytes` (a `.vrmxa`), `picture` (a PNG as a Blob, or null) and `mark`, a word that changes with every change of hers. A module that shows her asks
+  `shell.offered('avatar')?.person()` when somebody comes back to it: `{ id, mark }` of the one that is open there. Is it the same `id` with another `mark`, then `personFile()` gives her as she is now. The last five that were handed over are kept for all modules in `src/studio/people.js`.
 - It goes into what is open, as one step of undo. With nothing open, something new begins for it.
 - `place` is the entry of the selector that shows it, where the module has more than one. `message` is a sentence for the person, who sees it.
 

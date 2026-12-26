@@ -167,6 +167,11 @@ describe('looking, reading and checking', () => {
 });
 
 describe('files', () => {
+  it('hands her to another module as she is now, and says when she was changed since', async () => {
+    const t = await start(), was = t.store.marking(); expect(t.store.marking()).toEqual(was); const f = await t.store.fileNow(); expect([f.id, t.store.marking()]).toEqual([was.id, was]);
+    expect([...f.picture.subarray(1, 4)].map((c) => String.fromCharCode(c)).join('')).toBe('PNG'); expect((await readBundle(f.bytes)).manifest.id).toBe(was.id);
+    await t.doing({ do: 'wear', what: 'Dress' }); const now = t.store.marking(); expect(now.id).toBe(was.id); expect(now.mark).not.toBe(was.mark); expect(t.store.marking()).toEqual(now);
+  });
   it('gives her file without saving her, and saves her once the person has kept it', async () => {
     const t = await start(); await t.doing({ do: 'wear', what: 'Dress' }); const r = await t.agent('export', { format: 'character' }); expect([r.file.name, r.kept, t.ch.dirty]).toEqual(['Mira.vrmxa', true, true]);
     await t.agent('kept', { format: 'character', name: 'Mira 2.vrmxa' }); expect([t.ch.dirty, t.ch.fileName, t.ch.revision]).toEqual([false, 'Mira 2.vrmxa', 1]);
