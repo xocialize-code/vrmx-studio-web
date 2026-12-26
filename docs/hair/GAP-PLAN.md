@@ -3897,6 +3897,13 @@ plan and BEST-PRACTICES say of its spring bones still holds.
 - **Tests:** 89 in `modules/avatar/tests/still.test.js`, for both stages.
 - **Changed with it:** the frame rate in the status bar is measured while something moves, and stays as it was at rest.
 
+### The stage rests when nobody looks (2026-12-26)
+
+- **What:** out of sight for 10 minutes, or at once when the Mac runs short of memory, the hair designer gives back its graphics (`@/stage/nap.js`, `src/naps.js` in the shell). The hair, the steps to undo, what is chosen and the camera stay as they are. It never rests with something unsaved, with steps to undo, while a hair is loading or generated, or while an agent works in it.
+- **The finding:** 100 to 170 MB come back. The first version came back slightly darker: the light of the room around had been painted by the old renderer, and the materials were made before the new one had painted it again.
+- **The check:** in the Mac app, with a red sample, a group chosen and the view from the left: after a rest the picture has no differing point, and the state is the same. It draws again after about 0.25 s.
+- **Tests:** 16 in `modules/avatar/tests/nap.test.js`, for all stages.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or

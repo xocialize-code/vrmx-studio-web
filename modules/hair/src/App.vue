@@ -15,6 +15,7 @@ import ColourRow from '@/components/ColourRow.vue';
 import Icon from '@/components/Icon.vue';
 import { SCENE_SUN, previewLightOf } from '@/stage/framing.js';
 import { pace } from '@/stage/pace.js';
+import { napOf } from '@/stage/nap.js';
 import MenuBar from './components/MenuBar.vue';
 import type { Menu } from './components/MenuBar.vue';
 import ViewCube from './components/ViewCube.vue';
@@ -1813,7 +1814,8 @@ const agent = useAgent({
 async function onReady(r: any) {
   Object.assign(info, r); if (r.note) ed.ui.message = r.note; refsRev.value++; await restoreProject(); openFromAddress();
   // offered once the kept project is back, so the Avatar never takes an empty hairstyle by mistake
-  takeBack = shell?.provide?.('hair', { agent, itemsForAvatar, openFromAvatar, askAuthor: () => openExport('avatar'), thumbnail: async (glb: Uint8Array) => (await view.value?.thumbnail(glb, { size: 256 })) || null, state: () => ({ curves: ed.document.curves.length, name: exportForm.name, item: project.item }), projectIcon: async () => { await Promise.race([restored, new Promise((r) => setTimeout(r, 15000))]); clearTimeout(iconTimer); await drawIcon(); return projectIcon.value ? { png: projectIcon.value.png, name: exportForm.name.trim() || 'Hair', locks: ed.document.curves.length } : null; } }) || null;
+  takeBack = shell?.provide?.('hair', { agent, itemsForAvatar, openFromAvatar, askAuthor: () => openExport('avatar'), thumbnail: async (glb: Uint8Array) => (await view.value?.thumbnail(glb, { size: 256 })) || null, state: () => ({ curves: ed.document.curves.length, name: exportForm.name, item: project.item }), projectIcon: async () => { await Promise.race([restored, new Promise((r) => setTimeout(r, 15000))]); clearTimeout(iconTimer); await drawIcon(); return projectIcon.value ? { png: projectIcon.value.png, name: exportForm.name.trim() || 'Hair', locks: ed.document.curves.length } : null; },
+    nap: napOf(() => view.value?.stage, () => ({ unsaved: unsaved.value, steps: !!(ed.ui.undoName || ed.ui.redoName || meshUndo.length), busy: busy.value || tryOn.on || tryOn.busy || presetForm.busy })) }) || null;
 }
 // Links that open the editor in a given state, for showing a step in a browser that can't click (Craft Anything's panel)
 // or sharing it: ?example=1 (the example generated hair) · ?guide=PATH (a generated hair from this site, in place of the

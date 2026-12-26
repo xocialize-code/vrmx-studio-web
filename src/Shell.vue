@@ -7,6 +7,7 @@ import { SHELL_KEY, type StudioShell } from './shell';
 import { placeAt, placesOf } from './places.js';
 import ModuleSwitch from './ModuleSwitch.vue';
 import VisitBar from './VisitBar.vue';
+import { createNaps } from './naps.js';
 
 const asked = new URLSearchParams(location.search).get('module');
 const places = placesOf(MODULES);
@@ -34,6 +35,7 @@ function setAddress() {
 
 function open(id: string) {
   if (!MODULES.some((m) => m.id === id) || id === active.value) return;
+  naps.came(id, active.value);
   active.value = id;
   opened.value = new Set([...opened.value, id]);
   setTitle();
@@ -55,7 +57,14 @@ function offer(id: string, handle: object) {
   waiting.delete(id);
   return () => { if (handles.get(id) === handle) handles.delete(id); };
 }
-function handle<T = any>(id: string): Promise<T | null> {
+/** Awake: whoever asks a place for something finds its graphics there (naps.js). */
+async function handle<T = any>(id: string): Promise<T | null> {
+  if (id !== active.value || document.hidden) naps.asked(id);
+  const h = await there<any>(id);
+  try { await h?.nap?.wake(); } catch (e) { console.error(`[shell] ${id}:`, e); }
+  return h;
+}
+function there<T = any>(id: string): Promise<T | null> {
   if (handles.has(id)) return Promise.resolve(handles.get(id) as T);
   if (!MODULES.some((m) => m.id === id)) return Promise.resolve(null);
   opened.value = new Set([...opened.value, id]); // mounted, still hidden
@@ -65,6 +74,13 @@ function handle<T = any>(id: string): Promise<T | null> {
     waiting.set(id, [...(waiting.get(id) || []), done]);
   });
 }
+
+// places nobody has looked at for a while let go of their graphics, and make them anew when they are needed again
+const naps = createNaps({ handle: (id) => handles.get(id) ?? null, opened: () => [...opened.value], front: () => active.value });
+const napTimer = setInterval(() => naps.check(), 30_000);
+const onSight = () => naps.away(document.hidden);
+document.addEventListener('visibilitychange', onSight); onSight();
+onBeforeUnmount(() => { clearInterval(napTimer); document.removeEventListener('visibilitychange', onSight); });
 
 /** The handle of a module that is there already. */
 const offered = <T = any>(id: string): T | null => handles.get(id) ?? null;
@@ -91,6 +107,8 @@ watch(place, (id) => tell(placeListeners, id));
   get place() { return place.value; },
   go,
   onPlace(fn: (id: string | null) => void) { placeListeners.add(fn); return () => placeListeners.delete(fn); },
+  // places at rest (naps.js): naps.check({ short: true }) when the computer runs short of memory → [{ id, rests, why }]
+  naps,
   get hosted() { return [...hosted.value]; },
   setHosted(parts: string[]) { hosted.value = listOf(parts); },
   // what a module offers the others (shell.ts handle): for a host, which reaches a module that is not in front

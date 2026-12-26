@@ -119,6 +119,21 @@ The Avatar Editor's stage, which the Item Designer, the Animation Studio and Gar
 - **Whoever draws a picture themselves** calls `renderer.updateFrame?.()` before it, since the renderers have no clock of their own any more (`ownFrames`). Without it the picture shows the light and the camera of the one before.
 - **When a stage doesn't rest,** `stage.still.why` says what the last pictures were drawn for. When something doesn't show, set `stage.still.every = 0`: that takes away the one picture a second which it draws in any case, as a net under all this.
 
+### A place at rest
+
+A module that nobody has seen for 10 minutes gives back its graphics memory, a few hundred MB, or at once when the computer runs short of memory. Its page stays as it is, with the work, the steps to undo, what is chosen and the camera. Only the renderer goes, and it is made anew when somebody looks, in about a quarter of a second (`src/studio/stage/nap.js`; the rule is in `src/naps.js`). A module takes part by offering `nap` with its handle:
+
+```js
+import { napOf } from '@/stage/nap.js';
+provide(MODULE_ID, { /* … */ nap: napOf(() => stage, () => ({ unsaved, steps, busy })) });
+```
+
+- **It rests only when all three are false:** `unsaved` (something the person could lose), `steps` (there is something to undo or redo) and `busy` (work under way: loading, sewing, exporting, a question that is open). A module without `nap` never rests.
+- **Nor does it rest** in front of somebody, or within 10 minutes after another place, the app or an agent asked for its handle. Asking for the handle wakes it first, so whoever has it can go on as always.
+- **With the Avatar Editor's stage there is nothing else to do.** Things hung into `stage.scene` stay there. Materials made for the old renderer are made anew by three.js. Don't keep `stage.host` or its renderer in a variable, since both are others after a rest: ask the stage for them each time.
+- **What was painted by the renderer itself** (a render target, the light of the room) is gone with it. Paint it again when the stage wakes. The light of the room is done for you.
+- **To try it:** `window.__studio.naps.check({ short: true })` lets everything rest that may, and says for each place why not. `spikes/perf/napping.py` in the 3D-build-engine repository gives each place some work, lets it rest and compares picture and state.
+
 ## For AI agents
 
 A module can let agents work in it, by a declaration and one function: `docs/AGENTS.md`. `docs/example-module` is a small module with everything on this page that it needs, and on that one.

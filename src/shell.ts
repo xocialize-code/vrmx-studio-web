@@ -9,7 +9,8 @@
 //   switcher   the module selector, for the module to show in its top row where its own title would be
 //   visitBar   the bar over a module's stage while it edits a garment for the Clothes panel (src/VisitBar.vue): what is
 //              edited, Cancel and Done
-//   provide(id, handle)  a module offers the others a handle (plain functions); → a function that takes it back
+//   provide(id, handle)  a module offers the others a handle (plain functions); → a function that takes it back. Its `nap` lets the
+//              module give back its graphics while nobody looks (docs/MORE-MODULES.md, "A place at rest")
 //   hosted     the parts a host (VRMX Studio on the Mac) shows with its own controls in place of the page's (a ref:
 //              'switcher' is the selector above; the modules read the rest), from ?hosted= or window.__studio.setHosted
 //   handle(id)  a module's handle, mounting the module hidden first if it hasn't been opened (null if it offers none):

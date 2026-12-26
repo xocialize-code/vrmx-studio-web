@@ -18,6 +18,7 @@ import { LookRound } from './lookRound.js';
 import { createHands } from './hands.js';
 import { goOnWhenCovered } from '@/stage/covered.js';
 import { ownFrames, pace } from '@/stage/pace.js';
+import { createNap } from '@/stage/nap.js';
 import { handOver } from './pictures.js';
 import { FOV, lensOf, poseOf, poseOfThing } from './views.js';
 
@@ -171,7 +172,8 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
   /** → whether anything moves (pace.js) */
   function tick(/** @type {number} */ now) {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
-    if (!state.active || !state.world || rh.lost) return false;
+    if (state.active && nap.on && !document.hidden) { nap.wake().catch(() => {}); return false; }
+    if (!state.active || !state.world || rh.lost || nap.on) return false;
     if (state.walk) { rh.renderer.updateFrame?.(); stride(dt); frames++; onWalk(false); return true; }
     if (state.world.step(dt)) { moved(); const n = state.chosen ? state.world.thing(state.chosen) : null; if (n) outline(n); }
     const f = state.flight;
@@ -213,6 +215,31 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     } catch (e) { onLost(`The graphics card was lost and the scene couldn’t be drawn again (${/** @type {any} */ (e)?.message ?? e}). Reload the page and open it again.`); } finally { recovering = false; }
   }
 
+  // ---- at rest -------------------------------------------------------------------------------------------------------
+  // Hidden for long, it lets go of its graphics (nap.js). A scene's pictures aren't kept in the page either, so the page reads the scene again when somebody looks (`onAgain`), and
+  // the camera goes on from where it was.
+  let before = /** @type {any} */ (null);
+  const graphics = createNap({
+    host: () => rh, make: (o) => RenderHost.create(o), set: (h) => { if (h.naps) rh = h; else adopt(h); },
+    may: () => (state.disposed || recovering ? 'it is closing' : state.active && !document.hidden ? 'somebody looks at it' : state.walk ? 'somebody walks in it' : ''),
+    async back() {
+      colour(); hands?.recolour(); resize(); await onAgain(); const p = before; before = null; if (!p || !state.world) return;
+      state.flight = null; round.stop(); camera.position.copy(p.position); camera.quaternion.copy(p.quaternion); camera.fov = p.fov; orbit.enabled = p.orbit; orbit.target.copy(p.target); if (p.orbit) orbit.update(); else round.start();
+      state.view = p.view; state.own = p.own; state.lens = p.lens && p.view ? state.world.tree.find(p.view.slice(7)).props : null; onView(p.view); span(); state.dirty = true;
+    },
+    failed: (e) => onLost(`The scene couldn’t be drawn again (${e?.message ?? e}). Reload the page and open it again.`),
+  });
+  const nap = {
+    get on() { return graphics.on; }, why: graphics.why, wake: graphics.wake,
+    now() {
+      const why = graphics.why(); if (why || graphics.on) return why;
+      if (state.flight) arrive(state.flight.to);
+      before = state.world ? { position: camera.position.clone(), quaternion: camera.quaternion.clone(), fov: camera.fov, orbit: orbit.enabled, target: orbit.target.clone(), view: state.view, own: state.own, lens: !!state.lens } : null;
+      select(null); rh.detach(); state.world = null; canvas.style.visibility = 'hidden';
+      return graphics.now();
+    },
+  };
+
   /** Before a picture is read from the canvas. WebKit hands out one of a WebGPU canvas a frame, however often it is drawn, and a covered page has no frames: a new buffer has a new one. */
   const anew = () => { if (rh.backend !== 'webgl') canvas.width = canvas.width; };   // eslint-disable-line no-self-assign
   /** Every picture the scene's models use, once. */
@@ -227,7 +254,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
   function still(/** @type {any} */ world) { for (const n of world.tree.all()) if (/Light$/.test(n.type) && n.props.shadowUpdate !== 'once') n.props = { ...n.props, shadowUpdate: 'once' }; }
 
   const api = {
-    canvas, camera, get hands() { return hands; },
+    canvas, camera, get hands() { return hands; }, /** Its graphics let go while nobody looks: now() → '' or why not, wake(), on. */ nap,
     get backend() { return rh.backend; }, /** the engine's render host, for tests */ get host() { return rh; }, get world() { return state.world; }, get view() { return state.view; }, get look() { return state.look; }, get frames() { return frames; }, get chosen() { return state.chosen; },
     /** Show a scene, or nothing. Resolves once it is on the screen. */
     async show(/** @type {any} */ world, { view = 'outside' } = {}) {

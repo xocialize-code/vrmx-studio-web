@@ -34,6 +34,7 @@ import { untone } from '@/stage/tonemap.js';
 import { goOnWhenCovered } from '@/stage/covered.js';
 import { createStill } from '@/stage/still.js';
 import { ownFrames, pace } from '@/stage/pace.js';
+import { createNap } from '@/stage/nap.js';
 import { VIEWS, RELAXED, COMPILE_WAIT_MS, rendererChoice, framingOf, closeOn } from './views.js';
 import { BLUSH_COLOUR } from '../states/show.js';
 
@@ -285,6 +286,16 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
   let frames = 0, away = false;
   // drawn when something is different from the last picture, and not otherwise (still.js)
   const still = createStill({ scene: () => rh.scene, camera: () => camera, renderer: () => rh.renderer, element: host, look: (w) => { w.which(keyNode.props); w.which(envNode.props); } });
+  /** What was playing is over: nobody saw it, and hidden it would never end. */
+  const over = () => { for (const p of [...plays]) p.cancel(); state.reveal = null; return ''; };
+  // hidden for long, it lets go of its graphics, and nothing else (nap.js); looked at again, or asked for a picture, it makes them anew
+  const nap = createNap({
+    host: () => rh, make: (o) => RenderHost.create(o),
+    set: (h) => { if (h.naps) rh = h; else adopt(h); },
+    may: () => (disposed || recovering ? 'it is closing' : !unseen() ? 'somebody looks at it' : compiling || leaving ? 'it is drawing' : over()),
+    async back(h) { nodes = await nodesFor(h); if (disposed) return; resize(); await compileAll(COMPILE_WAIT_MS); still.touch(); h.onLost = (l) => recover(l); },
+    failed: (e) => { state.lost = `The stage couldn't draw again (${e?.message ?? e}). Reload the page to draw again.`; onLost?.(state.lost); },
+  });
   function stepBlink(dt) {
     const em = state.vrm?.expressionManager;
     if (!em || blinking.t < 0) return;
@@ -309,6 +320,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
     // nothing drawn while hidden: the GPU stays free for the module in front. The reveal runs on its own clock, so one
     // that was playing when the module was hidden has finished when it is shown again.
     if (rh.lost || hidden()) { away = true; return false; }
+    if (nap.on) { if (!document.hidden) nap.wake().catch(() => {}); return false; }
     if (away) { away = false; still.touch(); }
     step(dt);
     if (plays.size) still.touch(); // a reveal plays in shaders of its own
@@ -724,6 +736,8 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
     get frames() { return frames; },
     /** What decides whether it is drawn (still.js): touch() after a change that can't be seen by looking. */
     still,
+    /** Its graphics let go while nobody looks (nap.js): now() → '' or why not, wake(), on. */
+    nap,
     get model() { return state.vrm || state.root; },
     /** The MToon class models load with here (MToonNodeMaterial on WebGPU), null where it is three-vrm's own: what a
      *  caller drawing its own meshes in MToon (the Item Designer's garments) makes them with. */
@@ -1027,6 +1041,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
      * it now (hidden, lost, nothing loaded, or the build-up still playing).
      */
     async thumbnail({ size = 512 } = {}) {
+      if (nap.on && !hidden()) await nap.wake();
       if (unseen()) endReveal();
       if (disposed || rh.lost || hidden() || !state.root || !state.box || state.reveal) return null;
       const em = state.vrm?.expressionManager;
@@ -1089,7 +1104,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
      * @param {{ views: { way: number[], at?: number[], size?: number, box?: { min: number[], max: number[] }, before?: () => void }[], width: number, height: number, plain?: boolean, each: (canvas: HTMLCanvasElement, i: number, across?: number) => void }} o
      */
     async shots({ views, width, height, plain: asPlain = false, each }) {
-      await state.ready;
+      await state.ready; await nap.wake();
       if (state.reveal && !unseen()) await Promise.race([state.reveal.finished, new Promise((res) => setTimeout(res, 2500))]);
       if (disposed || rh.lost || !state.root) throw new Error('the stage can’t draw just now');
       endReveal();
@@ -1147,6 +1162,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
      */
     async pictureOf(objects, { size = 256, margin = 1.15, from = 'front', pitch = 0 } = {}) {
       const list = (objects || []).filter(Boolean);
+      if (nap.on) await nap.wake();
       if (disposed || rh.lost || !list.length || state.reveal) return null;
       const keep = new Set();
       for (const o of list) o.traverse((x) => keep.add(x));

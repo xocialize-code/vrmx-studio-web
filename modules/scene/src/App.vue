@@ -133,7 +133,7 @@ async function again() {
     const next = await worldOf({ doc: structuredClone(f.doc), files: old.files, prefabs: old.prefabs }); if (mine !== turn) { next.dispose(); return; }
     world = markRaw(next); f.adopt(world); await stage.value?.show(world); old.dispose(); ui.failed = '';
     if (view) stage.value?.setView(view, { atOnce: true });
-    told();
+    told(); if (chosen.value) stage.value?.select(chosen.value.id);
   } catch (e: any) { ui.failed = problemOf(e); } finally { if (mine === turn) ui.loading = ''; }
 }
 /** One of the host's. */
@@ -441,13 +441,24 @@ async function take({ kind, name, url, model, settings, bytes, mark, picture }: 
   const id = model ? await furnish.addModel(model, null, settings ?? {}) : url ? await furnish.addFile(new File([await (await fetch(url)).blob()], name)) : null;
   return typeof id === 'string' ? { ok: true, name: world?.about(id)?.name ?? name } : { ok: false, message: ui.notice || 'Something else is being done in Scenes just now. Try it again in a moment.' };
 }
+// ---- at rest (docs/MORE-MODULES.md) --------------------------------------------------------------------------------------
+/** What is open here that somebody could miss; the shell decides by it whether Scenes may rest. */
+const mind = () => ({ unsaved: !!scene.value && furnish.unsaved.value, steps: !!furnish.past.value.undo || !!furnish.past.value.redo, busy: !!ui.loading || !!question.value || !!walk || !!entering || !!furnish.making.value });
+const resting = {
+  mind, get on() { return !!stage.value?.nap.on; }, wake: async () => { await stage.value?.nap.wake(); },
+  /** The graphics go, and the scene with its pictures. Its document, the steps to undo and what is chosen stay, and it is read again from them. */
+  now() { if (!stage.value) return 'it is not there yet'; const why = stage.value.nap.now(); if (!why) world?.dispose(); return why; },
+};
+/** Everything that is done here from outside finds the scene there. */
+const awake = <T extends (...a: any[]) => any>(fn: T) => (...a: any[]) => (resting.on ? resting.wake().then(() => fn(...a)) : fn(...a));
+
 let takeBack: (() => void) | null = null;
 onMounted(async () => {
-  installHandle({ ready, state: () => plain(state.value), menus: () => plain(menuData.value), listen: (get, fn) => listen(get, fn), actions, setHost, host: () => ({ parts: Object.keys(host).filter((k) => (host as any)[k]) }), about: (id) => plain(world?.about(id) ?? null), stage: () => stage.value });
+  installHandle({ ready, state: () => plain(state.value), menus: () => plain(menuData.value), listen: (get, fn) => listen(get, fn), actions: Object.fromEntries(Object.entries(actions).map(([k, fn]) => [k, awake(fn)])), setHost, host: () => ({ parts: Object.keys(host).filter((k) => (host as any)[k]) }), about: (id) => plain(world?.about(id) ?? null), stage: () => stage.value });
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKeyUp); window.addEventListener('blur', onBlur); document.addEventListener('copy', onCopy); document.addEventListener('cut', onCut); document.addEventListener('paste', onPaste);
-  takeBack = shell?.provide?.(MODULE_ID, { openUrl, take, agent: actions.agent }) ?? null;
+  takeBack = shell?.provide?.(MODULE_ID, { openUrl: awake(openUrl), take: awake(take), agent: awake(actions.agent), nap: resting }) ?? null;
   try {
-    const s = await createSceneStage(stageHost.value as HTMLElement, { onPick: choose, onUse: useOnStage, onMoved: (list: any, what: string) => furnish.moved(list, what), onHold, bound: boundTo, onView: (v: string | null) => { ui.view = v; inside.value = !!stage.value?.inside; }, onLost: (m: string) => (ui.failed = m), onWalk: walked, onAgain: () => void again() });
+    const s = await createSceneStage(stageHost.value as HTMLElement, { onPick: choose, onUse: useOnStage, onMoved: (list: any, what: string) => furnish.moved(list, what), onHold, bound: boundTo, onView: (v: string | null) => { ui.view = v; inside.value = !!stage.value?.inside; }, onLost: (m: string) => (ui.failed = m), onWalk: walked, onAgain: () => again() });
     stage.value = markRaw(s); s.setActive(inFront());
   } catch (e: any) { console.error('[scene]', e); ui.failed = `This browser can’t draw scenes: ${e?.message ?? e}`; }
   markReady();

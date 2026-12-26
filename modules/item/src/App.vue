@@ -7,6 +7,7 @@ import { computed, inject, markRaw, onBeforeUnmount, onMounted, reactive, ref, s
 import MenuBar from '@hair/components/MenuBar.vue';
 import Icon from '@/components/Icon.vue';
 import { createStage } from '@avatar/stage/stage.js';
+import { napOf } from '@/stage/nap.js';
 import { createRest } from '@avatar/stage/rest.js';
 import { VIEWS, VIEW_NAMES, revealLook } from '@avatar/stage/views.js';
 import { LICENCES } from '@hair/core/export.js';
@@ -856,6 +857,7 @@ onMounted(() => {
     itemsForAvatar, editFromAvatar, askAuthor: () => { showPanel('export'); error.value = noAuthor; }, worn: wornOnAvatar,
     // for a host with a picture reader, with the designer in front or not (docs/item/HOST.md, "A reading")
     readingQuestion, reading: hostActions.reading, openReading: hostActions.openReading,
+    nap: napOf(() => stage.value, () => ({ unsaved: unsaved.value, steps: !!os.undoLabel || !!os.redoLabel, busy: !!(visit.value || workState.busy || exportState.busy || ui.loading) })),
   }) || null;
 });
 onBeforeUnmount(() => {

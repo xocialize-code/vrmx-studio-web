@@ -22,6 +22,7 @@ import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from '@pixiv/three-v
 import { exactPictures } from '@vrmxg/pictures';
 import { createStill } from '@/stage/still.js';
 import { ownFrames, pace } from '@/stage/pace.js';
+import { createNap } from '@/stage/nap.js';
 import { RenderHost, warmUpWebGPU } from '@vrmxg/render';
 import { SceneTree } from '@vrmxg/core';
 import { m0Registry } from '@vrmxg/registry/m0';
@@ -71,21 +72,24 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
   canvas.style.height = '100%';
   host.appendChild(canvas);
 
-  const rh = await RenderHost.create({ canvas, backend: choice });
+  let rh = await RenderHost.create({ canvas, backend: choice });
   const tree = new SceneTree({ registry: m0Registry() }).instantiate(structuredClone(STAGE_DOC));
   const keyNode = tree.find('key'), envNode = tree.find('env');
   const stage = tree.find('stage').object3d;
   const camera = new THREE.PerspectiveCamera(STAGE_FOV, 1, 0.01, 50);
   camera.position.set(0, 1.45, 1.6);
-  rh.interpolate = false; // nothing steps: the tree is drawn as it is
-  rh.camera = camera;
-  rh.renderer.setClearColor?.(0x000000, 0);
-  ownFrames(rh.renderer);
+  function adopt(h) {
+    rh = h;
+    rh.interpolate = false; // nothing steps: the tree is drawn as it is
+    rh.camera = camera;
+    rh.renderer.setClearColor?.(0x000000, 0);
+    ownFrames(rh.renderer);
+    if (rh.tree !== tree) rh.attach(tree);
+    rh.onLost = (lost) => onLost?.(`The GPU was lost (${lost?.message || lost?.reason || 'no reason given'}). Reload the page to draw again.`);
+  }
+  adopt(rh);
   // the page's first renderer, which the engine keeps, has nothing to tick for either
   if (rh.renderer.isWebGPURenderer) ownFrames((await warmUpWebGPU()).renderer);
-  rh.attach(tree);
-  rh.onLost = (lost) => onLost?.(`The GPU was lost (${lost?.message || lost?.reason || 'no reason given'}). Reload the page to draw again.`);
-  const scene = rh.scene;
 
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -236,11 +240,20 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
   // drawn when something is different from the last picture, and not otherwise (still.js)
   const still = createStill({ scene: () => rh.scene, camera: () => camera, renderer: () => rh.renderer, element: host, look: (w) => { w.which(keyNode.props); w.which(envNode.props); } });
   let away = false;
+  // hidden for long, it lets go of its graphics, and nothing else (nap.js); looked at again, or asked for a picture, it makes them anew
+  const nap = createNap({
+    host: () => rh, make: (o) => RenderHost.create(o),
+    set: (h) => { if (h.naps) rh = h; else adopt(h); },
+    may: () => (state.disposed ? 'it is closing' : host.clientWidth && !document.hidden ? 'somebody looks at it' : ''),
+    async back() { resize(); await rh.warmUp(rh.scene, { camera, draw: false }).catch((e) => console.info('[stage] compile:', e?.message ?? e)); still.touch(); },
+    failed: (e) => onLost?.(`The stage couldn't draw again (${e?.message ?? e}). Reload the page to draw again.`),
+  });
   function loop(now) {
     timer.update(now);
     const dt = Math.min(timer.getDelta(), 0.05);
     // nothing drawn while its host is hidden (another module of the shell in front): the GPU is that module's
     if (rh.lost || host.clientWidth === 0) { away = true; return false; }
+    if (nap.on) { if (!document.hidden) nap.wake().catch(() => {}); return false; }
     if (away) { away = false; still.touch(); }
     controls.update();
     aimLight();
@@ -452,6 +465,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
 
   /** `draw(root)` with the hair item (GLB bytes) worn at rest and everything else set aside: the view, the light, what is tried on. All of it is put back after. */
   async function aside(bytes, draw) {
+    await nap.wake();
     const was = { pos: camera.position.clone(), target: controls.target.clone(), near: camera.near, far: camera.far, shift };
     const keep = state.tryOn; // something tried on: set aside, put back after
     if (keep) { state.tryOn = null; keep.root.visible = false; for (const x of keep.helpers || []) x.visible = false; }
@@ -479,7 +493,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
 
   const api = {
     get renderer() { return rh.renderer; },
-    get scene() { return scene; },
+    get scene() { return rh.scene; },
     camera, controls, stage, guides,
     get host() { return rh; },
     /** 'webgpu', 'webgl' or 'webgl-fallback': which backend the engine's render host draws on. */
@@ -487,6 +501,8 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     get frames() { return frames; },
     /** What decides whether it is drawn (still.js): touch() after a change that can't be seen by looking. */
     still,
+    /** Its graphics let go while nobody looks (nap.js): now() → '' or why not, wake(), on. */
+    nap,
     get fps() { return fps; },
     get model() { return state.vrm || (state.root ? { scene: state.root, humanoid: null } : null); },
     get headBone() { return state.headBone; },
@@ -922,6 +938,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
 
     /** A PNG of the stage as it is drawn now (Uint8Array), read in the task that drew it. */
     async picture() {
+      await nap.wake();
       rh.renderer.updateFrame?.();
       rh.render(1, false);
       const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));

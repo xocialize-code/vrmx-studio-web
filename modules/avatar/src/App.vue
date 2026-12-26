@@ -29,6 +29,7 @@ import { createCharacterStore, editsSummary } from './character/store.js';
 import * as lookTable from './character/look.js';
 import { LOOK_PANELS, panelPaths } from './character/look.js';
 import { createStage } from './stage/stage.js';
+import { napOf } from '@/stage/nap.js';
 import { pause } from '@/stage/covered.js';
 import * as sentOn from '@/people.js';
 import { useAgent } from './useAgent';
@@ -1176,7 +1177,8 @@ onMounted(() => {
     },
   });
   window.addEventListener('keydown', onKey);
-  takeBack = shell?.provide?.(MODULE_ID, { agent, wearHairItems, wearOutfitItems, wearHostClothes, take, person: () => store.marking(), personFile, itemRevisions, place, showPlace }) || null;
+  takeBack = shell?.provide?.(MODULE_ID, { agent, wearHairItems, wearOutfitItems, wearHostClothes, take, person: () => store.marking(), personFile, itemRevisions, place, showPlace,
+    nap: napOf(() => stage.value, () => ({ unsaved: !!unsaved(), steps: !!ch.history.undo.length || !!ch.history.redo.length, busy: !!(ch.busy || clothesBusy.value || hairBusy.value || eyeBusy.value || placing.value || fitMode.value) })) }) || null;
   startStage();
 });
 let takeBack: (() => void) | null = null;
