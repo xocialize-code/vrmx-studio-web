@@ -3,11 +3,12 @@
 //
 //   createAgent({ kit, page }) → (tool, given, who, app, tell) => { text } | { picture: base64, text } | { refused: true, text } …: what every module of the page gives a host for agents (docs/AGENTS.md). It never throws: what
 //   is wrong is told in words. How to furnish well is in ../../agent/furnishing-scenes, and what is told of the tools in ../../agent/module.json
-//   the tools: status, list { filter, name, short }, open { name, new, start: { place, settings } }, read { id }, do { steps }, look { views, look, size, marks }, check { walk, stop }, save { name }, export
-//   for a file the host asks the person for: may { name } → { endings }, before anybody is asked, and import { name, url }: from then on it is a model like the others
+//   the tools: status, list { filter, name, short }, open { name, new, start: { place, settings } }, read { id }, do { steps }, look { views, look, size, marks, character }, check { walk, stop }, save { name }, export
+//   for a file the host asks the person for, or another module hands over: may { name } → { endings }, before anybody is asked, and import { name, url }: from then on it is a model like the others, or, a character's, who walks here
 //   app: { author: who the person is to be named as, '' while they haven't said, library: whether there is one }; tell(done, of, words): how far it is
-//   kit: useFurnish's; page: { scenes, state, begin, open, stage, save, picture, base64 }
+//   kit: useFurnish's; page: { scenes, state, who, bring, somebody, begin, open, stage, save, picture, base64 }
 /** @typedef {(done: number, of: number | null, words: string) => void} Tell */
+import { Vector3 } from 'three';
 import { doneText, modelsText, readText, thingText, troubles } from './report.js';
 import { find, listed, modelOf, runSteps, said, settingSaid } from './steps.js';
 import { sheetOf, viewOf } from './views.js';
@@ -44,9 +45,29 @@ export function createAgent({ kit, page }) {
 
   const packed = async (/** @type {string[]} */ authors, /** @type {Uint8Array | null} */ thumbnail) => { const name = kit.f.doc.name, { bytes } = await kit.f.pack({ name, authors, thumbnail }); return { file: { name: `${name.replace(/[/\\:*?"<>|]+/g, ' ').trim() || 'Scene'}.vrmxs`, base64: await page.base64(bytes) } }; };
 
+  /** Somebody for a picture: { name, at, turn, facing, sit, seat }. What is wrong is told in words. */
+  async function guestOf(/** @type {any} */ c) {
+    const no = (/** @type {string} */ t) => { throw new Error(t); }, world = kit.world, KEYS = ['name', 'at', 'turn', 'facing', 'sit', 'seat'], who = page.who();
+    if (!c || typeof c !== 'object' || Array.isArray(c)) no('`character` is such as { "sit": "sofa" } or { "at": [1, 0.5], "facing": "counter" }'); const odd = Object.keys(c).find((k) => !KEYS.includes(k)); if (odd) no(`\`character\` doesn’t take \`${odd}\`. It takes: ${KEYS.join(', ')}`);
+    const id = who.byName(c.name === undefined ? undefined : String(c.name)); if (!id) no(`there is no character called ${JSON.stringify(c.name)} here. There are: ${listed(who.names)}. Another comes over from the Avatar with \`studio_send\``);
+    const numbers = (/** @type {any} */ v, /** @type {number[]} */ of) => Array.isArray(v) && of.includes(v.length) && v.every((n) => Number.isFinite(n) && Math.abs(n) <= 1000);
+    if (c.sit !== undefined) {
+      if (c.at !== undefined || c.turn !== undefined || c.facing !== undefined) no('who sits looks where the seat does: `sit` goes without `at`, `turn` and `facing`');
+      const n = find(world, String(c.sit)), many = n.manifest?.seat?.points?.length ?? 0, seat = c.seat ?? 1; if (!many) { const can = world.things.filter((/** @type {any} */ t) => t.manifest?.seat?.points?.length); no(`nobody can sit on ${n.id}. There are: ${listed(can.map((/** @type {any} */ t) => t.id))}`); }
+      if (!Number.isInteger(seat) || seat < 1 || seat > many) no(`${n.id} has ${many === 1 ? 'one seat' : `${many} seats: \`seat\` is 1 to ${many}`}`);
+      const g = await page.somebody(id, { sit: n.id, seat }); return { ...g, told: `${g.name} sits on ${n.id}${many > 1 ? `, seat ${seat} of ${many}` : ''}` };
+    }
+    if (c.seat !== undefined) no('`seat` goes with `sit`'); if (c.at === undefined && (c.turn !== undefined || c.facing !== undefined)) no('`turn` and `facing` go with `at`'); if (c.at !== undefined && !numbers(c.at, [2, 3])) no('`at` is [x, z] on the floor, or [x, y, z] in meters');
+    if (c.turn !== undefined && c.facing !== undefined) no('it is `turn` or `facing`, not both'); if (c.turn !== undefined && !Number.isFinite(c.turn)) no('`turn` is a number of degrees'); let facing = null;
+    if (c.turn !== undefined) { const a = (c.turn * Math.PI) / 180; facing = new Vector3(Math.sin(a), 0, Math.cos(a)); }
+    if (c.facing !== undefined) { if (typeof c.facing !== 'string' && !numbers(c.facing, [2])) no('`facing` is something in the scene, or [x, z]'); const to = typeof c.facing === 'string' ? find(world, c.facing) : null, p = to ? (to.model ? world.boxOf(to).getCenter(new Vector3()) : to.object3d.getWorldPosition(new Vector3())) : new Vector3(c.facing[0], 0, c.facing[1]); facing = new Vector3(p.x - c.at[0], 0, p.z - c.at.at(-1)); }
+    const g = await page.somebody(id, { at: c.at ?? null, facing }), [x, y, z] = g.stands;
+    return { ...g, told: `${g.name} stands at ${said(x)}, ${said(y)}, ${said(z)}${g.off ? ', not where you wanted, for something was in the way there' : ''}${g.within.length ? `. That is inside of ${listed(g.within)}: take a place that is free` : g.off ? '. Take a place that is free' : ''}` };
+  }
+
   const tools = /** @type {Record<string, Function>} */ ({
     /** What is open, in a line. */
-    async status() { const s = page.state(); return { text: `${kit.f ? `“${kit.f.doc.name}” is open${s.unsaved ? ', with changes that aren’t saved' : ''}, ${kit.world.things.length} things` : 'no scene is open'}${s.busy ? `; still at it: ${s.busy}` : s.asks ? `; the person is asked “${s.asks}”` : s.walking ? '; the person walks through it' : ''}` }; },
+    async status() { const s = page.state(); return { text: `${kit.f ? `“${kit.f.doc.name}” is open${s.unsaved ? ', with changes that aren’t saved' : ''}, ${kit.world.things.length} things` : 'no scene is open'}${s.busy ? `; still at it: ${s.busy}` : s.asks ? `; the person is asked “${s.asks}”` : s.walking ? `; the person walks through it as ${page.who().name}` : ''}` }; },
     /** short: without the models. name: one model closer */
     async list({ filter = '', name, short } = /** @type {any} */ ({}), _who, app) {
       await kit.refreshModels(); const models = kit.models();
@@ -54,7 +75,7 @@ export function createAgent({ kit, page }) {
         const m = modelOf(models, String(name)), settings = await kit.settingsFor(m.id);
         return { text: `${m.name}${m.about ? `: ${m.about}${/[.!?]$/.test(m.about) ? '' : '.'}` : ''}${m.place ? ' It is a place: a scene begins with it.' : ''}\n${settings?.length ? `Its settings, for \`add\`, \`set\` and as \`start\` of a new scene:\n${settings.map((/** @type {any} */ s) => `- ${settingSaid(s)}`).join('\n')}` : 'It has no settings.'}${sizeSaid(m.size)}` };
       }
-      const s = page.state(), scenes = page.scenes(), of = (/** @type {string} */ k) => scenes.filter((/** @type {any} */ c) => String(c.id).startsWith(k)).map((/** @type {any} */ c) => c.name), there = [kit.f ? `Open: “${kit.f.doc.name}”${s.unsaved ? ', with changes that aren’t saved' : ''}, ${kit.world.things.length} things.` : nothing, '', `Scenes, the person’s own: ${listed(of('yours:'))}`, `Scenes, ready-made: ${listed(of('ready:'))}`];
+      const s = page.state(), scenes = page.scenes(), of = (/** @type {string} */ k) => scenes.filter((/** @type {any} */ c) => String(c.id).startsWith(k)).map((/** @type {any} */ c) => c.name), there = [kit.f ? `Open: “${kit.f.doc.name}”${s.unsaved ? ', with changes that aren’t saved' : ''}, ${kit.world.things.length} things.` : nothing, '', `Scenes, the person’s own: ${listed(of('yours:'))}`, `Scenes, ready-made: ${listed(of('ready:'))}`, `Characters, for a picture with \`scene_look\`: ${listed(page.who().names)}. ${page.who().name} is the one who walks when the person does`];
       return { text: [...there, ...(short ? [`Models that can be put in: ${models.length}. With \`module\`: "scene" they are listed`] : ['', `## Models that can be put in${filter ? `, with “${filter}”` : ''}`, modelsText(models, String(filter))])].join('\n') + unnamed(app) };
     },
     async open({ name, new: fresh = false, start } = /** @type {any} */ ({}), _who, app) {
@@ -86,13 +107,16 @@ export function createAgent({ kit, page }) {
       if (steps.some((s) => s?.do === 'add')) await kit.refreshModels();
       const r = await runSteps(steps, kit, who, tell); return { text: doneText(about(), r), ...(r.failed && !r.done.length ? { refused: true } : {}) };
     },
-    async look({ views, look, size, marks } = {}) {
+    async look({ views, look, size, marks, character } = {}) {
       const why = !kit.f ? nothing : wait(); if (why) return refuse(why); if (!kit.world.things.length) return refuse('there is nothing in the scene to look at yet');
       if (views !== undefined && (!Array.isArray(views) || !views.length || views.length > VIEWS)) return refuse(`\`views\` is a list of 1 to ${VIEWS} views`);
       if (look !== undefined && !LOOKS.includes(look)) return refuse(`there is no look ${JSON.stringify(look)}. There are: ${LOOKS.join(', ')}`);
-      const asked = views ?? (roomOf(kit.world) ? ['above', 'entrance', 'front-left', 'back-right'] : ['above', 'outside']), width = Math.round(Math.min(1000, Math.max(240, Number(size) || (asked.length > 4 ? 480 : asked.length > 1 ? 640 : 900))));
-      const all = asked.map((/** @type {any} */ v) => viewOf(kit.world, v, 1 / 0.72)), { picture, without } = await sheetOf(page.stage(), kit.world, all, { width, look, marks: marks !== false });
-      return { picture, text: `${all.map((/** @type {any} */ v) => v.name).join(', ')}${all.some((/** @type {any} */ v) => v.above) && marks !== false ? '. From above: a line every meter, x in yellow along the front, z in blue at the left, an orange dot in the middle of every thing' + (without ? `. ${without} of them had no room for a name: a larger \`size\`, or one thing from close by` : '') : ''}` };
+      const guest = character === undefined ? null : await guestOf(character);
+      try {
+      const asked = views ?? (guest ? ['character'] : roomOf(kit.world) ? ['above', 'entrance', 'front-left', 'back-right'] : ['above', 'outside']), width = Math.round(Math.min(1000, Math.max(240, Number(size) || (asked.length > 4 ? 480 : asked.length > 1 ? 640 : 900))));
+      const all = asked.map((/** @type {any} */ v) => viewOf(kit.world, v, 1 / 0.72, guest)), { picture, without } = await sheetOf(page.stage(), kit.world, all, { width, look, marks: marks !== false, guest: guest?.object ?? null });
+      return { picture, text: `${all.map((/** @type {any} */ v) => v.name).join(', ')}${all.some((/** @type {any} */ v) => v.above) && marks !== false ? '. From above: a line every meter, x in yellow along the front, z in blue at the left, an orange dot in the middle of every thing' + (without ? `. ${without} of them had no room for a name: a larger \`size\`, or one thing from close by` : '') : ''}${guest ? `. ${guest.told}` : ''}` };
+      } finally { guest?.dispose(); }
     },
     /** Under a new name, or over the scene it made itself (`agent` on its card): the host takes that mark away when somebody else saves it, and it isn't given to one that somebody else has worked on. */
     async save({ name } = /** @type {any} */ ({}), who = 'Agent', app) {
@@ -110,12 +134,14 @@ export function createAgent({ kit, page }) {
     /** Whether a file of this name could be put in just now. */
     async may({ name = '' } = {}) {
       const ext = String(name).split('.').pop()?.toLowerCase() ?? '';
+      if (ext === 'vrmxa') { const why = wait(); return why ? refuse(why) : { text: '', endings: ['vrmxa'] }; }
       if (ext === 'vrmxs') return refuse('that is a scene of its own. Ask the person to open it, with File › Open Scene File…');
       if ([...HEARD, 'mp3', 'm4a', 'aac', 'ogg'].includes(ext)) return refuse('a sound is something the person adds themselves, in Scenes under Light and Sound');
-      if (!PLACED.includes(ext)) return refuse(`a scene takes ${PLACED.map((e) => `.${e}`).join(', ')}, not ${JSON.stringify(name)}`);
-      const why = !kit.f ? nothing : wait(); return why ? refuse(why) : { text: '', endings: PLACED };
+      if (!PLACED.includes(ext)) return refuse(`a scene takes ${PLACED.map((e) => `.${e}`).join(', ')}, and a character as .vrmxa, not ${JSON.stringify(name)}`);
+      const why = !kit.f ? nothing : wait(); return why ? refuse(why) : { text: '', endings: [...PLACED, 'vrmxa'] };
     },
     async import({ name = '', url } = /** @type {any} */ ({})) {
+      if (/\.vrmxa$/i.test(String(name))) { const p = await page.bring(new Uint8Array(await (await fetch(String(url))).arrayBuffer()), String(name)); return { text: `${p.name} is the one who walks through the scenes from now on, and can be in your pictures: \`scene_look\` with { "character": { "sit": "sofa" } }. Nothing of her is saved into a scene.${p.note ? ` ${p.note}` : ''}` }; }
       if (!kit.f) return refuse(nothing); const { card, manifest, plain } = await kit.bring(String(name), String(url)), by = [manifest?.meta?.authors ?? []].flat().map(String).join(', ');
       return { text: `“${card.name}” can be put in now: { "do": "add", "model": ${JSON.stringify(card.name)} }.${sizeSaid(card.size)}${plain ? ' It is a plain model: it has no collision shapes, so in a game one walks through it, and nobody can use it or sit on it.' : ''}${by ? ` It is by ${by}${manifest.meta.allowRedistribution === true ? ', and may be passed on' : '. They haven’t said that it may be passed on, which the person is told before an export'}.` : ' It doesn’t say whose it is or whether it may be passed on: the person has to know that before an export.'}` };
     },

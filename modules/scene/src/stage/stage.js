@@ -307,14 +307,15 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
 
     /**
      * Pictures from several places, whatever the person looks at and whether the window is seen or covered: nothing here waits for a frame, and their view stays as it is.
-     * @param {{ poses: { position: Vector3, quaternion: Quaternion, fov: number }[], width: number, height: number, look?: string, each: (canvas: HTMLCanvasElement, i: number, camera: PerspectiveCamera) => void }} o each: called at once after a picture was drawn, for the canvas keeps it only until the next
+     * @param {{ poses: { position: Vector3, quaternion: Quaternion, fov: number }[], width: number, height: number, look?: string, guest?: any, each: (canvas: HTMLCanvasElement, i: number, camera: PerspectiveCamera) => void }} o guest: somebody who is in these pictures only (scene/somebody.js); each: called at once after a picture was drawn, for the canvas keeps it only until the next
      */
-    shots({ poses, width, height, look = state.look, each }) {
+    shots({ poses, width, height, look = state.look, guest = null, each }) {
       if (!state.world || state.walk) throw new Error('No scene is open.');
       if (state.flight) arrive(state.flight.to);
       const chosen = state.chosen, dpr = rh.renderer.getPixelRatio(), was = { p: camera.position.clone(), q: camera.quaternion.clone(), fov: camera.fov, look: state.look }, across = state.world.box.getSize(new Vector3()).length();
       const as = (/** @type {string} */ to) => { if (state.look === to) return; state.look = to; colour(); applyLook(state.world, to, kit); };
       select(null); if (hands) hands.aids.visible = false;
+      if (guest) { guest.traverse((/** @type {any} */ o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } }); rh.scene.add(guest); }
       try {
         as(LOOKS.includes(look) ? look : state.look); moved(); rh.renderer.setPixelRatio(1); rh.resize(width, height);
         poses.forEach((pose, i) => {
@@ -324,7 +325,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
           each(canvas, i, camera);
         });
       } finally {
-        as(was.look); rh.renderer.setPixelRatio(dpr); camera.position.copy(was.p); camera.quaternion.copy(was.q); camera.fov = was.fov; camera.updateMatrixWorld(true);
+        guest?.removeFromParent(); as(was.look); rh.renderer.setPixelRatio(dpr); camera.position.copy(was.p); camera.quaternion.copy(was.q); camera.fov = was.fov; camera.updateMatrixWorld(true);
         if (hands) hands.aids.visible = true; resize(); span(); moved(); if (chosen) select(chosen); rh.renderer.updateFrame?.(); draw();
       }
     },

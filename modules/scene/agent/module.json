@@ -5,7 +5,7 @@
   "note": "It furnishes the scene you have open, or begins a new one, with ready-made models, yours, and what it builds itself. It opens your saved scenes, but saves over none that is yours.",
   "guide": "furnishing-scenes",
   "gives": ["scene", "picture"],
-  "takes": ["item", "worn", "held", "model"],
+  "takes": ["character", "item", "worn", "held", "model"],
   "tools": [
     {
       "name": "read",
@@ -74,13 +74,26 @@
       "name": "look",
       "title": "Look at the open scene",
       "does": "looks",
-      "text": "A picture of the open scene from several places, side by side. From above it has the ids of the things and a line every meter. The person's own view stays as it is.",
+      "text": "A picture of the open scene from several places, side by side. From above it has the ids of the things and a line every meter. The person's own view stays as it is. With `character` somebody stands or sits in it, for this picture only.",
       "input": {
+        "character": {
+          "description": "Somebody in the picture: { \"sit\": \"sofa\", \"seat\": 2 }, or { \"at\": [1, 0.5], \"facing\": \"counter\" }. Nothing of it stays in the scene",
+          "type": "object",
+          "properties": {
+            "name": {"description": "One of the characters `studio_list` names. Default: who walks through the scenes now", "type": "string"},
+            "at": {"description": "[x, z] on the floor, or [x, y, z]. Meters", "type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 3},
+            "turn": {"description": "Degrees: 0 looks to the front, 90 to the right, 180 to the back, 270 to the left", "type": "number"},
+            "facing": {"description": "In place of `turn`: a thing, or [x, z]", "anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}]},
+            "sit": {"description": "What she sits on, in place of `at`", "type": "string"},
+            "seat": {"description": "Which seat of it, from 1", "type": "integer", "minimum": 1}
+          },
+          "additionalProperties": false
+        },
         "look": {"description": "Default: finished. evening turns the daylight down, to see what the lamps do", "enum": ["finished", "evening", "clay", "wire"], "type": "string"},
         "marks": {"description": "Whether the view from above has the ids and the lines. Default: true", "type": "boolean"},
         "size": {"description": "How many pixels wide each view is", "maximum": 1000, "minimum": 240, "type": "integer"},
         "views": {
-          "description": "Each one of above, outside, entrance, back-left, back-right, front-left, front-right (the corners look into the room), a view the scene has, the id of a thing to see it from close by, or {\"from\": [x, y, z], \"to\": [x, y, z]}. Default: above, entrance and two corners",
+          "description": "Each one of above, outside, entrance, back-left, back-right, front-left, front-right (the corners look into the room), a view the scene has, the id of a thing to see it from close by, character (whoever `character` puts there), or {\"from\": [x, y, z], \"to\": [x, y, z]}. Default: above, entrance and two corners; with `character`, character",
           "items": {
             "anyOf": [
               {"type": "string"},
@@ -124,8 +137,9 @@
     "text": "the scene `name`. With `new` a new one of that name, best with a room: `start` is {\"place\": \"Room\", \"settings\": {\"width\": \"5m\"}}, a model that is a place and its settings. Without `start` it is bare ground in daylight."
   },
   "save": {"text": "the open scene, under a new `name`; or, without `name`, again over itself when you made it. One that the person has worked on or saved is theirs."},
+  "send": {"takes": ["character"], "text": "a character: from then on she is who walks through the scenes, and can be in your pictures (`scene_look` with `character`). Nothing of her is saved into a scene. Models don't need it: `scene_do` with `add` takes them by their names."},
   "import": {
-    "text": "something to put into the open scene: an item (.vrmxi), something worn or held (.vrmxw) or a model (.glb), no sound. From then on it is a model like the others: `scene_do` with `add` and the name the answer gives."
+    "text": "something to put into the open scene: an item (.vrmxi), something worn or held (.vrmxw) or a model (.glb), no sound. From then on it is a model like the others: `scene_do` with `add` and the name the answer gives. Or a character (.vrmxa), who from then on walks through the scenes and can be in your pictures."
   },
   "export": {"text": "the open scene.", "formats": {"scene": "one file with everything in it, .vrmxs, for games made with the VRMX Engine and other VRMX apps"}}
 }

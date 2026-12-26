@@ -1,7 +1,7 @@
-// Somebody walks through the open scene: Spec, with the VRMX Engine's own physics. Walls stop her, doors open, seats can be
+// Somebody walks through the open scene (who.js says who), with the VRMX Engine's own physics. Walls stop her, doors open, seats can be
 // sat on, and what can be taken can be put down again. Nothing here draws, so all of it runs in the tests as it does here.
 //
-//   startWalk(world, { body, motions }) → Walk
+//   startWalk(world, { body, suit, motions, after, place }) → Walk
 //     key(code, down), look(x, y), zoom(by), release()     what the person does
 //     describe()      what she could do now, whether she sits, and what she has: plain values, for the page
 //     setEyes(on)     through her eyes, or from behind her;  putDown(id), toEntrance()
@@ -19,15 +19,23 @@ import { installItems } from '@vrmxg/item';
 import { installModels } from '@vrmxg/model';
 import { installPhysics, loadRapier } from '@vrmxg/physics';
 import { m0Registry } from '@vrmxg/registry/m0';
+import { equippedState } from '@vrmxa-core/anim/motion.js';
+import { itemTags } from '@vrmxa-core/closet/index.js';
+import { resolveSlots } from '@vrmxa-core/anim/sets.js';
+import { readBundle } from '@vrmxa-core/vrmxa.js';
+import { readZip } from '@vrmxa-core/zip.js';
+import { suitOf } from '@/stage/suit.js';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { eachSeen, SwitchedBy } from './world.js';
 import { readable } from './words.js';
 
-const WALKER = 'scene-page:walker', CAMERA = 'scene-page:camera', GROUND = 'scene-page:ground', BODY = 'scene-page:body.vrm';
+const WALKER = 'scene-page:walker', CAMERA = 'scene-page:camera', GROUND = 'scene-page:ground', BODY = 'scene-page:body.vrmxa';
+/** What the engine reads a whole character with. */
+const CORE = { equippedState, readBundle, readZip, resolveSlots };
 /** Metres in a second. */
 const SPEED = { walk: 1.4, run: 3.6 };
-/** The camera behind her, metres: how far off at first, at the nearest and at the farthest, and how high it looks at her. */
-const BEHIND = { distance: 3.3, near: 1.2, far: 6, height: 1.26 };
+/** The camera behind her, metres: how far off at first, at the nearest and at the farthest. It looks at her a little under the joint of her head, so `height` is a share of how high that is: 1.26 m on Spec. */
+const BEHIND = { distance: 3.3, near: 1.2, far: 6, height: 0.95 };
 /** Nearer than this she would fill the picture, so she isn't drawn: her back is against a wall. */
 const TOO_NEAR = 0.55;
 /** How far before her a thing is put down, metres, and from how high the place for it is looked for. */
@@ -49,37 +57,38 @@ export const WALK_KEYS = new Set(Object.values(ACTIONS).flatMap((a) => a.binding
 /**
  * Put her into the open scene, at its entrance.
  * @param {import('./world.js').World} world
- * @param {{ body: Uint8Array, motions: { doc: any, clips: Map<string, Uint8Array> }, stubTextures?: boolean, mtoonMaterial?: any, output?: any }} o body: her VRM; output: where the scene's sounds are heard (@vrmxg/audio), or null; motions: an animations document and its clips by their sha256
+ * @param {{ body: Uint8Array, suit?: any, motions: { doc: any, clips: Map<string, Uint8Array> }, after?: Walk | null, place?: { at: Vector3, facing: Vector3 } | null, stubTextures?: boolean, mtoonMaterial?: any, output?: any }} o body: her whole file (.vrmxa), or a .vrm; suit: her skeleton, when she is to wear the plain grey suit; output: where the scene's sounds are heard (@vrmxg/audio), or null; motions: an animations document and its clips by their sha256, for whatever she has no clips of her own for;
+ *   after: somebody who walks here now and whose place she takes: she stands where that one stands, and what that one opened stays open; place: where she begins instead of the entrance
  */
-export async function startWalk(world, { body, motions, stubTextures = false, mtoonMaterial = null, output = null }) {
+export async function startWalk(world, { body, suit = null, motions, after = null, place = null, stubTextures = false, mtoonMaterial = null, output = null }) {
   const rapier = await loadRapier(), from = world.tree;
   const tree = new SceneTree({ registry: m0Registry(), behaviours: new Map([['switchedBy', SwitchedBy]]), prefabs: from.prefabs });
   const input = installInput(tree, { actions: ACTIONS }), physics = installPhysics(tree, rapier);
   const resolve = () => { throw new Error('the walk reads no files: they are the open scene’s'); };
   const items = installItems(tree, { resolve, vrmxaCore: null, stubTextures }), models = installModels(tree, { resolve, prefabs: from.prefabs, stubTextures });
   for (const [mine, its] of [[items, world.items], [models, world.models]]) { mine.files = its.files; mine.refs = new Map(its.refs); }
-  const characters = installCharacters(tree, { resolve: () => body, stubTextures, mtoonMaterial });
-  characters.setAnimations(BODY, { doc: withFreeFeet(motions.doc), clips: motions.clips });
+  const characters = installCharacters(tree, { resolve: () => body, vrmxaCore: CORE, projectAnimations: { doc: withFreeFeet(motions.doc), clips: motions.clips }, stubTextures, mtoonMaterial });
   const { interact, inventory } = installInteraction(tree);
   installCameras(tree);
   const audio = installAudio(tree, { resolve: (/** @type {string} */ ref) => { const b = world.files.get(ref); if (!b) throw new Error(`the scene has no ${ref}`); return b; }, output });
 
-  const doc = structuredClone(world.doc), start = placeFor(world), low = world.box.min.y, middle = world.box.getCenter(new Vector3());
+  const doc = structuredClone(world.doc), start = placeFor(world), here = place ?? after?.place ?? start, low = world.box.min.y, middle = world.box.getCenter(new Vector3());
   // nobody else is there: a character of the scene's own is a bare place, as it is when one looks at the scene
   doc.nodes = doc.nodes.map((/** @type {any} */ n) => (n.type === 'Character' ? { id: n.id, type: 'Node3D', ...(n.parent === undefined ? {} : { parent: n.parent }), ...(n.transform ? { transform: n.transform } : {}) } : n));
   // everything is as it is now, not as the file has it: a door somebody opened stands open
-  for (const n of doc.nodes) { const now = n.type === 'Item' ? from.find(n.id)?.current : null; if (now) n.props = { ...n.props, state: now }; }
-  const yaw = Math.atan2(start.facing.x, start.facing.z), far = Math.max(60, world.box.getSize(new Vector3()).length() * 3);
-  doc.assets = [...(doc.assets ?? []), { id: BODY, type: 'vrm', ref: BODY }];
+  for (const n of doc.nodes) { const now = n.type === 'Item' ? (after?.tree.find(n.id) ?? from.find(n.id))?.current : null; if (now) n.props = { ...n.props, state: now }; }
+  const yaw = Math.atan2(here.facing.x, here.facing.z), far = Math.max(60, world.box.getSize(new Vector3()).length() * 3);
+  doc.assets = [...(doc.assets ?? []), { id: BODY, type: 'vrmxa', ref: BODY }];
   doc.nodes.push(
     { id: GROUND, type: 'Collider', transform: { p: [middle.x, low - 0.5, middle.z] }, props: { shape: 'box', size: [far * 4, 1, far * 4] } },   // under the lowest of it: whoever steps off the edge doesn't fall for ever
-    { id: WALKER, type: 'Character', asset: BODY, transform: { p: start.at.toArray(), q: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] }, behaviours: [{ use: 'player', walkSpeed: SPEED.walk, runSpeed: SPEED.run }] },
-    { id: CAMERA, type: 'Camera', props: { player: 1, preset: 'follow', target: WALKER, focalLength: 18, near: 0.06, far, rig: { distance: BEHIND.distance, height: BEHIND.height, side: 0, yaw: (yaw * 180) / Math.PI, pitch: 9 } } },
+    { id: WALKER, type: 'Character', asset: BODY, transform: { p: here.at.toArray(), q: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] }, behaviours: [{ use: 'player', walkSpeed: SPEED.walk, runSpeed: SPEED.run }] },
+    { id: CAMERA, type: 'Camera', props: { player: 1, preset: 'follow', target: WALKER, focalLength: 18, near: 0.06, far, rig: { distance: BEHIND.distance, height: 1.26, side: 0, yaw: (yaw * 180) / Math.PI, pitch: 9 } } },
   );
   await characters.prepare({ ...doc, nodes: doc.nodes.filter((/** @type {any} */ n) => n.id === WALKER) });
   await audio.prepare(doc).catch((/** @type {any} */ e) => console.info('[scene] a sound:', e?.message ?? e));   // a scene without its sound can still be walked through
+  const worn = characters.prepared.get(WALKER)?.worn ?? [];
   tree.instantiate(doc);
-  return new Walk({ audio, world, tree, input, physics, interact, inventory, items, start });
+  return new Walk({ after, audio, world, tree, input, physics, interact, inventory, items, start, suit, worn });
 }
 
 /** Using and taking are done with the arms alone, so that whoever has opened a door can walk on: the whole motion takes 2.5 seconds. */
@@ -98,15 +107,17 @@ function placeFor(world) {
 }
 
 export class Walk {
-  constructor({ audio, world, tree, input, physics, interact, inventory, items, start }) {
+  constructor({ after, audio, world, tree, input, physics, interact, inventory, items, start, suit, worn }) {
     this.audio = audio; this.world = world; this.tree = tree; this.input = input; this.physics = physics; this.interact = interact; this.inventory = inventory; this.items = items; this.start = start;
-    this.she = tree.find(WALKER); this.camera = tree.find(CAMERA); this.camera.makeCurrent();
-    this.device = input.addDevice(new VirtualDevice()); this.fresh = new Set(); this.late = new Set(); this.wanted = BEHIND.distance; this.said = new Set();
+    this.she = tree.find(WALKER); this.camera = tree.find(CAMERA); this.camera.makeCurrent(); this.worn = worn; this.suit = suit ? suitOf(this.she.vrm, suit) : null;
+    /** How high the joint of her head is as she stands, metres: the camera goes by it. */ this.head = this.she.capsuleHeight() - 0.15;
+    this.camera.props.rig.height = BEHIND.height * this.head;
+    this.device = input.addDevice(new VirtualDevice()); this.fresh = new Set(); this.late = new Set(); this.wanted = BEHIND.distance; this.said = new Set(); this.away = false;
     /** The same things as the scene's own, for the looks (stage/looks.js). */
     this.things = tree.all().filter((/** @type {any} */ n) => (n.type === 'Item' || n.type === 'Model') && n.model);
     for (const n of this.things) if (n.type === 'Model' && !n.assetBody) this.surface(n);
     // what stands in a placed scene isn't in the document's own list
-    for (const n of this.things) { const now = world.tree.find(n.id)?.current; if (now && n.current !== now) this.quietly(() => { n.enterState({ state: now }); n.applyState(now, { instant: true }); }); }
+    for (const n of this.things) { const now = (after?.tree.find(n.id) ?? world.tree.find(n.id))?.current; if (now && n.current !== now) this.quietly(() => { n.enterState({ state: now }); n.applyState(now, { instant: true }); }); }
     /** What she took, the last one first: { id, name, data (the node, to put it down again), ref, held: its picture in her hands or null }. @type {any[]} */
     this.has = [];
     const run = interact.run.bind(interact);
@@ -157,7 +168,7 @@ export class Walk {
   present() {
     const arm = this.camera.rig.arm;
     this.she.vrm.scene.visible = !this.eyes && (arm === null || arm > TOO_NEAR);
-    this.carry();
+    this.tidy(); this.carry();
   }
 
   // ---- what she can do -------------------------------------------------------------------------------------------------
@@ -172,6 +183,9 @@ export class Walk {
   /** Where she is and which way she looks, for whoever asks from outside: the page's handle and the tests. */
   where() { const p = this.she.object3d.position; return { at: p.toArray().map((/** @type {number} */ v) => +v.toFixed(3)), yaw: +this.she.ctrl.yaw.toFixed(3) }; }
 
+  /** The same for somebody who takes her place: on her feet, also when she sits. */
+  get place() { if (this.she.ctrl.seat) this.she.standUp(); const yaw = this.she.ctrl.yaw; return { at: this.she.object3d.position.clone(), facing: new Vector3(Math.sin(yaw), 0, Math.cos(yaw)) }; }
+
   /** Back to where she came in. */
   toEntrance() {
     if (this.she.ctrl.seat) this.she.standUp();
@@ -183,7 +197,7 @@ export class Walk {
   keep(item, data) {
     const entry = this.inventory.list(WALKER).at(-1), carried = !!entry?.carry;
     // one pair of hands: what she carried before is still hers, but out of sight
-    if (carried) for (const h of this.has) h.held?.removeFromParent();
+    if (carried) { for (const h of this.has) h.held?.removeFromParent(); }
     let held = null;
     if (carried) {
       held = item.model;
@@ -193,6 +207,14 @@ export class Walk {
     }
     this.has.unshift({ id: item.id, name: this.nameOf(item.id), data, ref: item.file.ref, entry: entry?.id, scale: item.object3d.getWorldScale(new Vector3()), held });
     this.things = this.things.filter((n) => n !== item);
+  }
+  /** What she came with in her hand is put away while she sits or carries something of the scene, and her fingers let go of it: a staff would go through the table. */
+  tidy() {
+    const on = !!this.she.ctrl.seat || this.has.some((/** @type {any} */ h) => h.held?.parent); if (on === this.away) return; this.away = on;
+    const inHand = (/** @type {any} */ w) => /^hand[RL]$/.test(w.manifest?.type), held = this.worn.filter(inHand); if (!held.length) return; const ids = new Set(held.map((/** @type {any} */ w) => w.id)), rest = this.worn.filter((/** @type {any} */ w) => !inHand(w));
+    this.she.vrm.scene.traverse((/** @type {any} */ o) => { if (ids.has(o.userData?.vrmxaFit?.item)) o.visible = !on; });
+    const tagsOf = (/** @type {any[]} */ l) => l.flatMap((w) => itemTags(w.manifest, w.state)), kept = new Set(tagsOf(rest)), its = tagsOf(held).filter((t) => !kept.has(t)), now = [...this.she.equipped].filter((t) => !its.includes(t));
+    this.she.setWornItems(on ? rest : this.worn); this.she.setEquippedTags(on ? now : [...now, ...its]);
   }
   /** What she carries is between her hands, level, the way she faces. */
   carry() {
@@ -221,7 +243,7 @@ export class Walk {
 
   /** She goes, and with her what only she used. The models and pictures of the scene stay: they are the open one's. */
   dispose() {
-    this.release(); this.audio.dispose();
+    this.release(); this.audio.dispose(); this.suit?.dispose();
     const gone = new Set();
     this.she.vrm.scene.traverse((/** @type {any} */ o) => {
       o.geometry?.dispose(); o.skeleton?.dispose?.();

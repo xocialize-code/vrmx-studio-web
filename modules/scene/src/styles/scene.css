@@ -77,3 +77,5 @@
 .sc-ask > div { width: min(400px, calc(100% - 40px)); padding: 18px; border-radius: 10px; background: #2b2b2b; border: 1px solid #ffffff1f; box-shadow: 0 12px 40px #00000080; }
 .sc-ask h3 { margin: 0 0 6px; font-size: 14px; color: var(--hs-heading); } .sc-ask p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--hs-para); overflow-wrap: anywhere; }
 .sc-ask .sc-buttons { justify-content: flex-end; margin-top: 14px; }
+/* The bar over the stage has the walker's name as well: in a small window the picture's button is its sign alone. */
+@media (max-width: 1300px) { #sc-picture-btn span { display: none; } }

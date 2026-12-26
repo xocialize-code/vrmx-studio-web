@@ -1,9 +1,9 @@
-// Who walks through a scene (docs/scene/HOST.md "Walking"): Spec in clothes and with hair, as one VRM the page loads when
+// Who walks through a scene (docs/scene/HOST.md "Walking"): Spec in clothes and with hair, as one character file (.vrmxa) the page loads when
 // somebody starts to walk. Made when the page is built, from what is here already: Spec's file, vrmx-core's wardrobe and
 // a hair of the library. So nothing is kept twice, and she changes with them. It takes about 5 seconds, so the
 // result stays in node_modules/.cache until one of them changes.
 //
-//   node modules/scene/scripts/walker.mjs OUT.vrm [--spec spec.vrm]      make her now, and say what she weighs
+//   node modules/scene/scripts/walker.mjs OUT.vrmxa [--spec spec.vrm]      make her now, and say what she weighs
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,25 +21,26 @@ const CLOTHES = [
 ];
 const META = { version: '1.0', authors: ['VRMX Studio'], licenseUrl: 'https://vrm.dev/licenses/1.0/', commercialUsage: 'corporation', creditNotation: 'unnecessary', allowRedistribution: true, modification: 'allowModificationRedistribution' };
 
-/** @param {{ spec: Uint8Array, core: string }} o core: vrmx-core's folder → the VRM's bytes */
+/** @param {{ spec: Uint8Array, core: string }} o core: vrmx-core's folder → the file's bytes, with her finished look in it */
 export async function makeWalker({ spec, core }) {
   const from = (p) => import(pathToFileURL(path.join(core, 'src', p)).href);
-  const [{ createBundle }, { addItem, putOn, changeHair }, { drawAvatar }, { outfitItems, newRecipe }, { parseGlb }] = await Promise.all(['vrmxa.js', 'closet/ops.js', 'closet/avatar.js', 'outfit/index.js', 'glb.js'].map(from));
-  const bundle = createBundle({ avatar: spec }), clothes = await outfitItems(parseGlb(spec), CLOTHES.map(([preset, over]) => newRecipe(preset, over)), { meta: META });
+  const [{ createBundle, writeBundle }, { addItem, putOn, changeHair }, { redrawAvatar }, { outfitItems, newRecipe }, { parseGlb }] = await Promise.all(['vrmxa.js', 'closet/ops.js', 'closet/avatar.js', 'outfit/index.js', 'glb.js'].map(from));
+  const bundle = createBundle({ avatar: spec, title: 'Spec' }), clothes = await outfitItems(parseGlb(spec), CLOTHES.map(([preset, over]) => newRecipe(preset, over)), { meta: META });
   for (const { bytes } of clothes) await putOn(bundle, (await addItem(bundle, bytes)).id);
   await changeHair(bundle, (await addItem(bundle, new Uint8Array(fs.readFileSync(path.join(ROOT, `src/assets/library/hair/${HAIR}/item.vrmxw`))))).id);
-  return (await drawAvatar(bundle, { spec })).bytes;
+  await redrawAvatar(bundle, { spec });
+  return writeBundle(bundle);
 }
 
 /** The same, from the cache when nothing she is made of has changed. */
 export async function walker({ spec, core, cache = path.join(ROOT, 'node_modules/.cache/vrmx-studio-web') }) {
   const h = createHash('sha256').update(spec).update(fs.readFileSync(fileURLToPath(import.meta.url))).update(fs.readFileSync(path.join(ROOT, `src/assets/library/hair/${HAIR}/item.vrmxw`)));
   for (const f of fs.readdirSync(path.join(core, 'src'), { recursive: true }).map(String).filter((f) => f.endsWith('.js')).sort()) h.update(f).update(fs.readFileSync(path.join(core, 'src', f)));
-  const kept = path.join(cache, `walker-${h.digest('hex').slice(0, 16)}.vrm`);
+  const kept = path.join(cache, `walker-${h.digest('hex').slice(0, 16)}.vrmxa`);
   if (fs.existsSync(kept)) return new Uint8Array(fs.readFileSync(kept));
   const bytes = await makeWalker({ spec, core });
   fs.mkdirSync(cache, { recursive: true });
-  for (const f of fs.readdirSync(cache)) if (/^walker-.*\.vrm$/.test(f)) fs.rmSync(path.join(cache, f));
+  for (const f of fs.readdirSync(cache)) if (/^walker-.*\.vrm(xa)?$/.test(f)) fs.rmSync(path.join(cache, f));
   fs.writeFileSync(`${kept}.part`, bytes); fs.renameSync(`${kept}.part`, kept);
   return bytes;
 }

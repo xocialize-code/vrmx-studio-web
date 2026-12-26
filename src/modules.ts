@@ -1,5 +1,6 @@
 // The modules of VRMX Studio for the web, in the order they were built. The selector's entries are made from this list
 // (./places.js): a module each, but one for all that make clothes. A module is listed on the day it is built, never before: no placeholders (phase 1 plan, decision 14).
+import { takes as sceneTakes } from '../modules/scene/agent/module.json';
 import type { Component } from 'vue';
 import more from 'virtual:vrmx-studio/more-modules';
 
@@ -97,6 +98,6 @@ export const MODULES: StudioModule[] = [
     edits: { holds: 'x-xocialize.outfit-recipe', verb: 'Edit Shape', make: 'With Sliders', about: 'Tops, skirts, socks, gloves, shoes, hats and more, shaped by their lengths and widths.' },
     wardrobe: () => import('@item/wardrobe/index.js') as Promise<{ default: ModuleWardrobe }>,
     load: () => import('@item/module') },
-  { id: 'scene', name: 'Scenes', title: 'Scenes', icon: 'house', load: () => import('@scene/module') },
+  { id: 'scene', name: 'Scenes', title: 'Scenes', icon: 'house', takes: sceneTakes, load: () => import('@scene/module') },
   ...more, // a host's own, from outside this repository (docs/MORE-MODULES.md); none on the web
 ];

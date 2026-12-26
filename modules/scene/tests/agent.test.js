@@ -31,6 +31,7 @@ async function start({ open = true, who = 'Tester' } = {}) {
   const show = async (w, whence) => { world = w; Object.assign(from, whence); furnish.open(w); return { ok: true }; };
   if (open) await show(await openWorld(spec('fixtures-vrmxs/scenes/small-room.vrmxs'), { stubTextures: true }), { fresh: false, name: 'Small Room' });
   const agent = createAgent({ kit: furnish.kit, page: {
+    who: () => ({ id: 'spec', name: 'Spec', names: ['Spec', 'Spec-F', 'Isa'], byName: (n) => ({ spec: 'spec', 'spec-f': 'spec-f', isa: 'isa' })[(n ?? 'spec').toLowerCase()] ?? null }), bring: async (b, name) => ({ id: 'x', name: name.replace('.vrmxa', '') }),
     seen: () => ({ position: new Vector3(1, 1.6, 4), quaternion: new Quaternion() }), scenes: () => scenes, picture: async () => new Uint8Array([1]), state: () => ({ ...state, unsaved: furnish.unsaved.value, mine: furnish.state.value.mine, card: from.id }),
     begin: async (_place, _settings, name = 'My Scene') => show(await worldOf({ doc: furnish.fresh(name), files: new Map() }), { id: null, fresh: true, name }), open: async (id) => show(await openWorld(spec('fixtures-vrmxs/scenes/small-room.vrmxs'), { stubTextures: true }), { id, fresh: false, name: 'Small Room' }), stage: () => stage, save: ({ over, by, agent }) => furnish.save({ asNew: !over, by, agent }), base64: async (b) => Buffer.from(b).toString('base64'),
   } });
@@ -158,7 +159,7 @@ describe('a thing keeps how it was made', () => {
 
 describe('an agent is given a file', () => {
   it('that it can put in like any model, with its maker’s name', async () => {
-    const t = await start(); expect((await t.agent('may', { name: 'Vase.vrmxi' })).endings).toEqual(['vrmxi', 'vrmxw', 'glb']);
+    const t = await start(); expect((await t.agent('may', { name: 'Vase.vrmxi' })).endings).toEqual(['vrmxi', 'vrmxw', 'glb', 'vrmxa']);
     const r = await t.agent('import', { name: 'Stool.vrmxi', url: url('stool') }), name = JSON.parse(/"model": (".*?") }/.exec(r.text)[1]); expect(r.text).toContain('can be put in now'); expect(r.text).toMatch(/It is by .+/); expect(r.text).toMatch(/It is [\d.]+ × [\d.]+ × [\d.]+ m/); expect(r.text).not.toContain('plain model'); expect(t.f.history.undo).toBe(null);
     expect((await t.agent('list')).text).toContain('Files the person opened for you'); expect((await t.agent('list', { name: name })).text).toContain('It has no settings');
     const put = await t.agent('do', { steps: [{ do: 'add', model: name, name: 'Theirs', at: [2, 0] }] }); expect(put.refused).toBeUndefined(); expect(t.f.madeFrom('theirs')).toBe(null); expect(t.built.length).toBe(0); expect(t.world.thing('theirs')).toBeTruthy();

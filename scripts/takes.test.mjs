@@ -13,6 +13,8 @@ test('what takes something has a `take` in its handle, and what is for agents ha
     const handle = /provide\?\.\((?:MODULE_ID|'[a-z]+'), \{([^}]*)\}/.exec(app)?.[1] ?? '', offers = (name) => new RegExp(`\\b${name}\\b`).test(handle);
     for (const kind of [...card.gives ?? [], ...card.takes ?? []]) assert.ok(KINDS.includes(kind), `${card.id}: ${kind}`);
     assert.equal(offers('take'), !!card.takes?.length, `${card.id}: take`); assert.equal(offers('agent'), !!card.may, `${card.id}: agent`);
+    // who takes a character is in the Avatar Editor's "Use in", which reads the shell's own row
+    if (card.takes?.includes('character')) assert.match(fs.readFileSync(path.join(root, '../src/modules.ts'), 'utf8'), new RegExp(`id: '${card.id}'[^\\n]*takes: `), `${card.id}: its row in src/modules.ts has no takes`);
     // one without a word on what agents may do there is only for handing things on
     if (!card.may) assert.ok(!card.tools && !card.note, card.id);
   }

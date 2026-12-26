@@ -9,10 +9,11 @@ import { BESIDE, createAgent } from './agent/agent.js';
 import { openWorld, worldOf } from './scene/world.js';
 import { problemOf, readable } from './scene/words.js';
 import { createSceneStage } from './stage/stage.js';
-import { walkKit } from './stage/walkKit.js';
 import { LOOKS, LOOK_NAMES } from './stage/looks.js';
 import { viewList } from './stage/views.js';
 import { base64, useFurnish, type FurnishHost } from './useFurnish';
+import { useWho } from './useWho';
+import WhoMenu from '@/components/WhoMenu.vue';
 import AddPanel from './panels/AddPanel.vue';
 import LightPanel from './panels/LightPanel.vue';
 import { installHandle } from './handle.js';
@@ -160,17 +161,21 @@ async function heard() {
   return output;
 }
 function hush() { void (walk && inFront() ? output?.ctx.resume?.() : output?.ctx.suspend?.()); }
-/** Spec comes in at the scene's entrance. The code for it, and she herself, are read the first time. */
+/** Whoever is chosen (useWho.ts), as somebody who walks in the open scene. after: who walks there now, and whose place she takes */
+async function enter(after: any = null) {
+  const [{ startWalk }, motions, { bytes, suit }] = await Promise.all([import('./scene/walk.js'), import('./stage/walkKit.js').then((k) => k.motions()), people.person()]);
+  return startWalk(world, { body: bytes, suit, motions, after, mtoonMaterial: stage.value.host.mtoonMaterial, output: await heard() });
+}
+/** She comes in at the scene's entrance. The code for it, and she herself, are read the first time. */
 async function startWalking() {
   if (walk || entering || !world || !stage.value) return !!walk;
   const mine = turn;
-  ui.failed = ''; ui.notice = ''; ui.loading = 'She is on her way…';
+  ui.failed = ''; ui.notice = ''; ui.loading = `${people.who.value.name} is on the way…`;
   (document.activeElement as HTMLElement | null)?.blur?.(); // the space bar is hers, not the button's
   entering = (async () => {
     let next: any = null;
     try {
-      const [{ startWalk }, kit] = await Promise.all([import('./scene/walk.js'), walkKit()]);
-      next = await startWalk(world, { ...kit, mtoonMaterial: stage.value.host.mtoonMaterial, output: await heard() });
+      next = await enter();
       if (mine !== turn) { next.dispose(); return false; }
       choose(null); await stage.value.walk(next);
       if (mine !== turn || stage.value.walking !== next) { await stage.value.walk(null); next.dispose(); return false; }
@@ -180,6 +185,18 @@ async function startWalking() {
   })();
   return entering;
 }
+/** Somebody else was chosen: she goes on from where the one before her stands. */
+async function changeWalker() {
+  await entering; if (!walk) return; const was = walk, mine = turn; let next: any = null;
+  try { next = await enter(was); if (mine !== turn || walk !== was) { next.dispose(); return; } await stage.value.walk(next); walk = markRaw(next); said = ''; walked(false); was.dispose(); } catch (e: any) { next?.dispose(); throw e; }
+}
+const people = useWho({ changed: changeWalker, avatar: () => (shell as any)?.offered?.('avatar') });
+const trouble = (e: any) => { ui.notice = e?.message ?? String(e); console.info('[scene] who walks:', e); };
+/** From the menu of who walks, or a file of the person's. */
+const pickWho = (id: string) => people.pick(id).catch((e) => { trouble(e); return null; });
+const forgetWho = (id: string) => people.forget(id).catch(trouble);
+async function openPerson(f: File) { try { const r = await people.bring(new Uint8Array(await f.arrayBuffer()), f.name); ui.notice = r.note || `${r.name} walks through the scenes now.`; return r; } catch (e: any) { trouble(e); return { failed: ui.notice }; } }
+const upToDate = () => people.upToDate().catch((e: any) => { ui.notice = `${people.who.value.name} was changed in the Avatar Editor, and couldn’t be brought up to date: ${e?.message || e}`; });
 /** She goes, and the scene is as it was before she came. */
 async function stopWalking() {
   await entering;
@@ -264,10 +281,11 @@ async function keep() {
 
 // ---- files -----------------------------------------------------------------------------------------------------------
 const fileInput = ref<HTMLInputElement | null>(null);
-const addInput = ref<HTMLInputElement | null>(null), soundInput = ref<HTMLInputElement | null>(null);
+const addInput = ref<HTMLInputElement | null>(null), whoInput = ref<HTMLInputElement | null>(null), soundInput = ref<HTMLInputElement | null>(null);
 /** A file: a scene is opened, anything else goes into the scene that is open, or into a new one. */
 async function takeFile(f: File, at: { x: number; y: number } | null = null) {
   if (/\.vrmxs$/i.test(f.name)) return openFile(f);
+  if (/\.vrmxa$/i.test(f.name)) return openPerson(f);
   if (!scene.value) { const a: any = await newScene(); if (!a?.ok) return a; }
   return furnish.addFile(f, at);
 }
@@ -379,7 +397,7 @@ const state = computed(() => ({
   open: scene.value ? { name: scene.value.name, id: scene.value.id, card: from.id, own: from.own, authors: scene.value.authors, size: scene.value.size, triangles: scene.value.triangles, things: scene.value.things.length, notShown: scene.value.notShown } : null,
   chosen: chosen.value ? { id: chosen.value.id, name: chosen.value.name, kind: chosen.value.kind, state: chosen.value.state, states: chosen.value.states, uses: chosen.value.uses, at: chosen.value.at, turn: chosen.value.turn, own: own.value } : null,
   furnish: furnish.state.value, notice: ui.notice || null, asks: question.value?.title ?? null,
-  walking: walking.value, views: views.value, view: walking.value ? null : ui.view, look: ui.look, panel: ui.panel, scenes: cards.value.length, hosted: [...(shell?.hosted?.value ?? [])],
+  walking: walking.value, who: { ...people.who.value, coming: people.coming.value || null, kept: people.people.value.map((p) => ({ id: p.id, name: p.name })) }, views: views.value, view: walking.value ? null : ui.view, look: ui.look, panel: ui.panel, scenes: cards.value.length, hosted: [...(shell?.hosted?.value ?? [])],
 }));
 function listen(get: () => any, fn: (v: any) => void) {
   let queued = false, last = '';
@@ -388,7 +406,7 @@ function listen(get: () => any, fn: (v: any) => void) {
 const plain = (v: any) => JSON.parse(JSON.stringify(v));
 const actions: Record<string, (...a: any[]) => any> = {
   document: () => plain(furnish.furnishing?.doc ?? null), openUrl, openScene, openFile, close: closeScene, choose: (id: string | null) => plain(choose(id)), use, setState, goTo, putBack, setView, setLook,
-  walk: startWalking, stopWalking, press, putDown, setEyes, toEntrance,
+  walk: startWalking, stopWalking, pickWho, forgetWho, openPerson, press, putDown, setEyes, toEntrance,
   newScene, addModel: (id: string, at?: any, settings?: any) => furnish.addModel(id, at ?? null, settings ?? {}), addFile: (f: File, at?: any) => furnish.addFile(f, at ?? null), addLight: () => furnish.addLight(), giveLight: (id: string) => furnish.giveLight(id), put: (id: string, place: any) => { choose(id); return put(place); },
   remove: (id?: string) => furnish.remove(id), duplicate: (id?: string) => furnish.duplicate(id), copy: (id?: string) => furnish.copy(id), paste: () => furnish.paste(), rename: furnish.rename, setSetting: furnish.setSetting, setName: furnish.setName, setHour: furnish.hour,
   setSound: furnish.setSound, addView: furnish.addView, addEntrance: furnish.addEntrance, undo: furnish.undo, redo: furnish.redo, save: (o?: any) => furnish.save(o), exportFile: () => furnish.exportFile(), setSnap, setPanel: (p: Panel) => { ui.panel = p; return p; }, answer: (a: any) => { question.value?.done(a); return true; },
@@ -399,6 +417,8 @@ const actions: Record<string, (...a: any[]) => any> = {
 const agent = createAgent({ kit: furnish.kit, page: {
   scenes: () => cards.value, state: () => ({ busy: ui.loading, asks: question.value?.title ?? null, walking: !!walk || !!entering, held: !!ui.held || !!furnish.furnishing?.session.gesturing, unsaved: furnish.unsaved.value, mine: furnish.state.value.mine, card: from.id }),
   seen: () => stage.value?.pose() ?? null,
+  who: () => ({ ...people.who.value, names: people.names(), byName: people.byName }), bring: people.bring,
+  somebody: async (id: string, o: any) => { const [{ somebody }, motions, p] = await Promise.all([import('./scene/somebody.js'), import('./stage/walkKit.js').then((k) => k.motions()), people.person(id)]); return { name: p.name, ...await somebody(world, { ...o, body: p.bytes, suit: p.suit, motions, mtoonMaterial: stage.value.host.mtoonMaterial }) }; },
   begin: newScene, open: async (id: string) => { await refresh(); return openScene(id); }, stage: () => stage.value, save: ({ over, by, agent }: { over: boolean; by: string; agent?: string }) => furnish.save({ asNew: !over, by, agent }), base64: (bytes: Uint8Array) => base64(bytes), picture: async () => new Uint8Array(await (await picture({ width: 640, height: 400 })).arrayBuffer()),
 } });
 /** One call after the other, the next when the one before it is done; but what only reads waits for none. docs/AGENTS.md says what a host gives and gets. */
@@ -410,7 +430,11 @@ actions.agent = (tool: string, given: any, who: string, app?: any, tell?: (done:
 };
 
 /** Something finished from another place of the app (docs/AGENTS.md, "What others hand to it"). One of the host's models comes with its id, and its settings can go on being changed here. With no scene open, one begins for it. */
-async function take({ name, url, model, settings }: { kind: string; name: string; url?: string; model?: string; settings?: Record<string, string> }) {
+async function take({ kind, name, url, model, settings, bytes, mark, picture }: { kind: string; name: string; url?: string; model?: string; settings?: Record<string, string>; bytes?: Uint8Array; mark?: string; picture?: Blob | null }) {
+  if (kind === 'character') {   // she walks from now on, at once when a scene is open
+    await ready; const open = !!scene.value;
+    try { const r = await people.bring(bytes ?? new Uint8Array(await (await fetch(url!)).arrayBuffer()), name, { mark, picture }); if (open && !walk) void startWalking(); ui.notice = r.note || (open ? '' : `${r.name} walks through the scenes now. Open one, and press Walk Through.`); return { ok: true, name: r.name }; } catch (e: any) { return { ok: false, message: e?.message ?? String(e) }; }
+  }
   await ready; if (model) await hosted; await stopWalking();
   if (!scene.value) { const a: any = await newScene(); if (!a?.ok) return { ok: false, message: a?.failed ?? 'No scene could be begun.' }; }
   if (model) await furnish.refreshModels();
@@ -428,10 +452,11 @@ onMounted(async () => {
   } catch (e: any) { console.error('[scene]', e); ui.failed = `This browser can’t draw scenes: ${e?.message ?? e}`; }
   markReady();
   void refresh(); void furnish.refreshModels();
+  await people.start(); void upToDate();
 });
-if (shell?.active) watch(shell.active as any, () => { stage.value?.setActive(inFront()); hush(); if (inFront()) { void refresh(); void furnish.refreshModels(); } });
+if (shell?.active) watch(shell.active as any, () => { stage.value?.setActive(inFront()); hush(); if (inFront()) { void refresh(); void furnish.refreshModels(); void upToDate(); } });
 onBeforeUnmount(() => {
-  takeBack?.();
+  takeBack?.(); people.stop();
   window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', onBlur); document.removeEventListener('copy', onCopy); document.removeEventListener('cut', onCut); document.removeEventListener('paste', onPaste);
   turn++; stage.value?.dispose(); walk?.dispose(); world?.dispose();
 });
@@ -447,6 +472,7 @@ onBeforeUnmount(() => {
       </header>
       <input ref="fileInput" type="file" aria-label="Open a scene" accept=".vrmxs" hidden @change="picked($event, openFile)" />
       <input ref="addInput" type="file" aria-label="Add a file to the scene" accept=".vrmxi,.vrmxw,.glb,.wav,.mp3,.m4a" hidden @change="picked($event, takeFile)" />
+      <input ref="whoInput" type="file" aria-label="Open a character’s file" accept=".vrmxa" hidden @change="picked($event, openPerson)" />
       <input ref="soundInput" type="file" aria-label="Choose a sound" accept=".wav,.mp3,.m4a,audio/*" hidden @change="picked($event, furnish.setSound)" />
 
       <div class="hs-options" role="toolbar" aria-label="How the scene is looked at">
@@ -457,9 +483,10 @@ onBeforeUnmount(() => {
         <div v-if="scene" id="sc-looks" class="hs-seg2" role="group" aria-label="Look">
           <button v-for="l in LOOKS" :key="l" type="button" :data-look="l" :class="{ on: ui.look === l }" :aria-pressed="ui.look === l" @click="setLook(l)">{{ (LOOK_NAMES as any)[l] }}</button>
         </div>
-        <button v-if="scene" id="sc-walk-btn" type="button" :class="['hs-btn', { primary: !walking }]" :disabled="!!ui.loading" :title="walking ? 'Back to looking at the scene (Esc)' : 'Walk through the scene as Spec (Return)'" @click="walking ? stopWalking() : startWalking()"><Icon name="footprints" /><span>{{ walking ? 'Stop Walking' : 'Walk Through' }}</span></button>
+        <button v-if="scene" id="sc-walk-btn" type="button" :class="['hs-btn', { primary: !walking }]" :disabled="!!ui.loading" :title="walking ? 'Back to looking at the scene (Esc)' : `Walk through the scene as ${people.who.value.name} (Return)`" @click="walking ? stopWalking() : startWalking()"><Icon name="footprints" /><span>{{ walking ? 'Stop Walking' : 'Walk Through' }}</span></button>
+        <WhoMenu id="sc-who" :who="people.who.value" :people="people.people.value" :coming="people.coming.value" :ready="!!stage && !ui.loading" label="Who walks through the scene" title="Who walks through the scene. Nothing of it is saved into the scene" use="Use in Scenes" @pick="pickWho" @forget="forgetWho" @open="whoInput?.click()" />
         <span class="grow"></span>
-        <button v-if="scene" id="sc-picture-btn" type="button" class="hs-btn" title="Save what you see as a picture" @click="savePicture"><Icon name="image" /><span>Save Picture</span></button>
+        <button v-if="scene" id="sc-picture-btn" type="button" class="hs-btn" aria-label="Save Picture" title="Save what you see as a picture" @click="savePicture"><Icon name="image" /><span>Save Picture</span></button>
       </div>
 
       <nav class="hs-rail" aria-label="Panels">
@@ -511,7 +538,7 @@ onBeforeUnmount(() => {
         <div class="hs-panel hs-right">
           <div class="hs-tabs"><button type="button" class="on">{{ panelName }}</button></div>
           <div class="hs-panel-body">
-            <WalkPanel v-if="walking && ui.panel !== 'scenes'" :walk="walking" @stop="stopWalking" @back="toEntrance" @eyes="setEyes" @down="putDown" />
+            <WalkPanel v-if="walking && ui.panel !== 'scenes'" :walk="walking" :name="people.who.value.name" @stop="stopWalking" @back="toEntrance" @eyes="setEyes" @down="putDown" />
             <ScenePanel v-else-if="ui.panel === 'scene' && scene" :scene="scene" :chosen="chosen" :can-keep="!!host.keep && from.own && !furnish.unsaved.value" :can-save="editable" :saves="saves" :unsaved="furnish.unsaved.value" :kept="ui.kept" :editable="editable" :author="host.author ? null : authorHere"
               :settings="furnish.settings.value?.of === chosen?.id ? furnish.settings.value?.list ?? null : null" :gone="furnish.settings.value?.of === chosen?.id && !!furnish.settings.value?.gone" :making="!!furnish.making.value" @choose="choose" @go="goTo" @use="use" @state="setState" @keep="keep" @save="saveIt" @name="furnish.setName" @author="setAuthor"
               @rename="furnish.rename" @put="put" @copy="furnish.duplicate()" @remove="furnish.remove()" @set="(n, v) => chosen && furnish.setSetting(chosen.id, n, v)" @light="(p) => chosen && furnish.setLight(chosen.id, p)" @begin="furnish.begin" @end="furnish.end" />

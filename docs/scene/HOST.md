@@ -1,7 +1,7 @@
 # Scenes and its host
 
 Scenes (`modules/scene`) opens a scene, a whole place in one file (`.vrmxs`, VRMX-S in
-[vrmx-specification](https://github.com/xocialize-code/vrmx-specification)), to look around in it, walk through it as Spec, furnish it, use what stands in it
+[vrmx-specification](https://github.com/xocialize-code/vrmx-specification)), to look around in it, walk through it as Spec or a character of one's own, furnish it, use what stands in it
 and take pictures of it. It runs on its own in a browser, where a file is opened or dropped in, and inside VRMX Studio on
 the Mac, which lends it the scenes and the models it has, saves what somebody furnishes, puts its menus in the Mac's menu bar and opens files from the Finder. This is
 what the page offers that host.
@@ -32,7 +32,8 @@ is saved with it; **Put Everything Back** gives everything the state it began in
 | `choose(id \| null)`, `goTo(id)` | Chooses an object; comes close to it |
 | `use(id, verb)`, `setState(id, state)`, `putBack()` | Does what it offers, as a character would, connections included; puts it into a state; everything as the scene has it |
 | `setView(id)`, `setLook(look)` | `outside`, `above`, `entrance` or `camera:<node>`; `finished`, `evening`, `clay` or `wire` |
-| `walk()`, `stopWalking()` | Spec comes in at the scene's entrance; she goes, and everything is as it was. → whether somebody walks |
+| `walk()`, `stopWalking()` | Whoever is chosen comes in at the scene's entrance; she goes, and everything is as it was. → whether somebody walks |
+| `pickWho(id)`, `openPerson(file)`, `forgetWho(id)` | Who walks from now on: `spec`, `spec-f`, `spec-m`, or the id of a character; a character's file (`.vrmxa`); one of the last five goes. While somebody walks, the new one goes on from where she stands |
 | `press(code, seconds)` | One of her keys, tapped or held for some seconds: `KeyW` `KeyA` `KeyS` `KeyD` or the arrows, `ShiftLeft` runs, `Space` jumps, `KeyE` does what she is offered, `KeyQ` goes on to the next thing offered. → `walking` afterwards, with `at` (metres) and `yaw` (radians) |
 | `putDown(id)`, `setEyes(on)`, `toEntrance()` | Puts down what she took (the last thing, without an id); looks through her eyes or from behind her; brings her back to where she came in |
 | `newScene(place, settings, name)` | A new scene: with a place of the host's in it (a room), or, without one, ground and daylight |
@@ -65,9 +66,13 @@ She walks in a copy of the scene, with the VRMX Engine's physics: walls stop her
 sat on, a vehicle can be driven, and what is wired up works as in a game. The open scene isn't touched, so nothing has to be put back
 when she goes. Things begin in the state they are in when she comes in, not in the file's.
 
-- **Who she is.** Spec in a blouse and trousers, dressed when the page is built (`modules/scene/scripts/walker.mjs`, from vrmx-core's
-  wardrobe and a hair of the library), and the engine's free motions (`content/starter`, CC0). Both are in `models/walker/`, 15 MB,
-  read the first time somebody walks. A page built without Spec's file says that nobody can walk.
+- **Who she is.** Spec, Spec-F or Spec-M in a blouse and trousers, or a character of one's own from the Avatar Editor, which hands her over (`docs/AGENTS.md`; the last five are kept for all modules, `src/studio/people.js`). `state().who` says who:
+  `id`, `name`, `kind`, `coming` (the name of somebody who is on her way) and `kept`. She belongs to the page: nothing of her goes into a scene. Changed in the Avatar Editor, she is brought up to date when one comes back here.
+- **What is read for it.** Spec is dressed when the page is built (`modules/scene/scripts/walker.mjs`, from vrmx-core's wardrobe and a hair of the library), and the motions are the engine's free ones (`content/starter`, CC0). Both are in `models/walker/`, 8 MB,
+  read the first time somebody walks. A character's own motions go before the free ones. A page built without Spec's file has neither Spec nor the figures.
+- **Her size.** The camera follows at 95 % of the height of her head's joint, so a small character is seen as closely as a tall one. The engine sees to the rest: she sits on the seat and stands on the floor whatever her size.
+- **Without clothes** she walks in the plain grey suit (`src/studio/stage/suit.js`), as in the Animation Studio.
+- **What she holds** stays in her hand while she walks, and is put away while she sits or carries something of the scene.
 - **Where she comes in.** The scene's entrance (VRMX-S §9), else before the scene on its near side.
 - **What stops her.** The collision shapes in the files. A model that has none stops her with its own surface.
 - **What hangs overhead** (the tag `overhead`, VRMX-S §6), such as a ceiling, is left out of the picture while the camera is above it.
@@ -100,9 +105,9 @@ tools is in `modules/scene/agent/module.json`, and what it reads first in `modul
 | `open { name }`, `open { new, name, start: { place, settings } }` | Opens a scene, or begins one. Refused while the open one has changes that aren't saved: the page asks nobody |
 | `read { id }` | The scene in numbers: the room from wall to wall, measured with rays (`edit/room.js`), its doorways and windows, every object with its place, and what stands wrong, leaves that come through a wall as well; or one object |
 | `do { steps }` | Up to 60 steps: `add`, `put`, `set`, `renew`, `remove`, `copy`, `rename`, `use`, `light`, `hour`, `name`, `entrance`, `view`, or `undo` alone |
-| `look { views, look, size, marks }` | Up to 8 views in one picture. The person's own view stays as it is |
+| `look { views, look, size, marks, character }` | Up to 8 views in one picture. The person's own view stays as it is. `character { name, sit, seat }` or `{ name, at, turn, facing }`: somebody is in it, posed by a walk that nobody sees (`scene/somebody.js`), and gone afterwards |
 | `check { walk, stop }` | The scene as a file for the host to try out, with where one comes in and what stands wrong |
-| `import { name, url }` | From then on the file is a model like the others, for as long as the page is there |
+| `import { name, url }` | From then on the file is a model like the others, for as long as the page is there. A character's (`.vrmxa`) is who walks here from then on |
 | `save { name }` | Into the host's Library under a name that is free, or again over the open scene when this agent made it (its card's `agent`) |
 | `export` | The scene as a file, with whose things may not be passed on |
 

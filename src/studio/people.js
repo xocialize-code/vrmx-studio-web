@@ -4,6 +4,9 @@
 //   keep({ id, name, bytes, picture }) → the list; fileOf(id) → the .vrmxa's bytes, or null; forget(id) → the list
 //   onChange(fn) hears of every change, whichever place made it; → a function that stops it
 export const MOST = 5;
+/** The published figures (VRMX-A §5.1), Spec first: they are there without having been handed over. */
+export const FIGURES = Object.freeze([{ id: 'spec', name: 'Spec' }, { id: 'spec-f', name: 'Spec-F' }, { id: 'spec-m', name: 'Spec-M' }]);
+export const isFigure = (id) => FIGURES.some((f) => f.id === id);
 const NAME = 'vrmx-studio-people', STORE = 'people', LOOK = 'looks', heard = new Set();
 const told = (r) => new Promise((yes, no) => { r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
 let opening = /** @type {Promise<IDBDatabase> | null} */ (null);

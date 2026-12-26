@@ -13,14 +13,15 @@ const CORNERS = { 'back-left': [0, 0], 'back-right': [1, 0], 'front-left': [0, 1
 /** What `views` can hold besides the scene's own and a thing's id. */
 export const VIEWS = ['above', 'outside', 'entrance', ...Object.keys(CORNERS)];
 
-/** One view an agent asks for → { name, pose }. It throws with what is wrong, in words. */
-export function viewOf(world, /** @type {any} */ v, aspect) {
+/** One view an agent asks for → { name, pose }. It throws with what is wrong, in words. guest: somebody who is in the picture (scene/somebody.js), with the view of her */
+export function viewOf(world, /** @type {any} */ v, aspect, guest = /** @type {any} */ (null)) {
   if (v && typeof v === 'object') {
     const place = (/** @type {any} */ a) => Array.isArray(a) && a.length === 3 && a.every((n) => Number.isFinite(n) && Math.abs(n) <= 1000); if (!place(v.from) || !place(v.to)) throw new Error('a view is a name, or { "from": [x, y, z], "to": [x, y, z] }');
     const from = new Vector3(...v.from), to = new Vector3(...v.to); if (from.distanceTo(to) < 0.02) throw new Error('`from` and `to` are the same place');
     return { name: `from ${v.from.map(said).join(', ')}`, pose: { position: from, quaternion: looking(from, to), fov: FOV.inside } };
   }
   const name = String(v ?? ''), key = name.toLowerCase();
+  if (key === 'character') { if (!guest) throw new Error('nobody is in the scene to look at: say with `character` who is, and where'); return { name: guest.name, pose: { position: guest.look.from, quaternion: looking(guest.look.from, guest.look.to), fov: guest.look.from.distanceTo(guest.look.to) < 2.2 ? 56 : 44 } }; }
   if (key === 'above') return { name: key, above: true, pose: fromAbove(world, aspect) };
   if (key === 'outside' || key === 'entrance') return { name: key, pose: poseOf(world, key, aspect) };
   if (CORNERS[key]) {
@@ -74,10 +75,10 @@ export function drawMarks(g, world, camera, w, h) {
 function note(g, text, x, y, color, high = 16) { const w = g.measureText(text).width + 6; g.fillStyle = 'rgba(12,16,22,.72)'; g.fillRect(x - w / 2, y - high / 2, w, high); g.fillStyle = color; g.fillText(text, x, y + 0.5); }
 
 /** Several views in one picture, two in a row, each with its name. → a PNG as base64, and how many things got no name in it */
-export async function sheetOf(stage, world, views, { width, look, marks = true }) {
+export async function sheetOf(stage, world, views, { width, look, marks = true, guest = null }) {
   const height = Math.round(width * 0.72), many = views.length > 1 ? 2 : 1, rows = Math.ceil(views.length / many), sheet = document.createElement('canvas'); sheet.width = width * many; sheet.height = height * rows;
   let without = 0; const g = /** @type {CanvasRenderingContext2D} */ (sheet.getContext('2d')); g.fillStyle = '#20262d'; g.fillRect(0, 0, sheet.width, sheet.height);
-  stage.shots({ poses: views.map((v) => v.pose), width, height, look, each: (canvas, i, camera) => {
+  stage.shots({ poses: views.map((v) => v.pose), width, height, look, guest, each: (canvas, i, camera) => {
     g.save(); g.translate((i % many) * width, Math.floor(i / many) * height); g.beginPath(); g.rect(0, 0, width, height); g.clip(); g.drawImage(canvas, 0, 0, width, height);
     if (views[i].above && marks) without += drawMarks(g, world, camera, width, height);
     g.font = '600 13px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; note(g, views[i].name, 8 + g.measureText(views[i].name).width / 2, 14, '#ffffff'); g.restore();

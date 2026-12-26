@@ -1,13 +1,15 @@
 # Scenes
 
 A module of VRMX Studio for the web: opens a scene (VRMX-S, one `.vrmxs` file with everything in it) with the VRMX
-Engine, to look around in it, step inside, walk through it as Spec, furnish it, use what stands in it and take pictures of it. The host's side of it is in
+Engine, to look around in it, step inside, walk through it as Spec or a character of one's own, furnish it, use what stands in it and take pictures of it. The host's side of it is in
 [`docs/scene/HOST.md`](../../docs/scene/HOST.md).
 
 | File | What |
 |---|---|
 | `src/scene/world.js` | A scene as the engine has it: the file read and held to its own list (`@vrmxg/scene/container`), its objects placed, their states and connections working. No page and no graphics card, so the tests run it as the page does |
-| `src/scene/walk.js` | Somebody walks through it: a second tree made from the files that are open already, with physics, Spec, a camera behind her and the engine's interaction. No picture, so the tests walk as the page does. Loaded only when somebody walks: the physics alone are 4 MB |
+| `src/scene/walk.js` | Somebody walks through it: a second tree made from the files that are open already, with physics, whoever is chosen, a camera behind her and the engine's interaction. No picture, so the tests walk as the page does. Loaded only when somebody walks: the physics alone are 4 MB |
+| `src/useWho.ts`, `src/scene/who.js` | Who walks: Spec, the other figures, or one of the last five characters that came from the Avatar Editor, brought up to date when she was changed there; and what makes a character's file ready to walk |
+| `src/scene/somebody.js` | Somebody who stands or sits in the scene for one picture, posed by a walk that nobody sees, with the side from which one sees her best |
 | `src/stage/walkKit.js`, `scripts/walker.mjs` | What a walk needs besides the scene; and the build step that dresses her (5 seconds the first time, then from `node_modules/.cache`) |
 | `src/edit/furnish.js`, `follow.js` | Furnishing: the scene's document in an `EditorSession` of `@vrmxg/editor-core`, which has the undo and the clipboard, and the steps on top of it. `follow.js` brings the open scene in line with the document after each, so that the page never edits the picture by itself. No page needed: the tests furnish too |
 | `src/edit/placing.js` | Where a thing may stand: on a floor, on a table, against a wall or on one, under the ceiling |

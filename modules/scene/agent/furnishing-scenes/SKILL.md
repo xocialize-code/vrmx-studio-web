@@ -14,7 +14,7 @@ A scene is a place with things in it: a room, a shop, a yard. You furnish the on
 3. `scene_read` gives the room in numbers (its walls, doorways and windows) and everything in it. Plan with these: write down what stands where before you put anything in.
 4. `scene_do` does several steps in one call. Rugs first, then large things, then what goes with them, then small things on top. The first step that fails stops the rest, and what came before it stays.
 5. `scene_look` shows it. From above, with the ids and a grid of meters, one sees what is in the way; from the corners and the entrance one sees whether it looks like a place where somebody lives.
-6. `scene_check` sends a character through it: she walks from the entrance to everything she can use, and sits down on every seat. A scene is done when this passes.
+6. `scene_check` sends a character through it: she walks from the entrance to everything she can use, and sits down on every seat. She is Spec, of middle height, whoever else walks here. A scene is done when this passes.
 
 ## Where things are
 
@@ -46,6 +46,15 @@ Where, one of:
 
 And `turn` in degrees, or `facing`: a thing or [x, z]. A chair at a table: { "do": "add", "model": "Chair", "beside": "table", "side": "front", "gap": 0.05, "facing": "table" }.
 
+## Somebody in the room
+
+With `character` in `scene_look` somebody is in the picture, and nothing of her stays in the scene: { "character": { "sit": "sofa", "seat": 2 } }, or { "character": { "at": [1, 0.5], "facing": "counter" } }. Use it to see whether a table has the right height for its chair, and to show the person their own character in the room you made.
+
+- `name`: Spec, Spec-F, Spec-M, or one of the person's own characters. `studio_list` with `module`: "scene" names them. Without it she is whoever walks when the person does. Another one comes over from the Avatar: `studio_send` with `from`: "avatar" and `to`: "scene". From then on she is also the one who walks here.
+- `sit`: something with seats, and `seat` which of them, from 1. She looks where the seat does. What she has in her hand is put away while she sits.
+- `at`: [x, z] on the floor, with `turn` or `facing`. You are told where she stands, and when something was in the way.
+- Without `views` you see her from in front, from where nothing hides her. Among `views` that is "character", beside the others.
+
 ## What makes a room good
 
 - Leave ways: 80 cm between things where somebody walks, 90 cm before a door. The character is 62 cm wide, and where she can't stand she can't get up from a seat either.
@@ -56,4 +65,4 @@ And `turn` in degrees, or `facing`: a thing or [x, z]. A chair at a table: { "do
 
 ## What is the person's
 
-You work in what they have open. While they walk through the scene or hold something, you wait. A scene with changes that aren't saved stays open until they save it or you save it with `studio_save`: under a new name, or, when you made it yourself, over itself. That goes for as long as nobody else has worked on it or saved it. Then it is theirs: you never save over a scene of theirs, and you delete none. `studio_import` and `studio_export` ask them, in a window of the Mac's.
+You work in what they have open. While they walk through the scene or hold something, you wait. Who walks is their choice too: send another character over when they ask for her. A scene with changes that aren't saved stays open until they save it or you save it with `studio_save`: under a new name, or, when you made it yourself, over itself. That goes for as long as nobody else has worked on it or saved it. Then it is theirs: you never save over a scene of theirs, and you delete none. `studio_import` and `studio_export` ask them, in a window of the Mac's.

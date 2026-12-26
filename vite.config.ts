@@ -57,7 +57,7 @@ function walkerFiles(): Plugin {
       const spec = specFile(), motions = `${engine}/content/starter/`;
       if (!spec) { this.warn('Spec (spec.vrm) not found: nobody can walk through a scene in this build (set VRMXA_SPEC_VRM)'); return; }
       const put = (name: string, source: Uint8Array) => this.emitFile({ type: 'asset', fileName: `models/walker/${name}`, source });
-      put('walker.vrm', await walker({ spec: new Uint8Array(fs.readFileSync(spec)), core }));
+      put('walker.vrmxa', await walker({ spec: new Uint8Array(fs.readFileSync(spec)), core }));
       put('animations.json', fs.readFileSync(`${motions}animations.json`));
       for (const c of JSON.parse(fs.readFileSync(`${motions}animations.json`, 'utf8')).clips) put(c.file, fs.readFileSync(`${motions}${c.file}`));
     },
