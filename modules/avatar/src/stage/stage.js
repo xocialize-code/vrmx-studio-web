@@ -726,11 +726,12 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
     /**
      * Parse a .vrm from its bytes and show it, with its edits applied live once `edits` are given (applyEdits).
      * With `reveal` (true, or the reveal's options), it builds up from the floor once its materials are compiled.
+     * With `press` (store.shownPress), the hair lies under a hat as in a saved character, and follows both as they are fitted.
      * With `keepShown` the model shown stays drawn until the new one is ready to show, so a change (the hair's colour)
      * swaps in place without a gap.
      * → { ready: Promise<{ compileMs, revealCompileMs } | null>, finished: Promise, isVrm, title, height, backend }
      */
-    async load(bytes, { reveal: revealOpts = true, keepShown = false, edits = null, adjusts = null, lift: liftNow = lift } = {}) {
+    async load(bytes, { reveal: revealOpts = true, keepShown = false, edits = null, adjusts = null, press = null, lift: liftNow = lift } = {}) {
       lift = liftNow || 0;
       const seq = ++loadSeq;
       const loader = new GLTFLoader();
@@ -781,6 +782,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
       if (edits) lastEdits = edits;
       if (edits && state.live) state.live.apply(withBlush(edits), { lift });
       if (adjusts && state.live) state.live.fit(adjusts);
+      if (press?.length && state.live) state.live.press(press); // before the materials are compiled: it gives the hair weights of its own
       if (state.live && (Object.keys(shownTextures).length || Object.keys(mood.pictures).length || mood.hide.length)) liveTextures();
       setExpression(state.expression);
       measure();

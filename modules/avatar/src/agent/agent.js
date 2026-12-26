@@ -89,7 +89,7 @@ export function createAgent({ store, clothes, page }) {
       for (const l of ch.left) wrong.push(`${l.name} is in her closet and not on her${l.by ? `: ${l.by.name} took its place` : ''}`);
       tell?.(2, 3, 'her file');
       const f = await store.fileNow(), named = (/** @type {string} */ id) => ch.clothes.find((/** @type {any} */ c) => c.id === id)?.name ?? 'hat';
-      if (ch.hair) for (const h of hairThroughHats(f.avatar)) if (h.points > STRAY) wrong.push(`Her hair comes through the ${named(h.item)} at ${many(h.points, 'point')}. Hats leave little room for hair, and no setting helps enough: take it off with { "do": "off", "what": "${named(h.item)}" }, or tell the person if they asked for it`);
+      if (ch.hair) for (const h of hairThroughHats(f.avatar)) if (h.points > STRAY) wrong.push(`Her hair comes through the ${named(h.item)} at ${many(h.points, 'point')}. The hair under a hat is pressed down, so this hat keeps it from that or sits too low for it. Look near, and if it shows, take the hat off with { "do": "off", "what": "${named(h.item)}" }, or tell the person if they asked for it`);
       for (const p of f.problems) wrong.push(`Her file: ${p.message}${p.where ? ` (${p.where})` : ''}`);
       const head = `“${ch.name}”, ${many(wornNow(ch).length, 'thing')} worn, ${said(f.bytes.length / 1048576)} MB.`;
       return { text: wrong.length ? [`${head} ${many(wrong.length, 'thing is', 'things are')} to see to:`, ...wrong.map((t) => `- ${t}`)].join('\n') : `${head} Good: she is dressed, no hair is in her head, no skin shows through her clothes, and her file keeps to its format (VRMX-A).${note}` };

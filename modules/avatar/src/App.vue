@@ -164,11 +164,11 @@ async function loadShown() {
   quietLoad = false;
   shownOpened = ch.opened;
   try {
-    const bytes = await store.shownModel();
+    const bytes = await store.shownModel(), press = await store.shownPress();
     if (token !== loadToken) return;
     loadedKey = key;
     loadedBytes = bytes;
-    const shown = await s.load(bytes, { reveal: !quiet, keepShown: quiet, edits: ch.edits, adjusts: store.shownAdjusts(), lift: store.shownLift() });
+    const shown = await s.load(bytes, { reveal: !quiet, keepShown: quiet, edits: ch.edits, adjusts: store.shownAdjusts(), press, lift: store.shownLift() });
     refitSoon(0);
     if (!shown || token !== loadToken) return;
     shownHairId = hairId;

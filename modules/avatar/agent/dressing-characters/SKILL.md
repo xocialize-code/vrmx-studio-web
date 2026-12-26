@@ -76,7 +76,7 @@ Then `avatar_look` with `views`: ["front", "back", { "view": "face", "expression
 - Change little about the figure. Two or three sliders make somebody of their own; ten make somebody odd.
 - Look from the side and the back as well: a skirt that is too short, or hair that goes through a collar, isn't seen from the front.
 - Clothes are made for her as she is now, so set the figure first. After a change to the body look at them again.
-- When skin comes through a garment, give that garment more `size`, or take another cut. When hair goes through a hood or a high collar, choose another cut or shorter hair. Hats sit close to the head, and hair with any body comes through them: look near after putting one on, and leave the hat of an outfit off when it does.
+- When skin comes through a garment, give that garment more `size`, or take another cut. When hair goes through a hood or a high collar, choose another cut or shorter hair. Hair goes under a hat by itself: it is pressed down there, and what hangs below the brim stays as it is. The hairstyle is whole again when the hat comes off.
 
 ## What you can't do here
 

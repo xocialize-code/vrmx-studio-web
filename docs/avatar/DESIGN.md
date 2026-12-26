@@ -107,6 +107,11 @@ ready-made ones and the person's own, with that designer's name on the card (`do
 Edit opens it there. She wears one hat, one pair of glasses and one bag at a time. Bags are in the last place, which is
 called Neck, waist & back since. On the web there is no such designer, and nothing of it shows.
 
+**Hair under a hat (2026-12-25):** there is no setting. Any hat goes on any hairstyle: what closes over the head presses the hair
+down under it, and the hair wells out again below the brim. The hat could have become an ornament made with one hairstyle, in
+the hair designer; it would then be right with that one, and come through with the next. What it looks like while a hat is
+dragged by the fit gizmo is what is saved.
+
 **Built (step 4):** undo and redo are in the module's Edit menu, with the next step's name (⌘Z, ⇧⌘Z), and the status
 bar names the step undo would take back. The undo and redo buttons at the right of the top row aren't drawn yet: that
 end of the row is the shell's, and comes with the shell's buttons.

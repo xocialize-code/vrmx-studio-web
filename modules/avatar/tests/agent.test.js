@@ -12,6 +12,8 @@ import { STATES } from '../src/states/show.js';
 import { OUTFITS, withCuts } from '../src/wardrobe/catalog.js';
 import { createClothes } from '../src/wardrobe/clothes.js';
 import { readBundle } from '@vrmxa-core/index.js';
+import { drawAvatar } from '@vrmxa-core/closet/index.js';
+import { hairThroughHats } from '../src/hair/hats.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { createCharacterStore } from '../src/character/store.js';
 import { createPresetLibrary } from '../src/eyes/presets.js';
@@ -151,7 +153,10 @@ describe('looking, reading and checking', () => {
   });
   it('sees hair that comes through a hat, and not over what is open above', async () => {
     const t = await start(); await t.doing({ do: 'wear', what: 'Swimsuit' }, { do: 'hair', wear: HAIRS[0].name }, { do: 'wear', what: 'Witch hat' });
-    expect((await t.agent('check')).text).toMatch(/Her hair comes through the Witch hat at [\d,]+ points/);
+    // it is pressed under the hat (VRMX-A D53): nothing to say. Drawn without that, or where the hat forbids it, there is
+    expect((await t.agent('check')).text).not.toContain('comes through');
+    const b = await readBundle((await t.store.fileNow()).bytes), [loose] = hairThroughHats((await drawAvatar(b, { spec, pressHair: false })).bytes); expect(loose.points).toBeGreaterThan(300);
+    expect(await t.store.shownPress()).toContainEqual({ id: loose.item, pressHair: true, withHair: false });
     await t.doing({ do: 'off', what: 'Witch hat' }); expect((await t.agent('check')).text).not.toContain('comes through');
     for (const c of cards.filter((x) => /band|horn|ears|tiara|crown|halo/i.test(x.name))) { await t.doing({ do: 'wear', what: c.name }); expect(`${c.name}: ${(await t.agent('check')).text}`).not.toContain('Her hair comes'); await t.doing({ do: 'off', what: c.name }); }
   });

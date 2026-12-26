@@ -1466,6 +1466,15 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     state.lift = raw.shownLift;
     return closetOps.mergeWorn(s, w);
   }
+  /**
+   * What the stage presses the hair under (VRMX-A §5.2, D53), as a save does: every worn item, with what it says of that
+   * (vrmx-core pressOf). Which of them close over the head is seen from their shape.
+   */
+  async function shownPress() {
+    const b = raw.bundle, out = [];
+    if (b && closetOps.closetOf(b).hair) for (const id of closetOps.closetOf(b).worn.items) out.push(closetOps.pressOf(id, (await closetOps.itemOf(b, id)).manifest));
+    return out;
+  }
   /** How far worn shoes raise the figure, metres, for what shownModel last gave. */
   function shownLift() { return raw.shownLift || 0; }
   /**
@@ -1815,7 +1824,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
     mouthDoc: () => raw.bundle?.docs?.mouth || null,
     /** The base's eye targets ({ [target]: { material } }), for a state's own eye art when the eyes are Spec's own. */
     baseEyeTargets: async () => (await base()).targets,
-    slotOf, wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownLift, fitShown, restShapes, wearItems, takeOffItem, putOnItem, wornWith, wearOnly, removeSpare, setMakesAgain, placeInfoOf, changeItemPlace, clearItemPlace, itemBytes, clothesAsItems, rename, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
+    slotOf, wearHair, wearClosetHair, takeOffHair, recolourHair, hairColour, setHairFit, adjustsWithHairFit, hairClearance, pushHairOut, wornHairForDesigner, shownModel, shownAdjusts, shownPress, shownLift, fitShown, restShapes, wearItems, takeOffItem, putOnItem, wornWith, wearOnly, removeSpare, setMakesAgain, placeInfoOf, changeItemPlace, clearItemPlace, itemBytes, clothesAsItems, rename, saveOutfit, applyOutfit, renameOutfit, deleteOutfit,
     /** A closet entry's thumbnail (PNG bytes), by its path in the bundle. */
     closetPicture: (path) => (path ? raw.bundle?.entries.get(path) || null : null),
     /** The eyes document as it stands, and a picture it names (PNG bytes), from this session's or the file's. */

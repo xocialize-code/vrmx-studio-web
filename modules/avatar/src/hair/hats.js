@@ -1,5 +1,6 @@
 // Hair that comes through a hat: measured on the character as she is drawn (avatar.vrm with all she wears and its
-// fits), since a hat is made for a bare head with a little room, and hair stands off it by centimeters.
+// fits). The hair under a hat is pressed down there and on the stage (vrmx-core closet/hats.js; VRMX-A §5.2, D53), so this
+// finds what that leaves: a hat whose item forbids it, or one that sits below where hair has room.
 //
 // The measure: from the middle of her head out to each point of the hair piece. When a wall of the hat lies on the way,
 // the point is outside the hat although it grows inside. Only what closes over the head counts as a hat (the
