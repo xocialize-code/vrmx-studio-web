@@ -20,7 +20,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, MToonMaterialLoaderPlugin, VRMSpringBoneLoaderPlugin, VRMSpringBoneColliderHelper, VRMUtils } from '@vrmxg/three-vrm';
 import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from '@pixiv/three-vrm-animation';
 import { exactPictures } from '@vrmxg/pictures';
-import { RenderHost } from '@vrmxg/render';
+import { createStill } from '@/stage/still.js';
+import { ownFrames, pace } from '@/stage/pace.js';
+import { RenderHost, warmUpWebGPU } from '@vrmxg/render';
 import { SceneTree } from '@vrmxg/core';
 import { m0Registry } from '@vrmxg/registry/m0';
 import { cameraFor, keyLightOffset } from '@/stage/framing.js';
@@ -71,13 +73,16 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
 
   const rh = await RenderHost.create({ canvas, backend: choice });
   const tree = new SceneTree({ registry: m0Registry() }).instantiate(structuredClone(STAGE_DOC));
-  const keyNode = tree.find('key');
+  const keyNode = tree.find('key'), envNode = tree.find('env');
   const stage = tree.find('stage').object3d;
   const camera = new THREE.PerspectiveCamera(STAGE_FOV, 1, 0.01, 50);
   camera.position.set(0, 1.45, 1.6);
   rh.interpolate = false; // nothing steps: the tree is drawn as it is
   rh.camera = camera;
   rh.renderer.setClearColor?.(0x000000, 0);
+  ownFrames(rh.renderer);
+  // the page's first renderer, which the engine keeps, has nothing to tick for either
+  if (rh.renderer.isWebGPURenderer) ownFrames((await warmUpWebGPU()).renderer);
   rh.attach(tree);
   rh.onLost = (lost) => onLost?.(`The GPU was lost (${lost?.message || lost?.reason || 'no reason given'}). Reload the page to draw again.`);
   const scene = rh.scene;
@@ -228,13 +233,15 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
   const SHAKE_TIME = 1.6;
   const _q = new THREE.Quaternion(), _e = new THREE.Euler();
   const _m = new THREE.Matrix4();
-  let raf = 0;
+  // drawn when something is different from the last picture, and not otherwise (still.js)
+  const still = createStill({ scene: () => rh.scene, camera: () => camera, renderer: () => rh.renderer, element: host, look: (w) => { w.which(keyNode.props); w.which(envNode.props); } });
+  let away = false;
   function loop(now) {
-    raf = requestAnimationFrame(loop);
     timer.update(now);
     const dt = Math.min(timer.getDelta(), 0.05);
     // nothing drawn while its host is hidden (another module of the shell in front): the GPU is that module's
-    if (rh.lost || host.clientWidth === 0) return;
+    if (rh.lost || host.clientWidth === 0) { away = true; return false; }
+    if (away) { away = false; still.touch(); }
     controls.update();
     aimLight();
     unturnHandHead();
@@ -243,13 +250,20 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     state.vrm?.update?.(dt);
     stepTryOn(dt);
     placeLook();
-    rh.render(1, false);
-    frames++;
-    fpsT += dt; fpsN++;
-    if (fpsT >= 0.5) { fps = Math.round(fpsN / fpsT); fpsT = 0; fpsN = 0; }
     onFrame?.(dt);
+    const why = still.needs();
+    if (!why) return false;
+    rh.renderer.updateFrame?.();
+    rh.render(1, false);
+    still.drew();
+    frames++;
+    // the rate while something moves; a stage that stands still has none, and keeps the last
+    if (why === 2 && !pace.rests) { fpsT += dt; fpsN++; }
+    if (fpsT >= 0.5) { fps = Math.round(fpsN / fpsT); fpsT = 0; fpsN = 0; }
+    return why === 2;
   }
-  loop();
+  loop(performance.now());
+  const endLoop = pace.each(loop);
 
   function modelBox() {
     const box = new THREE.Box3();
@@ -471,6 +485,8 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
     /** 'webgpu', 'webgl' or 'webgl-fallback': which backend the engine's render host draws on. */
     get backend() { return rh.backend; },
     get frames() { return frames; },
+    /** What decides whether it is drawn (still.js): touch() after a change that can't be seen by looking. */
+    still,
     get fps() { return fps; },
     get model() { return state.vrm || (state.root ? { scene: state.root, humanoid: null } : null); },
     get headBone() { return state.headBone; },
@@ -906,6 +922,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
 
     /** A PNG of the stage as it is drawn now (Uint8Array), read in the task that drew it. */
     async picture() {
+      rh.renderer.updateFrame?.();
       rh.render(1, false);
       const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
       return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
@@ -913,7 +930,7 @@ export async function createStage(host, { onFrame, renderer: choice = rendererCh
 
     dispose() {
       state.disposed = true;
-      cancelAnimationFrame(raf);
+      endLoop(); still.dispose();
       ro.disconnect();
       timer.dispose?.();
       api.setHandles(null);

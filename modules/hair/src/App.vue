@@ -14,6 +14,7 @@ import Toggle from '@/components/Toggle.vue';
 import ColourRow from '@/components/ColourRow.vue';
 import Icon from '@/components/Icon.vue';
 import { SCENE_SUN, previewLightOf } from '@/stage/framing.js';
+import { pace } from '@/stage/pace.js';
 import MenuBar from './components/MenuBar.vue';
 import type { Menu } from './components/MenuBar.vue';
 import ViewCube from './components/ViewCube.vue';
@@ -1582,9 +1583,8 @@ const docCounts = computed<any[]>(() => { const d = live(); return [['Groups', d
 // ---- the camera, for the view cube and the brush ring ----
 const cam = reactive({ yaw: 0, pitch: 0, side: 'front' });
 const cursor = reactive({ x: -100, y: -100, px: 0, reach: 0 });
-let raf = 0;
+let endWatch = () => {};
 function watchCamera() {
-  raf = requestAnimationFrame(watchCamera);
   const s = view.value?.stage;
   if (!s) return;
   const d = s.camera.position.clone().sub(s.controls.target);
@@ -2820,7 +2820,7 @@ onMounted(() => {
   watch(() => [ed.ui.revision, guideRev.value, refsRev.value, refOwnView.value, sketchRev.value, sketch.ownView, exportForm.name, lastItem.value, JSON.stringify(place3)], () => { autosaveSoon(); changedNow(); });
   window.addEventListener('pagehide', flushAutosave);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAutosave(); });
-  watchCamera();
+  endWatch = pace.each(watchCamera);
   (window as any).__hairEditor = {
     info, editor: ed, tool, view: () => view.value, guide: () => guide.value, commands,
     // the host's way in (vrmx-studio HAIR-DESIGNER-MAC-PLAN §5)
@@ -2854,7 +2854,7 @@ onMounted(() => {
     setHosted: (parts: string[]) => { hostedParts.value = hostedFrom(parts); },
   };
 });
-onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKeyCapture, true); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('pointermove', onPointerTrack); window.removeEventListener('pointerdown', onPointerDownAnywhere, true); window.removeEventListener('blur', onBlurAll); clearTimeout(heldTimer); window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', closeFlyout, true); cancelAnimationFrame(raf); });
+onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKeyCapture, true); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('pointermove', onPointerTrack); window.removeEventListener('pointerdown', onPointerDownAnywhere, true); window.removeEventListener('blur', onBlurAll); clearTimeout(heldTimer); window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', closeFlyout, true); endWatch(); });
 </script>
 
 <template>

@@ -109,6 +109,16 @@ The build writes `more-modules.json` beside `index.html`: the added rows, for a 
 
 The code is in `scripts/more-modules.mjs`; `npm run test:shell` tests it.
 
+### A stage draws when something changed
+
+The Avatar Editor's stage, which the Item Designer, the Animation Studio and Garment Studio show as well, and the hair designer's draw a picture only when something is different from the last one (`src/studio/stage/still.js`). Nobody has to say that they changed something: before each picture the stage looks at everything that shows and compares places, shapes, materials, pictures, lights and the camera. A module only has to know this:
+
+- **A buffer or a picture that is written to** needs `needsUpdate = true`, as three.js asks anyway. **Say it only when a number did change:** a line whose `needsUpdate` is set every frame keeps the whole stage drawing.
+- **What changes on the graphics card alone** (a shader with a clock of its own, a compute pass) can't be seen by looking. Then call `stage.still.touch()` for as long as it runs.
+- **Work once a frame** goes through `pace.each(job)` (`src/studio/stage/pace.js`) and not a `requestAnimationFrame` of one's own. The job returns whether anything moved. While nothing does, the page looks 20 times a second and asks the display for nothing. What goes on moving is drawn 60 times a second as before, and only looked at every 8th time.
+- **Whoever draws a picture themselves** calls `renderer.updateFrame?.()` before it, since the renderers have no clock of their own any more (`ownFrames`). Without it the picture shows the light and the camera of the one before.
+- **When a stage doesn't rest,** `stage.still.why` says what the last pictures were drawn for. When something doesn't show, set `stage.still.every = 0`: that takes away the one picture a second which it draws in any case, as a net under all this.
+
 ## For AI agents
 
 A module can let agents work in it, by a declaration and one function: `docs/AGENTS.md`. `docs/example-module` is a small module with everything on this page that it needs, and on that one.

@@ -3889,6 +3889,14 @@ three-vrm are the versions this module's `package.json` names, and refuses an en
 **Not done.** The engine reads characters with its own copy of three-vrm, which stays at 3.5.5 (AB-T-0715), so what this
 plan and BEST-PRACTICES say of its spring bones still holds.
 
+### Drawn when something changed (2026-12-26)
+
+- **What:** the stage drew 60 pictures a second, also while nobody touched anything. It now draws when something is different from the last picture (`@/stage/still.js`, shared with the Avatar Editor's stage), and once a second in any case. three.js' own clock is stopped, and the stage begins each frame itself.
+- **The finding:** at rest the hair designer took 14 to 20 % of a processor core in VRMX Studio on the Mac, and takes about 2.5 % now.
+- **The check:** in the Mac app, with the picture once a second taken away, 20 changes that show: the sample made anew, colors, shade, highlight, choosing a group, hiding, the converted mesh, the views, undo, a guide, wires. After each, the picture on the screen was compared with one drawn on purpose: no difference. A change that the stage was kept from noticing was found by the same comparison, so it can fail.
+- **Tests:** 89 in `modules/avatar/tests/still.test.js`, for both stages.
+- **Changed with it:** the frame rate in the status bar is measured while something moves, and stays as it was at rest.
+
 ### Running the challenge
 
 1. **Pick a reference.** It must be a picture we may use: an original character of ours (as HairDeck's check uses), or

@@ -9,7 +9,7 @@
 // While somebody walks (scene/walk.js) her world is drawn instead, by her own camera, with every frame; the scene waits as it is.
 import { BufferGeometry, Color, Float32BufferAttribute, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, Raycaster, Vector2, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RenderHost } from '@vrmxg/render';
+import { RenderHost, warmUpWebGPU } from '@vrmxg/render';
 import { untone } from '@/stage/tonemap.js';
 import { eachSeen } from '../scene/world.js';
 import { applyLook, daylightOf, dimRims, lookKit, LOOKS } from './looks.js';
@@ -17,6 +17,7 @@ import { letGo } from './letGo.js';
 import { LookRound } from './lookRound.js';
 import { createHands } from './hands.js';
 import { goOnWhenCovered } from '@/stage/covered.js';
+import { ownFrames, pace } from '@/stage/pace.js';
 import { handOver } from './pictures.js';
 import { FOV, lensOf, poseOf, poseOfThing } from './views.js';
 
@@ -45,12 +46,14 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
   const colour = () => { const linear = rh.renderer.isWebGPURenderer, dark = state.look === 'evening'; frame.color.copy(shown(ACCENT)); tint.color.set(ACCENT); tint.opacity = linear ? (dark ? 0.03 : 0.16) : (dark ? 0.14 : 0.24); };
   colour();
   function adopt(/** @type {any} */ h) {
-    rh = h; rh.interpolate = false; rh.camera = camera; rh.renderer.setClearColor?.(0x000000, 0);
+    rh = h; rh.interpolate = false; rh.camera = camera; rh.renderer.setClearColor?.(0x000000, 0); ownFrames(rh.renderer);
     rh.onLost = (/** @type {any} */ l) => recover(l);
     if (hands) rh.scene.add(hands.aids);
   }
   let hands = /** @type {ReturnType<typeof createHands> | null} */ (null);
   adopt(rh);
+  // the page's first renderer, which the engine keeps, has nothing to tick for either
+  if (rh.renderer.isWebGPURenderer) ownFrames((await warmUpWebGPU()).renderer);
 
   // ---- the camera ----------------------------------------------------------------------------------------------------
   const orbit = new OrbitControls(camera, canvas), round = new LookRound(camera, canvas, { onUse: () => taken() });
@@ -164,12 +167,12 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
   function draw() { rh.render(1, false); }
   /** Her world goes on by this much and is drawn. A wrong connection in a scene stops one step of it, not the walk. */
   function stride(/** @type {number} */ dt) { const w = state.walk; w.quietly(() => rh.frame(dt, () => { w.stepped(); w.present(); })); }
-  let raf = 0, last = 0, frames = 0, once = false;
+  let last = 0, frames = 0, once = false;
+  /** → whether anything moves (pace.js) */
   function tick(/** @type {number} */ now) {
-    raf = requestAnimationFrame(tick);
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
-    if (!state.active || !state.world || rh.lost) return;
-    if (state.walk) { stride(dt); frames++; onWalk(false); return; }
+    if (!state.active || !state.world || rh.lost) return false;
+    if (state.walk) { rh.renderer.updateFrame?.(); stride(dt); frames++; onWalk(false); return true; }
     if (state.world.step(dt)) { moved(); const n = state.chosen ? state.world.thing(state.chosen) : null; if (n) outline(n); }
     const f = state.flight;
     if (f) {
@@ -179,9 +182,11 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
     } else if (orbit.enabled) { if (orbit.update()) { span(); state.dirty = true; } } else if (round.update(dt)) state.dirty = true;
     // Every change is drawn twice: the WebGPU renderer reads a light's values once per frame of its own, so a picture made
     // soon after another can still show the old light, and nothing would draw the next one.
-    if (state.dirty || once) { once = state.dirty; state.dirty = false; draw(); frames++; }
+    if (!state.dirty && !once) return false;
+    once = state.dirty; state.dirty = false; rh.renderer.updateFrame?.(); draw(); frames++;
+    return true;
   }
-  raf = requestAnimationFrame(tick);
+  const endLoop = pace.each(tick);
   function resize() {
     const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
     rh.resize(w, h);
@@ -344,7 +349,7 @@ export async function createSceneStage(host, { onPick = () => {}, onUse = () => 
       return { steps: info.render.drawCalls ?? info.render.calls, triangles: info.render.triangles, pictures: all.size, pictureBytes: Math.round(bytes) };
     },
     dispose() {
-      state.disposed = true; cancelAnimationFrame(raf); watch.disconnect(); select(null); orbit.dispose(); round.dispose();
+      state.disposed = true; endLoop(); watch.disconnect(); select(null); orbit.dispose(); round.dispose();
       canvas.removeEventListener('pointerdown', press); canvas.removeEventListener('pointerup', lift); canvas.removeEventListener('dblclick', twice);
       hands?.dispose(); for (const m of [tint, frame, ...Object.values(kit)]) m.dispose();
       rh.dispose(); canvas.remove();

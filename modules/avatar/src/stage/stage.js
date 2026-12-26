@@ -20,7 +20,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, MToonMaterialLoaderPlugin, VRMUtils, VRMExpression, VRMExpressionMorphTargetBind } from '@vrmxg/three-vrm';
 import { exactPictures } from '@vrmxg/pictures';
-import { RenderHost } from '@vrmxg/render';
+import { RenderHost, warmUpWebGPU } from '@vrmxg/render';
 import { SceneTree } from '@vrmxg/core';
 import { m0Registry } from '@vrmxg/registry/m0';
 import { reveal as playReveal, revealDuration } from '@xocialize/stage-effects';
@@ -32,6 +32,8 @@ import { changeFunction, latticePoints } from '../clothes/place.js';
 import { STAGE_FOV, cameraFor, ringRadii, keyLightOffset } from '@/stage/framing.js';
 import { untone } from '@/stage/tonemap.js';
 import { goOnWhenCovered } from '@/stage/covered.js';
+import { createStill } from '@/stage/still.js';
+import { ownFrames, pace } from '@/stage/pace.js';
 import { VIEWS, RELAXED, COMPILE_WAIT_MS, rendererChoice, framingOf, closeOn } from './views.js';
 import { BLUSH_COLOUR } from '../states/show.js';
 
@@ -89,7 +91,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
   let nodes = await nodesFor(rh);
 
   const tree = new SceneTree({ registry: m0Registry() }).instantiate(structuredClone(STAGE_DOC));
-  const keyNode = tree.find('key');
+  const keyNode = tree.find('key'), envNode = tree.find('env');
   const stage = tree.find('stage').object3d;
   const camera = new THREE.PerspectiveCamera(STAGE_FOV, 1, 0.01, 100);
   camera.position.set(0, 1, 6);
@@ -98,9 +100,12 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
     rh.interpolate = false; // nothing steps: the tree is drawn as it is
     rh.camera = camera;
     rh.renderer.setClearColor?.(0x000000, 0);
+    ownFrames(rh.renderer);
     if (rh.tree !== tree) rh.attach(tree);
   }
   adopt(rh);
+  // the page's first renderer, which the engine keeps, has nothing to tick for either
+  if (rh.renderer.isWebGPURenderer) ownFrames((await warmUpWebGPU()).renderer);
   rh.onLost = (lost) => recover(lost);
 
   // A colour as it should show: WebGLRenderer draws a material marked toneMapped: false as it is; three r188's
@@ -108,12 +113,15 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
   const shown = (c) => { const color = new THREE.Color(c); return rh.renderer.isWebGPURenderer ? untone(color) : color; };
   // the reveal on this stage. Drawn normally (the light look) its colours go in as they should show; the dark look's
   // additive glow is a sum, tone-mapped as a sum on WebGPU, so its colours go in as they are (the old studio's rule)
+  const plays = new Set(); // those playing now
   const reveal = (obj, o = {}) => {
     const l = { ...look(), ...o };
     const exact = l.blending === 'normal';
     if (exact && l.wireColor != null) l.wireColor = shown(l.wireColor);
     if (exact && l.bandColor != null) l.bandColor = shown(l.bandColor);
-    return playReveal(obj, { renderer: rh.renderer, nodes, ...l });
+    const playing = playReveal(obj, { renderer: rh.renderer, nodes, ...l });
+    plays.add(playing); playing.finished.then(() => plays.delete(playing));
+    return playing;
   };
 
   // her body as a mannequin's, for a picture in which she wears nothing over it yet (shots)
@@ -274,8 +282,9 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
   // Timer replaces the deprecated Clock (three r183); connect() keeps a hidden page from returning one huge delta.
   const timer = new THREE.Timer();
   timer.connect(document);
-  let raf = 0;
-  let frames = 0;
+  let frames = 0, away = false;
+  // drawn when something is different from the last picture, and not otherwise (still.js)
+  const still = createStill({ scene: () => rh.scene, camera: () => camera, renderer: () => rh.renderer, element: host, look: (w) => { w.which(keyNode.props); w.which(envNode.props); } });
   function stepBlink(dt) {
     const em = state.vrm?.expressionManager;
     if (!em || blinking.t < 0) return;
@@ -295,18 +304,25 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
     afterStep?.(dt, state.vrm);
   }
   function loop(now) {
-    raf = requestAnimationFrame(loop);
     timer.update(now);
     const dt = Math.min(timer.getDelta(), 0.05);
     // nothing drawn while hidden: the GPU stays free for the module in front. The reveal runs on its own clock, so one
     // that was playing when the module was hidden has finished when it is shown again.
-    if (rh.lost || hidden()) return;
+    if (rh.lost || hidden()) { away = true; return false; }
+    if (away) { away = false; still.touch(); }
     step(dt);
+    if (plays.size) still.touch(); // a reveal plays in shaders of its own
+    const why = still.needs();
+    if (!why) return false;
+    rh.renderer.updateFrame?.();
     rh.render(1, false);
+    still.drew();
     frames++;
     onFrame?.(frames);
+    return why === 2;
   }
-  loop();
+  loop(performance.now());
+  const endLoop = pace.each(loop);
 
   // The GPU device (or WebGL context) was lost. The stage makes a host in its place on the same canvas and backend, as
   // the engine's editor does (OrbitControls listen on the canvas), with the same tree; WebGL waits for the browser to
@@ -706,6 +722,8 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
     get backend() { return rh.backend; },
     get lost() { return state.lost; },
     get frames() { return frames; },
+    /** What decides whether it is drawn (still.js): touch() after a change that can't be seen by looking. */
+    still,
     get model() { return state.vrm || state.root; },
     /** The MToon class models load with here (MToonNodeMaterial on WebGPU), null where it is three-vrm's own: what a
      *  caller drawing its own meshes in MToon (the Item Designer's garments) makes them with. */
@@ -1299,7 +1317,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
       disposed = true;
       document.removeEventListener('visibilitychange', onCovered);
       plain?.dispose();
-      cancelAnimationFrame(raf);
+      endLoop(); still.dispose();
       timer.dispose();
       ro.disconnect();
       controls.removeEventListener('start', onStart);
