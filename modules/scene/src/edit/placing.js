@@ -17,7 +17,10 @@ const NEAR = 0.09;
 const TALL = 0.6, STEP = 0.32;
 /** A thing's place goes in steps of this much: furniture, and what is small. */
 const GRID = { large: 0.05, small: 0.01 };
-/** So far above what it stands on a loose thing is put down. In Rapier 0.21 a cylinder that touches a flat cylinder with a gap of exactly 0 falls through it: a round cup through a round table. */
+/**
+ * So far above what it stands on a loose thing is put down. In Rapier 0.21 a cylinder that touches a flat cylinder with a gap of exactly 0 falls through it: a round cup through a round table. The engine rounds the edges of
+ * loose cylinders since e7ace76, so there a gap of 0 holds, and only a cup that stands 0.31 mm inside the table still falls. A thing put down with this gap is never at either.
+ */
 export const HAIR = 1e-4;
 const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
 const round = (/** @type {number} */ v, /** @type {number} */ step) => Math.round(v / step) * step;

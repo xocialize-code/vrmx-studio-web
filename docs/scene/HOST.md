@@ -120,7 +120,8 @@ tools is in `modules/scene/agent/module.json`, and what it reads first in `modul
   collision shapes, so it says what a game would feel.
 - **Heights are counted from 0**, in what is told and in what is given, and `at` is the thing's own origin.
 - **What is loose is put down a tenth of a millimetre above** (`HAIR` in `edit/placing.js`), by hand as well. A cylinder that stands on a thin, wide cylinder at a distance of exactly 0 falls through it
-  in Rapier 0.21: a round cup on a round table.
+  in Rapier 0.21: a round cup on a round table. The engine rounds the edges of loose cylinders since its commit e7ace76, so a scene from elsewhere with its cups at exactly 0 holds as well. What still falls is a small cup that stands
+  0.31 mm inside the table, the size of that rounding, and the gap keeps clear of that too.
 - **Nothing waits for a frame.** An agent's own window mostly covers the page, and then WebKit draws none: `stage.shots` draws by itself, and `stage/covered.js` gives three.js another way to pause.
 
 ## The host
