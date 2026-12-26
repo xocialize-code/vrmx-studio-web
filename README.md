@@ -21,7 +21,7 @@ attribution.
 | Folder | What | Licence |
 |---|---|---|
 | `src/` | The shell: the module selector and switching (`Shell.vue`, `ModuleSwitch.vue`, `modules.ts`) | Apache-2.0 |
-| `src/studio/` | The studio kit every module shares (the `@` alias): components, icons, tokens, and the stage's framing and tone helpers. Some files come from VRMXA Avatar Studio (Xocialize's own) | Apache-2.0 |
+| `src/studio/` | The studio kit every module shares (the `@` alias): components (the menu bar and the walkthrough among them), icons, tokens, the frame's stylesheet, and the stage a character stands on with its helpers. Some files come from VRMXA Avatar Studio (Xocialize's own) | Apache-2.0 |
 | `packages/stage-effects/` | `@xocialize/stage-effects`: the appear animation (the build-up reveal), from VRMXA Avatar Studio | Apache-2.0 |
 | `modules/hair/` | The hair designer: VRMXA Hair Editor 2.0 (alpha), on the VRMXG engine. Hair editor based on Stylized HairMesh Creator / HairHarpy by catarackta | Apache-2.0, with its [NOTICE](modules/hair/NOTICE) |
 | `modules/avatar/` | The Avatar Editor (VRMX-A): a character made from Spec, opened from and saved to a `.vrmxa`. Being built (phase 1); its [README](modules/avatar/README.md) says how far it is | Apache-2.0 |

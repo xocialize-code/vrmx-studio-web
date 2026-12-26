@@ -10,7 +10,7 @@
 import { FAMILIES, PRESETS, buildValues, itemTypeOf, picturesOfItem, recipeDocument, recipeOfItem, underOf, wornOver } from '@vrmxa-core/outfit/index.js';
 import { readItem } from '@vrmxa-core/vrmxw.js';
 import { OUTFIT_FORMAT, OUTFIT_VERSION } from './doc.js';
-import { toBase64 } from './project.js';
+import { toBase64 } from '@/base64.js';
 
 const labelOf = (r) => r.name || PRESETS[r.preset]?.label || FAMILIES[r.family]?.label || r.family;
 /** What each garment is made from: its recipe, and what it is worn over, which it clears. Two that are the same make the same. */

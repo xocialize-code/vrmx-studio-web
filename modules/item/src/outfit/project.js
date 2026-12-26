@@ -6,6 +6,7 @@
 //
 // A project is known by the id in its outfit.json, never by its folder's name. The outfit file is the designer's own
 // working file either way, so a project's Design file opens on the web, and a web file opens as a new project.
+import { fromBase64, toBase64 } from '@/base64.js';
 import { OUTFIT_FORMAT } from './doc.js';
 
 export const PROJECT_FORMAT = 'vrmx-studio-outfit-design';
@@ -25,17 +26,6 @@ export function newProjectId() {
 /** The outfit file's text, as the web's Save Outfit File writes it. */
 export const outfitText = (file) => `${JSON.stringify(file, null, 1)}\n`;
 
-export function toBase64(bytes) {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-export function fromBase64(text) {
-  const s = atob(text);
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-  return out;
-}
 const utf8 = (text) => new TextEncoder().encode(text);
 const unutf8 = (bytes) => new TextDecoder().decode(bytes);
 

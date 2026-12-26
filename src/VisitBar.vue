@@ -13,7 +13,7 @@ defineProps<{
   error?: string;
   /** Whether there is anything to put on her yet. */
   changed?: boolean;
-  /** What else she wears, shown in gray (avatar src/stage/rest.js): their names, and whether they are shown. */
+  /** What else she wears, shown in gray (src/studio/stage/rest.js): their names, and whether they are shown. */
   rest?: string[];
   restShown?: boolean;
 }>();

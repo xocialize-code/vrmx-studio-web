@@ -1,5 +1,6 @@
 // Furnishing on the page: what the panels, the menus and the hands on the stage do to the open scene, and saving it.
 // The scene's document and its undo are in edit/furnish.js, where a thing may stand in edit/placing.js.
+import { toBase64 } from '@/base64.js';
 import { computed, reactive, ref, shallowReactive, shallowRef } from 'vue';
 // @ts-ignore: three has no types here, and the engine is plain JavaScript
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
@@ -28,8 +29,8 @@ export interface FurnishHost {
 
 const UP = new Vector3(0, 1, 0);
 const plain = (v: any) => JSON.parse(JSON.stringify(v));
-/** What a host takes bytes as. The browser's own way takes next to no time, where there is one. */
-export const base64 = async (data: Blob | Uint8Array) => { const b = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer()); if ('toBase64' in b) return (b as any).toBase64() as string; let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
+/** A picture or a file as the text a host takes. */
+export const base64 = async (data: Blob | Uint8Array) => toBase64(data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer()));
 
 export function useFurnish(ctx: { stage: () => any; world: () => any; host: FurnishHost; ui: any; from: any; chosen: () => any; choose: (id: string | null) => any; told: () => void; walking: () => boolean; picture: (o: any) => Promise<Blob>; ask: (o: { title: string; text: string; yes: string; no: string | null }) => Promise<'yes' | 'no' | 'cancel'> }) {
   const { host, ui, from } = ctx;

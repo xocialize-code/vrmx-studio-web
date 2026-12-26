@@ -6,7 +6,7 @@
 // Character panel, New / Open / Save; and the handle. The Hair panel is added to the rail when it is built (step 6):
 // none is drawn before.
 import { computed, inject, markRaw, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch, type Component } from 'vue';
-import MenuBar from '@hair/components/MenuBar.vue';
+import MenuBar from '@/components/MenuBar.vue';
 import Icon from '@/components/Icon.vue';
 import BodyPanel from './panels/BodyPanel.vue';
 import FacePanel from './panels/FacePanel.vue';
@@ -17,7 +17,7 @@ import HairPanel from './panels/HairPanel.vue';
 import ClothesPanel from './panels/ClothesPanel.vue';
 import WardrobeShelf from './panels/WardrobeShelf.vue';
 import StatesPanel from './panels/StatesPanel.vue';
-import { fromBase64, toBase64 } from '@hair/host.js';
+import { fromBase64, toBase64 } from '@/base64.js';
 import { askToKeep } from './host.js';
 import { stateShow, restBlush, createStateEyes, stateKeyOf, DEFAULT_INTENSITY, STATES, STATE_NAMES, bandOf } from './states/show.js';
 import { stateKind } from '@vrmxa-core/layers/documents.js';
@@ -28,12 +28,12 @@ import { createEyeShow } from './eyes/show.js';
 import { createCharacterStore, editsSummary } from './character/store.js';
 import * as lookTable from './character/look.js';
 import { LOOK_PANELS, panelPaths } from './character/look.js';
-import { createStage } from './stage/stage.js';
+import { createStage } from '@/stage/stage.js';
 import { napOf } from '@/stage/nap.js';
 import { pause } from '@/stage/covered.js';
 import * as sentOn from '@/people.js';
 import { useAgent } from './useAgent';
-import { VIEWS, VIEW_NAMES, expressionMenu, revealLook, stateValue, stateOfValue } from './stage/views.js';
+import { VIEWS, VIEW_NAMES, expressionMenu, revealLook, stateValue, stateOfValue } from '@/stage/views.js';
 import { installHandle } from './handle.js';
 import { HAIR_PRESETS, readHairPreset } from './hair/presets-browser.js';
 import { cutOf } from './wardrobe/browser.js';

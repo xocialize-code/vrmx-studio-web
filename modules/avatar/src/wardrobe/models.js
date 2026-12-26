@@ -2,6 +2,7 @@
 // Those a person keeps in the host's Library are projects of the format below, each with its item, and are worn as they are;
 // the ready-made ones stand on cards of their own, and the host makes one when somebody puts it on. Only the host can
 // change what they look like, so Edit opens them there.
+import { fromBase64 } from '@/base64.js';
 import { placeOf } from './catalog.js';
 
 /** What the wardrobe calls the maker of these: `origin.wardrobe` of a ready-made one is "models:<its id>/<the cut's>". */
@@ -13,7 +14,6 @@ const notWorn = (m) => m.type === 'handR' || m.type === 'handL' || m.slot === 'h
 /** Of these only one is worn at a time: another hat takes the place of the first. The format itself allows any number of accessories (VRMX-A §7.2). */
 export const ALONE = Object.freeze(['hat', 'glasses', 'back']);
 
-const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 const vrmxw = () => import('@vrmxa-core/vrmxw.js');
 async function itemIn(files) {
   const path = Object.keys(files).find((p) => /^[^/]+\.vrmxw$/i.test(p));

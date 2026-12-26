@@ -8,7 +8,8 @@ import { readItem } from '@vrmxa-core/vrmxw.js';
 import { checkItem } from '@vrmxa-core/checker.js';
 import { outfitBody, recipeOfItem } from '@vrmxa-core/outfit/index.js';
 import { createCharacterStore } from '../src/character/store.js';
-import { placeInfo, changeItem, changeFunction, cleanShape } from '../src/clothes/place.js';
+import { placeInfo, changeItem } from '../src/clothes/place.js';
+import { changeFunction, cleanShape } from '@/stage/placing.js';
 import { createOutfit } from '../../item/src/outfit/doc.js';
 import { exportItems } from '../../item/src/outfit/export.js';
 

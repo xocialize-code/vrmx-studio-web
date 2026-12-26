@@ -13,7 +13,7 @@
 // always), not frames. A spring bone takes its drag once a step, so a chain stepped at the display's rate would swing
 // differently on a 120 Hz screen, or with the page under load, than it will in a game. Each frame buys whole steps; the
 // body is posed and the chains stepped once for each, with the pose of that step's own moment.
-import { RELAXED } from '@avatar/stage/views.js';
+import { RELAXED } from '@/stage/views.js';
 
 export const MOTIONS = Object.freeze(['still', 'walk', 'dance', 'turn', 'sit']);
 export const MOTION_NAMES = Object.freeze({ still: 'Still', walk: 'Walk', dance: 'Dance', turn: 'Turn', sit: 'Sit' });

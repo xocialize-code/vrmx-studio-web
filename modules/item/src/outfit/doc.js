@@ -44,7 +44,7 @@ import { reactive } from 'vue';
 import { FIELDS, FAMILIES, PRESETS, tuckOf, legsMeet, footwearOverLegs, legTuckTaken, BAKED_PATTERNS, CLOSURES, BELT_WIDTH, LACE_WIDTH, STRIPES_MAX, CUFF_BUTTONS_MAX, BORDERS, BORDER_WIDTH, BAND_NAMES, HANG_NAMES, detailsOf, closuresOf, edgesOf, laceEdgesOf, borderEdgesOf, closureOf, newRecipe, restyle, checkRecipe, underOf, PICTURE_ID, PICTURE_BYTES_MAX, wornInOrder, STITCHES, STITCH_LENGTH, PLACED_MAX, PLACED_WIDTH, PAINT_MAX, stitchEdgesOf, hasSeams, picturesIn, threadOf } from '@vrmxa-core/outfit/index.js';
 import { tileOf } from './pictures.js';
 import { tuckedReason } from './tailor.js';
-import { toBase64, fromBase64 } from './project.js';
+import { fromBase64, toBase64 } from '@/base64.js';
 
 export const OUTFIT_FORMAT = 'vrmx-outfit';
 export const OUTFIT_VERSION = 1;

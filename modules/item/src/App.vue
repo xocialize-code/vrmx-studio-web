@@ -4,13 +4,13 @@
 // the Avatar Editor's stage wearing the outfit, built live by vrmx-core's builders; the Outfit, Tailor, Look and Export
 // panels; undo and redo; the outfit file; and the handle (window.__itemDesigner). The rail shows only built panels.
 import { computed, inject, markRaw, onBeforeUnmount, onMounted, reactive, ref, shallowReactive, shallowRef, watch, type Component } from 'vue';
-import MenuBar from '@hair/components/MenuBar.vue';
+import MenuBar from '@/components/MenuBar.vue';
 import Icon from '@/components/Icon.vue';
-import { createStage } from '@avatar/stage/stage.js';
+import { createStage } from '@/stage/stage.js';
 import { napOf } from '@/stage/nap.js';
-import { createRest } from '@avatar/stage/rest.js';
-import { VIEWS, VIEW_NAMES, revealLook } from '@avatar/stage/views.js';
-import { LICENCES } from '@hair/core/export.js';
+import { createRest } from '@/stage/rest.js';
+import { VIEWS, VIEW_NAMES, revealLook } from '@/stage/views.js';
+import { LICENCES } from '@/licences.js';
 import { outfitBody, itemTypeOf, picturesIn, buildValues, PRESET_IDS, FAMILY_NAMES } from '@vrmxa-core/outfit/index.js';
 import { createOutfit, OUTFIT_FILE_SUFFIX } from './outfit/doc.js';
 import { createOutfitPreview } from './outfit/preview.js';
@@ -22,7 +22,8 @@ import { changesOf, openVisit } from './outfit/visit.js';
 import * as tailor from './outfit/tailor.js';
 import { installHandle } from './handle.js';
 import { readingQuestion, readReply, openReply } from './outfit/reading.js';
-import { newProjectId, projectFiles, readProjectFiles, toBase64, fromBase64, outfitText } from './outfit/project.js';
+import { fromBase64, toBase64 } from '@/base64.js';
+import { newProjectId, projectFiles, readProjectFiles, outfitText } from './outfit/project.js';
 import { pictureFromFile, keptPicture } from './outfit/pictures.js';
 import { createWork, isSheetName } from './outfit/work.js';
 import { createTouch } from './outfit/touch.js';

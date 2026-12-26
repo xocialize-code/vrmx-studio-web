@@ -3,7 +3,7 @@
 // the VRMX Engine, and furnished by hand (useFurnish.ts). vrmx-studio's plan for scenes, steps 2 to 4. The frame is the hair designer's regions at its sizes, as the
 // other modules'. A host lends it the scenes it has (docs/scene/HOST.md); on the web a file is opened or dropped in.
 import { computed, inject, markRaw, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch, type Component } from 'vue';
-import MenuBar from '@hair/components/MenuBar.vue';
+import MenuBar from '@/components/MenuBar.vue';
 import Icon from '@/components/Icon.vue';
 import { BESIDE, createAgent } from './agent/agent.js';
 import { openWorld, worldOf } from './scene/world.js';

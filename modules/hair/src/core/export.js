@@ -19,13 +19,6 @@ export const DOCUMENT_FILE = 'document.json';
 // PROVISIONAL, not yet settled: the credit travels in the item's origin, beside the tool that made it.
 export const TOOL = `${APP_NAME} ${EDITOR_VERSION}`;
 
-/** The licences offered when exporting (a VRMXW item names its authors and a licence URL). */
-export const LICENCES = [
-  { name: 'VRM Public License 1.0', url: 'https://vrm.dev/licenses/1.0/' },
-  { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
-  { name: 'CC0 1.0', url: 'https://creativecommons.org/publicdomain/zero/1.0/' },
-];
-
 /**
  * The finished hair as a GLB hair item, placed by `body` (a VRM's glTF JSON, or its bytes). → { glb, hair }
  * @param {any} doc

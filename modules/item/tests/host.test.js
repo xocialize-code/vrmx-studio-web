@@ -2,7 +2,8 @@
 // the controls as commands (src/outfit/catalog.js), listed and run as an agent would through the Mac app.
 import { describe, it, expect } from 'vitest';
 import { createOutfit } from '../src/outfit/doc.js';
-import { projectFiles, readProjectFiles, outfitText, fromBase64, toBase64, PROJECT_FILE, DESIGN_FILE } from '../src/outfit/project.js';
+import { fromBase64, toBase64 } from '@/base64.js';
+import { projectFiles, readProjectFiles, outfitText, PROJECT_FILE, DESIGN_FILE } from '../src/outfit/project.js';
 import { catalogRows, runCatalog , PICTURE_BASE64_MAX } from '../src/outfit/catalog.js';
 import { keptPicture } from '../src/outfit/pictures.js';
 

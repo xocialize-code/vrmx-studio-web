@@ -6,7 +6,7 @@ import { FAMILIES, PRESETS, PRESET_IDS, FIELDS, newRecipe } from '@vrmxa-core/ou
 import { createOutfit, fieldValue, STARTING_OUTFIT, OUTFIT_FORMAT, PATTERNS, TRIM_MAX, DETAIL_COLOURS, BANDS, detailColour, bandColour, bandsOn, edgesFor, laceEdgesFor, borderEdgesFor, closuresFor, takes } from '../src/outfit/doc.js';
 import { rowsFor, groupsFor, stylesOf, TAILOR_ROWS, CHOICE_NAMES, tuckedReason } from '../src/outfit/tailor.js';
 import { keptPicture } from '../src/outfit/pictures.js';
-import { fromBase64 } from '../src/outfit/project.js';
+import { fromBase64 } from '@/base64.js';
 
 const clock = () => { let t = 0; const now = () => t; now.add = (ms) => { t += ms; }; return now; };
 

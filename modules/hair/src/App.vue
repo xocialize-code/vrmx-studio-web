@@ -16,8 +16,8 @@ import Icon from '@/components/Icon.vue';
 import { SCENE_SUN, previewLightOf } from '@/stage/framing.js';
 import { pace } from '@/stage/pace.js';
 import { napOf } from '@/stage/nap.js';
-import MenuBar from './components/MenuBar.vue';
-import type { Menu } from './components/MenuBar.vue';
+import MenuBar from '@/components/MenuBar.vue';
+import type { Menu } from '@/components/MenuBar.vue';
 import ViewCube from './components/ViewCube.vue';
 import { curtainRows } from './tables/curtain.js';
 import { alongRows, alongUi } from './tables/along.js';
@@ -30,7 +30,7 @@ import { accessoryItem, accessoryGlb, headOnly } from './core/accessoryItem.js';
 import { lockFrame } from './core/accessoryFollow.js';
 import { sampleCurves } from './core/wall.js';
 import { getMesh as meshOf } from './core/meshItem.js';
-import Walkthrough from './components/Walkthrough.vue';
+import Walkthrough from '@/components/Walkthrough.vue';
 import RadialMenu from './components/RadialMenu.vue';
 import { WALKTHROUGH, HELP_TOPICS } from './help/topics.js';
 import { sliceAt, ringInside, radiusFor } from './help/radial.js';
@@ -55,7 +55,8 @@ import { convertDocument } from './core/convert.js';
 import { eyeCheck, clearEyes } from './core/eyes.js';
 import { headSurface } from './core/scalp.js';
 import { ROOT_BRUSH, ROOT_LIMITS, areaSize, rootsOutside } from './core/roots.js';
-import { hairItem, hairGlb, documentFromItem, LICENCES } from './core/export.js';
+import { LICENCES } from '@/licences.js';
+import { hairItem, hairGlb, documentFromItem } from './core/export.js';
 import { useAgent } from './useAgent';
 import { createLiveBuild } from './core/liveBuild.js';
 import { serializeDocument, getCurve, getWall, getGroup, getGuide, GROUP_COLORS, tubeOfCurve, ribbonOfCurve, curveTaken, newDocument, addGroup, fillDefaults, addCurve, addTube, parseDocument, LAYERS, layerOf, loopProblem } from './core/document.js';
@@ -74,7 +75,8 @@ import { BUILT_IN_ELEMENTS, builtInElement } from './core/presets.js';
 import { parseElement, extractElement } from './core/element.js';
 import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
 import { APP_NAME, CREDIT_TEXT, CREDIT_URL } from './credit.js';
-import { createHost, filesToText, filesFromText, fromBase64 } from './host.js';
+import { fromBase64 } from '@/base64.js';
+import { createHost, filesToText, filesFromText } from './host.js';
 import { createHostApi } from './hostApi.js';
 // Inside VRMX Studio for the web, the shell's module selector takes the title's place (the shell's src/shell.ts); built on
 // its own, the editor shows its title as before.
@@ -2676,8 +2678,7 @@ async function referenceThumb(side: string, size = 240) {
 // a picture a host was given (dropped on its Ref tab), as base64
 async function setReferenceBytes(side: string, base64: string, type: string, name: string) {
   if (!SIDES.includes(side) || !type?.startsWith('image/')) return false;
-  const bytes = Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0));
-  await setReference(side, new File([bytes], name || `${side}.png`, { type }));
+  await setReference(side, new File([fromBase64(base64)], name || `${side}.png`, { type }));
   return true;
 }
 let outlineWatch: (() => void) | null = null;

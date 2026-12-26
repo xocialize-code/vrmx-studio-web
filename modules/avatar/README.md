@@ -70,15 +70,14 @@ The drawing is checked in a browser.
 | `scripts/make-eye-preset.mjs` | Bundles a design made in the Mac app's Eye Designer as a preset: its template and pictures (no metadata), a pick picture, and the Mac's finished textures as the test's reference |
 | `src/character/sqljs.js` | sql.js for a bundle's `character.sqlite`, from vrmx-core's own copy, in the browser only |
 | `src/states/show.js` | What the stage shows of a state at an intensity, over vrmx-core's `states` module: the face as morph binds on the model shown, the eye state (by name, by kind, or the state's own art) and its finished textures, the mouth state, the blush. Plain functions, in Node as in the browser |
-| `src/stage/stage.js` | The stage on the VRMXG engine's render host: Spec with the edits live (vrmx-core `createLiveEdits`), the key light from the camera, floor rings, the views, expressions and Blink, the appear animation (`@xocialize/stage-effects`), GPU-loss recovery. Ported from VRMXA Avatar Studio's stage, cut down |
-| `src/stage/views.js` | The stage's plain parts: the views and their framings, the expressions menu, the appear animation's look |
+| `../../src/studio/stage/stage.js` | The stage, shared with the Item Designer, Garment Studio and the Animation Studio, on the VRMXG engine's render host: Spec with the edits live (vrmx-core `createLiveEdits`), the key light from the camera, floor rings, the views, expressions and Blink, the appear animation (`@xocialize/stage-effects`), GPU-loss recovery. Ported from VRMXA Avatar Studio's stage, cut down |
+| `../../src/studio/stage/views.js`, `placing.js`, `rest.js` | The stage's plain parts: the views and their framings, the expressions menu, the appear animation's look; moving, turning and bending a thing, which `src/clothes/place.js` then writes into the item; and the clothes that are shown in gray |
 | `src/handle.js` | `window.__avatarEditor` |
 | `src/styles/avatar.css` | The few rules of its own (`av-`) |
 
-**Its frame is the hair designer's.** The Avatar Editor uses the hair designer's frame stylesheet and its menu bar as
-they are (`@hair/styles/studio.css`, `@hair/components/MenuBar.vue`: the `.hs-` regions at their sizes), so switching
-modules never moves the frame (DESIGN §1). When the frame is drawn in both looks, it moves into the studio kit
-(`src/studio`) for both modules.
+**Its frame is every module's:** the stylesheet `@/styles/studio.css` (the `.hs-` regions at their sizes) and the menu bar
+`@/components/MenuBar.vue`, so switching modules never moves the frame (DESIGN §1). They were the hair designer's until
+2026-12-26.
 
 ## How it works
 

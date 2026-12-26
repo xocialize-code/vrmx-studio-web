@@ -9,7 +9,7 @@ import { searchTopics } from '../src/help/search.js';
 import { slotAt, sliceAt, ringInside, radiusFor, RADIAL } from '../src/help/radial.js';
 
 const app = readFileSync(path.resolve(__dirname, '../src/App.vue'), 'utf8');
-const menuBar = readFileSync(path.resolve(__dirname, '../src/components/MenuBar.vue'), 'utf8');
+const menuBar = readFileSync(path.resolve(__dirname, '../../../src/studio/components/MenuBar.vue'), 'utf8');
 /** Every id App.vue gives an element: written out, or made from a list (the rail's slots, the tabs, the menus). */
 function pageIds() {
   const ids = new Set([...app.matchAll(/\sid="([\w-]+)"/g)].map((m) => m[1]));

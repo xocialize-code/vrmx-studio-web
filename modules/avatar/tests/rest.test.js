@@ -8,7 +8,7 @@ import { newRecipe, outfitBody, outfitItems } from '@vrmxa-core/outfit/index.js'
 import { shapedSkinning, skinPositions } from '@vrmxa-core/fit/index.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { createCharacterStore } from '../src/character/store.js';
-import { createRest, hides, liesOver, liesUnder, UNDER } from '../src/stage/rest.js';
+import { createRest, hides, liesOver, liesUnder, UNDER } from '@/stage/rest.js';
 
 const spec = new Uint8Array(readFileSync(fileURLToPath(new URL('../../../../vrmx-specification/assets/spec/spec.vrm', import.meta.url))));
 const store = createCharacterStore({ spec: async () => spec, now: () => 1000 });

@@ -1528,7 +1528,7 @@ export function createCharacterStore({ spec, download = null, now = Date.now, pr
   }
 
   /**
-   * The clothes worn beside those that are being edited in another module, as plain shapes for its stage (stage/rest.js):
+   * The clothes worn beside those that are being edited in another module, as plain shapes for its stage (src/studio/stage/rest.js):
    * without: the ids left out; body: the body values its figure has there ({}: Spec's), which they are fitted to.
    * → [{ id, name, type, slot, over: worn over a top (VRMX-W W59), piece: 'mesh/primitive' of Spec's body, whose skeleton the joints count, position, normal | null,
    *      index, joint, weight (4 a point) }], in Spec's bind space

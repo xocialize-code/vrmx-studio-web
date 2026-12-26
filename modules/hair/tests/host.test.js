@@ -2,7 +2,8 @@
 // parts of the browser's file handling and questions; state() is JSON-safe; onState hears each change once a frame,
 // only when the snapshot differs; actions run by name.
 import { describe, it, expect } from 'vitest';
-import { createHost, toBase64, fromBase64, filesToText, filesFromText } from '../src/host.js';
+import { fromBase64, toBase64 } from '@/base64.js';
+import { createHost, filesToText, filesFromText } from '../src/host.js';
 import { projectFiles, projectFromFiles } from '../src/core/project.js';
 import { createHostApi } from '../src/hostApi.js';
 

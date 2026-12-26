@@ -1,4 +1,5 @@
-// The Avatar Editor's stage: the character on the VRMXG engine's render host, with the edits applied live and the
+// The stage a character stands on in the Avatar Editor, the Item Designer, Garment Studio and the Animation Studio: she is
+// on the VRMXG engine's render host, with the edits applied live and the
 // appear animation (@xocialize/stage-effects) when it first shows. Ported from VRMXA Avatar Studio's stage
 // (app/src/stage/engine.js), cut down to what phase 1 step 3 needs: no motion clips, worn items, heat map, handles or
 // pictures yet (they come with the steps that use them).
@@ -28,15 +29,15 @@ import { createLiveEdits } from '@vrmxa-core/edit/three/live.js';
 import { parseGlb } from '@vrmxa-core/glb.js';
 import { worldMatrix, parents } from '@vrmxa-core/math.js';
 import { FIT_CONTROLS, adjustValue } from '@vrmxa-core/closet/fit.js';
-import { changeFunction, latticePoints } from '../clothes/place.js';
-import { STAGE_FOV, cameraFor, ringRadii, keyLightOffset } from '@/stage/framing.js';
-import { untone } from '@/stage/tonemap.js';
-import { goOnWhenCovered } from '@/stage/covered.js';
-import { createStill } from '@/stage/still.js';
-import { ownFrames, pace } from '@/stage/pace.js';
-import { createNap } from '@/stage/nap.js';
+import { STATE_BLUSH_COLOUR } from '@vrmxa-core/states/index.js';
+import { STAGE_FOV, cameraFor, ringRadii, keyLightOffset } from './framing.js';
+import { untone } from './tonemap.js';
+import { goOnWhenCovered } from './covered.js';
+import { createStill } from './still.js';
+import { ownFrames, pace } from './pace.js';
+import { createNap } from './nap.js';
+import { changeFunction, latticePoints } from './placing.js';
 import { VIEWS, RELAXED, COMPILE_WAIT_MS, rendererChoice, framingOf, closeOn } from './views.js';
-import { BLUSH_COLOUR } from '../states/show.js';
 
 // The expression state shown (VRMX-A §6.4) is two expressions of the stage's own, registered on the model while a state
 // is shown: its face at the state's weight, and the eye and mouth states' shapes at 1. Never written to a file.
@@ -214,7 +215,7 @@ export async function createStage(host, { onFrame, beforeStep, afterStep, render
     face.shapes = { ...(face.shapes || {}), blush };
     const c = face.colors?.cheek;
     // white is no blush: a state's blush shows in a soft pink when the character has no blush colour of its own
-    if (!c || c.every((v) => Math.abs(v - 1) < 1e-3)) face.colors = { ...(face.colors || {}), cheek: [...BLUSH_COLOUR] };
+    if (!c || c.every((v) => Math.abs(v - 1) < 1e-3)) face.colors = { ...(face.colors || {}), cheek: [...STATE_BLUSH_COLOUR] };
     return { ...edits, face };
   }
   function liveTextures(withState = true) {

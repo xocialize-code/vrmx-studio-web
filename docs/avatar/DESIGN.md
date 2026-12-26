@@ -100,7 +100,7 @@ front, says first which one. Color has ten swatches and any other through the sy
 comes to rest. A slider changes the garment when it is let go. Each change is one undo step; asked faster than they can be
 made, the latest is made next. A changed ready-made garment is the person's own from then on, and stays in the closet when it
 comes off. **While a garment is edited in its module,** the clothes that aren't that module's hang on her in gray
-(`src/stage/rest.js`), see-through where they would hide it, and Rest of Outfit in the bar hides them.
+(`src/studio/stage/rest.js`), see-through where they would hide it, and Rest of Outfit in the bar hides them.
 
 **Hats, glasses and bags (2026-12-24, stage 5):** what a host's own designer makes for her to wear stands among the clothes, the
 ready-made ones and the person's own, with that designer's name on the card (`docs/avatar/HOST.md`, `src/wardrobe/models.js`).

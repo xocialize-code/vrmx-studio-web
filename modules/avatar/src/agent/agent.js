@@ -8,6 +8,7 @@
 //   store: the character's; clothes: ../wardrobe/clothes.js's
 //   page: { ready(), state(): { name, unsaved, busy, at: what the person is in the middle of, in words }, hold(words) → () => void: the panels keep still, begin({ name, body }), openFile(bytes, name), shown(): the stage shows what the
 //     store has, shots, whereIs: the stage's, mood(state | null): shows her with an expression, sent(): the characters that went from here to other places of the studio, the last one first (src/studio/people.js), openSent(id): opens such a copy, designs(), readDesign(id), bringEyes(eyes): their id, hairs(), wearPreset(id), recolor(hex), resetPanel(id) }
+import { toBase64 } from '@/base64.js';
 import { listed, many, said, word } from '@/words.js';
 import { skinOutside } from '@vrmxa-core/closet/hide.js';
 import { hairThroughHats } from '../hair/hats.js';
@@ -22,7 +23,6 @@ const MOST = 40, VIEWS = 8;
 const SPECK = 0.1;
 /** So many points of a hair may come through a hat: one strand's end. */
 const STRAY = 20;
-const base64 = (/** @type {Uint8Array} */ b) => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
 const upper = (/** @type {string} */ s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Their names, each once. */
@@ -133,9 +133,9 @@ export function createAgent({ store, clothes, page }) {
     /** As she is now. The file is the person's to keep: nothing is saved here until the host says that it was (kept). */
     async export({ format = 'character' } = /** @type {any} */ ({})) {
       const why = shut(); if (why) return refuse(why);
-      if (format === 'vrm') { const r = await store.exportVrm({ download: false }); ch.notice = ''; return { file: { name: r.fileName, base64: base64(r.bytes) }, words: `the character “${ch.name}” as a VRM, for other apps`, note: r.notes.join(' '), text: r.leavesOut.length ? `A VRM can’t carry: ${listed(r.leavesOut)}.` : '' }; }
+      if (format === 'vrm') { const r = await store.exportVrm({ download: false }); ch.notice = ''; return { file: { name: r.fileName, base64: toBase64(r.bytes) }, words: `the character “${ch.name}” as a VRM, for other apps`, note: r.notes.join(' '), text: r.leavesOut.length ? `A VRM can’t carry: ${listed(r.leavesOut)}.` : '' }; }
       const is = store.asItIs(), f = await store.fileNow(); handed = { is, format };
-      return { file: { name: f.fileName, base64: base64(f.bytes) }, words: `the character “${ch.name}”`, note: '', kept: true, text: f.problems.length ? `Her file isn’t in order: ${listed(f.problems.map((/** @type {any} */ p) => p.message), 3)}` : '' };
+      return { file: { name: f.fileName, base64: toBase64(f.bytes) }, words: `the character “${ch.name}”`, note: '', kept: true, text: f.problems.length ? `Her file isn’t in order: ${listed(f.problems.map((/** @type {any} */ p) => p.message), 3)}` : '' };
     },
     /** The person has kept the file: if she is still as she was then, she is saved. */
     async kept({ format, name } = /** @type {any} */ ({})) {

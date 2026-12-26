@@ -6,6 +6,7 @@
 //   the tools: status, open { new, name, start }, read { of }, do { steps }, look { views, ids, size }, check, export { format }
 //   app: { author: who the person is to be named as, '' while they haven't said }
 //   page: { state(): { name, unsaved: there are changes that would be lost, busy, asks, wearing, generated }, ready(): the stage is there, head(), body(), field(), sample(), meshes(doc), clearEyes(doc), eyes(meshes), bytes(): the hair as a GLB, shots, begin(kind, name), item(author): { hair, ornaments, name, note } | { refused }, faults(bytes) }
+import { toBase64 } from '@/base64.js';
 import { validateDocument } from '../core/document.js';
 import { runSteps } from './steps.js';
 import { doneText, readText } from './report.js';
@@ -18,7 +19,6 @@ import { allLocks, listed, many } from './locks.js';
 const MOST = 60, VIEWS = 8;
 /** What a new hairstyle can begin with. */
 export const STARTS = /** @type {Record<string, string>} */ ({ empty: 'empty', sample: 'sample' });
-const base64 = (/** @type {Uint8Array} */ b) => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
 
 export function createAgent({ ed, page }) {
   const refuse = (/** @type {string} */ text) => ({ refused: true, text });
@@ -81,7 +81,7 @@ export function createAgent({ ed, page }) {
       const item = await page.item(app?.author || '', true); if (item.refused) return refuse(item.refused);
       const bytes = format === 'ornaments' ? item.ornaments : item.hair; if (!bytes) return refuse('the hairstyle has no ornaments');
       const name = `${item.name}${format === 'ornaments' ? ' ornaments' : ''}`.replace(/[/\\:*?"<>|]+/g, ' ').trim();
-      return { file: { name: `${name}.vrmxw`, base64: base64(bytes) }, words: format === 'ornaments' ? `the ornaments of the hair “${item.name}”` : `the hair “${item.name}”, as something a character wears`, note: item.note, text: format === 'hair' && item.ornaments ? 'Its ornaments are something of their own: format `ornaments`.' : '' };
+      return { file: { name: `${name}.vrmxw`, base64: toBase64(bytes) }, words: format === 'ornaments' ? `the ornaments of the hair “${item.name}”` : `the hair “${item.name}”, as something a character wears`, note: item.note, text: format === 'hair' && item.ornaments ? 'Its ornaments are something of their own: format `ornaments`.' : '' };
     },
   });
   return async (/** @type {string} */ tool, /** @type {any} */ given, /** @type {string} */ who, /** @type {any} */ app) => {

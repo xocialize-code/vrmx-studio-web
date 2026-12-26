@@ -20,6 +20,8 @@
 //                                project out with the `projectSnapshot` action (its files, base64 by path) and says it
 //                                is kept with `markSaved`
 
+import { fromBase64, toBase64 } from '@/base64.js';
+
 /** The browser as host. */
 export function browserHost() {
   return {
@@ -70,18 +72,6 @@ export function createHost(base = browserHost()) {
 }
 
 // A project's files over a bridge: bytes as base64 text, by path (what JSON and a web view's messages carry).
-/** @param {Uint8Array} bytes */
-export function toBase64(bytes) {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-/** @param {string} text */
-export function fromBase64(text) {
-  const s = atob(text), out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-  return out;
-}
 /** @param {Map<string, Uint8Array>} files → { path: base64 } */
 export const filesToText = (files) => Object.fromEntries([...files].map(([k, v]) => [k, toBase64(v)]));
 /** @param {Record<string, string>} text → Map path → Uint8Array */

@@ -10,7 +10,7 @@ import { createOutfit, seamsFor, stitchEdgesFor, threadFor } from '../src/outfit
 import { catalogRows, runCatalog } from '../src/outfit/catalog.js';
 import { exportItems } from '../src/outfit/export.js';
 import { keptPicture } from '../src/outfit/pictures.js';
-import { fromBase64, toBase64 } from '../src/outfit/project.js';
+import { fromBase64, toBase64 } from '@/base64.js';
 import { isFlattened, layoutOf, paintFrom, sheetPixels } from '../src/outfit/sheet.js';
 import { SIDES, nearestCloth, sideSpot } from '../src/outfit/spots.js';
 import { changesOf, openVisit } from '../src/outfit/visit.js';

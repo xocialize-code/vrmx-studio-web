@@ -1,6 +1,6 @@
 // The stage's plain parts: the views, the expressions menu and the appear animation's look.
 import { describe, it, expect } from 'vitest';
-import { VIEWS, framingOf, closeOn, expressionMenu, stateOfValue, revealLook, rendererChoice } from '../src/stage/views.js';
+import { VIEWS, framingOf, closeOn, expressionMenu, stateOfValue, revealLook, rendererChoice } from '@/stage/views.js';
 import { FRAMINGS, STAGE_FOV, cameraFor } from '@/stage/framing.js';
 
 describe('views', () => {
