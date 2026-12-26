@@ -23,6 +23,7 @@ import * as tailor from './outfit/tailor.js';
 import { installHandle } from './handle.js';
 import { readingQuestion, readReply, openReply } from './outfit/reading.js';
 import { fromBase64, toBase64 } from '@/base64.js';
+import { nameOnceSaved } from '@/saving.js';
 import { newProjectId, projectFiles, readProjectFiles, outfitText } from './outfit/project.js';
 import { pictureFromFile, keptPicture } from './outfit/pictures.js';
 import { createWork, isSheetName } from './outfit/work.js';
@@ -303,21 +304,23 @@ async function saveProject(asNew = false) {
   return answer || { failed: 'no answer' };
 }
 // the snapshot a save writes, and what the open project becomes once the host says it is kept
-let pendingSave: { mark: number; id: string; name: string; created: string } | null = null;
+// (of, called: the project it was made from and its name then; by the time it is kept, another may be open)
+let pendingSave: { mark: number; of: string; called: string; id: string; name: string; created: string } | null = null;
 function projectSnapshot({ name = null as string | null, asNew = false } = {}) {
   const id = asNew ? newProjectId() : project.id, aside = visit.value?.aside; // (the outfit, wherever it is)
   const file = { ...(aside?.file ?? outfit.commands.toFile()), name: (name && String(name).trim()) || (aside ?? os).name };
   const { files, record } = projectFiles({ project: { id, created: asNew ? null : project.created }, file });
-  pendingSave = { mark: os.changes, id, name: file.name, created: record.created };
+  pendingSave = { mark: os.changes, of: project.id, called: (aside ?? os).name, id, name: file.name, created: record.created };
   return { id, name: file.name, mark: os.changes, files };
 }
 function markProjectSaved(mark: number) {
   if (pendingSave && pendingSave.mark === mark) {
-    project.id = pendingSave.id;
-    project.created = pendingSave.created;
-    const { name } = pendingSave, aside = visit.value?.aside;
+    const save = pendingSave, aside = visit.value?.aside, name = nameOnceSaved(save, { id: project.id, name: (aside ?? os).name });
     pendingSave = null;
-    if (aside) { aside.name = name; aside.dirty = false; visit.value = { ...visit.value! }; keepNow(); return; }
+    if (name == null) return; // another outfit is open by now
+    project.id = save.id;
+    project.created = save.created;
+    if (aside) { aside.name = name; if (mark >= aside.changes) aside.dirty = false; visit.value = { ...visit.value! }; keepNow(); return; }
     if (os.name !== name) os.name = name;
   }
   outfit.commands.markSaved(mark);
@@ -544,7 +547,7 @@ async function useOnAvatar() {
 // into the next revision of the same items, with the maker and the licence they had, and the character puts them on;
 // Cancel leaves her clothes alone. Either way the outfit comes back, with the same change where it has the same garment.
 type Kept = { id: string; revision: number; created: string; name: string; recipe: any; was: string; meta: any; type?: string; slot?: string };
-type Visit = { name: string; note: string; slots: string[]; of: Record<string, Kept>; changes: number; aside: { file: any; name: string; dirty: boolean; back: () => void } };
+type Visit = { name: string; note: string; slots: string[]; of: Record<string, Kept>; changes: number; aside: { file: any; name: string; dirty: boolean; changes: number; back: () => void } };
 const visitState = reactive({ busy: '', error: '' });
 const finishFirst = computed(() => (visit.value ? `Finish editing ${visit.value.name} first: Done puts the change on the character, Cancel drops it` : ''));
 const visitChanges = () => (visit.value ? changesOf(visit.value, plainGarments()) : null);

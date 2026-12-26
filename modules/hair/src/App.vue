@@ -76,6 +76,7 @@ import { parseElement, extractElement } from './core/element.js';
 import { parseGlb, readAccessor } from '@vrmxa-core/glb.js';
 import { APP_NAME, CREDIT_TEXT, CREDIT_URL } from './credit.js';
 import { fromBase64 } from '@/base64.js';
+import { nameOnceSaved } from '@/saving.js';
 import { createHost, filesToText, filesFromText } from './host.js';
 import { createHostApi } from './hostApi.js';
 // Inside VRMX Studio for the web, the shell's module selector takes the title's place (the shell's src/shell.ts); built on
@@ -808,16 +809,19 @@ async function quietly<T>(fn: () => Promise<T>): Promise<T> {
 }
 /**
  * Saved as it was at `mark` (what `settled` or `projectSnapshot` gave): unsaved again if anything changed since. After
- * a snapshot, the open project takes the name, id and item its files were kept with.
+ * a snapshot, the open project takes the name, id and item its files were kept with, if it is still the one they were
+ * made from; a name given meanwhile stays.
  */
 async function markSaved(mark?: number) {
   const current = mark == null || mark === changes.value;
   const kept = pendingSave && pendingSave.mark === mark ? pendingSave : null;
   pendingSave = null;
   if (kept) {
+    const name = nameOnceSaved(kept, { id: project.id, name: exportForm.name });
+    if (name == null) return; // another project is open by now
     await quietly(async () => {
       project.id = kept.id; project.created = kept.created; project.item = kept.item;
-      exportForm.name = kept.name;
+      exportForm.name = name;
     });
     autosaveSoon();
   }
@@ -840,7 +844,8 @@ async function settled() {
  */
 // what a snapshot renamed or made new, put on the open project only once the host says its files are kept, so a save
 // that fails or is cancelled leaves the project as it was
-let pendingSave: { mark: number, id: string, name: string, created: string, item: any } | null = null;
+// (of, called: the project it was made from and its name then)
+let pendingSave: { mark: number, of: string, called: string, id: string, name: string, created: string, item: any } | null = null;
 async function projectSnapshot(o: { name?: string, asNew?: boolean } = {}) {
   const mark = await settled();
   const parts: any = projectParts();
@@ -850,7 +855,7 @@ async function projectSnapshot(o: { name?: string, asNew?: boolean } = {}) {
     if (parts.item) parts.item = { ...parts.item, hair: null, accessories: null };
   }
   const { manifest, files } = projectFiles(parts);
-  pendingSave = { mark, id: manifest.id, name: manifest.name, created: manifest.created, item: parts.item };
+  pendingSave = { mark, of: project.id, called: exportForm.name, id: manifest.id, name: manifest.name, created: manifest.created, item: parts.item };
   return { id: manifest.id, name: manifest.name, mark, files: filesToText(files) };
 }
 /**

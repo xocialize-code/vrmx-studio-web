@@ -61,7 +61,8 @@ A project is known by the id in `outfit.json`. A host moves the files as `{ path
 
 - `projectSnapshot({ name, asNew })` → `{ id, name, mark, files }`. `name` names the outfit, and `asNew` gives it a new
   id. The open outfit takes the name and id only at `markSaved(mark)`, so a save that fails or is cancelled leaves it
-  as it was. `mark` is the change count the snapshot was taken at: a change made while the host writes stays unsaved.
+  as it was. `mark` is the change count the snapshot was taken at: a change made while the host writes stays unsaved,
+  and a name given meanwhile stays. If another outfit is open by then, `markSaved` leaves it alone.
 - `openProjectFiles(files, { copy })` → `{ ok, id, name }` or `{ ok: false, message }` opens a project in place of the
   open outfit without asking (the host asks). `copy` makes it a new project, with a new id, unsaved.
 

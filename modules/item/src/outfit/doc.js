@@ -723,13 +723,13 @@ export function createOutfit({ now = () => Date.now() } = {}) {
     markSaved(mark = null) { if (mark == null || mark === state.changes) state.dirty = false; },
     /**
      * The open outfit is put aside, its undo steps with it, so that another can be open for a while. → { file (what a
-     * save of it writes), name, dirty (to be cleared when it is saved meanwhile), back() }: back() opens it again in
-     * place of that other one.
+     * save of it writes), name, dirty (to be cleared when it is saved meanwhile), changes (what the count was then),
+     * back() }: back() opens it again in place of that other one.
      */
     setAside() {
       const held = { ...snapshot(), items: copy(state.items), worn: [...state.worn], pictures: { ...state.pictures }, undo: [...undoList], redo: [...redoList] };
       const aside = {
-        file: commands.toFile(), name: state.name, dirty: state.dirty,
+        file: commands.toFile(), name: state.name, dirty: state.dirty, changes: state.changes,
         back() {
           restore(held);
           Object.assign(state, { name: aside.name, dirty: aside.dirty, items: held.items, worn: held.worn, pictures: held.pictures });

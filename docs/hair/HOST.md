@@ -154,7 +154,8 @@ projects moves them as `{ path: base64 }`:
   (the old item's reference goes; `item.source`, what it started from, stays).
 - `markSaved(mark)`: the files of that snapshot are kept. The open project takes the snapshot's name, id and item
   only now, so a save that fails or is cancelled leaves it as it was; it is saved again unless it changed after the
-  snapshot (`mark` is the change count it was taken at).
+  snapshot (`mark` is the change count it was taken at). A name given meanwhile stays, and if another project is open
+  by then, it is left alone.
 - `openProjectFiles(files, { copy })` → `{ ok, id, name }` or `{ ok: false, message }`: opens a project in place of
   the open one, without asking (the host asks). `copy` makes a new project from it (a built-in one), with a new id,
   unsaved.
