@@ -43,7 +43,7 @@ export function createAgent({ kit, page }) {
   const goneFrom = (/** @type {any} */ made) => !kit.models().some((/** @type {any} */ m) => m.id === made.model);
   const sizeSaid = (/** @type {number[] | undefined} */ size) => (size ? ` It is ${size.map(said).join(' × ')} m (wide, high, deep).` : '');
 
-  const packed = async (/** @type {string[]} */ authors, /** @type {Uint8Array | null} */ thumbnail) => { const name = kit.f.doc.name, { bytes } = await kit.f.pack({ name, authors, thumbnail }); return { file: { name: `${name.replace(/[/\\:*?"<>|]+/g, ' ').trim() || 'Scene'}.vrmxs`, base64: await page.base64(bytes) } }; };
+  const packed = async (/** @type {string[]} */ authors, /** @type {Uint8Array | null} */ thumbnail, /** @type {boolean} */ small = true) => { const name = kit.f.doc.name, { bytes } = await kit.f.pack({ name, authors, thumbnail, packed: small }); return { file: { name: `${name.replace(/[/\\:*?"<>|]+/g, ' ').trim() || 'Scene'}.vrmxs`, base64: await page.base64(bytes) } }; };
 
   /** Somebody for a picture: { name, at, turn, facing, sit, seat }. What is wrong is told in words. */
   async function guestOf(/** @type {any} */ c) {
@@ -150,7 +150,7 @@ export function createAgent({ kit, page }) {
       const why = !kit.f ? nothing : wait(); if (why) return refuse(why); const asked = /** @type {any} */ ({});
       for (const [key, ways] of [['walk', walk], ['stop', stop]]) { if (ways === undefined) continue; if (!Array.isArray(ways) || ways.length > WAYS || ways.some((w) => typeof w !== 'string' || w.length > 1000)) return refuse(`\`${key}\` is a list of up to ${WAYS} ways, each a text such as "0,1.5/2,0"`); asked[key] = ways; }
       const way = kit.world.entrance(); if (!way) return refuse('Nobody has said where one comes in, so she can’t start. Say it with `scene_do` and `entrance`.');
-      const { file } = await packed(kit.f.doc.meta?.authors?.length ? kit.f.doc.meta.authors : ['Preview'], null); return { file, try: { name: kit.f.doc.name, asked: { ...asked, from: [way.at.x, way.at.z] }, wrong: troubles(kit.world) }, text: '' };
+      const { file } = await packed(kit.f.doc.meta?.authors?.length ? kit.f.doc.meta.authors : ['Preview'], null, false); return { file, try: { name: kit.f.doc.name, asked: { ...asked, from: [way.at.x, way.at.z] }, wrong: troubles(kit.world) }, text: '' };
     },
     /** As it is now, so that what the person agrees to is what is written. */
     async export(_given, _who, app) {

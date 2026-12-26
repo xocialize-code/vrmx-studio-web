@@ -178,17 +178,18 @@ export class Furnishing {
   // ---- saving ----------------------------------------------------------------------------------------------------------
   /**
    * The scene as one file, with everything it uses and nothing it doesn't.
-   * @param {{ name: string, authors: string[], id?: string, thumbnail?: Uint8Array | null }} o id: another than its own, for a copy
+   * @param {{ name: string, authors: string[], id?: string, thumbnail?: Uint8Array | null, packed?: boolean }} o id: another than its own, for a copy;
+   *   packed: false leaves the files in it as large as they are, for one that is read again at once: making them smaller takes most of the time
    * @returns {Promise<{ bytes: Uint8Array, keys: any }>} keys: what `keep` takes over once it is saved
    */
-  async pack({ name, authors, id, thumbnail = null }) {
+  async pack({ name, authors, id, thumbnail = null, packed = true }) {
     this.end();
     const doc = structuredClone(this.doc), root = doc.nodes.find((/** @type {any} */ n) => n.parent === undefined && n.type === 'Node3D');
     if (root) root.name = name;
     const copy = !!id && id !== doc.id;
     const keys = { ...(id ? { id } : {}), name, revision: copy ? 1 : (doc.revision ?? 0) + 1, generator: 'VRMX Studio', meta: { ...doc.meta, authors, licenseUrl: doc.meta?.licenseUrl ?? LICENCE }, ...(doc.created && !copy ? {} : { created: new Date().toISOString().replace(/\.\d+Z$/, 'Z') }) };
     if (copy && doc.meta?.authors?.length && !sameList(doc.meta.authors, authors)) keys.origin = { made: 'authored', source: [doc.name, doc.meta.authors.join(', ')].filter(Boolean).join(', by ') };
-    const { bytes } = await packScene(doc, { read: async (/** @type {string} */ ref) => this.world.files.get(ref) ?? null, core: { readZip, writeZip, sha256 }, keys, thumbnail, newId: () => crypto.randomUUID() });
+    const { bytes } = await packScene(doc, { read: async (/** @type {string} */ ref) => this.world.files.get(ref) ?? null, core: { readZip, writeZip: packed ? writeZip : (/** @type {any[]} */ all) => writeZip(all.map((e) => ({ ...e, store: true }))), sha256 }, keys, thumbnail, newId: () => crypto.randomUUID() });
     return { bytes, keys };
   }
   /** It is saved: what is here now is what the file says. */

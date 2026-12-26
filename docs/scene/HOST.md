@@ -106,7 +106,7 @@ tools is in `modules/scene/agent/module.json`, and what it reads first in `modul
 | `read { id }` | The scene in numbers: the room from wall to wall, measured with rays (`edit/room.js`), its doorways and windows, every object with its place, and what stands wrong, leaves that come through a wall as well; or one object |
 | `do { steps }` | Up to 60 steps: `add`, `put`, `set`, `renew`, `remove`, `copy`, `rename`, `use`, `light`, `hour`, `name`, `entrance`, `view`, or `undo` alone |
 | `look { views, look, size, marks, character }` | Up to 8 views in one picture. The person's own view stays as it is. `character { name, sit, seat }` or `{ name, at, turn, facing }`: somebody is in it, posed by a walk that nobody sees (`scene/somebody.js`), and gone afterwards |
-| `check { walk, stop }` | The scene as a file for the host to try out, with where one comes in and what stands wrong |
+| `check { walk, stop }` | The scene as a file for the host to try out (not compressed: it is read again at once), with where one comes in and what stands wrong |
 | `import { name, url }` | From then on the file is a model like the others, for as long as the page is there. A character's (`.vrmxa`) is who walks here from then on |
 | `save { name }` | Into the host's Library under a name that is free, or again over the open scene when this agent made it (its card's `agent`) |
 | `export` | The scene as a file, with whose things may not be passed on |

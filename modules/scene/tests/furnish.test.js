@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Vector3 } from 'three';
+import { readZip } from '@vrmxa-core/zip.js';
 import { openWorld, worldOf } from '../src/scene/world.js';
 import { emptyScene, Furnishing, matrixAt, turnOf } from '../src/edit/furnish.js';
 
@@ -111,6 +112,12 @@ describe('a scene that is furnished', () => {
     expect(second.doc.id).toBe(keys.id); expect(second.describe().revision).toBe(2);
     world.thing('door').manifest.meta.allowRedistribution = undefined;   // as most files are: nothing said, not allowed
     expect(f.held(['A Person']).length).toBeGreaterThan(0); expect(f.held(['Xocialize LLC'])).toEqual([]);
+  });
+  it('is packed without making its files smaller for a check, with the same in it', async () => {
+    const { f } = await room(), o = { name: 'My Room', authors: ['A Person'] }, small = await f.pack(o), quick = await f.pack({ ...o, packed: false }), of = (/** @type {Uint8Array} */ b) => new Map(readZip(b).map((e) => [e.name, e]));
+    const a = of(small.bytes), b = of(quick.bytes); expect([...b.keys()]).toEqual([...a.keys()]);
+    for (const [name, e] of b) { expect(e.method).toBe(0); if (name !== 'vrmxs.json') expect(e.data).toEqual(a.get(name).data); }   // the scene itself says when it was saved
+    expect([...a.values()].some((e) => e.method === 8)).toBe(true); expect(quick.bytes.length).toBeGreaterThan(small.bytes.length);
   });
   it('sets a light with a slider in one step', async () => {
     const { world, f } = await room(), id = f.add('PointLight', { name: 'Light', matrix: matrixAt([0, 2, 0]), props: { intensity: 5 } });
