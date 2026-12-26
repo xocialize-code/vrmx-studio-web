@@ -103,6 +103,9 @@ describe('dressing her', () => {
   it('puts an outfit on in place of everything, and takes a cut by name', async () => {
     const t = await start(); await t.doing({ do: 'wear', what: 'Boots' }, { do: 'wear', what: 'Cat' }); expect(t.worn()).toContain('Cat ears'); expect(t.worn().filter((n) => n === 'Boots')).toHaveLength(1);
     expect(await t.doing({ do: 'wear', what: 'Socks', cut: 'thigh high' })).toContain('cut “Thigh high”');
+    // a garment that was changed is one of the person’s own, by the same name, and has only the cut it was made in
+    await t.doing({ do: 'change', what: 'Socks', color: '#203040' }, { do: 'off', what: 'Socks' }); expect(await t.doing({ do: 'wear', what: 'Socks' })).toContain('the person’s own');
+    await t.doing({ do: 'off', what: 'Socks' }); expect(await t.doing({ do: 'wear', what: 'Socks', cut: 'mid-calf' })).toContain('cut “Mid-calf”');
   });
   it('says what there is when a name isn’t known, and stops there with what came before', async () => {
     const t = await start(), r = await t.agent('do', { steps: [{ do: 'wear', what: 'Hoodie' }, { do: 'wear', what: 'Spacesuit' }, { do: 'wear', what: 'Boots' }] });

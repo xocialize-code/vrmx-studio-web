@@ -106,10 +106,12 @@ export const STEPS = {
   },
   async wear(step, { clothes, ch }) {
     only(step, ['what', 'cut']); const w = await wardrobeOf(clothes), names = new Map(ch.clothes.map((/** @type {any} */ c) => [c.id, c.name]));
-    const all = [...w.own.map((/** @type {any} */ g) => ({ name: g.name, own: g })), ...w.outfits.map((/** @type {any} */ o) => ({ name: o.name, outfit: o })), ...w.cards.map((/** @type {any} */ c) => ({ name: c.name, words: c.words, card: c }))];
+    // whoever asks for a cut means the kind of garment, not one of hers that happens to be called the same
+    const cards = w.cards.map((/** @type {any} */ c) => ({ name: c.name, words: c.words, card: c })), hers = w.own.filter((/** @type {any} */ g) => step.cut === undefined || !cards.some((/** @type {any} */ c) => same(c.name, g.name)));
+    const all = [...hers.map((/** @type {any} */ g) => ({ name: g.name, own: g })), ...w.outfits.map((/** @type {any} */ o) => ({ name: o.name, outfit: o })), ...cards];
     let x; try { x = named(all, step.what, 'thing to wear'); } catch (e) { if (step.what && !all.some((a) => a.name.toLowerCase().includes(String(step.what).toLowerCase()))) no(`There is nothing “${step.what}” to wear. \`avatar_read\` with { "of": "wardrobe" } lists what there is`); throw e; }
     if (x.outfit) { if (step.cut !== undefined) no('An outfit has no cuts'); await clothes.wearOutfit(x.outfit.key); return `She wears the outfit “${x.name}”: ${listed(wornNow(ch).map((/** @type {any} */ c) => c.name))}`; }
-    if (x.own) { const r = await clothes.wearOwn(x.own.key); return `She wears ${x.name}, the person’s own${alsoTold(r, ch, names)}`; }
+    if (x.own) { if (step.cut !== undefined) no(`${x.name} is the person’s own, and has the one cut`); const r = await clothes.wearOwn(x.own.key); return `She wears ${x.name}, the person’s own${alsoTold(r, ch, names)}`; }
     const cuts = x.card.cuts, cut = step.cut === undefined ? cuts.find((/** @type {any} */ c) => c.key === x.card.chosen) ?? cuts[0] : named(cuts, step.cut, `cut of ${x.name}`);
     const r = await clothes.wearCut(cut.key); return `She wears ${x.name}${cuts.length > 1 ? `, cut “${cut.name}”` : ''}${alsoTold(r, ch, names)}`;
   },

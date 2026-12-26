@@ -85,7 +85,7 @@ export function createAgent({ store, clothes, page }) {
       tell?.(1, 3, 'her clothes');
       const s = await store.skinShowing(), where = s?.of.length ? listed(s.of) : 'her clothes'; let note = ch.hair ? '' : '\nNote: she has no hair.';
       if (s?.through > FEW) wrong.push(`Her skin comes through ${where} at ${many(s.through, 'point')} (${said(s.share * 100)} % of what they cover). Look near, and try another \`size\` or cut`);
-      else if (s?.through) note += `\nNote: at ${many(s.through, 'point')} of ${s.covered} her skin comes just through ${where}. That is seldom seen. If a picture shows a light spot there, as on dark cloth, give it 10 to 20 more \`size\`.`;
+      else if (s?.through) note += `\nNote: at ${many(s.through, 'point')} of ${s.covered} her skin comes just through ${where}. That is seldom seen. If a picture shows a light spot there, as on dark cloth, take another cut: \`size\` hardly moves it.`;
       for (const l of ch.left) wrong.push(`${l.name} is in her closet and not on her${l.by ? `: ${l.by.name} took its place` : ''}`);
       tell?.(2, 3, 'her file');
       const f = await store.fileNow(), named = (/** @type {string} */ id) => ch.clothes.find((/** @type {any} */ c) => c.id === id)?.name ?? 'hat';
