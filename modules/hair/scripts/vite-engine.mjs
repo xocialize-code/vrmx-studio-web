@@ -16,7 +16,28 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { enginePath, engineCommit, enginePin } from './engine.mjs';
-import { packageOf } from './notices.mjs';
+
+/** The npm package a bundled module came from: the nearest package.json under a node_modules folder, or null. */
+function packageOf(moduleId) {
+  let file = String(moduleId).replace(/^\0+/, '').split('?')[0];
+  if (!path.isAbsolute(file)) return null;
+  // the VRMXG engine's vendored libraries (engine/vendor/<name>: @vrmxg/three-vrm, pixiv's three-vrm under its MIT
+  // licence) are third-party; the engine's own packages (engine/packages/*) are ours, as packages/* here are
+  const vendored = /^(.*\/engine\/vendor\/[^/]+)\//.exec(file);
+  if (vendored && !file.split(path.sep).includes('node_modules')) return fs.existsSync(path.join(vendored[1], 'package.json')) ? vendored[1] : null;
+  if (!file.split(path.sep).includes('node_modules')) return null;
+  // The package's root is the folder right inside node_modules (or inside node_modules/@scope); its own package.json
+  // may be shadowed by nested ones (dist/package.json with only "type"), so the root is found by position.
+  let dir = path.dirname(file);
+  while (dir !== path.dirname(dir)) {
+    const parent = path.dirname(dir);
+    const atRoot = path.basename(parent) === 'node_modules'
+      || (path.basename(parent).startsWith('@') && path.basename(path.dirname(parent)) === 'node_modules');
+    if (atRoot) return fs.existsSync(path.join(dir, 'package.json')) ? dir : null;
+    dir = parent;
+  }
+  return null;
+}
 
 const SHARED = /^(three|three\.quarks|@pixiv\/[^/]+|@vrmxg\/[^/]+)(\/.*)?$/;
 

@@ -30,7 +30,7 @@ html.dark, :root.dark {
   --c-warn-border: #6a5422;
   --c-warn-text: #f3c089;
   --c-scrim: #000000aa;
-  --font: -apple-system, BlinkMacSystemFont, system-ui, Inter, 'Segoe UI', sans-serif;
+  --font: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
   --f-caption: 11px;
   --f-small: 12px;

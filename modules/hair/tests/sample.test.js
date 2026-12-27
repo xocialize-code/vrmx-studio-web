@@ -60,19 +60,3 @@ describe('Block out', () => {
     expect(ed.document.groups.map((g) => g.name)).toContain('Sides');
   });
 });
-
-describe('notices for what a build carries', () => {
-  it('list Spec and the clips only when the build has them', async () => {
-    const { contentNotices } = await import('../scripts/notices.mjs');
-    const os = await import('node:os');
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hair-notices-'));
-    expect(contentNotices(root)).toEqual([]);
-    fs.mkdirSync(path.join(root, 'public/models/clips'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'public/models/spec.vrm'), 'x');
-    fs.writeFileSync(path.join(root, 'public/models/clips/idle.vrma'), 'x');
-    const n = contentNotices(root);
-    expect(n.map((c) => c.license)).toEqual(['VRM Public License 1.0', 'Apache-2.0']);
-    expect(n[1].name).toContain('idle.vrma');
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-});

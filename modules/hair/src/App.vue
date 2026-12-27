@@ -3183,6 +3183,7 @@ onBeforeUnmount(() => { takeBack?.(); window.removeEventListener('keydown', onKe
           <p id="about-credit"><a :href="CREDIT_URL" target="_blank" rel="noopener">{{ CREDIT_TEXT }}</a>.</p>
           <p>Adapted from Stylized HairMesh Creator V1 with the author's written permission, and released under the Apache License 2.0 with her agreement. Rigging by hair-locks. The 3D view is drawn with three.js and three-vrm.</p>
           <p>A generated hair keeps its source's licence record: a HairDeck hair carries Meta's DINOv3 terms and the “Built with DINOv3” notice.</p>
+          <p v-if="!hostedParts.length" id="about-licences"><a href="./THIRD-PARTY-LICENCES.txt" target="_blank" rel="noopener">The licences of everything in this page</a></p>
         </div>
         <div class="df"><button id="about-close" type="button" class="hs-btn primary" @click="dialog = null">Close</button></div>
       </div>

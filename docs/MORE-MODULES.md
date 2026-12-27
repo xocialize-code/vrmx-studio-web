@@ -106,6 +106,8 @@ A build stops and says what is wrong when a folder has no such file, a path lead
 
 What a module takes from the others (`takes` and `use` in its `agent/module.json`, [AGENTS.md](AGENTS.md)) is in its row too: with `character` it is in the Avatar Editor's File menu.
 
+**Work by others in your module.** The build writes `THIRD-PARTY-LICENCES.txt` beside `index.html`: the licence of every package in it, workers included, and the `LICENSE` and `NOTICE` files that lie beside your code, from its folder up to your `package.json`. So a `NOTICE.md` in your folder is read by everybody who uses the page: keep notes to yourselves out of it. Work that isn't code (a model, a clip loaded by address) has to be named there by you (`scripts/notices.mjs`).
+
 The build writes `more-modules.json` beside `index.html`: the added rows, for a host that lists the modules before the page is up. `window.__studio.modules` has them all, and `window.__studio.places` the selector's entries.
 
 The code is in `scripts/more-modules.mjs`; `npm run test:shell` tests it.

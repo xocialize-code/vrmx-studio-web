@@ -7,6 +7,7 @@
 //   repository is a submodule, sets it)); @ is the studio kit every module shares (src/studio: its
 //   components, icons, styles and stage helpers).
 // - VRMX_STUDIO_MODULES: more modules, from folders outside this repository (scripts/more-modules.mjs, docs/MORE-MODULES.md).
+// - notices: the licence of every package in the build, as THIRD-PARTY-LICENCES.txt beside the page (scripts/notices.mjs).
 // - dedupe: one copy of each package the modules and vrmx-core (read by path) all import.
 import { defineConfig, type Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
@@ -21,12 +22,15 @@ import { enginePath } from './modules/hair/scripts/engine.mjs';
 import { moreModules } from './scripts/more-modules.mjs';
 // @ts-ignore
 import { walker } from './modules/scene/scripts/walker.mjs';
+// @ts-ignore
+import { notices } from './scripts/notices.mjs';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const engine = enginePath();
 const core = process.env.VRMX_CORE ? fileURLToPath(new URL(`file://${process.env.VRMX_CORE.replace(/\/$/, '')}/`)) : here('../vrmx-core/');
 const hair = (p: string) => here(`./modules/hair/${p}`);
 const more = moreModules({ root: here('.') });
+const licences = await notices({ engine });
 
 // Some files reach vrmx-core by a relative path (../../../../../vrmx-core/…), because Node scripts load them too; with
 // VRMX_CORE set, an import that lands in ../vrmx-core beside this repository is read from there instead.
@@ -90,7 +94,7 @@ function specModel(): Plugin {
 export default defineConfig({
   base: '/',
   publicDir: hair('public'),
-  plugins: [coreAt(core), fromEngine({ engine, without: ['@vrmxg/post'] }), more.plugin, vue(), specModel(), walkerFiles(), oneCopy({ engine })],
+  plugins: [coreAt(core), fromEngine({ engine, without: ['@vrmxg/post'] }), more.plugin, vue(), specModel(), walkerFiles(), licences.page, oneCopy({ engine })],
   resolve: {
     alias: {
       ...more.alias,
@@ -107,6 +111,6 @@ export default defineConfig({
     dedupe: ['vue', 'fflate', 'lucide-vue-next'],
   },
   server: { fs: { allow: [here('.'), core, ...more.allow] } },
-  worker: { format: 'es' },
+  worker: { format: 'es', plugins: () => [licences.worker] },
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', chunkSizeWarningLimit: 2500 },
 });

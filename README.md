@@ -49,6 +49,9 @@ python3 -m http.server 5180 --bind 127.0.0.1 --directory dist   # or any static 
 - **One origin.** The modules share the browser's storage, so the Avatar Editor can reach the hair designer's project.
   The hair designer's storage names are unchanged, so a project kept by its old page on the same address (host and
   port) is still there.
+- **Work by others** in the build is named, with its licences, in `THIRD-PARTY-LICENCES.txt` beside the page
+  (`scripts/notices.mjs`, written by the engine's own `@vrmxg/bundle/notices`); the hair designer's About links to it. A
+  package without a licence text stops the build. The page loads nothing from any other site.
 - **Beside this repository** the build reads `VRMX/vrmx-specification` (Spec), `VRMX/vrmx-core` (read by path, never
   copied) and the engine (`modules/hair/vrmxg.json` pins it).
 - `npm test` runs the tests of the shell's build, `packages/stage-effects`, the Avatar Editor, the Item Designer, Scenes and the hair module; `npm run check` runs the
