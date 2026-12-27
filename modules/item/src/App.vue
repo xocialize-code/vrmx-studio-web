@@ -24,6 +24,7 @@ import { installHandle } from './handle.js';
 import { readingQuestion, readReply, openReply } from './outfit/reading.js';
 import { fromBase64, toBase64 } from '@/base64.js';
 import { nameOnceSaved } from '@/saving.js';
+import { listen } from '@/listen.js';
 import { newProjectId, projectFiles, readProjectFiles, outfitText } from './outfit/project.js';
 import { pictureFromFile, keptPicture } from './outfit/pictures.js';
 import { createWork, isSheetName } from './outfit/work.js';
@@ -769,21 +770,6 @@ function runMenu(id: string) {
     return { ran: true };
   }
   return { ran: false, why: `no menu item "${id}"` };
-}
-// fn(value) whenever the value's JSON changes, at most once a frame; → a function that stops it
-function listen(source: () => unknown, fn: (v: any) => void) {
-  let last = JSON.stringify(source()), queued = false;
-  return watch(() => JSON.stringify(source()), (now) => {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      const text = JSON.stringify(source());
-      if (text === last) return;
-      last = text;
-      fn(JSON.parse(text));
-    });
-  });
 }
 const hostActions: Record<string, (...a: any[]) => any> = {
   // what is painted in the host's own picture editor, with every change: a sheet it was given (host part `paint`), as base64

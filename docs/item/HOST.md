@@ -12,7 +12,7 @@ the page works as on the web.
 | Member | What |
 |---|---|
 | `state()` | A JSON-safe snapshot: `module`, `name`, `project` (`id`, `name`), `unsaved`, `garments` (a count), `selected` (`id`, `name`, `family`, or null), `undo`, `redo` (labels or null), `panel`, `view`, `motion` (what the body on the stage does: `still`, `walk`, `dance`, `turn` or `sit`), `busy`, `ready` (Spec is on the stage), `hosted` |
-| `onState(fn)` | Calls `fn(state)` when the snapshot changes, at most once a frame; returns a function that stops it |
+| `onState(fn)` | Calls `fn(state)` when the snapshot changes, at most once a frame, also while the window is covered and no frame is drawn; returns a function that stops it |
 | `menus()` / `onMenus(fn)` | The menu bar as data: `[{ id, label, items }]`, an item `{ sep: true }` or `{ id, label, key, disabled, checked }`, the hair designer's shape (`docs/hair/HOST.md`) |
 | `catalog()` / `onCatalog(fn)` | Every control as a command (below) |
 | `do(name, ...args)` | Runs an action: `runMenu(id)`, `runCommand(id, params)`, `saveProject(asNew)`, `projectSnapshot({ name, asNew })`, `markSaved(mark)`, `openProjectFiles(files, { copy })`, `newOutfit({ name, presets })`, `paintSheet(id, base64)` and `lookAtSheet(id, side)` ("Painting", below) |
