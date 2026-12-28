@@ -43,7 +43,7 @@
       "text": "Change the open character, step by step, while the person watches: her figure and face, skin and eyes, her hair, what she wears and in which cloth, pattern, color and length, her expressions. The whole call is one step of their undo. The first step that fails stops the rest; what came before it stays. Clothes that can't be worn together take each other's place, and the answer says so.",
       "input": {
         "steps": {
-          "description": "Such as [{\"do\": \"wear\", \"what\": \"Hoodie\"}, {\"do\": \"change\", \"what\": \"Hoodie\", \"color\": \"#4f7cac\"}, {\"do\": \"eyes\", \"design\": \"Preset 2\", \"color\": \"#3f7a5a\"}, {\"do\": \"body\", \"set\": {\"height\": 0.3}}]",
+          "description": "Such as [{\"do\": \"wear\", \"what\": \"Shirt\"}, {\"do\": \"change\", \"what\": \"Shirt\", \"color\": \"#4f7cac\"}, {\"do\": \"eyes\", \"design\": \"Preset 2\", \"color\": \"#3f7a5a\"}, {\"do\": \"body\", \"set\": {\"height\": 0.3}}]",
           "type": "array",
           "minItems": 1,
           "maxItems": 40,
@@ -257,7 +257,7 @@
       "text": "A picture of her from several places, side by side. The person's own view stays as it is. While she wears nothing over her chest or hips, her body is drawn as a plain mannequin's.",
       "input": {
         "views": {
-          "description": "Each one of front, left, back, right, front-left, front-right, back-left, back-right, face, face-left, eyes, hands, feet, or {\"around\": 60, \"up\": 10, \"near\": \"Hoodie\", \"expression\": \"happy\"}: degrees to her left, degrees up from level, a part of her (face, eyes, hands, feet) or something she wears to come close to, and an expression. Default: front, left and back",
+          "description": "Each one of front, left, back, right, front-left, front-right, back-left, back-right, face, face-left, eyes, hands, feet, or {\"around\": 60, \"up\": 10, \"near\": \"Shirt\", \"expression\": \"happy\"}: degrees to her left, degrees up from level, a part of her (face, eyes, hands, feet) or something she wears to come close to, and an expression. Default: front, left and back",
           "type": "array",
           "minItems": 1,
           "maxItems": 8,

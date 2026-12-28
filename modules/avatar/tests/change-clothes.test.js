@@ -31,19 +31,19 @@ describe('changing a garment beside her', () => {
     const t = await start();
     expect(t.clothes.choices.value).toBe(null);
     await t.clothes.wearCut('shirt/close');
-    const { id } = await t.clothes.wearCut('skirt/flared');
+    const { id } = await t.clothes.wearCut('trousers/close');
     const c = await t.choices(), n = t.steps();
-    expect([c.id, c.parts[0].print, c.length.name]).toEqual([id, 'plaid', 'Length']);
+    expect([c.id, c.parts[0].print, c.length.name]).toEqual([id, 'denim', 'Length']);
     expect(t.entry(id).asMade).toBe(true);
     const r = await t.clothes.changeGarment(id, { color: { id: 'base', hex: '#a03040' } });
     expect(r.changed).toBe(true);
     expect(t.steps()).toBe(n + 1);
-    expect(t.store.state.history.undo.at(-1)).toBe('Change Skirt: color');
+    expect(t.store.state.history.undo.at(-1)).toBe('Change Trousers: color');
     const red = (c) => c.parts[0].colors[0].hex === '#a03040';
     expect((await t.choices(red)).parts[0].colors[0].hex).toBe('#a03040');
     // hers now, on the card it was made from still, and kept when it comes off
     expect([t.entry(id).asMade, t.entry(id).worn, t.entry(id).source]).toEqual([false, true, 'the wardrobe, changed']);
-    expect(t.clothes.ofCard.value[id].cut).toBe('skirt/flared');
+    expect(t.clothes.ofCard.value[id].cut).toBe('trousers/close');
     expect(t.clothes.own.value.of[id]).toBe(`closet:${id}`);
     await t.store.undo();
     expect([t.entry(id).asMade, red(await t.choices((c) => !red(c)))]).toEqual([true, false]);
@@ -63,7 +63,7 @@ describe('changing a garment beside her', () => {
     expect(t.steps()).toBe(n + 1);
   });
   it('makes the latest wish when several come while one is being made', async () => {
-    const t = await start(), { id } = await t.clothes.wearCut('skirt/flared');
+    const t = await start(), { id } = await t.clothes.wearCut('trousers/close');
     await t.choices();
     const first = t.clothes.changeGarment(id, { length: 0.1 });
     await new Promise((r) => setTimeout(r, 1));

@@ -160,7 +160,7 @@ export async function runSteps(/** @type {any[]} */ steps, /** @type {any} */ ct
   const done = /** @type {{ name: string, text: string }[]} */ ([]);
   for (const [i, step] of steps.entries()) {
     try {
-      if (!step || typeof step !== 'object') no('A step is such as { "do": "wear", "what": "Hoodie" }');
+      if (!step || typeof step !== 'object') no('A step is such as { "do": "wear", "what": "Shirt" }');
       const fn = STEPS[step.do] ?? no(`There is no step \`${step.do}\`. There are: ${Object.keys(STEPS).join(', ')}, and \`undo\` alone in a call`);
       tell(i, steps.length, `${step.do}${step.what ? ` ${step.what}` : ''}`);
       done.push({ name: step.do, text: await fn(step, ctx) });

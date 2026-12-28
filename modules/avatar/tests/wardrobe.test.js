@@ -15,14 +15,14 @@ const cards = withCuts();
 const cardNamed = (list, id) => list.find((c) => c.id === id);
 
 describe('the list', () => {
-  it('has every preset of the reference library but the two that are better sewn, each card in a place, each cut once', () => {
+  it('has every preset of the reference library but the five that are better sewn, each card in a place, each cut once', () => {
     const cuts = cards.flatMap((c) => c.cuts);
-    expect([...new Set(cuts.map((k) => k.preset))].sort()).toEqual(Object.keys(PRESETS).filter((p) => !['apron', 'cardigan'].includes(p)).sort());
-    for (const id of ['blouse', 'cardigan', 'apron']) expect(cards.some((c) => c.id === id), id).toBe(false);
+    expect([...new Set(cuts.map((k) => k.preset))].sort()).toEqual(Object.keys(PRESETS).filter((p) => !['apron', 'cardigan', 'hoodie', 'skirt', 'pleated'].includes(p)).sort());
+    for (const id of ['blouse', 'cardigan', 'apron', 'hoodie', 'skirt', 'pleated']) expect(cards.some((c) => c.id === id), id).toBe(false);
     expect(new Set(cuts.map((k) => k.key)).size).toBe(cuts.length);
     expect(new Set(cards.map((c) => c.id)).size).toBe(cards.length);
     for (const c of cards) { expect(PLACES.map((p) => p.id)).toContain(c.place); expect(c.cuts.map((k) => k.key)).toContain(c.chosen); expect(new Set(c.cuts.map((k) => k.name)).size).toBe(c.cuts.length); }
-    expect(PLACES.map((p) => find(cards, { place: p.id }).length)).toEqual([6, 3, 1, 4, 4, 3, 6, 6, 7]);
+    expect(PLACES.map((p) => find(cards, { place: p.id }).length)).toEqual([5, 3, 1, 2, 4, 3, 6, 6, 7]);
   });
 
   it('has dark shoes and plain knee socks beside the ones with a colored edge: outfits that modules bring name them by key', () => {
@@ -33,33 +33,35 @@ describe('the list', () => {
   });
 
   it('takes a module\'s cuts into its cards: first, last, or in a card of their own', () => {
-    const list = withCuts([{ module: 'sewn', cards: [{ id: 'gathered', name: 'Gathered skirt', place: 'skirts', after: 'pleated', words: 'full' }, { id: 'lost', name: 'Lost', place: 'nowhere' }],
-      cuts: [{ id: 'skirt', card: 'skirt', name: 'Sewn, A-line', first: true, picture: 'a.png' }, { id: 'bra', card: 'bra', name: 'Sewn' }, { id: 'gathered', card: 'gathered', name: 'Sewn' }, { id: 'x', card: 'none', name: 'X' }] }]);
-    expect(cardNamed(list, 'skirt').cuts.map((k) => k.key)).toEqual(['sewn:skirt', 'skirt/flared']);
-    expect(cardNamed(list, 'skirt').chosen).toBe('sewn:skirt');
+    const list = withCuts([{ module: 'sewn', cards: [{ id: 'skirt', name: 'Skirt', place: 'skirts', after: 'dress', words: 'full' }, { id: 'gathered', name: 'Gathered skirt', place: 'skirts', after: 'skirt', words: 'full' }, { id: 'lost', name: 'Lost', place: 'nowhere' }],
+      cuts: [{ id: 'skirt', card: 'skirt', name: 'A-line', first: true }, { id: 'wide', card: 'trousers', name: 'Sewn', first: true, picture: 'a.png' }, { id: 'bra', card: 'bra', name: 'Sewn' }, { id: 'gathered', card: 'gathered', name: 'Sewn' }, { id: 'x', card: 'none', name: 'X' }] }]);
+    expect(cardNamed(list, 'trousers').cuts.map((k) => k.key)).toEqual(['sewn:wide', 'trousers/close']);
+    expect([cardNamed(list, 'trousers').chosen, cardNamed(list, 'skirt').chosen]).toEqual(['sewn:wide', 'sewn:skirt']);
     expect(cardNamed(list, 'bra').cuts.at(-1).key).toBe('sewn:bra');
     expect(cardNamed(list, 'bra').chosen).toBe('bra/bra');
-    expect(find(list, { place: 'skirts' }).map((c) => c.id)).toEqual(['skirt', 'pleated', 'gathered', 'trousers', 'shorts']);
+    expect(find(list, { place: 'skirts' }).map((c) => c.id)).toEqual(['skirt', 'gathered', 'trousers', 'shorts']);
     expect(list.some((c) => c.id === 'lost')).toBe(false);
-    expect(cardNamed(cards, 'skirt').cuts.length).toBe(1); // the list itself is as it was
+    expect(cardNamed(cards, 'trousers').cuts.length).toBe(1); // the list itself is as it was
   });
 
   it('finds by the beginning of words, in names, places and cuts', () => {
     const ids = (text) => find(cards, { place: 'tops', text }).map((c) => c.id);
-    expect(ids('ski')).toEqual(['skirt', 'pleated', 'trousers', 'shorts']);
+    expect(ids('ski')).toEqual(['trousers', 'shorts']); // by their place
     expect(ids('jeans')).toEqual(['trousers']);
     expect(ids('knee str')).toEqual(['socks']);
-    expect(ids('PLEATED')).toEqual(['pleated']);
+    expect(ids('FROCK')).toEqual(['dress']);
     expect(ids('zzz')).toEqual([]);
-    expect(ids('  ').length).toBe(6);
+    expect(ids('  ').length).toBe(5);
     expect(ids('blouse')).toEqual(['shirt']);
   });
 
   it('knows an item by its mark, and one without it by its preset', () => {
     expect(cardOf(cards, { source: 'preset:socks', wardrobe: 'socks/knee' })).toEqual({ card: 'socks', cut: 'socks/knee' });
     expect(cardOf(cards, { source: 'preset:socks' })).toEqual({ card: 'socks', cut: null });
-    expect(cardOf(cards, { source: 'preset:skirt' })).toEqual({ card: 'skirt', cut: 'skirt/flared' });
-    expect(cardOf(cards, { source: 'preset:skirt', wardrobe: 'gone:skirt' })).toEqual({ card: 'skirt', cut: null });
+    expect(cardOf(cards, { source: 'preset:pants' })).toEqual({ card: 'trousers', cut: 'trousers/close' });
+    expect(cardOf(cards, { source: 'preset:pants', wardrobe: 'gone:wide' })).toEqual({ card: 'trousers', cut: null });
+    // one whose cut left the list: a module's card by the same name has only cuts of its own
+    expect(cardOf(withCuts([{ module: 'sewn', cards: [{ id: 'skirt', name: 'Skirt', place: 'skirts' }], cuts: [{ id: 'skirt', card: 'skirt', name: 'A-line' }] }]), { source: 'preset:skirt', wardrobe: 'skirt/flared' })).toBe(null);
     for (const o of [null, {}, { source: 'a file' }, { source: 'preset:unknown' }]) expect(cardOf(cards, o)).toBe(null);
   });
 });
@@ -93,13 +95,13 @@ describe('ready-made clothes in the closet', () => {
     await store.newCharacter({ body: { bustSize: 0.5 } });
     expect(store.state.edits.body).toEqual({ bustSize: 0.5 });
     expect(store.state.history.undo).toEqual([]);
-    await wear(store, await made('skirt', 'flared'));
+    await wear(store, await made('shorts'));
     const r = await wear(store, await made('trousers'));
     expect(r.removed.length).toBe(1);
     expect([named(store), named(store, false)]).toEqual([['Trousers'], []]);
     store.undo();
-    expect(named(store)).toEqual(['Skirt']);
-    expect(cardOf(cards, store.state.clothes[0].origin)).toEqual({ card: 'skirt', cut: 'skirt/flared' });
+    expect(named(store)).toEqual(['Shorts']);
+    expect(cardOf(cards, store.state.clothes[0].origin)).toEqual({ card: 'shorts', cut: 'shorts/close' });
     store.redo();
     await store.takeOffItem(store.state.clothes[0].id);
     expect(store.state.clothes).toEqual([]);
@@ -108,42 +110,42 @@ describe('ready-made clothes in the closet', () => {
   it('one that was changed, or is in a saved outfit, stays as a spare', async () => {
     const store = newStore();
     await store.newCharacter();
-    const skirt = await made('skirt', 'flared');
-    await wear(store, skirt);
-    await store.wearItems([await nextRevision(skirt)], { source: 'the Item Designer' }); // edited there
+    const shorts = await made('shorts');
+    await wear(store, shorts);
+    await store.wearItems([await nextRevision(shorts)], { source: 'the Item Designer' }); // edited there
     await wear(store, await made('trousers'));
-    expect(named(store, false)).toEqual(['Skirt']);
+    expect(named(store, false)).toEqual(['Shorts']);
     await store.saveOutfit('Trousers only');
     await store.takeOffItem(store.state.clothes.find((c) => c.worn).id);
-    expect(named(store, false)).toEqual(['Skirt', 'Trousers']);
+    expect(named(store, false)).toEqual(['Shorts', 'Trousers']);
   });
 
   it('what a new garment moves is still the wardrobe’s, and a person’s own is still theirs', async () => {
     const store = newStore();
     await store.newCharacter();
-    const skirt = await made('skirt', 'flared'), shirt = await made('tshirt');
-    await store.wearItems([skirt], { source: 'my-skirt.vrmxw' });
+    const shorts = await made('shorts'), shirt = await made('tshirt');
+    await store.wearItems([shorts], { source: 'my-shorts.vrmxw' });
     await wear(store, shirt);
     // a module hangs both anew under a third: their next revisions come with it
-    await wear(store, await made('socks'), await nextRevision(shirt), await nextRevision(skirt));
+    await wear(store, await made('socks'), await nextRevision(shirt), await nextRevision(shorts));
     expect(named(store).length).toBe(3);
-    expect(store.state.clothes.find((c) => c.name === 'Skirt').source).toBe('my-skirt.vrmxw');
+    expect(store.state.clothes.find((c) => c.name === 'Shorts').source).toBe('my-shorts.vrmxw');
     for (const c of [...store.state.clothes]) await store.takeOffItem(c.id);
-    expect(named(store, false)).toEqual(['Skirt']);
+    expect(named(store, false)).toEqual(['Shorts']);
   });
 
   it('one that only follows a change beside it is still the wardrobe’s; the changed one is the person’s', async () => {
     const store = newStore();
     await store.newCharacter();
-    const skirt = await made('skirt', 'flared'), shirt = await made('tshirt');
-    await wear(store, skirt);
+    const shorts = await made('shorts'), shirt = await made('tshirt');
+    await wear(store, shorts);
     await wear(store, shirt);
     const id = (await readItem(shirt)).manifest.id;
-    // the skirt was changed in its module; the shirt hangs with it, so it comes back made again
-    await store.wearItems([await nextRevision(skirt), await nextRevision(shirt)], { source: 'the module', follow: [id] });
-    expect(named(store)).toEqual(['Skirt', 'T-shirt']);
+    // the shorts was changed in its module; the shirt hangs with it, so it comes back made again
+    await store.wearItems([await nextRevision(shorts), await nextRevision(shirt)], { source: 'the module', follow: [id] });
+    expect(named(store)).toEqual(['Shorts', 'T-shirt']);
     expect(store.state.clothes.find((c) => c.id === id).source).not.toBe('the module');
     for (const c of [...store.state.clothes]) await store.takeOffItem(c.id);
-    expect(named(store, false)).toEqual(['Skirt']);
+    expect(named(store, false)).toEqual(['Shorts']);
   });
 });

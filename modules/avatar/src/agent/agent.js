@@ -78,7 +78,7 @@ export function createAgent({ store, clothes, page }) {
     },
     async do({ steps } = /** @type {any} */ ({}), who = 'Agent', _app = null, tell = undefined) {
       const why = shut(); if (why) return refuse(why);
-      if (!Array.isArray(steps) || !steps.length || steps.length > MOST) return refuse(`\`steps\` is a list of 1 to ${MOST} steps, each such as { "do": "wear", "what": "Hoodie" }`);
+      if (!Array.isArray(steps) || !steps.length || steps.length > MOST) return refuse(`\`steps\` is a list of 1 to ${MOST} steps, each such as { "do": "wear", "what": "Shirt" }`);
       if (steps.some((s) => s?.do === 'undo')) {
         if (steps.length > 1) return refuse('`undo` goes alone in a call: it takes back your whole last call'); const last = ch.history.undo.at(-1);
         if (!last?.startsWith(`${who}: `)) return refuse(last ? `The last step, “${last}”, is the person’s own: only they undo it` : 'There is nothing to undo');

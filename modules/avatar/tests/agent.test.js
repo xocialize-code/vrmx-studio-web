@@ -109,21 +109,21 @@ describe('changing her', () => {
 describe('dressing her', () => {
   it('gives a top other sleeves by their name, tells which there are, and says so of what has none', async () => {
     const list = [{ id: 'short', name: 'Short' }, { id: 'puff', name: 'Long, puffed' }], asked = []; let now = 'short';
-    const maker = { ...designer, change: { ...designer.change, choices: async (b) => { const c = await designer.change.choices(b); return (await readItem(b)).manifest.type !== 'skirt' ? { ...c, sleeves: { value: now, start: 'short', list } } : c; }, make: async (id, set, o) => { asked.push(set); now = set.sleeves; return designer.change.make(id, { size: now === 'puff' ? 0.7 : 0.6 }, o); } } };
+    const maker = { ...designer, change: { ...designer.change, choices: async (b) => { const c = await designer.change.choices(b); return (await readItem(b)).manifest.type !== 'pants' ? { ...c, sleeves: { value: now, start: 'short', list } } : c; }, make: async (id, set, o) => { asked.push(set); now = set.sleeves; return designer.change.make(id, { size: now === 'puff' ? 0.7 : 0.6 }, o); } } };
     const t = await start({ maker }); await t.doing({ do: 'wear', what: 'Shirt', cut: 'close' }); const has = (await t.clothes.choicesOf(t.ch.clothes.find((c) => c.worn).id)).sleeves; expect(has).toBeTruthy();
     expect(await t.doing({ do: 'change', what: 'Shirt', sleeves: 'Long, puffed' })).toContain('sleeves Long, puffed'); expect((await t.agent('read', { of: 'clothes' })).text).toContain('- sleeves: “Short”, “Long, puffed”. Now “Long, puffed”, made with “Short”');
     await t.doing({ do: 'change', what: 'Shirt', sleeves: null }); expect(asked).toEqual([{ sleeves: 'puff' }, { sleeves: 'short' }]);
     const bad = await t.agent('do', { steps: [{ do: 'change', what: 'Shirt', sleeves: 'cape' }] }); expect(bad.refused).toBe(true); expect(bad.text).toMatch(/Short/);
-    await t.doing({ do: 'wear', what: 'Skirt' }); const none = await t.agent('do', { steps: [{ do: 'change', what: 'Skirt', sleeves: 'Short' }] }); expect(none.refused).toBe(true); expect(none.text).toMatch(/no sleeves to change/);
+    await t.doing({ do: 'wear', what: 'Trousers' }); const none = await t.agent('do', { steps: [{ do: 'change', what: 'Trousers', sleeves: 'Short' }] }); expect(none.refused).toBe(true); expect(none.text).toMatch(/no sleeves to change/);
   });
   it('wears, says what gave way, changes and takes off', async () => {
-    const t = await start(); await t.doing({ do: 'wear', what: 'T-shirt' }); const said = await t.doing({ do: 'wear', what: 'shirt' }, { do: 'wear', what: 'Skirt' }, { do: 'change', what: 'skirt', pattern: 'dots', color: { Print: '#ffffff' }, length: 20 });
-    expect(said).toContain('It took the place of T-shirt'); expect(t.worn()).toEqual(['Shirt', 'Skirt']); expect(t.ch.history.undo).toEqual(['Ada: Wear', 'Ada: Wear and 2 more']);
-    const c = await t.clothes.choicesOf(t.ch.clothes.find((x) => x.name === 'Skirt').id); expect([c.parts[0].print, c.parts[0].colors.find((x) => x.id === 'pattern').hex, c.length.value]).toEqual(['dots', '#ffffff', 0.2]);
-    await t.doing({ do: 'off', what: 'all' }); expect(t.worn()).toEqual([]); t.store.undo(); expect(t.worn()).toEqual(['Shirt', 'Skirt']);
+    const t = await start(); await t.doing({ do: 'wear', what: 'T-shirt' }); const said = await t.doing({ do: 'wear', what: 'shirt' }, { do: 'wear', what: 'Trousers' }, { do: 'change', what: 'trousers', pattern: 'dots', color: { Print: '#ffffff' }, length: 20 });
+    expect(said).toContain('It took the place of T-shirt'); expect(t.worn()).toEqual(['Shirt', 'Trousers']); expect(t.ch.history.undo).toEqual(['Ada: Wear', 'Ada: Wear and 2 more']);
+    const c = await t.clothes.choicesOf(t.ch.clothes.find((x) => x.name === 'Trousers').id); expect([c.parts[0].print, c.parts[0].colors.find((x) => x.id === 'pattern').hex, c.length.value]).toEqual(['dots', '#ffffff', 0.2]);
+    await t.doing({ do: 'off', what: 'all' }); expect(t.worn()).toEqual([]); t.store.undo(); expect(t.worn()).toEqual(['Shirt', 'Trousers']);
   });
   it('puts an outfit on in place of everything, and takes a cut by name', async () => {
-    const t = await start(); await t.doing({ do: 'wear', what: 'Boots' }, { do: 'wear', what: 'Cat' }); expect(t.worn()).toContain('Cat ears'); expect(t.worn().filter((n) => n === 'Boots')).toHaveLength(1);
+    const t = await start(); await t.doing({ do: 'wear', what: 'Boots' }, { do: 'wear', what: 'Witch' }); expect(t.worn()).toContain('Witch hat'); expect(t.worn().filter((n) => n === 'Boots')).toHaveLength(1);
     expect(await t.doing({ do: 'wear', what: 'Socks', cut: 'thigh high' })).toContain('cut “Thigh high”');
     // a garment that was changed is one of the person’s own, by the same name, and has only the cut it was made in
     await t.doing({ do: 'change', what: 'Socks', color: '#203040' }, { do: 'off', what: 'Socks' }); expect(await t.doing({ do: 'wear', what: 'Socks' })).toContain('the person’s own');
@@ -132,13 +132,13 @@ describe('dressing her', () => {
     expect(await t.doing({ do: 'wear', what: 'Long robe' })).toMatch(/the outfit “Long robe”.*say its `cut` for it alone/s); expect(await t.doing({ do: 'wear', what: 'Long robe', cut: 'Swinging' })).toContain('She wears Long robe, cut “Swinging”');
   });
   it('says what there is when a name isn’t known, and stops there with what came before', async () => {
-    const t = await start(), r = await t.agent('do', { steps: [{ do: 'wear', what: 'Hoodie' }, { do: 'wear', what: 'Spacesuit' }, { do: 'wear', what: 'Boots' }] });
-    expect(r.refused).toBeUndefined(); expect(r.text).toMatch(/Step 2 failed.*Spacesuit/s); expect(t.worn()).toEqual(['Hoodie']); expect(t.ch.history.undo).toHaveLength(1);
-    for (const [step, why] of [[{ do: 'wear', what: 'Socks', cut: 'mini' }, /no cut of Socks/], [{ do: 'off', what: 'hat' }, /Hoodie/], [{ do: 'change', what: 'Hoodie', colour: '#fff' }, /no `colour`/], [{ do: 'body', set: { heigth: 1 } }, /It has: height/], [{ do: 'body', set: { height: 5 } }, /from -1 to 1/], [{ do: 'color', set: { skin: 'tan' } }, /"#8a5a3c"/], [{ do: 'dance' }, /There are: name, figure/]]) { const x = await t.agent('do', { steps: [step] }); expect(x.refused).toBe(true); expect(x.text).toMatch(why); }
+    const t = await start(), r = await t.agent('do', { steps: [{ do: 'wear', what: 'Jacket' }, { do: 'wear', what: 'Spacesuit' }, { do: 'wear', what: 'Boots' }] });
+    expect(r.refused).toBeUndefined(); expect(r.text).toMatch(/Step 2 failed.*Spacesuit/s); expect(t.worn()).toEqual(['Jacket']); expect(t.ch.history.undo).toHaveLength(1);
+    for (const [step, why] of [[{ do: 'wear', what: 'Socks', cut: 'mini' }, /no cut of Socks/], [{ do: 'off', what: 'hat' }, /Jacket/], [{ do: 'change', what: 'Jacket', colour: '#fff' }, /no `colour`/], [{ do: 'body', set: { heigth: 1 } }, /It has: height/], [{ do: 'body', set: { height: 5 } }, /from -1 to 1/], [{ do: 'color', set: { skin: 'tan' } }, /"#8a5a3c"/], [{ do: 'dance' }, /There are: name, figure/]]) { const x = await t.agent('do', { steps: [step] }); expect(x.refused).toBe(true); expect(x.text).toMatch(why); }
     expect(t.ch.history.undo).toHaveLength(1);
   });
   it('stops where the person stopped it', async () => {
-    const t = await start(); let n = 0; const r = await t.agent('do', { steps: [{ do: 'wear', what: 'Boots' }, { do: 'wear', what: 'Hoodie' }] }, 'Ada', () => { if (n++) throw new Error('The person stopped you'); });
+    const t = await start(); let n = 0; const r = await t.agent('do', { steps: [{ do: 'wear', what: 'Boots' }, { do: 'wear', what: 'Jacket' }] }, 'Ada', () => { if (n++) throw new Error('The person stopped you'); });
     expect(r.text).toContain('The person stopped you'); expect(t.worn()).toEqual(['Boots']); expect(t.ch.busy).toBe('');
   });
 });
@@ -166,11 +166,11 @@ describe('looking, reading and checking', () => {
     } finally { delete globalThis.document; }
   });
   it('knows its views', () => {
-    const o = { whereIs: () => ({ at: [0, 1, 0], size: 0.2 }), ch: { clothes: [{ id: 'a', name: 'Hoodie', worn: true }] } }; for (const v of VIEWS) { const x = viewOf(v, o); expect(Math.hypot(...x.way)).toBeCloseTo(1); expect(x.name).toBe(v); }
+    const o = { whereIs: () => ({ at: [0, 1, 0], size: 0.2 }), ch: { clothes: [{ id: 'a', name: 'Shirt', worn: true }] } }; for (const v of VIEWS) { const x = viewOf(v, o); expect(Math.hypot(...x.way)).toBeCloseTo(1); expect(x.name).toBe(v); }
     expect(viewOf('left', o).way[0]).toBeCloseTo(1); expect(viewOf({ view: 'face', expression: 'Happy' }, o)).toMatchObject({ state: 'happy', name: 'face, front, happy' }); for (const bad of ['top', { near: 'cape' }, { around: 'x' }, { expression: 'bored' }, null]) expect(() => viewOf(bad, o)).toThrow();
   });
   it('reads all of her and each part', async () => {
-    const t = await start(); await t.doing({ do: 'wear', what: 'School uniform' }); const all = (await t.agent('read')).text; expect(all).toMatch(/Clothes: Shirt, Pleated skirt/); for (const of of PARTS) { const r = await t.agent('read', { of }); expect(r.refused, of).toBeUndefined(); expect(r.text.length, of).toBeGreaterThan(20); }
+    const t = await start(); await t.doing({ do: 'wear', what: 'Jacket and tie' }); const all = (await t.agent('read')).text; expect(all).toMatch(/Clothes: Shirt, Trousers/); for (const of of PARTS) { const r = await t.agent('read', { of }); expect(r.refused, of).toBeUndefined(); expect(r.text.length, of).toBeGreaterThan(20); }
     expect((await t.agent('read', { of: 'shoes' })).refused).toBe(true); expect((await t.agent('read', { of: 'clothes' })).text).toContain('- patterns: Plain, Stripes');
   });
   it('goes by what is seen of her skin in the finished file, where a spot that has come through is left out (2026-12-26)', async () => {

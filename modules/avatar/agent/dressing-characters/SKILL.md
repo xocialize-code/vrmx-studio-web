@@ -14,7 +14,7 @@ A character is one file: a body made from one base figure, a face, eyes, hair, a
 1. `avatar_read` says who is open and how she looks. `studio_open` with `module`: "avatar" and `new`: true begins a new character; `start` is the figure. `studio_list` with `module`: "avatar" has the characters that were sent from here to another place lately, such as one that you made earlier: `studio_open` opens one by its `name`. All others are files of the person's: `studio_import` asks them to open one.
 2. Read what there is before you choose: `avatar_read` with `of`: "wardrobe" lists all clothes and outfits with their cuts, "hair" the hairstyles, "eyes" the eye designs. Names count, so take them from there.
 3. `avatar_do` with several steps in one call: first the figure, then face and colors, then hair and eyes, then clothes, then what you change about them.
-4. `avatar_look` after each call. Numbers don't tell whether it looks good. Look at the whole of her first, then near at what you changed: { "near": "Hoodie" }, "face", "eyes".
+4. `avatar_look` after each call. Numbers don't tell whether it looks good. Look at the whole of her first, then near at what you changed: { "near": "Shirt" }, "face", "eyes".
 5. `avatar_check` when you are done: hair in her head, skin through her clothes, what was left off, and whether her file is in order.
 6. `studio_export` asks the person where to keep her: `format` "character" (.vrmxa) has everything and can be changed later, "vrm" is for other apps. You never save by yourself. While a character has changes that aren't saved, no other one can be opened.
 
@@ -52,7 +52,7 @@ And:
 
 ## An example
 
-A student, in one call:
+A young witch, in one call:
 
 ```json
 { "steps": [
@@ -62,8 +62,8 @@ A student, in one call:
   { "do": "color", "set": { "skin": "#ffeadb", "blush": "#ffb3b3", "blushStrength": 0.4, "eyebrows": "#5b3724" } },
   { "do": "eyes", "design": "Preset 2", "color": "#3f7a5a" },
   { "do": "hair", "wear": "Long, with bangs", "color": "#6b4030" },
-  { "do": "wear", "what": "School uniform" },
-  { "do": "change", "what": "Pleated skirt", "color": "#294637" },
+  { "do": "wear", "what": "Witch" },
+  { "do": "change", "what": "Dress", "color": "#3b3454" },
   { "do": "expression", "of": "happy", "face": { "happy": 0.7, "relaxed": 0.2 }, "blush": 0.5 }
 ] }
 ```

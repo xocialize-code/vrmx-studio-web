@@ -34,7 +34,7 @@ const drawer = (projects) => ({
   again: async (worn) => { calls.push(['again', worn.length]); return { items: [] }; },
   yours: {
     format: 'drawer', word: 'Drawn',
-    read: async (files) => { const p = JSON.parse(atob(files['p.json'])); return { name: p.name, garments: p.garments.map(([key, name, item], id) => ({ id, name, type: { shirt: 'top', skirt: 'skirt', socks: 'legwear' }[key.split('/')[0]], sub: null, item: item || null, made: `${name}${key}` })) }; },
+    read: async (files) => { const p = JSON.parse(atob(files['p.json'])); return { name: p.name, garments: p.garments.map(([key, name, item], id) => ({ id, name, type: { shirt: 'top', shorts: 'shorts', socks: 'legwear' }[key.split('/')[0]], sub: null, item: item || null, made: `${name}${key}` })) }; },
     madeOf: async (bytes) => { const { name, origin } = (await readItem(bytes)).manifest; return name + (origin.drawn || ''); },
     make: async (files, { only }) => { calls.push(['make', only]); const p = JSON.parse(atob(files['p.json'])); return { items: await Promise.all(p.garments.filter((g, i) => !only || only.includes(i)).map(([key, name]) => named(key, name))) }; },
   },
@@ -55,7 +55,7 @@ async function start(projects = [], { cards: shown = cards, make } = {}) {
   const own = () => clothes.own.value.list.map((g) => `${g.name}: ${[g.word, g.sub, g.worn ? 'worn' : ''].filter(Boolean).join(', ')}`);
   return { store, clothes, projects, settled, worn, spare, own };
 }
-const SCHOOL = () => project('p1', 'School', [['shirt/close', 'My blouse'], ['skirt/flared', 'My skirt']]);
+const SCHOOL = () => project('p1', 'School', [['shirt/close', 'My blouse'], ['shorts/close', 'My shorts']]);
 
 describe('the lists', () => {
   it('has ready-made outfits of cuts that exist and can be worn together', () => {
@@ -74,7 +74,7 @@ describe('the lists', () => {
     expect(keys([c({ asMade: false, origin: { library: { project: 'p', made: 'x' } } })])).toEqual(['closet:i1']);
     expect(keys([c({ id: 'i2', asMade: false })], { i2: 'x' })).toEqual(['library:p/0']);
     expect(keys([c({ id: 'i2', asMade: false })], { i2: 'y' })).toEqual(['closet:i2']);
-    expect(keys([c({ origin: { source: 'preset:skirt', wardrobe: 'skirt/flared' } })])).toEqual([]); // the wardrobe's own card is lit
+    expect(keys([c({ origin: { source: 'preset:shorts', wardrobe: 'shorts/close' } })])).toEqual([]); // the wardrobe's own card is lit
     expect(short('abc')).toBe(short('abc'));
     expect(short('abc')).not.toBe(short('acb'));
   });
@@ -89,11 +89,11 @@ describe('the lists', () => {
 describe('the person’s own clothes', () => {
   it('are listed from the Library, made when they are worn, and leave the closet as they came', async () => {
     const t = await start([SCHOOL()]);
-    expect(t.own()).toEqual(['My blouse: Drawn', 'My skirt: Drawn']);
+    expect(t.own()).toEqual(['My blouse: Drawn', 'My shorts: Drawn']);
     await t.clothes.wearOwn('library:p1/1');
     await t.settled();
-    expect([t.worn(), t.own()]).toEqual([['My skirt'], ['My blouse: Drawn', 'My skirt: Drawn, worn']]);
-    expect(t.store.state.clothes[0].origin.library).toEqual({ project: 'p1', made: short('My skirtskirt/flared') });
+    expect([t.worn(), t.own()]).toEqual([['My shorts'], ['My blouse: Drawn', 'My shorts: Drawn, worn']]);
+    expect(t.store.state.clothes[0].origin.library).toEqual({ project: 'p1', made: short('My shortsshorts/close') });
     expect(t.clothes.wornCards.value).toEqual({}); // its preset's card isn't lit: it is on a card of its own
     await t.clothes.wearCut('trousers/close');
     expect([t.worn(), t.spare()]).toEqual([['Trousers'], []]);
@@ -105,34 +105,34 @@ describe('the person’s own clothes', () => {
   it('stay in the closet when the project was changed or is gone, on a card that can be removed', async () => {
     const t = await start([SCHOOL()]);
     await t.clothes.wearOwn('library:p1/1');
-    t.projects[0] = project('p1', 'School', [['shirt/close', 'My blouse'], ['skirt/flared', 'My longer skirt']], '2026-12-24T11:00:00Z');
+    t.projects[0] = project('p1', 'School', [['shirt/close', 'My blouse'], ['shorts/close', 'My longer shorts']], '2026-12-24T11:00:00Z');
     await t.clothes.open();
     await t.store.takeOffItem(t.store.state.clothes[0].id);
     await t.settled();
-    expect(t.own()).toEqual(['My blouse: Drawn', 'My longer skirt: Drawn', 'My skirt: Drawn, in her closet']);
+    expect(t.own()).toEqual(['My blouse: Drawn', 'My longer shorts: Drawn', 'My shorts: Drawn, in her closet']);
     const spare = t.clothes.own.value.list.at(-1);
     expect([spare.removable, spare.place]).toEqual([true, 'skirts']);
     await t.clothes.wearOwn(spare.key);
-    expect(t.worn()).toEqual(['My skirt']);
+    expect(t.worn()).toEqual(['My shorts']);
     await expect(t.store.removeSpare(spare.item)).rejects.toThrow(/take it off first/);
     await t.store.takeOffItem(spare.item);
     await t.store.removeSpare(spare.item);
     expect(t.store.state.clothes).toEqual([]);
     t.store.undo();
-    expect(t.spare()).toEqual(['My skirt']);
+    expect(t.spare()).toEqual(['My shorts']);
   });
 
   it('show the item that a project was last worn as on its own card', async () => {
-    const it0 = await madeOf('skirt/flared');
-    Object.assign(it0.manifest, { name: 'My skirt', origin: { source: 'preset:skirt', drawn: 'skirt/flared' } });
-    const t = await start([project('p1', 'School', [['skirt/flared', 'My skirt', it0.manifest.id]])]);
+    const it0 = await madeOf('shorts/close');
+    Object.assign(it0.manifest, { name: 'My shorts', origin: { source: 'preset:shorts', drawn: 'shorts/close' } });
+    const t = await start([project('p1', 'School', [['shorts/close', 'My shorts', it0.manifest.id]])]);
     await t.store.wearItems([await writeItem(it0)], { source: 'the module' });
     await t.settled();
-    expect(t.own()).toEqual(['My skirt: Drawn, worn']);
+    expect(t.own()).toEqual(['My shorts: Drawn, worn']);
     await t.store.takeOffItem(it0.manifest.id); // put on by the person: it stays
     calls.length = 0;
     await t.clothes.wearOwn('library:p1/0');
-    expect(t.worn()).toEqual(['My skirt']);
+    expect(t.worn()).toEqual(['My shorts']);
     expect(calls.map((c) => c[0])).toEqual(['again']); // the one in the closet is put on, not another made
   });
 
@@ -148,9 +148,9 @@ describe('the person’s own clothes', () => {
     const { id } = t.store.state.clothes[0];
     await t.store.changeItemPlace(id, { place: { move: [0, 0.01, 0], turn: [0, 0, 0], size: 1 } });
     await t.settled();
-    expect(t.own()).toEqual(['My blouse: Drawn', 'My skirt: Drawn', 'My skirt: Drawn, worn']);
+    expect(t.own()).toEqual(['My blouse: Drawn', 'My shorts: Drawn', 'My shorts: Drawn, worn']);
     await t.store.takeOffItem(id);
-    expect(t.spare()).toEqual(['My skirt']);
+    expect(t.spare()).toEqual(['My shorts']);
   });
 });
 
@@ -163,7 +163,7 @@ describe('outfits', () => {
     expect(both(t)).toEqual({ 'ready:sporty': 'worn' });
     await t.clothes.wearOutfit('library:p1');
     await t.settled();
-    expect([t.worn(), t.spare()]).toEqual([['My blouse', 'My skirt'], []]);
+    expect([t.worn(), t.spare()]).toEqual([['My blouse', 'My shorts'], []]);
     expect(both(t)).toEqual({ 'library:p1': 'worn' });
     t.store.undo();
     await t.settled();
@@ -182,7 +182,7 @@ describe('outfits', () => {
   it('takes off what a module says its cut is worn instead of, and undoes that in one step', async () => {
     const list = withCuts([{ module: 'drawer', cards: [{ id: 'bodice', name: 'Bodice', place: 'tops' }, { id: 'set', name: 'Bodice and skirt', place: 'skirts' }], cuts: [{ id: 'bodice', card: 'bodice', name: 'Drawn', instead: ['set'] }, { id: 'set', card: 'set', name: 'Drawn', instead: ['bodice'] }] }]);
     expect(list.find((c) => c.id === 'set').cuts[0].instead).toEqual(['drawer:bodice']);
-    const seen = [], from = { bodice: 'shirt/close', set: 'skirt/flared' };
+    const seen = [], from = { bodice: 'shirt/close', set: 'shorts/close' };
     const t = await start([], { cards: list, make: async (id, { name, worn }) => { seen.push(worn.length); const it = await madeOf(from[id]); it.manifest.name = name; it.manifest.origin.wardrobe = `drawer:${id}`; return { items: [await writeItem(it)] }; } });
     await t.clothes.wearCut('socks/knee');
     await t.clothes.wearCut('drawer:bodice');
@@ -224,13 +224,13 @@ describe('outfits', () => {
     const one = await of('hat/plain').catch(() => of('beanie/plain'));
     await t.store.wearItems(one, { source: 'the module', replace: 'new' }); // a single garment only joins
     expect(t.worn().length).toBe(3);
-    const outfit = await of('shirt/close', 'skirt/flared');
+    const outfit = await of('shirt/close', 'shorts/close');
     await t.store.wearItems(outfit, { source: 'the module', replace: 'new' });
-    expect(t.worn()).toEqual(['shirt/close', 'skirt/flared']);
+    expect(t.worn()).toEqual(['shirt/close', 'shorts/close']);
     await t.clothes.wearCut('shoes/plain');
     const next = await Promise.all(outfit.map(async (b) => { const it = await readItem(b); it.manifest.revision = 2; return writeItem(it); }));
     await t.store.wearItems(next, { source: 'the module', replace: 'new' }); // worn again after a change there
-    expect(t.worn()).toEqual(['Shoes', 'shirt/close', 'skirt/flared']);
+    expect(t.worn()).toEqual(['Shoes', 'shirt/close', 'shorts/close']);
   }, 60000);
 });
 
