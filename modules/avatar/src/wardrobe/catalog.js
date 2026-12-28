@@ -64,11 +64,15 @@ const CARDS = [
     cut('crew', 'Crew', 'socks', { values: { length: 0.14 } }),
     cut('calf', 'Mid-calf', 'socks'),
     cut('knee', 'Knee', 'socks', { values: { length: 0.54 } }),
+    cut('knee-plain', 'Knee, plain', 'socks', { values: { length: 0.54 }, look: { trimAt: [] } }),
     cut('striped', 'Knee, striped', 'socks', { values: { length: 0.54 }, look: { colors: { base: '#f4f1ea', pattern: '#1d1d24' }, pattern: { type: 'stripes', scale: 1, image: null } } }),
     cut('over-knee', 'Over the knee', 'socks', { values: { length: 0.75 } }),
     cut('thigh', 'Thigh high', 'socks', { values: { length: 1, thickness: 0.03 } }),
   ], { first: 'calf', words: 'stockings hose thigh-highs knee-highs' }),
-  card('shoes', 'Shoes', 'legs', 'shoes', { words: 'sneakers trainers' }),
+  card('shoes', 'Shoes', 'legs', [
+    cut('plain', 'Plain', 'shoes'),
+    cut('dark', 'Dark leather', 'shoes', { values: { length: 0, thickness: 0.45 }, look: { colors: { base: '#46322d', trim: '#211715' } } }),
+  ], { words: 'sneakers trainers' }),
   card('boots', 'Boots', 'legs', 'boots'),
 
   card('gloves', 'Gloves', 'gloves', [

@@ -24,6 +24,13 @@ describe('the list', () => {
     expect(PLACES.map((p) => find(cards, { place: p.id }).length)).toEqual([8, 3, 2, 4, 4, 3, 6, 6, 7]);
   });
 
+  it('has dark shoes and plain knee socks beside the ones with a colored edge: outfits that modules bring name them by key', () => {
+    expect(cardNamed(cards, 'shoes').cuts.map((k) => k.key)).toEqual(['shoes/plain', 'shoes/dark']);
+    expect(cardNamed(cards, 'shoes').chosen).toBe('shoes/plain');
+    expect(cardNamed(cards, 'socks').cuts.find((k) => k.key === 'socks/knee-plain').look).toEqual({ trimAt: [] });
+    expect(cardNamed(cards, 'socks').chosen).toBe('socks/calf');
+  });
+
   it('takes a module\'s cuts into its cards: first, last, or in a card of their own', () => {
     const list = withCuts([{ module: 'sewn', cards: [{ id: 'gathered', name: 'Gathered skirt', place: 'skirts', after: 'pleated', words: 'full' }, { id: 'lost', name: 'Lost', place: 'nowhere' }],
       cuts: [{ id: 'skirt', card: 'skirt', name: 'Sewn, A-line', first: true, picture: 'a.png' }, { id: 'bra', card: 'bra', name: 'Sewn' }, { id: 'gathered', card: 'gathered', name: 'Sewn' }, { id: 'x', card: 'none', name: 'X' }] }]);
