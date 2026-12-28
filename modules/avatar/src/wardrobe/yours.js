@@ -48,8 +48,9 @@ export function ownGarments({ projects = [], clothes = [], cards = [], words = {
   return { list, of };
 }
 export const garmentKey = (p, g) => `library:${p.id}/${g.id}`;
-/** Whether a closet item is a garment of the wardrobe as it was made, so that its card is the ready-made one. */
-export const isReadyMade = (c, cards) => c.asMade && !c.origin?.library && !!cardOf(cards, c.origin);
+/** Whether a closet item is a garment of the wardrobe as it was made, so that its card is the ready-made one. One whose cut
+ * is no longer there isn't: nobody can make it again, so it is the person's own from then on. */
+export const isReadyMade = (c, cards) => c.asMade && !c.origin?.library && !!cardOf(cards, c.origin)?.cut;
 /** Closet items whose print has to be known: a project says it was worn as this one. */
 export const needsPrint = (projects, clothes) => clothes.filter((c) => !c.origin?.library && projects.some((p) => p.garments.some((g) => g.item === c.id))).map((c) => c.id);
 /** Whether an item nobody changed can be made again here, so that it needn't stay in the closet. entry: the closet's. */

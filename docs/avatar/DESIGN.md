@@ -76,9 +76,11 @@ built (`src/places.js`).
 stage: nine places at the left, their cards next to them, a search over all. A click wears the card's garment in the cut
 chosen for it, in place of what it can't be worn with, as one undo step; a second cut is chosen in the dock, where the list
 of what is worn is, with the chosen garment's buttons under it. The cards are a list of our own
-(`modules/avatar/src/wardrobe/catalog.js`: every preset of vrmx-core's outfit builder has its place there), and a module that
-makes clothes can add cuts and cards (`docs/MORE-MODULES.md`). A ready-made garment nobody changed leaves the closet when it
-comes off, for the wardrobe has it still; one that was edited, placed or kept in an outfit stays as a spare. A page that
+(`modules/avatar/src/wardrobe/catalog.js`: the presets of vrmx-core's outfit builder have their places there, but for two), and a
+module that makes clothes can add cuts and cards (`docs/MORE-MODULES.md`). The puff-sleeve blouse, the cardigan and the apron
+left our list on 2026-12-28: sewn they come out far better, so only a module that sews them brings their cards. A ready-made
+garment nobody changed leaves the closet when it comes off, for the wardrobe has it still; one that was edited, placed or
+kept in an outfit stays as a spare, and so does one whose cut is no longer there. A page that
 starts in Clothes starts with a Spec-F figure. Underwear and swimwear are drawn on their cards as flat shapes.
 
 **Yours and outfits (2026-12-24, stage 3 of the same review):** in every place the person's own garments stand above the

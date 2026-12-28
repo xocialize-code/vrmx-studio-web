@@ -172,6 +172,13 @@ describe('outfits', () => {
     expect(both(t)).toEqual({});
   }, 60000);
 
+  it('keep a garment whose cut is no longer in the wardrobe as the person\'s own: nobody could make it again', () => {
+    const item = (id, wardrobe, preset) => ({ id, name: id, type: 'top', worn: false, asMade: true, kept: false, origin: { source: `preset:${preset}`, wardrobe } });
+    const { list, of } = ownGarments({ clothes: [item('Shirt', 'shirt/close', 'shirt'), item('Puff-sleeve blouse', 'blouse/short', 'shirt'), item('Cardigan', 'cardigan/plain', 'cardigan')], cards });
+    expect(list.map((g) => [g.name, g.sub, g.removable])).toEqual([['Puff-sleeve blouse', 'in her closet', true], ['Cardigan', 'in her closet', true]]);
+    expect(of.Shirt).toBeUndefined();
+  });
+
   it('takes off what a module says its cut is worn instead of, and undoes that in one step', async () => {
     const list = withCuts([{ module: 'drawer', cards: [{ id: 'bodice', name: 'Bodice', place: 'tops' }, { id: 'set', name: 'Bodice and skirt', place: 'skirts' }], cuts: [{ id: 'bodice', card: 'bodice', name: 'Drawn', instead: ['set'] }, { id: 'set', card: 'set', name: 'Drawn', instead: ['bodice'] }] }]);
     expect(list.find((c) => c.id === 'set').cuts[0].instead).toEqual(['drawer:bodice']);

@@ -63,7 +63,7 @@ Its default export is a list and a maker (`ModuleWardrobe` in `src/modules.ts`):
 
 ```js
 export default {
-  cards: [{ id: 'cape', name: 'Cape', place: 'jackets', after: 'cardigan', words: 'cloak' }],
+  cards: [{ id: 'cape', name: 'Cape', place: 'jackets', after: 'jacket', words: 'cloak' }],
   cuts: [{ id: 'long', card: 'cape', name: 'Long', first: true, picture: new URL('./long.png', import.meta.url).href }],
   async make(id, { name, body, worn }) { return { items: [bytes] }; },
 };

@@ -15,13 +15,14 @@ const cards = withCuts();
 const cardNamed = (list, id) => list.find((c) => c.id === id);
 
 describe('the list', () => {
-  it('has every preset of the reference library, each card in a place, each cut once', () => {
+  it('has every preset of the reference library but the two that are better sewn, each card in a place, each cut once', () => {
     const cuts = cards.flatMap((c) => c.cuts);
-    expect([...new Set(cuts.map((k) => k.preset))].sort()).toEqual(Object.keys(PRESETS).sort());
+    expect([...new Set(cuts.map((k) => k.preset))].sort()).toEqual(Object.keys(PRESETS).filter((p) => !['apron', 'cardigan'].includes(p)).sort());
+    for (const id of ['blouse', 'cardigan', 'apron']) expect(cards.some((c) => c.id === id), id).toBe(false);
     expect(new Set(cuts.map((k) => k.key)).size).toBe(cuts.length);
     expect(new Set(cards.map((c) => c.id)).size).toBe(cards.length);
     for (const c of cards) { expect(PLACES.map((p) => p.id)).toContain(c.place); expect(c.cuts.map((k) => k.key)).toContain(c.chosen); expect(new Set(c.cuts.map((k) => k.name)).size).toBe(c.cuts.length); }
-    expect(PLACES.map((p) => find(cards, { place: p.id }).length)).toEqual([8, 3, 2, 4, 4, 3, 6, 6, 7]);
+    expect(PLACES.map((p) => find(cards, { place: p.id }).length)).toEqual([6, 3, 1, 4, 4, 3, 6, 6, 7]);
   });
 
   it('has dark shoes and plain knee socks beside the ones with a colored edge: outfits that modules bring name them by key', () => {
@@ -50,8 +51,8 @@ describe('the list', () => {
     expect(ids('knee str')).toEqual(['socks']);
     expect(ids('PLEATED')).toEqual(['pleated']);
     expect(ids('zzz')).toEqual([]);
-    expect(ids('  ').length).toBe(8);
-    expect(ids('puff')).toEqual(['blouse']);
+    expect(ids('  ').length).toBe(6);
+    expect(ids('blouse')).toEqual(['shirt']);
   });
 
   it('knows an item by its mark, and one without it by its preset', () => {

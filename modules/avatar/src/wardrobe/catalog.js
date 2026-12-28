@@ -5,6 +5,9 @@
 //
 // A module that is built in may bring cuts of its own making (docs/MORE-MODULES.md, `wardrobe`): withCuts() puts them
 // into the cards they belong to, or adds cards. Nothing here names such a module.
+//
+// What hangs and doesn't come out well from sliders isn't here: a blouse with puffed sleeves, a cardigan, an apron. A module
+// that sews them brings the cards. The presets are still in vrmx-core, for the Item Designer.
 
 /** The places, in the order of the list on the left. */
 export const PLACES = Object.freeze([
@@ -29,15 +32,10 @@ const CARDS = [
   // what hangs gets a sewn cut where a module makes one, and then that one comes first; this one clings
   card('tshirt', 'T-shirt', 'tops', [cut('close', 'Close fit', 'tshirt')], { words: 'tee short sleeves' }),
   card('shirt', 'Shirt', 'tops', [cut('close', 'Close fit', 'shirt')], { words: 'blouse button up collar' }),
-  card('blouse', 'Puff-sleeve blouse', 'tops', [
-    cut('short', 'Short sleeves', 'shirt', { values: { sleeve: 0.34, puff: 0.75, fit: 0.3, cuff: 'band', cuffSize: 0.3, collar: 'stand', collarSize: 0.3, neckDepth: 0.1 }, look: { colors: { base: '#f4f0e8', trim: '#e8e0d2' }, closure: { type: 'buttons', color: '#d9cfbd' } } }),
-    cut('long', 'Long sleeves', 'shirt', { values: { sleeve: 1, puff: 0.6, fit: 0.3, cuff: 'band', cuffSize: 0.7, collar: 'stand', collarSize: 0.3, neckDepth: 0.1 }, look: { colors: { base: '#f4f0e8', trim: '#e8e0d2' }, closure: { type: 'buttons', color: '#d9cfbd' } } }),
-  ], { words: 'shirt balloon sleeve corset dirndl' }),
   card('longsleeve', 'Long sleeve', 'tops', [cut('close', 'Close fit', 'longsleeve')], { words: 'pullover jumper top' }),
   card('tank', 'Tank top', 'tops', [cut('close', 'Close fit', 'tank')], { words: 'vest sleeveless singlet' }),
   card('crop', 'Crop top', 'tops', 'crop', { words: 'short belly' }),
   card('hoodie', 'Hoodie', 'tops', [cut('close', 'Sweatshirt', 'hoodie')], { words: 'hood sweater pullover' }),
-  card('cardigan', 'Cardigan', 'tops', 'cardigan', { words: 'knit buttons sweater' }),
 
   card('jacket', 'Jacket', 'jackets', [cut('open', 'Open', 'jacket')], { words: 'blazer coat suit' }),
   card('robe', 'Robe', 'jackets', 'robe', { words: 'gown coat wizard' }),
@@ -51,7 +49,6 @@ const CARDS = [
   ], { words: 'gown coat wizard hanfu' }),
 
   card('dress', 'Dress', 'dresses', [cut('close', 'Close fit', 'dress')], { words: 'gown frock' }),
-  card('apron', 'Apron', 'dresses', 'apron', { words: 'maid pinafore cook' }),
 
   card('skirt', 'Skirt', 'skirts', [cut('flared', 'Flared', 'skirt')], { words: 'plaid a-line' }),
   card('pleated', 'Pleated skirt', 'skirts', 'pleated', { words: 'school uniform pleats' }),
@@ -148,7 +145,6 @@ export const OUTFITS = Object.freeze([
   { id: 'weekend', name: 'Weekend', wear: ['hoodie/close', 'shorts/close', 'socks/striped', 'shoes/plain'], words: 'casual' },
   { id: 'smart', name: 'Jacket and tie', wear: ['shirt/close', 'trousers/close', 'necktie/plain', 'jacket/open', 'shoes/plain'], words: 'suit office formal' },
   { id: 'cat', name: 'Cat', wear: ['longsleeve/close', 'skirt/flared', 'choker/plain', 'catears/plain', 'tail/cat', 'socks/over-knee', 'boots/plain'], words: 'animal neko' },
-  { id: 'cafe', name: 'Café', wear: ['longsleeve/close', 'pleated/plain', 'apron/plain', 'headband/plain', 'socks/thigh', 'shoes/plain'], words: 'maid waitress coffee' },
   { id: 'sporty', name: 'Sporty', wear: ['tank/close', 'shorts/close', 'wristbands/wrists', 'socks/crew', 'shoes/plain'], words: 'sport running gym' },
   { id: 'robe', name: 'Long robe', wear: ['longsleeve/close', 'trousers/close', 'longrobe/plain', 'shoes/plain'], words: 'wizard hanfu' },
   { id: 'witch', name: 'Witch', wear: ['dress/close', 'witchhat/plain', 'socks/thigh', 'boots/plain'], words: 'magic halloween' },

@@ -52,7 +52,7 @@ And:
 
 ## An example
 
-A girl from a café, in one call:
+A student, in one call:
 
 ```json
 { "steps": [
@@ -62,8 +62,8 @@ A girl from a café, in one call:
   { "do": "color", "set": { "skin": "#ffeadb", "blush": "#ffb3b3", "blushStrength": 0.4, "eyebrows": "#5b3724" } },
   { "do": "eyes", "design": "Preset 2", "color": "#3f7a5a" },
   { "do": "hair", "wear": "Long, with bangs", "color": "#6b4030" },
-  { "do": "wear", "what": "Café" },
-  { "do": "change", "what": "Apron", "color": "#294637" },
+  { "do": "wear", "what": "School uniform" },
+  { "do": "change", "what": "Pleated skirt", "color": "#294637" },
   { "do": "expression", "of": "happy", "face": { "happy": 0.7, "relaxed": 0.2 }, "blush": 0.5 }
 ] }
 ```
