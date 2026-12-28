@@ -169,8 +169,9 @@ async function loadShown() {
     const bytes = await store.shownModel(), press = await store.shownPress();
     if (token !== loadToken) return;
     loadedKey = key;
-    loadedBytes = bytes;
+    loadedBytes = null; // until it stands on the stage: a fit that ended before was put onto the clothes still shown
     const shown = await s.load(bytes, { reveal: !quiet, keepShown: quiet, edits: ch.edits, adjusts: store.shownAdjusts(), press, lift: store.shownLift() });
+    if (token === loadToken) loadedBytes = bytes;
     refitSoon(0);
     if (!shown || token !== loadToken) return;
     shownHairId = hairId;
