@@ -1,6 +1,6 @@
 <!-- The Clothes panel in the dock, beside the wardrobe (WardrobeShelf.vue): what the character wears besides its hair
-     (clothes, shoes, hats, accessories); the chosen one with its cuts, its fabric, colour,
-     length and size (GarmentRows.vue), Edit (in the module that made it), Place and Take
+     (clothes, shoes, hats, accessories); the chosen one with its cuts, its sleeves, fabric,
+     colour, length and size (GarmentRows.vue), Edit (in the module that made it), Place and Take
      Off; and the outfit: which one it is, and keeping what is worn as one. Each change is one undo step through
      vrmx-core's closet. The stage shows what is worn as a save draws it: Spec-fitted garments fitted
      to the edited body, shoes lifting the figure. -->

@@ -80,4 +80,19 @@ describe('changing a garment beside her', () => {
     await good;
     expect((await t.clothes.changeGarment(id, { length: 0.6 })).changed).toBe(true);
   });
+  it('changes the sleeves of a garment that can have others, as one undo step that says so', async () => {
+    const list = [{ id: 'short', name: 'Short' }, { id: 'long', name: 'Long' }], made = [];
+    let now = 'short';
+    const sewn = { ...designer, module: 'item', change: { ...designer.change, choices: async (b) => ({ ...(await designer.change.choices(b)), sleeves: { value: now, start: 'short', list } }), make: async (id, set, o) => { made.push(set); now = set.sleeves; return designer.change.make(id, { size: 0.7 }, o); } } };
+    const store = createCharacterStore({ spec: async () => spec, now: () => 1000 }), scope = effectScope();
+    scopes.push(scope);
+    await store.newCharacter();
+    const clothes = scope.run(() => createClothes({ store, makers: [{ id: 'item', holds: 'x-xocialize.outfit-recipe', verb: 'Edit Shape' }], load: async () => ({ cards, outfits: OUTFITS, more: { item: sewn } }) }));
+    await clothes.open();
+    const { id } = await clothes.wearCut('shirt/close'), n = store.state.history.undo.length;
+    expect((await clothes.choicesOf(id)).sleeves).toEqual({ value: 'short', start: 'short', list });
+    expect((await clothes.changeGarment(id, { sleeves: 'long' })).changed).toBe(true);
+    expect([made, store.state.history.undo.length, store.state.history.undo.at(-1)]).toEqual([[{ sleeves: 'long' }], n + 1, 'Change Shirt: sleeves']);
+    expect((await clothes.choicesOf(id)).sleeves.value).toBe('long');
+  });
 });

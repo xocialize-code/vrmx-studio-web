@@ -99,7 +99,9 @@ now, then the prints most asked for, and the rest under More…; a garment of se
 front, says first which one. Color has ten swatches and any other through the system's picker, which counts only where it
 comes to rest. A slider changes the garment when it is let go. Each change is one undo step; asked faster than they can be
 made, the latest is made next. A changed ready-made garment is the person's own from then on, and stays in the closet when it
-comes off. **While a garment is edited in its module,** the clothes that aren't that module's hang on her in gray
+comes off. **Sleeves (2026-12-28)** come first, on a garment whose maker says which it can have: Garment Studio's tops and
+dresses share one armhole, so any of its sleeves fits any of them. So none of its cuts differ only in their sleeves.
+**While a garment is edited in its module,** the clothes that aren't that module's hang on her in gray
 (`src/studio/stage/rest.js`), see-through where they would hide it, and Rest of Outfit in the bar hides them.
 
 **Hats, glasses and bags (2026-12-24, stage 5):** what a host's own designer makes for her to wear stands among the clothes, the

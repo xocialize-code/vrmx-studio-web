@@ -189,7 +189,7 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
   }
 
   // ---- changing what she wears --------------------------------------------------------------------------------------
-  // Fabric, colour, length and size, beside her: the module that made the garment says what there is to change and makes its
+  // Sleeves, fabric, colour, length and size, beside her: the module that made the garment says what there is to change and makes its
   // next revision, with those of its making that lie otherwise then (docs/MORE-MODULES.md `change`). One undo step each.
   /** What can be changed about the chosen garment, and how it is now: { id, model, … the module's }; null while there is nothing. */
   const choices = shallowRef(/** @type {any} */ (null));
@@ -209,7 +209,7 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
     await open(); await readMadeIn();
     return (await changerOf(id)?.choices(store.itemBytes(id))) ?? null;
   }
-  const WORDS = { cloth: 'fabric', print: 'fabric', color: 'color', length: 'length', size: 'size' };
+  const WORDS = { cloth: 'fabric', print: 'fabric', color: 'color', length: 'length', size: 'size', sleeves: 'sleeves' };
   async function changeOnce(id, set) {
     await open();
     const c = ch.clothes.find((x) => x.id === id), change = c?.worn && changerOf(id);
@@ -222,7 +222,7 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
   }
   let waiting = null, turning = null;
   /**
-   * Changes a garment she wears. set: { part, cloth, print, color: { id, hex }, length, size }, what is changed only. Asked again while one is
+   * Changes a garment she wears. set: { part, cloth, print, color: { id, hex }, length, size, sleeves }, what is changed only. Asked again while one is
    * being made, the latest is made next, together with whatever else was asked for meanwhile of the same part.
    */
   function changeGarment(id, set) {

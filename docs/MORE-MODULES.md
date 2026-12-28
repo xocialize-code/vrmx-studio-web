@@ -84,12 +84,12 @@ Five more parts are optional:
 
   ```js
   change: {
-    async choices(bytes) { return { parts, cloths, prints, length, size }; },
+    async choices(bytes) { return { parts, cloths, prints, length, size, sleeves }; },
     async make(id, set, { body, worn, spec }) { return { items: [bytes] }; },
   }
   ```
 
-  `choices` says what there is to change and how it is now (`GarmentChoices` in `src/modules.ts`). `parts` are the cloths the garment is made of, the main one first, each with its cloth, its print and its colors. `length` and `size` are sliders in per cent or in centimetres, or null. The panel shows a row for each and nothing for what isn't there. `make` gets only what somebody changed (`{ part, cloth, print, color: { id, hex }, length, size }`) and answers with the garment's next revision first, then that of each other one in `worn` that lies otherwise now. Keep its id, and keep `origin.wardrobe`, by which the panel knows its card. A slider asks once, when it is let go; while one change is made, later ones wait and are asked for together.
+  `choices` says what there is to change and how it is now (`GarmentChoices` in `src/modules.ts`). `parts` are the cloths the garment is made of, the main one first, each with its cloth, its print and its colors. `length` and `size` are sliders in per cent or in centimetres, or null. `sleeves` are those a top can have, `{ value, start, list: [{ id, name, about }] }`, or null. The panel shows a row for each and nothing for what isn't there. `make` gets only what somebody changed (`{ part, cloth, print, color: { id, hex }, length, size, sleeves }`) and answers with the garment's next revision first, then that of each other one in `worn` that lies otherwise now. Keep its id, and keep `origin.wardrobe`, by which the panel knows its card. A slider asks once, when it is let go; while one change is made, later ones wait and are asked for together.
 
 Calls can come while another is still running: a picture may be drawn for a card while somebody puts something on. Let them wait for each other when they share anything.
 

@@ -52,11 +52,13 @@ export interface GarmentChoices {
   /** Null where it has none to change. */
   length: GarmentSlider | null;
   size: GarmentSlider | null;
+  /** The sleeves it can have, where it can have others: a top whose armholes take any of them. value: the ones it has; start: the ones it is made with. */
+  sleeves?: { value: string; start: string; list: { id: string; name: string; about?: string }[] } | null;
 }
 /** unit '%': 0 to 1; 'cm': centimetres more or less than it is made with. start: where it began, which Reset goes back to; name: what it is called here, if not Length or Size. */
 export interface GarmentSlider { min: number; max: number; step: number; value: number; start: number; unit: '%' | 'cm'; name?: string }
 /** part: which of its cloths (the first when left out), for cloth, print and color. */
-export interface GarmentChange { part?: string; cloth?: string; print?: string; color?: { id: string; hex: string }; length?: number; size?: number }
+export interface GarmentChange { part?: string; cloth?: string; print?: string; color?: { id: string; hex: string }; length?: number; size?: number; sleeves?: string }
 /** An item that the character wears. */
 export interface WornItem { id: string; bytes: Uint8Array }
 

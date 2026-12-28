@@ -120,15 +120,16 @@ export const STEPS = {
     const c = worn(ch, step.what); await store.takeOffItem(c.id); return `${c.name} is taken off`;
   },
   async change(step, { clothes, ch }) {
-    only(step, ['what', 'part', 'cloth', 'pattern', 'color', 'length', 'size']); const c = worn(ch, step.what), of = await clothes.choicesOf(c.id) ?? no(`${c.name} can’t be changed here. What can be is told by \`avatar_read\` with { "of": "clothes" }`);
+    only(step, ['what', 'part', 'sleeves', 'cloth', 'pattern', 'color', 'length', 'size']); const c = worn(ch, step.what), of = await clothes.choicesOf(c.id) ?? no(`${c.name} can’t be changed here. What can be is told by \`avatar_read\` with { "of": "clothes" }`);
     const part = step.part === undefined ? of.parts[0] : named(of.parts, step.part, `part of ${c.name}`), sets = [], base = part.id === of.parts[0].id ? {} : { part: part.id };
+    if (step.sleeves !== undefined) { const s = of.sleeves ?? no(`${c.name} has no sleeves to change`); sets.push({ sleeves: step.sleeves === null ? s.start : (s.list.find((/** @type {any} */ x) => x.id === step.sleeves) ?? named(s.list, step.sleeves, 'kind of sleeves')).id }); }
     if (step.cloth !== undefined) { if (!of.cloths.length) no(`${c.name} has one kind of cloth. It can have another \`pattern\`: ${listed(of.prints.map((/** @type {any} */ p) => p.name))}`); sets.push({ ...base, cloth: named(of.cloths, step.cloth, 'cloth').id }); }
     if (step.pattern !== undefined) sets.push({ ...base, print: named(of.prints, step.pattern, 'pattern').id });
     if (step.color !== undefined) for (const [k, v] of typeof step.color === 'object' && step.color ? Object.entries(step.color) : [[part.colors[0]?.name ?? '', step.color]]) sets.push({ ...base, color: { id: named(part.colors, k, `color of ${c.name}`).id, hex: (color(v, '`color`'), String(v).replace(/^#?/, '#').toLowerCase()) } });
     for (const k of /** @type {const} */ (['length', 'size'])) if (step[k] !== undefined) {
       // (of a ribbon the length is called its size: the name it has here counts too)
       const at = of[k] ? k : /** @type {const} */ (['length', 'size']).find((o) => of[o]?.name && same(of[o].name, k)) ?? no(`${c.name} has no ${k} to change`), s = of[at], pct = s.unit === '%', v = step[k] === null ? s.start : within(k, step[k], pct ? s.min * 100 : s.min, pct ? s.max * 100 : s.max, s.unit) / (pct ? 100 : 1); sets.push({ [at]: v }); }
-    if (!sets.length) no(`Say what of ${c.name}: \`cloth\`, \`pattern\`, \`color\`, \`length\` or \`size\``);
+    if (!sets.length) no(`Say what of ${c.name}: ${of.sleeves ? '\`sleeves\`, ' : ''}\`cloth\`, \`pattern\`, \`color\`, \`length\` or \`size\``);
     let changed = false; for (const set of sets) changed = !!(await clothes.changeGarment(c.id, set))?.changed || changed;
     return changed ? `${c.name}: ${Object.entries(rest(step, 'what')).map(([k, v]) => `${k} ${v === null ? 'as it was made' : typeof v === 'object' ? told(v) : v}`).join(', ')}` : `${c.name} was so already`;
   },

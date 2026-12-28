@@ -39,7 +39,7 @@ Clothes:
 
 - `wear` { what, cut? }: a garment or a whole outfit by name. An outfit takes the place of everything she wears; a garment takes the place of what can't be worn with it, and the answer names that. Of several cuts the first is taken when you don't say.
 - `off` { what }: one thing she wears, or "all". Hair is taken off with `hair`.
-- `change` { what, pattern?, cloth?, color?, length?, size?, part? }: only what she wears. Lengths and sizes are in percent or in centimeters, as `avatar_read` with `of`: "clothes" says; it lists the patterns, cloths and colors of each thing too. `color` is the cloth, or { "Trim": "#ffffff", "Print": "#d64545" } for its other colors.
+- `change` { what, sleeves?, pattern?, cloth?, color?, length?, size?, part? }: only what she wears. Sewn tops and dresses take other `sleeves`, by the names `avatar_read` with `of`: "clothes" gives, such as "Long" or "Kimono". Under a jacket or a cardigan choose short or long ones: wide ones come through. Lengths and sizes are in percent or in centimeters, as it says there; it lists the patterns, cloths and colors of each thing too. `color` is the cloth, or { "Trim": "#ffffff", "Print": "#d64545" } for its other colors.
 
 Expressions:
 

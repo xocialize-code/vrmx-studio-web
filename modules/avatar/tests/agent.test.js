@@ -12,6 +12,7 @@ import { STATES } from '../src/states/show.js';
 import { OUTFITS, withCuts } from '../src/wardrobe/catalog.js';
 import { createClothes } from '../src/wardrobe/clothes.js';
 import { readBundle } from '@vrmxa-core/index.js';
+import { readItem } from '@vrmxa-core/vrmxw.js';
 import { drawAvatar } from '@vrmxa-core/closet/index.js';
 import { hairThroughHats } from '../src/hair/hats.js';
 import { skinOutside } from '@vrmxa-core/closet/hide.js';
@@ -28,10 +29,10 @@ let hairItem; beforeAll(() => { hairItem = file(`${library}hair/${HAIRS[0].id}/i
 afterEach(() => { for (const s of scopes.splice(0)) s.stop(); });
 
 /** A page as the agent sees one: a store, a wardrobe, and a stage that only remembers what it was asked. */
-async function start({ now = { t: 1000 } } = {}) {
+async function start({ now = { t: 1000 }, maker = designer } = {}) {
   const presets = createPresetLibrary({ list: EYES, read: async (id, f) => file(`${library}eyes/${id}/${f}`) }), store = createCharacterStore({ spec: async () => spec, now: () => now.t, presets }), ch = store.state, scope = effectScope(); scopes.push(scope);
   await store.newCharacter({ name: 'Mira' });
-  const clothes = scope.run(() => createClothes({ store, makers: [{ id: 'item', holds: 'x-xocialize.outfit-recipe', verb: 'Edit Shape' }], load: async () => ({ cards, outfits: OUTFITS, more: { item: { ...designer, module: 'item' } } }) }));
+  const clothes = scope.run(() => createClothes({ store, makers: [{ id: 'item', holds: 'x-xocialize.outfit-recipe', verb: 'Edit Shape' }], load: async () => ({ cards, outfits: OUTFITS, more: { item: { ...maker, module: 'item' } } }) }));
   const seen = { shown: 0, held: [], moods: [], shots: [], brought: [], sent: [] }, person = { busy: '', at: null };
   const page = {
     ready: async () => {}, state: () => ({ name: ch.name, unsaved: ch.dirty && (ch.revision > 0 || ch.history.undo.length > 0), busy: ch.busy || person.busy, at: person.at }), shown: async () => { seen.shown++; },
@@ -106,6 +107,15 @@ describe('changing her', () => {
 });
 
 describe('dressing her', () => {
+  it('gives a top other sleeves by their name, tells which there are, and says so of what has none', async () => {
+    const list = [{ id: 'short', name: 'Short' }, { id: 'puff', name: 'Long, puffed' }], asked = []; let now = 'short';
+    const maker = { ...designer, change: { ...designer.change, choices: async (b) => { const c = await designer.change.choices(b); return (await readItem(b)).manifest.type !== 'skirt' ? { ...c, sleeves: { value: now, start: 'short', list } } : c; }, make: async (id, set, o) => { asked.push(set); now = set.sleeves; return designer.change.make(id, { size: now === 'puff' ? 0.7 : 0.6 }, o); } } };
+    const t = await start({ maker }); await t.doing({ do: 'wear', what: 'Shirt', cut: 'close' }); const has = (await t.clothes.choicesOf(t.ch.clothes.find((c) => c.worn).id)).sleeves; expect(has).toBeTruthy();
+    expect(await t.doing({ do: 'change', what: 'Shirt', sleeves: 'Long, puffed' })).toContain('sleeves Long, puffed'); expect((await t.agent('read', { of: 'clothes' })).text).toContain('- sleeves: “Short”, “Long, puffed”. Now “Long, puffed”, made with “Short”');
+    await t.doing({ do: 'change', what: 'Shirt', sleeves: null }); expect(asked).toEqual([{ sleeves: 'puff' }, { sleeves: 'short' }]);
+    const bad = await t.agent('do', { steps: [{ do: 'change', what: 'Shirt', sleeves: 'cape' }] }); expect(bad.refused).toBe(true); expect(bad.text).toMatch(/Short/);
+    await t.doing({ do: 'wear', what: 'Skirt' }); const none = await t.agent('do', { steps: [{ do: 'change', what: 'Skirt', sleeves: 'Short' }] }); expect(none.refused).toBe(true); expect(none.text).toMatch(/no sleeves to change/);
+  });
   it('wears, says what gave way, changes and takes off', async () => {
     const t = await start(); await t.doing({ do: 'wear', what: 'T-shirt' }); const said = await t.doing({ do: 'wear', what: 'shirt' }, { do: 'wear', what: 'Skirt' }, { do: 'change', what: 'skirt', pattern: 'dots', color: { Print: '#ffffff' }, length: 20 });
     expect(said).toContain('It took the place of T-shirt'); expect(t.worn()).toEqual(['Shirt', 'Skirt']); expect(t.ch.history.undo).toEqual(['Ada: Wear', 'Ada: Wear and 2 more']);

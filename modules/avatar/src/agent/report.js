@@ -49,6 +49,7 @@ export async function partOf(/** @type {string} */ of, /** @type {any} */ { ch, 
       const x = await clothes.choicesOf(c.id); out.push(`${c.name}${c.asMade ? ', ready-made' : ''}${x ? '' : ': nothing about it can be changed here'}`); if (!x) continue;
       for (const p of x.parts) out.push(`- ${x.parts.length > 1 ? `part “${p.name}”: ` : ''}${p.cloth ? `cloth ${x.cloths.find((/** @type {any} */ k) => k.id === p.cloth)?.name}, ` : ''}pattern ${x.prints.find((/** @type {any} */ k) => k.id === p.print)?.name}, colors ${p.colors.map((/** @type {any} */ k) => `${k.name} ${k.hex}`).join(', ')}`);
       if (x.cloths.length) out.push(`- cloths: ${x.cloths.map((/** @type {any} */ k) => k.name).join(', ')}`); out.push(`- patterns: ${x.prints.map((/** @type {any} */ k) => k.name).join(', ')}`);
+      if (x.sleeves) out.push(`- sleeves: ${x.sleeves.list.map((/** @type {any} */ k) => `“${k.name}”`).join(', ')}. Now “${x.sleeves.list.find((/** @type {any} */ k) => k.id === x.sleeves.value)?.name}”${x.sleeves.value === x.sleeves.start ? '' : `, made with “${x.sleeves.list.find((/** @type {any} */ k) => k.id === x.sleeves.start)?.name}”`}`);
       for (const k of /** @type {const} */ (['length', 'size'])) if (x[k]) out.push(`- ${k}${x[k].name && x[k].name.toLowerCase() !== k ? ` (${x[k].name})` : ''}: ${slide(x[k])}`);
     }
     return out.length ? out.join('\n') : 'She wears no clothes yet. `avatar_read` with { "of": "wardrobe" } lists what there is';

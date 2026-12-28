@@ -1,5 +1,5 @@
-<!-- What can be changed about the chosen garment beside her (wardrobe/clothes.js `choices`): its fabric, colours, length and
-     size, each change one undo step. The module that made the garment says which there are; a row it hasn't isn't shown. A
+<!-- What can be changed about the chosen garment beside her (wardrobe/clothes.js `choices`): its sleeves, fabric, colours, length
+     and size, each change one undo step. The module that made the garment says which there are; a row it hasn't isn't shown. A
      slider changes the garment when it is let go, for cloth may have to be cut and hung again. -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
@@ -21,9 +21,11 @@ const cloth = computed(() => asked.value.cloth ?? part.value.cloth);
 const print = computed(() => asked.value.print ?? part.value.print);
 const hex = computed(() => (asked.value.color?.id === color.value.id ? asked.value.color.hex : color.value.hex).toLowerCase());
 
+const sleeves = computed(() => asked.value.sleeves ?? props.choices.sleeves?.value);
+
 const failures = ref(0);
 async function change(set: GarmentChange) {
-  const of = part.value.id === props.choices.parts[0].id || set.length != null || set.size != null ? set : { part: part.value.id, ...set };
+  const of = part.value.id === props.choices.parts[0].id || set.length != null || set.size != null || set.sleeves != null ? set : { part: part.value.id, ...set };
   asked.value = { ...asked.value, ...set };
   const r = await props.act(of);
   // (nothing came of it: the rows go back to how the garment is)
@@ -57,6 +59,11 @@ const release = (id: 'length' | 'size', v: number) => { if (v !== props.choices[
 
 <template>
   <div id="av-garment-rows" class="av-rows" :aria-busy="busy">
+    <div v-if="choices.sleeves && choices.sleeves.list.length > 1" class="av-cuts" role="group" :aria-label="`${name}: sleeves`">
+      <span class="av-cuts-label">Sleeves</span>
+      <span class="av-cuts-list"><button v-for="s in choices.sleeves.list" :id="`av-sleeves-${s.id}`" :key="s.id" type="button" :class="['av-cut', { on: s.id === sleeves }]" :aria-pressed="s.id === sleeves" :title="`${s.about ? `${s.about.charAt(0).toUpperCase()}${s.about.slice(1)}` : s.name}${s.id === choices.sleeves.start ? ': the ones it is made with' : ''}`" :disabled="disabled" @click="s.id !== sleeves && change({ sleeves: s.id })">{{ s.name }}</button></span>
+    </div>
+
     <div v-if="choices.parts.length > 1" class="av-cuts" role="group" :aria-label="`${name}: which cloth`">
       <span class="av-cuts-label">Part</span>
       <span class="av-cuts-list"><button v-for="p in choices.parts" :id="`av-part-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`" :key="p.id" type="button" :class="['av-cut', { on: p === part }]" :aria-pressed="p === part" :title="`Fabric and color below are the ${p.name.toLowerCase()}’s`" @click="partId = p.id">{{ p.name }}</button></span>

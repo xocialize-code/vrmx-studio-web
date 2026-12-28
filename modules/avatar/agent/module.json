@@ -151,6 +151,13 @@
                 "description": "For change: which of its cloths, when it has several",
                 "type": "string"
               },
+              "sleeves": {
+                "description": "For change, on a top that can have others: such as Long, by the names avatar_read gives. null: as it was made",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "cloth": {
                 "description": "For change: such as Denim",
                 "type": "string"
