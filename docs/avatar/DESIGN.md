@@ -76,10 +76,11 @@ built (`src/places.js`).
 stage: nine places at the left, their cards next to them, a search over all. A click wears the card's garment in the cut
 chosen for it, in place of what it can't be worn with, as one undo step; a second cut is chosen in the dock, where the list
 of what is worn is, with the chosen garment's buttons under it. The cards are a list of our own
-(`modules/avatar/src/wardrobe/catalog.js`: the presets of vrmx-core's outfit builder have their places there, but for five), and a
+(`modules/avatar/src/wardrobe/catalog.js`: the presets of vrmx-core's outfit builder have their places there, but for seven), and a
 module that makes clothes can add cuts and cards (`docs/MORE-MODULES.md`). The puff-sleeve blouse, the cardigan and the apron
-left our list on 2026-12-28, and so did the skirts and the sweatshirt: sewn they come out far better, so only a module that
-sews them brings their cards. The list alone has no skirt since then. A ready-made
+left our list on 2026-12-28, and so did the skirts, the sweatshirt, the jacket and the dress: sewn they come out far better,
+so only a module that sews them brings their cards. The list alone has no skirt and nothing under Dresses & aprons since
+then; such a place says so, and a module's cards go into it all the same. A ready-made
 garment nobody changed leaves the closet when it comes off, for the wardrobe has it still; one that was edited, placed or
 kept in an outfit stays as a spare, and so does one whose cut is no longer there. A page that
 starts in Clothes starts with a Spec-F figure. Underwear and swimwear are drawn on their cards as flat shapes.
@@ -87,7 +88,7 @@ starts in Clothes starts with a Spec-F figure. Underwear and swimwear are drawn 
 **Yours and outfits (2026-12-24, stage 3 of the same review):** in every place the person's own garments stand above the
 ready-made ones: those in the host's Library, whichever module keeps them, and those in this character's closet that came
 from a file or were changed. **Outfits** is the first of the places: the saved ones, the Library's projects of two garments
-or more, and ready-made ones (four here, more from modules). An outfit takes the place of all the clothes she wears, the
+or more, and ready-made ones (two here, more from modules). An outfit takes the place of all the clothes she wears, the
 hair stays, and it is one undo step. The dock names the outfit she wears, and saves, updates, renames and deletes one; a
 card's small ✕ removes a spare garment from the closet. An outfit saved here belongs to the character; a project belongs to
 the Library, and nothing here changes it. Their pictures are drawn in a worker when a card is first seen, and kept in the

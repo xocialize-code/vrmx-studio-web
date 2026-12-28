@@ -52,7 +52,7 @@ And:
 
 ## An example
 
-A young witch, in one call:
+A young wizard, in one call:
 
 ```json
 { "steps": [
@@ -62,8 +62,9 @@ A young witch, in one call:
   { "do": "color", "set": { "skin": "#ffeadb", "blush": "#ffb3b3", "blushStrength": 0.4, "eyebrows": "#5b3724" } },
   { "do": "eyes", "design": "Preset 2", "color": "#3f7a5a" },
   { "do": "hair", "wear": "Long, with bangs", "color": "#6b4030" },
-  { "do": "wear", "what": "Witch" },
-  { "do": "change", "what": "Dress", "color": "#3b3454" },
+  { "do": "wear", "what": "Long robe" },
+  { "do": "wear", "what": "Witch hat" },
+  { "do": "change", "what": "Long robe", "color": "#3b3454" },
   { "do": "expression", "of": "happy", "face": { "happy": 0.7, "relaxed": 0.2 }, "blush": 0.5 }
 ] }
 ```

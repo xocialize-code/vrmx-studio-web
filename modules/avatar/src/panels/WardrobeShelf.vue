@@ -88,7 +88,7 @@ async function onFile(e: Event) {
         <input id="av-clothes-search" v-model="text" class="hs-field" type="search" placeholder="Search clothes and outfits" aria-label="Search clothes and outfits" @keydown.esc.prevent="text = ''" />
       </div>
       <p v-if="!cards" class="caption av-shelf-first">Opening the wardrobe…</p>
-      <p v-else-if="nothing" id="av-clothes-none" class="caption av-shelf-first">No clothes by that name. <template v-if="makers.length">Something new can be made with the buttons on the left.</template></p>
+      <p v-else-if="nothing" id="av-clothes-none" class="caption av-shelf-first">{{ looking ? 'No clothes by that name.' : 'No ready-made clothes of this kind.' }} <template v-if="makers.length">Something new can be made with the buttons on the left.</template></p>
       <template v-if="cards && owned.length">
         <h3>Yours</h3>
         <div id="av-cards-own" class="av-cards" role="group" aria-label="Your own clothes">

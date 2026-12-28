@@ -55,10 +55,10 @@ describe('changing a garment beside her', () => {
   });
   it('leaves what hangs over it what it was, and is no step when nothing is different', async () => {
     const t = await start();
-    const { id } = await t.clothes.wearCut('shirt/close'), jacket = (await t.clothes.wearCut('jacket/open')).id, n = t.steps();
+    const { id } = await t.clothes.wearCut('shirt/close'), robe = (await t.clothes.wearCut('robe/plain')).id, n = t.steps();
     await t.clothes.changeGarment(id, { size: 0.9 });
-    expect([t.entry(id).asMade, t.entry(jacket).asMade, t.entry(jacket).worn]).toEqual([false, true, true]);
-    expect((await t.store.clothesAsItems()).find((c) => c.id === jacket).revision).toBeGreaterThan(1);
+    expect([t.entry(id).asMade, t.entry(robe).asMade, t.entry(robe).worn]).toEqual([false, true, true]);
+    expect((await t.store.clothesAsItems()).find((c) => c.id === robe).revision).toBeGreaterThan(1);
     expect((await t.clothes.changeGarment(id, { size: 0.9 })).changed).toBe(false);
     expect(t.steps()).toBe(n + 1);
   });

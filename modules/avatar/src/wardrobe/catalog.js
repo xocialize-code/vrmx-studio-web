@@ -6,8 +6,8 @@
 // A module that is built in may bring cuts of its own making (docs/MORE-MODULES.md, `wardrobe`): withCuts() puts them
 // into the cards they belong to, or adds cards. Nothing here names such a module.
 //
-// What hangs and doesn't come out well from sliders isn't here: skirts, a sweatshirt or hoodie, a blouse with puffed sleeves, a
-// cardigan, an apron. A module that sews them brings the cards. The presets are still in vrmx-core, for the Item Designer.
+// What hangs and doesn't come out well from sliders isn't here: skirts, dresses, a jacket, a sweatshirt or hoodie, a blouse with
+// puffed sleeves, a cardigan, an apron. A module that sews them brings the cards. The presets are still in vrmx-core, for the Item Designer.
 
 /** The places, in the order of the list on the left. */
 export const PLACES = Object.freeze([
@@ -36,7 +36,6 @@ const CARDS = [
   card('tank', 'Tank top', 'tops', [cut('close', 'Close fit', 'tank')], { words: 'vest sleeveless singlet' }),
   card('crop', 'Crop top', 'tops', 'crop', { words: 'short belly' }),
 
-  card('jacket', 'Jacket', 'jackets', [cut('open', 'Open', 'jacket')], { words: 'blazer coat suit' }),
   card('robe', 'Robe', 'jackets', 'robe', { words: 'gown coat wizard' }),
   card('longrobe', 'Long robe', 'jackets', [
     cut('plain', 'Low waist', 'longrobe'),
@@ -46,8 +45,6 @@ const CARDS = [
     cut('round', 'Flared all round', 'longrobe', { values: { backFlare: 0 } }),
     cut('swings', 'Swinging', 'longrobe', { values: { swing: 0.5 } }),
   ], { words: 'gown coat wizard hanfu' }),
-
-  card('dress', 'Dress', 'dresses', [cut('close', 'Close fit', 'dress')], { words: 'gown frock' }),
 
   card('trousers', 'Trousers', 'skirts', [cut('close', 'Close fit', 'pants')], { words: 'pants jeans' }),
   card('shorts', 'Shorts', 'skirts', [cut('close', 'Close fit', 'shorts')], { words: 'short pants' }),
@@ -138,10 +135,8 @@ export const placeOf = (type) => PLACE_OF[type] || 'neck';
  * they name only cuts of this list; a module may bring outfits with its own.
  */
 export const OUTFITS = Object.freeze([
-  { id: 'smart', name: 'Jacket and tie', wear: ['shirt/close', 'trousers/close', 'necktie/plain', 'jacket/open', 'shoes/plain'], words: 'suit office formal' },
   { id: 'sporty', name: 'Sporty', wear: ['tank/close', 'shorts/close', 'wristbands/wrists', 'socks/crew', 'shoes/plain'], words: 'sport running gym' },
   { id: 'robe', name: 'Long robe', wear: ['longsleeve/close', 'trousers/close', 'longrobe/plain', 'shoes/plain'], words: 'wizard hanfu' },
-  { id: 'witch', name: 'Witch', wear: ['dress/close', 'witchhat/plain', 'socks/thigh', 'boots/plain'], words: 'magic halloween' },
 ].map(Object.freeze));
 /** The file of a ready-made outfit's picture. */
 export const outfitPicture = (id) => `outfit.${id}.png`;
@@ -150,6 +145,9 @@ export const outfitPicture = (id) => `outfit.${id}.png`;
 export const keyOf = (cardId, c) => (c.module ? `${c.module}:${c.id}` : `${cardId}/${c.id}`);
 /** The file of a cut's picture (scripts/make-wardrobe-pictures.mjs): "socks/knee" → "socks.knee.png". */
 export const pictureName = (key) => `${key.replaceAll('/', '.')}.png`;
+
+/** Which of the places it is, from the top; -1: none of them. */
+const rank = (place) => PLACES.findIndex((p) => p.id === place);
 
 /**
  * The cards with the cuts that modules bring. more: [{ module, cuts, cards }], for each module
@@ -165,9 +163,10 @@ export function withCuts(more = []) {
   for (const m of more) {
     for (const n of m.cards || []) {
       if (cards.some((c) => c.id === n.id)) continue;
+      const at = rank(n.place);
+      if (at < 0) continue; // no such place
       const behind = cards.findIndex((c) => c.id === n.after);
-      const last = cards.findLastIndex((c) => c.place === n.place);
-      if (last < 0) continue; // no such place
+      const last = cards.findLastIndex((c) => rank(c.place) <= at); // this list may have none in it, as in Dresses & aprons
       cards.splice((behind < 0 ? last : behind) + 1, 0, { id: n.id, name: n.name, place: n.place, words: n.words || '', cuts: [], chosen: null });
     }
     // the ones that come first keep the order the module lists them in

@@ -15,14 +15,14 @@ const cards = withCuts();
 const cardNamed = (list, id) => list.find((c) => c.id === id);
 
 describe('the list', () => {
-  it('has every preset of the reference library but the five that are better sewn, each card in a place, each cut once', () => {
+  it('has every preset of the reference library but the seven that are better sewn, each card in a place, each cut once', () => {
     const cuts = cards.flatMap((c) => c.cuts);
-    expect([...new Set(cuts.map((k) => k.preset))].sort()).toEqual(Object.keys(PRESETS).filter((p) => !['apron', 'cardigan', 'hoodie', 'skirt', 'pleated'].includes(p)).sort());
-    for (const id of ['blouse', 'cardigan', 'apron', 'hoodie', 'skirt', 'pleated']) expect(cards.some((c) => c.id === id), id).toBe(false);
+    expect([...new Set(cuts.map((k) => k.preset))].sort()).toEqual(Object.keys(PRESETS).filter((p) => !['apron', 'cardigan', 'hoodie', 'skirt', 'pleated', 'jacket', 'dress'].includes(p)).sort());
+    for (const id of ['blouse', 'cardigan', 'apron', 'hoodie', 'skirt', 'pleated', 'jacket', 'dress']) expect(cards.some((c) => c.id === id), id).toBe(false);
     expect(new Set(cuts.map((k) => k.key)).size).toBe(cuts.length);
     expect(new Set(cards.map((c) => c.id)).size).toBe(cards.length);
     for (const c of cards) { expect(PLACES.map((p) => p.id)).toContain(c.place); expect(c.cuts.map((k) => k.key)).toContain(c.chosen); expect(new Set(c.cuts.map((k) => k.name)).size).toBe(c.cuts.length); }
-    expect(PLACES.map((p) => find(cards, { place: p.id }).length)).toEqual([5, 3, 1, 2, 4, 3, 6, 6, 7]);
+    expect(PLACES.map((p) => find(cards, { place: p.id }).length)).toEqual([5, 2, 0, 2, 4, 3, 6, 6, 7]);
   });
 
   it('has dark shoes and plain knee socks beside the ones with a colored edge: outfits that modules bring name them by key', () => {
@@ -33,7 +33,7 @@ describe('the list', () => {
   });
 
   it('takes a module\'s cuts into its cards: first, last, or in a card of their own', () => {
-    const list = withCuts([{ module: 'sewn', cards: [{ id: 'skirt', name: 'Skirt', place: 'skirts', after: 'dress', words: 'full' }, { id: 'gathered', name: 'Gathered skirt', place: 'skirts', after: 'skirt', words: 'full' }, { id: 'lost', name: 'Lost', place: 'nowhere' }],
+    const list = withCuts([{ module: 'sewn', cards: [{ id: 'skirt', name: 'Skirt', place: 'skirts', after: 'longrobe', words: 'full' }, { id: 'gathered', name: 'Gathered skirt', place: 'skirts', after: 'skirt', words: 'full' }, { id: 'lost', name: 'Lost', place: 'nowhere' }],
       cuts: [{ id: 'skirt', card: 'skirt', name: 'A-line', first: true }, { id: 'wide', card: 'trousers', name: 'Sewn', first: true, picture: 'a.png' }, { id: 'bra', card: 'bra', name: 'Sewn' }, { id: 'gathered', card: 'gathered', name: 'Sewn' }, { id: 'x', card: 'none', name: 'X' }] }]);
     expect(cardNamed(list, 'trousers').cuts.map((k) => k.key)).toEqual(['sewn:wide', 'trousers/close']);
     expect([cardNamed(list, 'trousers').chosen, cardNamed(list, 'skirt').chosen]).toEqual(['sewn:wide', 'sewn:skirt']);
@@ -44,12 +44,19 @@ describe('the list', () => {
     expect(cardNamed(cards, 'trousers').cuts.length).toBe(1); // the list itself is as it was
   });
 
+  it('takes a module\'s cards into a place that has none of its own: where that place comes, also behind nothing', () => {
+    const list = withCuts([{ module: 'sewn', cards: [{ id: 'maid', name: 'Maid dress', place: 'dresses', after: 'dress' }, { id: 'dress', name: 'Dress', place: 'dresses', after: 'longrobe' }, { id: 'skirt', name: 'Skirt', place: 'skirts', after: 'dress' }], cuts: ['maid', 'dress', 'skirt'].map((id) => ({ id, card: id, name: 'Sewn', first: true })) }]);
+    expect(find(cards, { place: 'dresses' })).toEqual([]);
+    expect(find(list, { place: 'dresses' }).map((c) => c.id)).toEqual(['dress', 'maid']);
+    expect(list.slice(list.findIndex((c) => c.id === 'longrobe')).slice(0, 5).map((c) => c.id)).toEqual(['longrobe', 'dress', 'skirt', 'maid', 'trousers']);
+  });
+
   it('finds by the beginning of words, in names, places and cuts', () => {
     const ids = (text) => find(cards, { place: 'tops', text }).map((c) => c.id);
     expect(ids('ski')).toEqual(['trousers', 'shorts']); // by their place
     expect(ids('jeans')).toEqual(['trousers']);
     expect(ids('knee str')).toEqual(['socks']);
-    expect(ids('FROCK')).toEqual(['dress']);
+    expect(ids('GOWN')).toEqual(['robe', 'longrobe']);
     expect(ids('zzz')).toEqual([]);
     expect(ids('  ').length).toBe(5);
     expect(ids('blouse')).toEqual(['shirt']);
