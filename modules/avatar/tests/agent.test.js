@@ -129,7 +129,7 @@ describe('dressing her', () => {
     await t.doing({ do: 'change', what: 'Socks', color: '#203040' }, { do: 'off', what: 'Socks' }); expect(await t.doing({ do: 'wear', what: 'Socks' })).toContain('the person’s own');
     await t.doing({ do: 'off', what: 'Socks' }); expect(await t.doing({ do: 'wear', what: 'Socks', cut: 'mid-calf' })).toContain('cut “Mid-calf”');
     // an outfit and a garment can have one name: a cut means the garment, and without one it says that there are both
-    expect(await t.doing({ do: 'wear', what: 'Long robe' })).toMatch(/the outfit “Long robe”.*say its `cut` for it alone/s); expect(await t.doing({ do: 'wear', what: 'Long robe', cut: 'Swinging' })).toContain('She wears Long robe, cut “Swinging”');
+    expect(await t.doing({ do: 'wear', what: 'Long robe' })).toMatch(/the outfit “Long robe”.*say its `cut` for it alone/s); expect(await t.doing({ do: 'wear', what: 'Long robe', cut: 'At the hips' })).toContain('She wears Long robe, cut “At the hips”');
   });
   it('says what there is when a name isn’t known, and stops there with what came before', async () => {
     const t = await start(), r = await t.agent('do', { steps: [{ do: 'wear', what: 'Robe' }, { do: 'wear', what: 'Spacesuit' }, { do: 'wear', what: 'Boots' }] });

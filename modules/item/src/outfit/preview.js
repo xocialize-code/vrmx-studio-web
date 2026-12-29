@@ -162,13 +162,18 @@ export function rigOn(bodyMesh, body, rig, spring) {
     sk.bones[indexOf(c.bone)].add(o);
     return o;
   });
-  const group = { name: 'legs', colliders };
+  // (a robe's chains meet some of them only: `meets`)
+  const groups = new Map(), groupOf = (meets) => {
+    const key = meets?.join() ?? 'all';
+    if (!groups.has(key)) groups.set(key, { name: 'legs', colliders: meets ? meets.map((i) => colliders[i]) : colliders });
+    return groups.get(key);
+  };
   const manager = new spring.Manager();
   for (const sp of rest.springs) for (let k = 1; k < sp.joints.length; k++) {
     const a = sp.joints[k - 1];
     manager.addJoint(new spring.Joint(bones[a.bone], bones[sp.joints[k].bone], {
       hitRadius: a.hitRadius, dragForce: a.dragForce, gravityPower: a.gravityPower, stiffness: a.stiffness, gravityDir: new THREE.Vector3().fromArray(a.gravityDir),
-    }, sp.colliders ? [group] : []));
+    }, sp.colliders ? [groupOf(sp.meets)] : []));
   }
   const settle = () => { follow(); sk.bones[indexOf('hips')].updateWorldMatrix(true, true); };
   settle();

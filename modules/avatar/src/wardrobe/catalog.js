@@ -43,7 +43,6 @@ const CARDS = [
     cut('hip', 'At the hips', 'longrobe', { values: { drop: 1 } }),
     cut('no-vee', 'Straight seam', 'longrobe', { values: { vee: 0 } }),
     cut('round', 'Flared all round', 'longrobe', { values: { backFlare: 0 } }),
-    cut('swings', 'Swinging', 'longrobe', { values: { swing: 0.5 } }),
   ], { words: 'gown coat wizard hanfu' }),
 
   card('trousers', 'Trousers', 'skirts', [cut('close', 'Close fit', 'pants')], { words: 'pants jeans' }),
