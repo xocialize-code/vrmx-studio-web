@@ -75,7 +75,7 @@ const sameTurn = (a, b, eps = 1e-5) => near(a, b, eps) || near(a, b.map((x) => -
 
 describe('a swinging garment on the stage', () => {
   it('has the item file\'s own bones, node for node: rest, what each follows, the joints\' values, the colliders', async () => {
-    // (and a tail's one chain, rooted on the hips: nothing follows a leg)
+    // (and a tail's one chain, rooted on the hips: the nodes it lifts on follow her back, nothing follows a leg)
     for (const [id, values] of [['skirt', { swing: 1 }], ['skirt', { length: 0.9, flare: 0.7, swing: 0.5 }], ['dress', { swing: 1 }], ['apron', { swing: 1 }], ['cattail', { swing: 1 }], ['foxtail', { rise: 0.1, swing: 0.5 }]]) {
       const recipe = swung(id, values), label = `${id} ${JSON.stringify(values)}`;
       const stage = stageOf(specVrm), spring = springs();
@@ -90,7 +90,7 @@ describe('a swinging garment on the stage', () => {
       const stageHuman = new Map(Object.keys(body.boneIndexOfHuman).map((h) => [stage.mesh.skeleton.bones[body.boneIndexOfHuman[h]], h]));
       // every bone: its place and turn under its parent, and the same parent
       expect(rig.bones.length, label).toBeGreaterThan(id === 'apron' ? 10 : /tail/.test(id) ? 3 : 40);
-      if (/tail/.test(id)) { expect(rig.follows.length, label).toBe(0); expect(stageHuman.get(rig.bones[0].parent), label).toBe('hips'); }
+      if (/tail/.test(id)) { expect(rig.follows.map((f) => stageHuman.get(f.source)), label).toEqual(['spine', 'upperChest', 'spine', 'upperChest', 'spine', 'upperChest']); expect(stageHuman.get(rig.bones[0].parent), label).toBe('hips'); }
       for (const b of rig.bones) {
         const i = nodeOf.get(b.name), n = json.nodes[i];
         expect(n, `${label}: the item has ${b.name}`).toBeTruthy();
@@ -242,14 +242,16 @@ describe('the preview of a swinging garment', () => {
     o.commands.newOutfit({ presets: ['skirt', 'cattail'] });
     const [skirt, tail] = o.state.garments.map((g) => g.id);
     plain(o, skirt);
+    o.commands.setValue(tail, 'swing', 0);
     preview.update(o.state.garments);
     expect(preview.rig(tail)).toBe(null);
     const still = Array.from(preview.built(tail).parts[0].position);
     o.commands.setValue(tail, 'swing', 1);
     expect(preview.update(o.state.garments).rebuilt).toEqual([tail]);
     const rig = preview.rig(tail);
-    expect(rig.bones.map((b) => b.name)).toEqual(rig.bones.map((_, s) => `tail_swing_${s}`));
-    expect(rig.manager.joints.size).toBe(rig.bones.length - 1);
+    // (first the six nodes it lifts on)
+    expect(rig.bones.map((b) => b.name)).toEqual(rig.bones.map((_, s) => (s < 6 ? `tail_lift_${s >> 1}_${s % 2}` : `tail_swing_${s - 6}`)));
+    expect(rig.manager.joints.size).toBe(rig.bones.length - 7);
     for (const m of preview.meshes(tail)) expect(m.skeleton).toBe(rig.skeleton);
     // the same tail, vertex for vertex: only what it hangs from changed
     expect(Array.from(preview.built(tail).parts[0].position)).toEqual(still);

@@ -608,7 +608,8 @@ describe('an item\'s own bones and the live view\'s kept cache (FITTING.md §5.8
     // Spec's body: nothing is fitted, and the stage's model already has the bones the builder gives now
     const shown = await store.shownModel();
     expect(await store.fitShown(shown)).toBeNull();
-    expect(tailJoints(shown).length).toBe(5);
+    // (the hips, its chain's four, and one on each of the three steps it lifts on)
+    expect(tailJoints(shown).length).toBe(8);
     // the closet keeps the item as it was made
     const kept = [...store.bundle().entries.keys()].filter((k) => k.endsWith('.vrmxw'));
     expect(kept.length).toBe(1);
@@ -620,6 +621,6 @@ describe('an item\'s own bones and the live view\'s kept cache (FITTING.md §5.8
     expect(r.items[0].recipeRefused).toBeFalsy();
     // and the saved avatar wears it on the same five
     const saved = await store.exportVrm({ download: false });
-    expect(tailJoints(saved.bytes)?.length ?? 5).toBe(5);
+    expect(tailJoints(saved.bytes)?.length ?? 8).toBe(8);
   }, 60000);
 });
