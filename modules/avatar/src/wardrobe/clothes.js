@@ -209,7 +209,7 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
     await open(); await readMadeIn();
     return (await changerOf(id)?.choices(store.itemBytes(id))) ?? null;
   }
-  const WORDS = { cloth: 'fabric', print: 'fabric', color: 'color', length: 'length', size: 'size', sleeves: 'sleeves' };
+  const WORDS = { cloth: 'fabric', print: 'fabric', color: 'color', length: 'length', hem: 'hem', size: 'size', sleeves: 'sleeves' };
   async function changeOnce(id, set) {
     await open();
     const c = ch.clothes.find((x) => x.id === id), change = c?.worn && changerOf(id);
@@ -222,12 +222,17 @@ export function createClothes({ store, modules = [], makers = [], host = () => (
   }
   let waiting = null, turning = null;
   /**
-   * Changes a garment she wears. set: { part, cloth, print, color: { id, hex }, length, size, sleeves }, what is changed only. Asked again while one is
-   * being made, the latest is made next, together with whatever else was asked for meanwhile of the same part.
+   * Changes a garment she wears. set: { part, cloth, print, color: { id, hex }, length, hem, size, sleeves }, what is changed only. Asked again while one is
+   * being made, the latest is made next, together with whatever else was asked for meanwhile of the same part. Of a length and a place for its hem, the later counts.
    */
   function changeGarment(id, set) {
     const joins = waiting && waiting.id === id && (waiting.set.part ?? null) === (set.part ?? null) && (!waiting.set.color || !set.color || waiting.set.color.id === set.color.id);
-    if (joins) { Object.assign(waiting.set, set); return waiting.done; }
+    if (joins) {
+      if (set.length != null) delete waiting.set.hem;
+      if (set.hem != null) delete waiting.set.length;
+      Object.assign(waiting.set, set);
+      return waiting.done;
+    }
     const mine = { id, set: { ...set }, done: null };
     const before = turning;
     mine.done = turning = (async () => {

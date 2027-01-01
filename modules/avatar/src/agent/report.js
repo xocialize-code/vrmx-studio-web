@@ -35,6 +35,8 @@ export function summary(/** @type {any} */ ch, /** @type {any} */ state, /** @ty
 
 const slider = (/** @type {any} */ edits, /** @type {any} */ s) => { const v = valueOf(edits, s.path, s.def); return `- ${s.key ?? s.path}: ${s.label}, ${said(s.min, 2)} to ${said(s.max, 2)}, now ${said(v, 2)}`; };
 const slide = (/** @type {any} */ s) => (s.unit === '%' ? `${Math.round(s.min * 100)} to ${Math.round(s.max * 100)} %, now ${Math.round(s.value * 100)}` : `${s.min} to ${s.max} cm, now ${s.value}`);
+/** Where a garment's hem is kept, and where it can be asked to end. */
+const hemsOf = (/** @type {any} */ { hem, hems }) => { const now = hems.find((/** @type {any} */ h) => h.id === hem); return `${now ? `. Its hem is kept at ${now.at ?? now.name.toLowerCase()}` : ''}. Its hem can end at: ${hems.map((/** @type {any} */ h) => h.name.toLowerCase()).join(', ')}`; };
 
 /** One part of it, with everything an agent can set there. */
 export async function partOf(/** @type {string} */ of, /** @type {any} */ { ch, clothes, page }) {
@@ -50,7 +52,7 @@ export async function partOf(/** @type {string} */ of, /** @type {any} */ { ch, 
       for (const p of x.parts) out.push(`- ${x.parts.length > 1 ? `part “${p.name}”: ` : ''}${p.cloth ? `cloth ${x.cloths.find((/** @type {any} */ k) => k.id === p.cloth)?.name}, ` : ''}pattern ${x.prints.find((/** @type {any} */ k) => k.id === p.print)?.name}, colors ${p.colors.map((/** @type {any} */ k) => `${k.name} ${k.hex}`).join(', ')}`);
       if (x.cloths.length) out.push(`- cloths: ${x.cloths.map((/** @type {any} */ k) => k.name).join(', ')}`); out.push(`- patterns: ${x.prints.map((/** @type {any} */ k) => k.name).join(', ')}`);
       if (x.sleeves) out.push(`- sleeves: ${x.sleeves.list.map((/** @type {any} */ k) => `“${k.name}”`).join(', ')}. Now “${x.sleeves.list.find((/** @type {any} */ k) => k.id === x.sleeves.value)?.name}”${x.sleeves.value === x.sleeves.start ? '' : `, made with “${x.sleeves.list.find((/** @type {any} */ k) => k.id === x.sleeves.start)?.name}”`}`);
-      for (const k of /** @type {const} */ (['length', 'size'])) if (x[k]) out.push(`- ${k}${x[k].name && x[k].name.toLowerCase() !== k ? ` (${x[k].name})` : ''}: ${slide(x[k])}`);
+      for (const k of /** @type {const} */ (['length', 'size'])) if (x[k]) out.push(`- ${k}${x[k].name && x[k].name.toLowerCase() !== k ? ` (${x[k].name})` : ''}: ${slide(x[k])}${k === 'length' && x.length.hems?.length ? hemsOf(x.length) : ''}`);
     }
     return out.length ? out.join('\n') : 'She wears no clothes yet. `avatar_read` with { "of": "wardrobe" } lists what there is';
   }

@@ -116,6 +116,15 @@ describe('dressing her', () => {
     const bad = await t.agent('do', { steps: [{ do: 'change', what: 'Shirt', sleeves: 'cape' }] }); expect(bad.refused).toBe(true); expect(bad.text).toMatch(/Short/);
     await t.doing({ do: 'wear', what: 'Trousers' }); const none = await t.agent('do', { steps: [{ do: 'change', what: 'Trousers', sleeves: 'Short' }] }); expect(none.refused).toBe(true); expect(none.text).toMatch(/no sleeves to change/);
   });
+  it('has a hem end at a place that is named, tells which there are, and says so of what has none', async () => {
+    const hems = [{ id: 'thigh', name: 'Mid-thigh', at: 'mid-thigh' }, { id: 'knee', name: 'Knee', at: 'the knee' }], asked = []; let now = null, size = 0.7;
+    const maker = { ...designer, change: { ...designer.change, choices: async (b) => { const c = await designer.change.choices(b); return (await readItem(b)).manifest.type === 'pants' ? { ...c, length: { min: -30, max: 2, step: 1, value: now ? -24 : 0, start: 0, unit: 'cm', hem: now, hems } } : c; }, make: async (id, set, o) => { asked.push(set); now = set.hem ?? null; return designer.change.make(id, { size: (size -= 0.05) }, o); } } };
+    const t = await start({ maker }); await t.doing({ do: 'wear', what: 'Trousers' }); expect((await t.agent('read', { of: 'clothes' })).text).toMatch(/- length.*: -30 to 2 cm, now 0\. Its hem can end at: mid-thigh, knee/);
+    expect(await t.doing({ do: 'change', what: 'Trousers', length: 'at the knee' })).toContain('its hem at the knee, its length -24 cm'); expect((await t.agent('read', { of: 'clothes' })).text).toContain('now -24. Its hem is kept at the knee. Its hem can end at: mid-thigh, knee');
+    await t.doing({ do: 'change', what: 'Trousers', length: 'Mid thigh' }); await t.doing({ do: 'change', what: 'Trousers', length: null }); expect(asked).toEqual([{ hem: 'knee' }, { hem: 'thigh' }, { length: 0 }]);
+    const bad = await t.agent('do', { steps: [{ do: 'change', what: 'Trousers', length: 'ankle' }] }); expect(bad.refused).toBe(true); expect(bad.text).toMatch(/can’t end at “ankle”\. It can end at: mid-thigh, knee/);
+    await t.doing({ do: 'wear', what: 'Shirt', cut: 'close' }); const none = await t.agent('do', { steps: [{ do: 'change', what: 'Shirt', length: 'knee' }] }); expect(none.refused).toBe(true); expect(none.text).toMatch(/`length` of .* is a number/);
+  });
   it('wears, says what gave way, changes and takes off', async () => {
     const t = await start(); await t.doing({ do: 'wear', what: 'T-shirt' }); const said = await t.doing({ do: 'wear', what: 'shirt' }, { do: 'wear', what: 'Trousers' }, { do: 'change', what: 'trousers', pattern: 'dots', color: { Print: '#ffffff' }, length: 20 });
     expect(said).toContain('It took the place of T-shirt'); expect(t.worn()).toEqual(['Shirt', 'Trousers']); expect(t.ch.history.undo).toEqual(['Ada: Wear', 'Ada: Wear and 2 more']);

@@ -95,4 +95,26 @@ describe('changing a garment beside her', () => {
     expect([made, store.state.history.undo.length, store.state.history.undo.at(-1)]).toEqual([[{ sleeves: 'long' }], n + 1, 'Change Shirt: sleeves']);
     expect((await clothes.choicesOf(id)).sleeves.value).toBe('long');
   });
+  it('asks for a place where the hem ends, and of a place and a length the later counts', async () => {
+    const hems = [{ id: 'knee', name: 'Knee', at: 'the knee' }, { id: 'ankle', name: 'Ankle' }], made = [];
+    let hem = null, size = 0.7;
+    const sewn = { ...designer, module: 'item', change: { ...designer.change, choices: async (b) => { const c = await designer.change.choices(b); return { ...c, length: { ...c.length, hem, hems } }; }, make: async (id, set, o) => { made.push(set); hem = set.hem ?? null; return designer.change.make(id, { size: (size -= 0.05) }, o); } } };
+    const store = createCharacterStore({ spec: async () => spec, now: () => 1000 }), scope = effectScope();
+    scopes.push(scope);
+    await store.newCharacter();
+    const clothes = scope.run(() => createClothes({ store, makers: [{ id: 'item', holds: 'x-xocialize.outfit-recipe', verb: 'Edit Shape' }], load: async () => ({ cards, outfits: OUTFITS, more: { item: sewn } }) }));
+    await clothes.open();
+    const { id } = await clothes.wearCut('trousers/close');
+    expect((await clothes.changeGarment(id, { hem: 'knee' })).changed).toBe(true);
+    expect([made, store.state.history.undo.at(-1)]).toEqual([[{ hem: 'knee' }], 'Change Trousers: hem']);
+    expect((await clothes.choicesOf(id)).length).toMatchObject({ hem: 'knee', hems });
+    // asked for while another is being made
+    const busy = clothes.changeGarment(id, { size: 0.5 });
+    await new Promise((r) => setTimeout(r, 1));
+    await Promise.all([busy, clothes.changeGarment(id, { length: 0.3 }), clothes.changeGarment(id, { hem: 'ankle' })]);
+    const again = clothes.changeGarment(id, { size: 0.4 });
+    await new Promise((r) => setTimeout(r, 1));
+    await Promise.all([again, clothes.changeGarment(id, { hem: 'knee' }), clothes.changeGarment(id, { length: 0.2 })]);
+    expect(made.slice(1)).toEqual([{ size: 0.5 }, { hem: 'ankle' }, { size: 0.4 }, { length: 0.2 }]);
+  });
 });

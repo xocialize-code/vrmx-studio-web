@@ -33,6 +33,12 @@ export function named(/** @type {any[]} */ all, /** @type {any} */ name, /** @ty
   return no(words.length ? `“${n}” could be ${listed(words.map((x) => x.name))}. Say which` : `There is no ${what} “${n}”${from ? ' in the Library' : ''}. There are: ${listed(all.map((x) => x.name), 80)}${from ? `. One that is open and not saved comes with \`studio_send\`, from "${from}" to "avatar"` : ''}`);
 }
 
+/** A place for a hem by its name, of those a garment's length has (wardrobe/clothes.js, choicesOf). It throws with what there is. */
+function endsAt(/** @type {string} */ name, /** @type {any[]} */ hems, /** @type {string} */ what) {
+  const plain = (/** @type {string} */ s) => s.trim().toLowerCase().replace(/^(at )?(the |her )?/, '').replace(/[ -]+/g, '-').replace(/s$/, ''), n = plain(name);
+  return hems.find((h) => plain(h.name) === n || h.id === n) ?? no(hems.length ? `The hem of ${what} can’t end at “${name.trim()}”. It can end at: ${listed(hems.map((h) => h.name.toLowerCase()))}. Or \`length\` is a number, in centimeters` : `\`length\` of ${what} is a number, as \`avatar_read\` with { "of": "clothes" } says`);
+}
+
 /** The changes of a body or face step: [[path, value]] and what they are in words. */
 function sliders(/** @type {any} */ given, /** @type {(key: string) => { path: string, min: number, max: number } | null} */ of, /** @type {string} */ none) {
   const out = Object.entries(given).map(([key, v]) => { const s = of(key) ?? no(`${none.replace('%', key)}`); return [s.path, v === null ? null : within(key, v, s.min, s.max)]; });
@@ -126,12 +132,15 @@ export const STEPS = {
     if (step.cloth !== undefined) { if (!of.cloths.length) no(`${c.name} has one kind of cloth. It can have another \`pattern\`: ${listed(of.prints.map((/** @type {any} */ p) => p.name))}`); sets.push({ ...base, cloth: named(of.cloths, step.cloth, 'cloth').id }); }
     if (step.pattern !== undefined) sets.push({ ...base, print: named(of.prints, step.pattern, 'pattern').id });
     if (step.color !== undefined) for (const [k, v] of typeof step.color === 'object' && step.color ? Object.entries(step.color) : [[part.colors[0]?.name ?? '', step.color]]) sets.push({ ...base, color: { id: named(part.colors, k, `color of ${c.name}`).id, hex: (color(v, '`color`'), String(v).replace(/^#?/, '#').toLowerCase()) } });
+    /** @type {any} */ let hem = null;
     for (const k of /** @type {const} */ (['length', 'size'])) if (step[k] !== undefined) {
+      if (k === 'length' && typeof step.length === 'string') { hem = endsAt(step.length, of.length?.hems ?? [], c.name); sets.push({ hem: hem.id }); continue; }
       // (of a ribbon the length is called its size: the name it has here counts too)
       const at = of[k] ? k : /** @type {const} */ (['length', 'size']).find((o) => of[o]?.name && same(of[o].name, k)) ?? no(`${c.name} has no ${k} to change`), s = of[at], pct = s.unit === '%', v = step[k] === null ? s.start : within(k, step[k], pct ? s.min * 100 : s.min, pct ? s.max * 100 : s.max, s.unit) / (pct ? 100 : 1); sets.push({ [at]: v }); }
     if (!sets.length) no(`Say what of ${c.name}: ${of.sleeves ? '\`sleeves\`, ' : ''}\`cloth\`, \`pattern\`, \`color\`, \`length\` or \`size\``);
     let changed = false; for (const set of sets) changed = !!(await clothes.changeGarment(c.id, set))?.changed || changed;
-    return changed ? `${c.name}: ${Object.entries(rest(step, 'what')).map(([k, v]) => `${k} ${v === null ? 'as it was made' : typeof v === 'object' ? told(v) : v}`).join(', ')}` : `${c.name} was so already`;
+    const long = hem && changed ? (await clothes.choicesOf(c.id))?.length : null;
+    return changed ? `${c.name}: ${Object.entries(rest(step, 'what')).map(([k, v]) => k === 'length' && hem ? `its hem at ${hem.at ?? hem.name.toLowerCase()}${long ? `, its length ${long.value > 0 ? '+' : ''}${said(long.value)} cm` : ''}` : `${k} ${v === null ? 'as it was made' : typeof v === 'object' ? told(v) : v}`).join(', ')}` : `${c.name} was so already`;
   },
   /** How she looks in one of her expressions: a state of the format. */
   expression(step, { store, ch }) {

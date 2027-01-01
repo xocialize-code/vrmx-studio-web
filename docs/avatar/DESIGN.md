@@ -105,6 +105,8 @@ comes to rest. A slider changes the garment when it is let go. Each change is on
 made, the latest is made next. A changed ready-made garment is the person's own from then on, and stays in the closet when it
 comes off. **Sleeves (2026-12-28)** come first, on a garment whose maker says which it can have: Garment Studio's tops and
 dresses share one armhole, so any of its sleeves fits any of them. So none of its cuts differ only in their sleeves.
+**Hem (2027-01-01)** stands above Length, on a garment whose maker says where its hem can end: waist, hips, mid-thigh, knee,
+mid-calf, ankle. It is kept there in another fabric or size, until Length is moved or reset. Agents say `length`: "knee".
 **While a garment is edited in its module,** the clothes that aren't that module's hang on her in gray
 (`src/studio/stage/rest.js`), see-through where they would hide it, and Rest of Outfit in the bar hides them.
 

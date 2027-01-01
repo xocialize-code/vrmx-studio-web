@@ -49,16 +49,16 @@ export interface GarmentChoices {
   parts: { id: string; name: string; cloth: string | null; print: string; colors: { id: string; name: string; hex: string }[] }[];
   cloths: { id: string; name: string }[];
   prints: { id: string; name: string }[];
-  /** Null where it has none to change. */
-  length: GarmentSlider | null;
+  /** Null where it has none to change. hems: the places on her its hem can be asked to end at, from above, where there are any (at: as one says it in a sentence, "the knee"); hem: the one it is kept at, if it was asked. */
+  length: (GarmentSlider & { hem?: string | null; hems?: { id: string; name: string; at?: string }[] }) | null;
   size: GarmentSlider | null;
   /** The sleeves it can have, where it can have others: a top whose armholes take any of them. value: the ones it has; start: the ones it is made with. */
   sleeves?: { value: string; start: string; list: { id: string; name: string; about?: string }[] } | null;
 }
 /** unit '%': 0 to 1; 'cm': centimetres more or less than it is made with. start: where it began, which Reset goes back to; name: what it is called here, if not Length or Size. */
 export interface GarmentSlider { min: number; max: number; step: number; value: number; start: number; unit: '%' | 'cm'; name?: string }
-/** part: which of its cloths (the first when left out), for cloth, print and color. */
-export interface GarmentChange { part?: string; cloth?: string; print?: string; color?: { id: string; hex: string }; length?: number; size?: number; sleeves?: string }
+/** part: which of its cloths (the first when left out), for cloth, print and color. hem: one of length's `hems`, in place of length: a garment asks for one or the other. */
+export interface GarmentChange { part?: string; cloth?: string; print?: string; color?: { id: string; hex: string }; length?: number; hem?: string; size?: number; sleeves?: string }
 /** An item that the character wears. */
 export interface WornItem { id: string; bytes: Uint8Array }
 

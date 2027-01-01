@@ -181,9 +181,10 @@
                 ]
               },
               "length": {
-                "description": "For change: in the unit avatar_read gives. null: as it was made",
+                "description": "For change: in the unit avatar_read gives. Of a sewn garment also the place where its hem is to end, such as knee or mid-calf, by the names avatar_read gives. null: as it was made",
                 "type": [
                   "number",
+                  "string",
                   "null"
                 ]
               },

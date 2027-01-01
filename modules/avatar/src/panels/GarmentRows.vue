@@ -1,5 +1,5 @@
-<!-- What can be changed about the chosen garment beside her (wardrobe/clothes.js `choices`): its sleeves, fabric, colours, length
-     and size, each change one undo step. The module that made the garment says which there are; a row it hasn't isn't shown. A
+<!-- What can be changed about the chosen garment beside her (wardrobe/clothes.js `choices`): its sleeves, fabric, colours, where
+     its hem ends, length and size, each change one undo step. The module that made the garment says which there are; a row it hasn't isn't shown. A
      slider changes the garment when it is let go, for cloth may have to be cut and hung again. -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
@@ -22,11 +22,14 @@ const print = computed(() => asked.value.print ?? part.value.print);
 const hex = computed(() => (asked.value.color?.id === color.value.id ? asked.value.color.hex : color.value.hex).toLowerCase());
 
 const sleeves = computed(() => asked.value.sleeves ?? props.choices.sleeves?.value);
+// the place its hem is kept at, until so many centimeters are asked for
+const hem = computed(() => asked.value.hem ?? (asked.value.length == null ? props.choices.length?.hem ?? null : null));
 
 const failures = ref(0);
 async function change(set: GarmentChange) {
-  const of = part.value.id === props.choices.parts[0].id || set.length != null || set.size != null || set.sleeves != null ? set : { part: part.value.id, ...set };
-  asked.value = { ...asked.value, ...set };
+  const of = part.value.id === props.choices.parts[0].id || set.length != null || set.hem != null || set.size != null || set.sleeves != null ? set : { part: part.value.id, ...set };
+  const { length, hem: place, ...others } = asked.value;
+  asked.value = { ...others, ...(set.hem == null && length != null ? { length } : {}), ...(set.length == null && place != null ? { hem: place } : {}), ...set };
   const r = await props.act(of);
   // (nothing came of it: the rows go back to how the garment is)
   if (!r?.changed) { asked.value = {}; failures.value++; }
@@ -54,7 +57,8 @@ function pick(h: string, soon = false) {
 const said = (s: GarmentSlider, v: number) => (s.unit === '%' ? `${Math.round(v * 100)} %` : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} cm`);
 const sliders = computed(() => (['length', 'size'] as const).flatMap((id) => { const s = props.choices[id]; return s ? [{ id, s, name: s.name || (id === 'length' ? 'Length' : 'Size'), value: asked.value[id] ?? s.value }] : []; }));
 const TITLES = { cm: { length: 'Longer or shorter than it is made for her', size: 'Roomier or closer than it is made for her' }, '%': { length: '', size: '' } };
-const release = (id: 'length' | 'size', v: number) => { if (v !== props.choices[id]!.value) change({ [id]: v }); };
+// (a length that was asked for lets go of the place its hem is kept at, also where it is as long as that)
+const release = (id: 'length' | 'size', v: number) => { if (v !== props.choices[id]!.value || (id === 'length' && hem.value)) change({ [id]: v }); };
 </script>
 
 <template>
@@ -99,7 +103,12 @@ const release = (id: 'length' | 'size', v: number) => { if (v !== props.choices[
       </span>
     </div>
 
+    <div v-if="choices.length?.hems?.length" class="av-cuts" role="group" :aria-label="`${name}: where its hem ends`">
+      <span class="av-cuts-label">Hem</span>
+      <span class="av-cuts-list"><button v-for="h in choices.length.hems" :id="`av-hem-${h.id}`" :key="h.id" type="button" :class="['av-cut', { on: h.id === hem }]" :aria-pressed="h.id === hem" :title="h.id === hem ? `Its hem is kept at ${h.at ?? h.name.toLowerCase()}. Length lets go of it` : `Its hem ends at ${h.at ?? h.name.toLowerCase()}, and stays there in another fabric or size`" :disabled="disabled" @click="h.id !== hem && change({ hem: h.id })">{{ h.name }}</button></span>
+    </div>
+
     <Slider v-for="{ id, s, name: n, value } in sliders" :id="`av-garment-${id}`" :key="`${choices.id}-${id}-${failures}`" :name="n" :value="value" :min="s.min" :max="s.max" :step="s.step" :centred="s.unit === 'cm'" :origin="s.unit === 'cm' ? 0 : undefined"
-      :reset-to="s.start" :changed="Math.abs(value - s.start) > 1e-6" :display="said(s, value)" :title="TITLES[s.unit][id]" :class="{ off: disabled }" :inert="disabled" @release="(v: number) => release(id, v)" />
+      :reset-to="s.start" :changed="Math.abs(value - s.start) > 1e-6 || (id === 'length' && !!hem)" :display="said(s, value)" :title="TITLES[s.unit][id]" :class="{ off: disabled }" :inert="disabled" @release="(v: number) => release(id, v)" />
   </div>
 </template>
